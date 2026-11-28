@@ -23,8 +23,8 @@ const SECTIONS := [
 		"text": "Gold flows from your land, factories and trade. Structures get pricier the more you own and need room ({spacing} tiles apart); place them on your own land with the command bar (1 – 7). Land near a Defense Post costs attackers {def_mag}× the troops and {def_cost}× the time."},
 	{"icon": "atom", "color": "red", "title": "Nukes & SAMs",
 		"text": "A Missile Silo lets you launch Atom bombs, Hydrogen bombs and MIRVs. Blasts erase troops and structures and leave fallout: land that stays poisoned until someone re-conquers it, slowly and at a high cost. SAM Launchers shoot down bombs aimed inside their range ({sam_r} tiles); MIRV warheads can't be stopped."},
-	{"icon": "crown", "color": "gold", "title": "Win at 80%",
-		"text": "Hold {win}% of the world's land to win (fallout doesn't count). Lose all your land and you're out."},
+	{"icon": "crown", "color": "gold", "title": "Win at {win}%",
+		"text": "Hold {win}% of the world's land to win (fallout counts toward it). Lose all your land and you're out."},
 ]
 
 ## The "Credits & licence" card, last: the AGPL's Appropriate Legal Notices and the credits.
@@ -214,7 +214,7 @@ func _section(n: int, d: Dictionary) -> PanelContainer:
 	var num := T.label("%02d" % n, 12, 800, c, 1)
 	num.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	tr.add_child(num)
-	tr.add_child(T.label(d.title, 16, 700))
+	tr.add_child(T.label(_fill_rules(d.title), 16, 700))
 	v.add_child(tr)
 	var body := _fill_rules(d.text)
 	if ctx.touch:

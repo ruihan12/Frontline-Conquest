@@ -51,7 +51,7 @@ const DEFENSE_POST_TARGET_FULL := 75.0
 const TRAITOR_DEFENSE_DEBUFF := 0.5
 const TRAITOR_SPEED_DEBUFF := 0.8
 const HOSTILE_TICKS := 600
-const WIN_SHARE := 0.8
+const WIN_SHARE := 0.95  # CUSTOM (owner request 2026-11-28 "make the new win goal 95%"); upstream 0.8
 const MAX_BOATS_PER_OWNER := 3
 const MAX_BOATS_PLAYER := 10
 const BOAT_ATTACK_FRACTION := 0.2
@@ -161,14 +161,16 @@ func max_troops(kind: int, tiles: int, cities: int, diff: int) -> float:
 static func land_share(tiles: int, contestable: int) -> float:
 	return float(tiles) / maxf(float(contestable), 1.0)
 
-## Progress toward victory: owned tiles / (contestable land minus fallout).
-## UICtx.win_share (UICtx.luau:1324-1337); Sim._check_victory uses the same denominator (Sim.luau:1699).
+## Progress toward victory: (owned tiles + fallout) / contestable land. CUSTOM (owner request 2026-11-28 "also make
+## fallout included in the 95%", "1, counts for me"): fallout (always unowned; conquering a tile clears it) counts
+## toward every player's share. Upstream UICtx.win_share / Sim._check_victory (Sim.luau:1699): tiles / (contestable -
+## fallout).
 static func win_share(tiles: int, contestable: int, fallout: int) -> float:
-	return float(tiles) / maxf(float(contestable - fallout), 1.0)
+	return float(tiles + fallout) / maxf(float(contestable), 1.0)
 
-## True when `tiles` meets Rules.WIN_SHARE of (contestable - fallout). Sim.luau:1699.
+## True when owned tiles + fallout reach Rules.WIN_SHARE of the contestable land (CUSTOM, see win_share).
 static func dominates(tiles: int, contestable: int, fallout: int) -> bool:
-	return float(tiles) >= WIN_SHARE * float(contestable - fallout)
+	return float(tiles + fallout) >= WIN_SHARE * float(contestable)
 
 # TEST ONLY (USE_REAL_POP): troop cap from real population. pop_cap_mode
 #   0 "linear" (default):  cap = CAP_BASE + pop * pop_k + cities   (Ruihan: army = people x k)

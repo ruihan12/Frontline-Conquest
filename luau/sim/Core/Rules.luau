@@ -83,7 +83,7 @@ Rules.DEFENSE_POST_TARGET_FULL = 75.0
 Rules.TRAITOR_DEFENSE_DEBUFF = 0.5
 Rules.TRAITOR_SPEED_DEBUFF = 0.8
 Rules.HOSTILE_TICKS = 600
-Rules.WIN_SHARE = 0.8
+Rules.WIN_SHARE = 0.95 -- CUSTOM (owner request 2026-11-28 "make the new win goal 95%"); upstream 0.8
 Rules.MAX_BOATS_PER_OWNER = 3
 Rules.MAX_BOATS_PLAYER = 10
 Rules.BOAT_ATTACK_FRACTION = 0.2
@@ -308,12 +308,13 @@ function Rules.land_share(tiles: number, contestable: number): number
 	return tiles / maxf(contestable, 1.0)
 end
 
+-- CUSTOM (owner, 2026-11-28): fallout counts toward every player's share (sim/rules.gd win_share)
 function Rules.win_share(tiles: number, contestable: number, fallout: number): number
-	return tiles / maxf(contestable - fallout, 1.0)
+	return (tiles + fallout) / maxf(contestable, 1.0)
 end
 
 function Rules.dominates(tiles: number, contestable: number, fallout: number): boolean
-	return tiles >= Rules.WIN_SHARE * (contestable - fallout)
+	return tiles + fallout >= Rules.WIN_SHARE * contestable
 end
 
 function Rules.max_troops_pop(

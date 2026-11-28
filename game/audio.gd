@@ -867,7 +867,7 @@ func _uishot() -> void:
 	for n in hud_nodes: n.visible = false
 	ally_card.visible = false
 	hud.show_match()
-	hud.show_over(true, {"title": "VICTORY", "sub": "You conquered the world with 81.2% of the land outside fallout.", "winner_id": PLAYER,
+	hud.show_over(true, {"title": "VICTORY", "sub": "You conquered the world with 96.2% of the land, fallout included.", "winner_id": PLAYER,
 		"peak": "81.2%", "troops": _fmt(2.41e6), "kills": "14", "duration": "24:31", "stars": "+1,250", "next": "MEGA NUKE   1,250 / 4,000"})
 	for _f in 60: await get_tree().process_frame
 	_shot("5_end_victory.png")

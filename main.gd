@@ -288,7 +288,7 @@ func _process_inner(dt: float) -> void:
 		elif ticks_done % 10 == 0:
 			for id in range(2, nations.size()):
 				if dominates(id):
-					notify("%s controls 80%% of the land" % nations[id].name, "bad")
+					notify("%s controls %d%% of the land" % [nations[id].name, roundi(SimRules.WIN_SHARE * 100.0)], "bad")
 					if spectating and client != null:
 						# the war ended while we watched: the result card, with no second award
 						spectating = false; state = "over"; client.show_over_watched(id)

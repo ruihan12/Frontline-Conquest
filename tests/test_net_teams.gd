@@ -90,13 +90,13 @@ func _init() -> void:
 			if host.peers[pk].nid == mate: mate_peer = pk
 		host.leave(mate_peer)
 		_ok(not hs.m.allied(a, mate), "a teammate who left may be attacked")
-	# winning: a team with 80% of the land ends the match
+	# winning: a team with WIN_SHARE (95%, owner custom) of the land ends the match
 	hs.m.state = "play"; hs.m.ticks_done = 100
-	hs.m.nations[a].land = int(hs.m.land_total * 0.9)
+	hs.m.nations[a].land = int(hs.m.land_total * 0.96)
 	var got := {}
 	host.on_end = func(pl: Array) -> void: got["pl"] = pl
 	host.check_end()
-	_ok(host.ended and hs.m.winner_team == int(hs.m.nations[a].team), "the team with 80% of the land wins")
+	_ok(host.ended and hs.m.winner_team == int(hs.m.nations[a].team), "the team with 96% of the land wins (goal 95%)")
 	var pl: Array = got.get("pl", [])
 	_ok(pl.size() >= 2 and pl[0].team == hs.m.winner_team and pl[0].placement == 1, "winning team is placement 1")
 	var other_place := 0

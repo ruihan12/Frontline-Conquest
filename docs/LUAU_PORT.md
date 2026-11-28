@@ -844,6 +844,19 @@ with NO_LUAU_SIM): a nation's 1000 gold all goes to the taker, a human's half, n
 The seed-5516 hash is unchanged (3683567526): every elimination in that run is a tribe annexed the same tick, with
 its gold already zeroed.
 
+### Win goal 95% (owner custom)
+
+Owner (Nov 28 2026): "make the new win goal 95%". SimRules.WIN_SHARE and luau/sim Rules.WIN_SHARE 0.8 to 0.95.
+Then "also make fallout included in the 95%", answering which way: "1, counts for me". Fallout tiles are never owned
+(game/map.gd _set_owner clears a tile's fallout when it is taken), so win_share is now (tiles + fallout) /
+contestable and dominates is tiles + fallout >= 0.95 * contestable, in sim/rules.gd and luau/sim Rules.luau
+(upstream: tiles / (contestable - fallout)); win_threshold_tiles (team wins) is 0.95 * land - fallout. Everything that wins reads it
+(main.gd solo, net/mp_host.gd team and FFA ends, the game-over "domination" reason), and so do the texts: the HUD's
+"Goal 95%" and its bar line (client/ui/top_status.gd), the help card "Win at 95%" (help_overlay, title now filled
+from Rules), the legacy HUD and over panel, the "controls 95% of the land" notice. tests/upstream/test_win_share.gd
+checks 0.95 and the fallout counting (one more intentional line), test_attacks expects 0.95, test_net_teams' winning
+team holds 96%. Result copy: "of the land, fallout included"; help: "(fallout counts toward it)".
+
 ## Results
 
 | step | commit | parity | hash (seed 5516, 6000 ticks) | perf AVG ms/tick (seed 12345) | tests |
@@ -884,6 +897,7 @@ its gold already zeroed.
 | owner console on F2 | see git log | 467/0/6 (473) | 3683567526 | 11.81 / 13.15; alternating HEAD vs this: 13.66 / 11.68 vs 12.88 / 12.78 (noise; input-only change) | same + console_keys 14/14 |
 | Tab toggles the leaderboard | see git log | 467/0/6 (473) | 3683567526 | 12.10 / 12.95 (input-only change) | same + console_keys 20/20 |
 | elimination gold as upstream | see git log | 467/0/6 (473) | 3683567526 (no non-annex elimination in this run) | 11.19 / 12.38 | same + elim_gold 21/21 |
+| win goal 95%, fallout counts (owner custom) | see git log | 470/0/7 (477) | 3683567526 (same) | 12.44 / 12.28 | same |
 
 ## Customs touched per step
 

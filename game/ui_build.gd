@@ -303,7 +303,7 @@ func _build_top() -> void:
 	_draw_ctl(p, Rect2(166, 14, 12, 12), func(c: Control):
 		c.draw_arc(Vector2(6, 6), 5, 0, TAU, 16, MUTED, 1.5, true); c.draw_line(Vector2(1, 6), Vector2(11, 6), MUTED, 1))
 	_head(p, "WORLD CONTROL", Vector2(184, 10), 12, MUTED)
-	_head(p, "GOAL 80%", Vector2(380, 10), 12, ORANGE_Y, 124, HORIZONTAL_ALIGNMENT_RIGHT)
+	_head(p, "GOAL %d%%" % roundi(SimRules.WIN_SHARE * 100.0), Vector2(380, 10), 12, ORANGE_Y, 124, HORIZONTAL_ALIGNMENT_RIGHT)
 	top_bar_ctl = _draw_ctl(p, Rect2(166, 34, 338, 10), func(c: Control):
 		var you: float = c.get_meta("you", 0.0); var lead: float = c.get_meta("lead", 0.0)
 		c.draw_style_box(_flat(Color(1, 1, 1, 0.10), 4), Rect2(0, 2, 338, 6))
@@ -565,7 +565,7 @@ func _build_help() -> void:
 	ui.add_child(help_panel)
 	var c := Control.new(); c.custom_minimum_size = Vector2(984, 624); help_panel.add_child(c)
 	_head(c, "HOW TO PLAY", Vector2(28, 18), 28, TEXT)
-	_T(c, "Grow from a single foothold to 80% of the world.", Vector2(28, 58), 15, MUTED)
+	_T(c, "Grow from a single foothold to %d%% of the world." % roundi(SimRules.WIN_SHARE * 100.0), Vector2(28, 58), 15, MUTED)
 	var x := _card_btn(c, Rect2(924, 16, 44, 44)); _close_x(x)
 	x.pressed.connect(func(): help_panel.visible = false)
 	var items := [

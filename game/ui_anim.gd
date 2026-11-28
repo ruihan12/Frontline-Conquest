@@ -108,7 +108,7 @@ func _game_over(win: bool) -> void:
 	over_panel_holder.visible = true
 	over_label.text = ("VICTORY" if win else "DEFEAT")
 	over_label.add_theme_color_override("font_color", ORANGE_Y if win else RED)
-	over_panel_p.get_node("sub").text = ("You hold 80% of the world." if win else "Your nation has fallen.") + "\nTime played: %s" % _fmt_time(elapsed)
+	over_panel_p.get_node("sub").text = (("You hold %d%% of the world." % roundi(SimRules.WIN_SHARE * 100.0)) if win else "Your nation has fallen.") + "\nTime played: %s" % _fmt_time(elapsed)
 
 # The title screen shows a clean world, never the last match: the same state the game launches into
 # (a generated map, no nations, structures or units).
