@@ -21,8 +21,24 @@ func troop_cap(id: int) -> float:
 	return sim_rules.max_troops(troop_kind(id), nations[id].land, owned(id, 0), troop_diff(id))
 
 func gold_rate(id: int) -> float:
-	# passive goldAdditionRate x 10 per second (trade ships, trains and conquests come on top)
-	return sim_rules.gold_per_tick(kind_of(id)) * 10.0 if nations[id].land > 0 else 0.0
+	# upstream Sim (HUD): trunc(passive goldAdditionRate x 10 per second + o_bonus_rate, the averaged trade ship and
+	# train gold); owner request 2026-11-28 "Match upstream". Conquest gold stays out, as upstream.
+	var passive: float = sim_rules.gold_per_tick(kind_of(id)) * 10.0 if nations[id].land > 0 else 0.0
+	return floorf(passive + float(bonus_rate.get(id, 0.0)))
+
+# upstream SimState.add_bonus_gold's o_bonus_acc half: counts gold a trade ship or train already paid (display only)
+func note_bonus(id: int, amount: float) -> void:
+	if id <= 0 or id >= nations.size() or not nations[id].alive: return
+	bonus_acc[id] = float(bonus_acc.get(id, 0.0)) + amount
+
+# upstream Sim._economy_tick, once a second: o_bonus_rate = o_bonus_rate * 0.9 + o_bonus_acc * 0.1, o_bonus_acc = 0
+func _bonus_second() -> void:
+	for id in range(1, nations.size()):
+		if not nations[id].alive: continue
+		var r: float = float(bonus_rate.get(id, 0.0)) * 0.9 + float(bonus_acc.get(id, 0.0)) * 0.1
+		if r < 1e-6: bonus_rate.erase(id)
+		else: bonus_rate[id] = r
+	bonus_acc.clear()
 
 func build_cost(id: int, k: int) -> float:
 	var base: float = build_data[k][2]
@@ -748,6 +764,7 @@ func _economy(dt: float) -> void:
 		if not nations[vic].get("conq_sent", false):
 			nations[vic]["conq_sent"] = true
 			_on_conquest(vic, kb, gold)
+	if ticks_done % 10 == 0: _bonus_second()
 
 # CUSTOM: the console's god mode, infinite gold and no cooldown (Tab / owner console) on the player's numbers
 func _econ_console(n: Dictionary, cap: float) -> void:

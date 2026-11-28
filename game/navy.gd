@@ -210,13 +210,16 @@ func _tick_trade(dt: float) -> void:
 				# a captured ship pays its captor alone, if it still holds the port it reached (SimNaval._trade_arrive)
 				if nations[tr.o].alive and is_same(struct_at.get(int(dst.tile)), dst) and int(dst.o) == int(tr.o):
 					nations[tr.o].gold += tr.gold
+					note_bonus(tr.o, tr.gold)
 					if tr.o == PLAYER: add_float(Vector2(int(dst.tile) % W + 0.5, int(dst.tile) / W + 0.5) * TS, "+%s" % _fmt(tr.gold), GOLD_C)
 				continue
 			if nations[tr.o].alive:
 				nations[tr.o].gold += tr.gold
+				note_bonus(tr.o, tr.gold)
 			var dst_o: int = int(dst.get("o", 0))
 			if dst_o > 0 and dst_o != tr.o and dst_o < nations.size() and nations[dst_o].alive and not sim_naval.hostile(tr.o, dst_o):
 				nations[dst_o].gold += tr.gold
+				note_bonus(dst_o, tr.gold)
 				if tr.o == PLAYER or dst_o == PLAYER:
 					var ppos := Vector2(int(dst.tile) % W + 0.5, int(dst.tile) / W + 0.5) * TS
 					add_float(ppos, "+%s" % _fmt(tr.gold), GOLD_C)

@@ -337,7 +337,10 @@ func _trains_tick() -> void:
 			var rel := "self" if s.o == tr.o else ("ally" if g.allied(tr.o, s.o) else "other")
 			var pay: float = SimRules.train_gold(rel, int(tr.stops))
 			g.nations[tr.o].gold += pay
-			if s.o != tr.o and g.nations[s.o].alive: g.nations[s.o].gold += pay
+			g.note_bonus(tr.o, pay)
+			if s.o != tr.o and g.nations[s.o].alive:
+				g.nations[s.o].gold += pay
+				g.note_bonus(s.o, pay)
 			if tr.o == g.PLAYER or s.o == g.PLAYER: g.add_float(Vector2(s.tile % W + 0.5, s.tile / W + 0.5) * g.TS, "+%s" % g._fmt(pay), g.GOLD_C)
 			tr.stops = int(tr.stops) + 1
 		var route: Array = tr.route
@@ -649,7 +652,10 @@ func _apply_out(out: Dictionary) -> void:
 		var so := int(pay[k + 1])
 		var p: float = pay[k + 3]
 		g.nations[o].gold += p
-		if so >= 0: g.nations[so].gold += p
+		g.note_bonus(o, p)
+		if so >= 0:
+			g.nations[so].gold += p
+			g.note_bonus(so, p)
 		if pay[k + 4] != 0.0:
 			var t := int(pay[k + 2])
 			g.add_float(Vector2(t % W + 0.5, t / W + 0.5) * g.TS, "+%s" % g._fmt(p), g.GOLD_C)

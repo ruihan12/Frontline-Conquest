@@ -95,12 +95,13 @@ static func apply_tiles(main, packet: PackedByteArray) -> int:
 	return n
 
 
-## Nation scalars for the client whose nation is `my`: [{id, troops, gold, alive}].
+## Nation scalars for the client whose nation is `my`: [{id, troops, gold, alive, bonus_rate}] (bonus_rate: the
+## averaged trade ship and train gold the gold rate label adds, which only the host's sim counts).
 static func encode_nations(main, my := 1) -> PackedByteArray:
 	var out := []
 	for id in range(1, main.nations.size()):
 		var nn: Dictionary = main.nations[id]
-		out.append([swap_id(id, my), float(nn.get("troops", 0.0)), float(nn.get("gold", 0.0)), bool(nn.get("alive", true))])
+		out.append([swap_id(id, my), float(nn.get("troops", 0.0)), float(nn.get("gold", 0.0)), bool(nn.get("alive", true)), float(main.bonus_rate.get(id, 0.0))])
 	return var_to_bytes(out).compress(FileAccess.COMPRESSION_DEFLATE)
 
 
@@ -114,6 +115,9 @@ static func apply_nations(main, packet: PackedByteArray) -> void:
 			nn.troops = e[1]
 			nn.gold = e[2]
 			nn.alive = e[3]
+			if e.size() > 4:
+				if float(e[4]) > 0.0: main.bonus_rate[id] = float(e[4])
+				else: main.bonus_rate.erase(id)
 
 
 # ---- entity lists (structures, boats, trade ships, warships, missiles) ----

@@ -857,6 +857,19 @@ from Rules), the legacy HUD and over panel, the "controls 95% of the land" notic
 checks 0.95 and the fallout counting (one more intentional line), test_attacks expects 0.95, test_net_teams' winning
 team holds 96%. Result copy: "of the land, fallout included"; help: "(fallout counts toward it)".
 
+### Gold rate label, as upstream o_bonus_rate
+
+Owner (Nov 28 2026): "gold number doesnt change / the gold rate*", then "Match upstream". The label only showed the
+passive income (goldAdditionRate x 10). Upstream's HUD shows trunc(o_income + o_bonus_rate): SimState.add_bonus_gold
+adds every trade ship and train payout to o_bonus_acc, and Sim._economy_tick, once a second (tick % 10 == 0), sets
+o_bonus_rate = o_bonus_rate * 0.9 + o_bonus_acc * 0.1 and clears o_bonus_acc. Here: game/economy.gd note_bonus (called
+beside every payout in game/navy.gd, trade ships incl. captured ones, and sim/rails.gd, GDScript and Luau trains; a
+dead earner counts nothing, as upstream) and _bonus_second at the end of _economy; gold_rate returns
+floor(passive + bonus_rate). Display only: gold is paid exactly as before, so the hash stays. bonus_acc / bonus_rate
+live in game/state.gd (cleared with the nations); net/rep.gd's nation rows carry bonus_rate to clients, which run no
+sim (a 5th field, read only when present). Conquest gold stays out of it, as upstream. tests/test_gold_rate.gd
+(Luau and NO_LUAU_SIM runs).
+
 ## Results
 
 | step | commit | parity | hash (seed 5516, 6000 ticks) | perf AVG ms/tick (seed 12345) | tests |
@@ -898,6 +911,7 @@ team holds 96%. Result copy: "of the land, fallout included"; help: "(fallout co
 | Tab toggles the leaderboard | see git log | 467/0/6 (473) | 3683567526 | 12.10 / 12.95 (input-only change) | same + console_keys 20/20 |
 | elimination gold as upstream | see git log | 467/0/6 (473) | 3683567526 (no non-annex elimination in this run) | 11.19 / 12.38 | same + elim_gold 21/21 |
 | win goal 95%, fallout counts (owner custom) | see git log | 470/0/7 (477) | 3683567526 (same) | 12.44 / 12.28 | same |
+| gold rate label as upstream | see git log | 470/0/7 (477) | 3683567526 (display only) | 12.70 / 12.03 | same + gold_rate 24/24 |
 
 ## Customs touched per step
 

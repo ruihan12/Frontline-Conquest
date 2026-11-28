@@ -160,6 +160,9 @@ var bench_frames := 0
 var bench_us := 0
 var bench_max := 0
 var ticks_done := 0
+# upstream Sim o_bonus_acc / o_bonus_rate: trade ship and train gold of this second, and its averaged rate (display only)
+var bonus_acc: Dictionary = {}
+var bonus_rate: Dictionary = {}
 var prof := {"atk": 0, "eco": 0, "boat": 0, "ai": 0, "ai_max": 0}
 var bench_ticks0 := 0
 var shot_t := 0.0

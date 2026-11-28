@@ -58,6 +58,7 @@ var nuke_queue: Array = []  # [due_tick, kind, tile, owner]: bulk nukes waiting 
 func _clear_round_state() -> void:
 	nuke_queue.clear()
 	nations.clear(); nations.append({})
+	bonus_acc.clear(); bonus_rate.clear()
 	border.clear(); border.append({})
 	attacks.clear(); boats.clear(); missiles.clear(); warships.clear(); traders.clear()
 	structs.clear(); struct_at.clear(); _sv += 1
@@ -152,7 +153,7 @@ func _start_game() -> void:
 	_load_tile_pop()
 	var gnz := FastNoiseLite.new(); gnz.seed = rng.randi(); gnz.frequency = 0.012; gnz.fractal_octaves = 2
 	grow_n = gnz.get_image(W, H, false, false, true).get_data()
-	nations.clear()
+	nations.clear(); bonus_acc.clear(); bonus_rate.clear()
 	_air_cargo_t.clear(); planes.clear(); beams.clear(); air_t = 0.0; rail_cd = 0.0; shake_amp = 0.0; shake_t = 0.0; if cam: cam.offset = Vector2.ZERO
 	stats = {"peak": 0.0, "maxtroops": 0.0, "elims": 0, "conq": 0, "peak_tiles": 0}
 	attacks.clear()
