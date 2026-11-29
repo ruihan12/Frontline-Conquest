@@ -120,6 +120,29 @@ static func font(weight: float = 500.0, spacing: int = 0, tabular: bool = false)
 		_fonts[key] = f
 	return f
 
+## Font sizes map text is rasterised at (px). Every size a font draws at keeps its own glyph atlas textures, and map
+## text (names, gold pops, structure levels) follows zoom and land smoothly, so drawing at the exact size filled the
+## font cache with every size from 1 px up: an iPad 10 ran out of memory (texture memory 62 to 270 MB in about 6
+## minutes on World; a pinch-zoom sweep on desktop reached 2.2 GB). Map text is drawn at the nearest size here and
+## scaled to its exact size; above 100 px it is drawn at 100 and scaled up, as upstream (Roblox TextSize caps at 100
+## and a UIScale takes the rest).
+const RASTER_PX: Array[int] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 22, 24, 26, 29,
+	32, 35, 38, 42, 46, 51, 56, 62, 68, 75, 83, 91, 100]
+
+## The size text of `px` pixels is rasterised at: below 20 px the rounded size (as before), above it the nearest
+## RASTER_PX entry by ratio, at most 100.
+static func raster_px(px: float) -> int:
+	if px < 19.5:
+		return maxi(1, int(round(px)))
+	var best := RASTER_PX[0]
+	var bd := INF
+	for r: int in RASTER_PX:
+		var d := absf(log(px / float(r)))
+		if d < bd:
+			bd = d
+			best = r
+	return best
+
 # Line height in logical px of a label of font size `size` (Godot Label min height).
 static func line_height(size: float) -> int:
 	return ceili(size * ASCENT_EM - 1e-6) + ceili(size * (LINE_EM - ASCENT_EM) - 1e-6)

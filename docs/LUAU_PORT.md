@@ -1017,6 +1017,18 @@ AdminConsole.check got an empty string and refused every token, key or not (chec
 load it, the new one loads it). Both presets now list net/admin_pub.pem. tests/test_console_keys.gd checks the key
 loads and that both presets export it (fails 2 without the fix). Hash unchanged.
 
+iPad OOM from the font cache (owner report Nov 29 2026: "iPad got OOM'd", World solo, the memory readout showed
+texture memory 62 MB on the title and 270 MB at 5:43 in the match). Godot keeps glyph atlas textures per font size,
+and the map's name labels (client/map/name_layer.gd), gold pops (fx_layer.gd) and structure levels
+(structure_layer.gd) drew at sizes that follow zoom and land continuously, so every size from 1 px up got its own
+atlases and none were freed. On desktop (opengl3 under xvfb) a World match went 65 to 205 MB in 3800 ticks without
+zooming, and 61 MB to 2.2 GB with a pinch-zoom sweep (x0.25 to x4). Now that text is rasterised at
+UITheme.raster_px(px) (the rounded size below 20 px as before, then a ladder 20, 22, 24, 26, 29 ... 91, 100 with
+steps under 6 percent, at most 100 px as upstream's Roblox TextSize cap with a UIScale for the rest) and drawn
+scaled to its exact size with draw_set_transform. The same zoom sweep levels off at about 169 MB (48 sizes at the
+labels' weight instead of 251 after 600 frames headless). Screenshots at four zooms look the same. Tests:
+tests/test_font_cache.gd (new, in VERIFY). Hash unchanged (drawing only).
+
 ## Results
 
 | step | commit | parity | hash (seed 5516, 6000 ticks) | perf AVG ms/tick (seed 12345) | tests |
@@ -1068,6 +1080,7 @@ loads and that both presets export it (fails 2 without the fix). Hash unchanged.
 | Starting a match from the title stops the title sim | see git log | 472/0/8 (480) | 3683567526 both paths | 11.76 / 11.84 | same + attract_load pass both paths |
 | map geography fixes: Suez, Panama, Hainan, Hawaii (owner custom) | see git log | 474/0/9 (483) | 311663041 both paths, whole and sliced (World changed) | 11.03 / 11.98 | same + mapfix pass |
 | Hawaii on World at x1.25, all six islands (owner pick) | see git log | 475/0/9 (484) | 2735449700 both paths, whole and sliced | 12.39 / 11.71 | same + mapfix 69/69, upstream_maps, world_frames pass |
+| map text at a fixed size ladder (iPad font cache OOM) | see git log | 475/0/9 (484) | 2735449700 both paths | 11.89 / 12.35 (drawing only) | same + font_cache 9/9 |
 
 ## Customs touched per step
 

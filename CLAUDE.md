@@ -122,6 +122,7 @@ World Control bar = tiles / (contestable - fallout), win at 95% with fallout cou
 - Every Web release zip must include release/serve.py and release/serve.bat (owner's rule): copy both next to index.html before zipping.
 - Push to GitHub after every large update (feature, fix batch, or release build), on the current working branch only. Never push to `vanilla` or force-push without the owner saying so. Verify with `git ls-remote origin <branch>` == HEAD.
 - Keep the vanilla customs list above as the only deviations from upstream.
+- Map text (names, troop lines, gold pops, structure levels) is drawn at UITheme.raster_px sizes and scaled with draw_set_transform, never at a size that follows zoom or land directly: every font size keeps its own glyph textures, and continuous sizes ran an iPad 10 out of memory (2026-11-29). tests/test_font_cache.gd checks it.
 - Sim changes on luau-sim: change the Luau module and its GDScript fallback the same way (sim/*.gd facade, luau/sim/Core).
   tests/test_luau_* play the seeded match on both paths and must stay identical tick for tick; tests/sim_hash.gd
   (whole and `-- --sliced`) must stay owner=2735449700 (since the map fixes with Hawaii x1.25, 2026-11-29; 311663041 with Hawaii x2.25, 3683567526 before) unless the owner approves a gameplay change. Mark customs

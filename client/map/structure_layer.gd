@@ -212,13 +212,18 @@ func _draw_inner(ci: CanvasItem) -> void:
 			var lv := int(st.get("level", 1))
 			if lv >= 2:
 				# a label box 0.6 plate sizes tall whose bottom sits 0.1 plate sizes below the plate's top
-				var fs := maxi(6, int(px * 0.6 * 0.8))
+				# (rasterised at UITheme.raster_px and drawn scaled: every exact size kept its own glyph textures)
+				var lpx := float(maxi(6, int(px * 0.6 * 0.8)))
+				var fs := UITheme.raster_px(lpx)
+				var sk := lpx / float(fs)
 				var txt := str(lv) if lv < 100 else "99+"
 				var tw := _font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 				var bottom := c.y - px * 0.5 + px * 0.1
-				var pos := Vector2(c.x - tw * 0.5, bottom - _font.get_descent(fs))
+				var pos := Vector2(c.x / sk - tw * 0.5, bottom / sk - _font.get_descent(fs))
+				ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2(sk, sk))
 				ci.draw_string_outline(_font, pos, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 3, Color.BLACK)
 				ci.draw_string(_font, pos, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color.WHITE)
+				ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		var pr := progress(st, tick)
 		var w := BAR_W * ppt
 		if pr >= 0.0 and w >= BAR_MIN_PX:

@@ -537,10 +537,13 @@ func _draw_body() -> void:
 		var fill := Color(shade, shade, shade)
 		var col: Color = st.owner_color(id)
 		var px := floorf(line_px * 2.0 + 0.5) / 2.0
-		var fs := maxi(1, int(round(px)))
-		var tfs := maxi(1, int(round(px * TROOP_SIZE_MULT)))
-		var stroke := maxi(1, int(round(maxf(1.0, px * OUTLINE_K) * 2.0)))
-		var tstroke := maxi(1, int(round(maxf(1.0, px * OUTLINE_K * TROOP_SIZE_MULT) * 2.0)))
+		# rasterised at a fixed size (UITheme.raster_px), drawn scaled by sk to the exact size
+		var fs := UITheme.raster_px(px)
+		var sk := px / float(fs)
+		var rpx := float(fs)
+		var tfs := maxi(1, int(round(rpx * TROOP_SIZE_MULT)))
+		var stroke := maxi(1, int(round(maxf(1.0, rpx * OUTLINE_K) * 2.0)))
+		var tstroke := maxi(1, int(round(maxf(1.0, rpx * OUTLINE_K * TROOP_SIZE_MULT) * 2.0)))
 		var top := roundf(sp.y - px * 0.5)
 		# Text metrics are cached on the plate: they only change with the text or the font size, and the
 		# shaping calls were most of this layer's per-frame cost.
@@ -562,10 +565,10 @@ func _draw_body() -> void:
 			p.c_tw = _font.get_string_size(tt, HORIZONTAL_ALIGNMENT_LEFT, -1, tfs).x
 			p.c_tasc = _font.get_ascent(tfs)
 			p.c_th = _font.get_height(tfs)
-		var nw: float = p.c_nw
-		var asc: float = p.c_asc
-		var nh: float = p.c_nh
-		var tw: float = p.c_tw
+		var nw: float = p.c_nw * sk
+		var asc: float = p.c_asc * sk
+		var nh: float = p.c_nh * sk
+		var tw: float = p.c_tw * sk
 		# the flag left of the name (upstream: TextSize caps at 100 and a UIScale takes the rest)
 		var ftex: Texture2D = CosmeticsRules.flag_texture(str(o.get("cflag", ""))) if o != null else null
 		var fbw := 0.0
@@ -587,13 +590,20 @@ func _draw_body() -> void:
 			var dh := tex_sz.y * fit
 			draw_texture_rect(ftex, Rect2(lx + (fbw - dw) * 0.5, top + (nh - dh) * 0.5, dw, dh), false)
 		var np := Vector2(lx + fbw + gap, top + asc)
+		var tp := Vector2(roundf(sp.x - tw * 0.5), top + nh + float(p.c_tasc) * sk)
+		var scaled := absf(sk - 1.0) > 0.0001
+		if scaled:
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2(sk, sk))
+			np /= sk
+			tp /= sk
 		draw_string_outline(_font, np, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, stroke, col)
 		draw_string(_font, np, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, fill)
-		var tp := Vector2(roundf(sp.x - tw * 0.5), top + nh + float(p.c_tasc))
 		draw_string_outline(_font, tp, tt, HORIZONTAL_ALIGNMENT_LEFT, -1, tfs, tstroke, col)
 		draw_string(_font, tp, tt, HORIZONTAL_ALIGNMENT_LEFT, -1, tfs, fill)
+		if scaled:
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		var w := maxf(lw, tw)
-		p.rect = Rect2(sp.x - w * 0.5, top, w, nh + float(p.c_th))
+		p.rect = Rect2(sp.x - w * 0.5, top, w, nh + float(p.c_th) * sk)
 		if id == crown_owner and _status != null:
 			var icon := maxf(line_px * 1.1, CROWN_MIN_PX)
 			var src := Rect2(STATUS_PAD, STATUS_PAD, STATUS_CELL - 2 * STATUS_PAD, STATUS_CELL - 2 * STATUS_PAD)
