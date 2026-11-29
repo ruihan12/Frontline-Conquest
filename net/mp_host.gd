@@ -37,16 +37,17 @@ const S_GO := 14     # var {key, ranked}: the party leader chose a match, everyo
 const S_NOTICE := 15 # var {text}
 const C_INTENT := 2
 const C_VOTE := 4    # var {vote: bool}: wants the waiting match to start now
-const S_LOBBY := 16  # var {on, left, players, max, votes, need, voted, names, team, total}: the waiting room
+const S_LOBBY := 16  # var {on, left, players, max, votes, need, voted, names, team, total, vote_min, waiting}: the waiting room
 # Waiting room (upstream MatchServer: lobby, then a shared spawn phase): LOBBY_SECS from the first player in; two thirds
-# of the waiting players voting (at least VOTE_MIN of them, or one after VOTE_SOLO_AFTER alone) starts it in VOTE_START_SECS;
+# of the waiting players voting (at least VOTE_MIN of them) starts it in VOTE_START_SECS;
 # joins close JOIN_CLOSE_SECS before the start; then everyone picks a start within SPAWN_SECS (nobody who didn't gets one
 # chosen for them).
+# CUSTOM: (owner 2026-11-29 "Should be at least 2 people for matches") the countdown holds while fewer than VOTE_MIN
+# players are in, and upstream's solo vote (one player alone for 30 s could start it) is gone.
 const LOBBY_SECS := 60.0
 const VOTE_SHARE := 2.0 / 3.0
 const VOTE_START_SECS := 10.0
 const VOTE_MIN := 2
-const VOTE_SOLO_AFTER := 30.0
 const JOIN_CLOSE_SECS := 6.0
 const SPAWN_SECS := 20.0
 
@@ -75,7 +76,6 @@ var lobby_secs := LOBBY_SECS  # FRONTLINE_LOBBY_SECS
 var lobby_left := LOBBY_SECS
 var _votes := {}             # peer -> true
 var _vote_locked := false
-var _alone := 0.0
 var _lobby_sent := 0.0
 var team_expected := 0       # the roster size; the teams are made when this many have joined (or after TEAM_WAIT_SECS)
 var teams_ready := false
@@ -133,7 +133,6 @@ func start_match(map_tab: int, map_i: int, bots: int, diff := 1) -> void:
 	lobby_left = lobby_secs
 	_votes.clear()
 	_vote_locked = false
-	_alone = 0.0
 	# reserve a nation slot for every person that may join, so every viewer's nation list is complete from the start
 	slots = [int(g.PLAYER)]
 	for _i in range(1, max_humans):
@@ -860,20 +859,23 @@ func _check_votes() -> void:
 	if _vote_locked or not lobby:
 		return
 	var c := _vote_counts()
-	var min_players := 1 if _alone >= VOTE_SOLO_AFTER else VOTE_MIN
-	if int(c[2]) >= min_players and int(c[0]) >= int(c[1]):
+	if int(c[2]) >= VOTE_MIN and int(c[0]) >= int(c[1]):
 		_vote_locked = true  # later joiners or changed votes don't cancel it
 		lobby_left = minf(lobby_left, VOTE_START_SECS)
 
 
 func _lobby_frame(dt: float) -> void:
 	var c := _vote_counts()
-	if int(c[2]) == 0:
-		lobby_left = lobby_secs  # the countdown starts when the first player is in
+	if int(c[2]) < VOTE_MIN:
+		# CUSTOM: the countdown starts when the second player is in (upstream: the first) and starts over if they leave
+		lobby_left = lobby_secs
 		_vote_locked = false
-		_alone = 0.0
+		if int(c[2]) > 0:
+			_lobby_sent += dt
+			if _lobby_sent >= 0.5:
+				_lobby_sent = 0.0
+				_send_lobby_all()
 		return
-	_alone = _alone + dt if int(c[2]) == 1 else 0.0
 	lobby_left -= dt
 	_check_votes()
 	if peers.size() >= max_humans:
@@ -909,7 +911,7 @@ func _lobby_dict(peer: int) -> Dictionary:
 			names.append(str(p.name))
 	return {"on": lobby, "left": maxf(0.0, lobby_left), "players": int(c[2]), "max": max_humans, "votes": int(c[0]), "need": int(c[1]),
 		"voted": _votes.has(peer), "names": names, "team": team_game, "teams": team_config,
-		"total": lobby_secs, "vote_min": 1 if _alone >= VOTE_SOLO_AFTER else VOTE_MIN, "spawn": SPAWN_SECS}
+		"total": lobby_secs, "vote_min": VOTE_MIN, "waiting": int(c[2]) < VOTE_MIN, "spawn": SPAWN_SECS}
 
 
 func _send_lobby(peer: int) -> void:

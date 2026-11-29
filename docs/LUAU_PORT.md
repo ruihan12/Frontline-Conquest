@@ -1029,6 +1029,14 @@ scaled to its exact size with draw_set_transform. The same zoom sweep levels off
 labels' weight instead of 251 after 600 frames headless). Screenshots at four zooms look the same. Tests:
 tests/test_font_cache.gd (new, in VERIFY). Hash unchanged (drawing only).
 
+Public matches need two players (owner custom Nov 29 2026, "Should be at least 2 people for matches", his photo:
+World, 1/8 players, 0:04 left, vote 0/1). Upstream's MatchServer starts the 60 s countdown at the first player and
+lets one player alone for 30 s vote to start, so a lone player got a match with bots only. Now the countdown holds at
+LOBBY_SECS (and starts over) while fewer than two players are in, the waiting room says "Waiting for another
+player" with no clock, and the solo vote is gone (vote_min is always 2). net/mp_host.gd and client/ui/waiting_room.gd
+(`# CUSTOM:`); tests/test_net_lobby.gd checks 100 s alone holds, the waiting flag, that her lone vote does nothing,
+and that a second join starts it. Sim untouched (hash unchanged).
+
 ## Results
 
 | step | commit | parity | hash (seed 5516, 6000 ticks) | perf AVG ms/tick (seed 12345) | tests |
@@ -1084,6 +1092,8 @@ tests/test_font_cache.gd (new, in VERIFY). Hash unchanged (drawing only).
 
 ## Customs touched per step
 
+- Two-player minimum: new owner custom (CLAUDE.md Direction): the public waiting room holds until two players are
+  in, no solo vote (net/mp_host.gd, client/ui/waiting_room.gd). No gameplay number changed.
 - Map geography fixes: new owner custom (CLAUDE.md Direction): the upstream maps' Suez / Panama / Hainan / Hawaii edits
   (tools/mapfix.py, maps/upstream/<id>.json mapfix). No gameplay number changed.
 - Didier maps removed: Others tab (131 to 129 maps).

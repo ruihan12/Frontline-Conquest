@@ -15,6 +15,7 @@ var _count: Label
 var _bar: FillBar
 var _who: Label
 var _vote: Button
+var _head: Label
 var _leave: Button
 var _accum := 0.0
 
@@ -43,9 +44,9 @@ func _init(c: UICtx, game) -> void:
 	head.add_child(_title)
 	v.add_child(head)
 	var row := T.hbox(10)
-	var l := T.label("Match starts in", 15, 500, T.TEXT_2)
-	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(l)
+	_head = T.label("Match starts in", 15, 500, T.TEXT_2)
+	_head.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(_head)
 	_count = T.label("1:00", 28, 800, T.AMBER)
 	row.add_child(_count)
 	v.add_child(row)
@@ -86,9 +87,14 @@ func refresh() -> void:
 	var lb := _lobby()
 	var left := maxf(0.0, float(lb.get("left", 0.0)))
 	var secs := int(ceil(left))
+	# CUSTOM: (owner 2026-11-29 "Should be at least 2 people for matches") the server holds the countdown until a
+	# second player is in (net/mp_host.gd _lobby_frame)
+	var waiting := bool(lb.get("waiting", false))
+	_head.text = "Waiting for another player" if waiting else "Match starts in"
+	_count.visible = not waiting
 	_count.text = "%d:%02d" % [secs / 60, secs % 60]
 	_count.add_theme_color_override("font_color", UITheme.RED if left <= 5.0 else UITheme.AMBER)
-	_bar.set_target(clampf(1.0 - left / maxf(1.0, float(lb.get("total", LOBBY_SECS))), 0.0, 1.0), true)
+	_bar.set_target(0.0 if waiting else clampf(1.0 - left / maxf(1.0, float(lb.get("total", LOBBY_SECS))), 0.0, 1.0), true)
 	var kind := "TEAM GAME" if bool(lb.get("team", false)) else "PUBLIC MATCH"
 	var tm := str(lb.get("teams", ""))
 	if kind == "TEAM GAME" and tm != "":

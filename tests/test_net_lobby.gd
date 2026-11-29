@@ -29,7 +29,18 @@ func _init() -> void:
 	_ok(is_equal_approx(host.lobby_left, Host.LOBBY_SECS), "the countdown waits for the first player")
 	ca.join("Alice")
 	_ok(ha.m.net_lobby.get("on", false) and int(ha.m.net_lobby.players) == 1, "Alice is told the room is open (1 player)")
+	# CUSTOM (owner 2026-11-29 "Should be at least 2 people for matches"): alone, the countdown holds, the room says it
+	# is waiting, and no solo vote opens up however long she waits (upstream let one player start after 30 s)
+	for i in 20:
+		host.frame(5.0)
+	_ok(host.lobby and is_equal_approx(host.lobby_left, Host.LOBBY_SECS), "alone for 100 s: the countdown holds (%.1f s left)" % host.lobby_left)
+	_ok(bool(ha.m.net_lobby.get("waiting", false)) and int(ha.m.net_lobby.get("vote_min", 0)) == 2, "Alice is told it waits for another player, vote needs 2")
+	ca.send_vote(true)
+	host.frame(Host.LOBBY_SECS + 5.0)
+	_ok(host.lobby and is_equal_approx(host.lobby_left, Host.LOBBY_SECS), "her vote alone does not start it")
+	ca.send_vote(false)
 	cb.join("Bob")
+	_ok(not bool(ha.m.net_lobby.get("waiting", true)), "a second player in: no longer waiting")
 	_ok(int(ha.m.net_lobby.players) == 2 and int(hb.m.net_lobby.players) == 2, "both see 2 players")
 	_ok(ha.m.in_waiting_room() and host.apply_intent(1, {"type": "spawn", "tile": 5}) == false, "no spawn in the waiting room")
 	host.frame(10.0)
