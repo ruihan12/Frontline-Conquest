@@ -1028,6 +1028,15 @@ func unlocked(id: String) -> bool:
 func kind_locked(k: int) -> String:
 	return ""  # forward declaration; implemented in game/ui_build.gd
 
+func unlocked_for(o: int, id: String) -> bool:
+	return false  # forward declaration; implemented in game/ui_build.gd
+
+func kind_locked_for(o: int, k: int) -> String:
+	return ""  # forward declaration; implemented in game/ui_build.gd
+
+func rapid_reload(o: int) -> bool:
+	return false  # forward declaration; implemented in game/ui_build.gd
+
 func _draw_meta_fx(z: float) -> void:
 	pass  # forward declaration; implemented in game/strikes.gd
 

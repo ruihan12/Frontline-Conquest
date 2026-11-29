@@ -80,5 +80,11 @@ Account API contract (VM side): /home/opc/frontline-server/API.md and schema.sql
 - Boats and traders: the route travels once per viewer, then only {uid, d, a, o, troops, _l} (net/rep.gd ROUTE_LITE).
   Old viewers that don't know "_l" would drop their routes: server and client must be the same build.
 - Sounds and notes for each person via S_EVENT "sfx" / "note" (game/state.gd sfx_to, net/mp_host.gd emit_sound).
-- Gaps: Luau-path warship shot sounds are still nation 1's only; text-only notes (no event) reach nation 1's person only.
+- Notes go to the person they concern, named from their side (game/state.gd notify_to, _nname_to, notify_each; net/mp_host.gd emit_note).
+- Warship shots, losses and their notes reach every owner on both sim paths (SimWarships.luau hdr offset 88 lists the human seats).
+- Arsenal unlocks per seat: the viewer sends its unlocked list on join (C_JOIN "unlocked"), the host keeps known ids only
+  (mp_host.gd clean_unlocked) in nations[id].unlocked, build_req refuses locked kinds, Rapid Reload works per seat
+  (ui_build.gd unlocked_for, rapid_reload; SimArsenal.luau hdr offset 32). The list is still the person's own claim
+  until the server-held star wallet exists.
+- Gaps: donation cooldowns are nation 1's only.
 - tests/test_net_public.gd covers all of the above on a dedicated server with three players.

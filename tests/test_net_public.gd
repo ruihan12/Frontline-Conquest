@@ -73,6 +73,7 @@ func _init() -> void:
 	host.lobby_enabled = false
 	host.start_match(0, 0, 8, 1)
 	_ok(not host.host_is_player, "dedicated server: nation 1 is a remote person")
+	vs[0].m.save["unlocked"] = ["mega", "reinf", "reload", "art", "no_such_item"]  # P1 owns Rapid Reload and Artillery
 	for i in 3:
 		var pid := i + 1
 		var c := Client.new(vs[i].m, func(pkt: PackedByteArray) -> void: host.on_message(pid, pkt))
@@ -276,6 +277,25 @@ func _init() -> void:
 			for e in events[k]:
 				if str(e.get("type", "")) == "sfx" and str(e.get("key", "")) == "warship_shot": shot[k] = true
 		_ok(shot[2] and shot[3], "both warship owners hear the shots (P2 %s, P3 %s; Luau ticks %d)" % [shot[2], shot[3], hs.m.sim_ws.luau_calls - lc0])
+
+	# 9) each person's own Arsenal: P1 sent Rapid Reload and Artillery, P2 has the defaults
+	var ul1: Array = hs.m.nations[na].get("unlocked", [])
+	var ul2: Array = hs.m.nations[nb].get("unlocked", [])
+	_ok(ul1.has("reload") and ul1.has("art") and not ul1.has("no_such_item"), "the server keeps P1's own unlocks, known ids only (%s)" % str(ul1))
+	_ok(ul2.has("mega") and ul2.has("reinf") and not ul2.has("art"), "P2 has the starting unlocks (%s)" % str(ul2))
+	_ok(hs.m.build_req(10, _own_tile(hs.m, nb), nb).begins_with("Locked"), "the server refuses Artillery for P2")
+	_ok(not hs.m.build_req(10, _own_tile(hs.m, na), na).begins_with("Locked"), "and allows it for P1")
+	var art0 := _count(hs.m, nb, 10)
+	hs.m.nations[nb].gold = 1e12
+	clients[2].send_intent({"type": "build", "kind": "artillery", "tile": _own_tile(vs[1].m, 1)})
+	hs.step(2)
+	_ok(_count(hs.m, nb, 10) == art0, "a spoofed Artillery order from P2 builds nothing")
+	_ok(hs.m.rapid_reload(na) and not hs.m.rapid_reload(nb) and not hs.m.rapid_reload(nids[2]), "Rapid Reload for P1 only")
+	var fake1 := {"o": na, "k": 5, "tile": 0, "level": 1}
+	var fake2 := {"o": nb, "k": 5, "tile": 0, "level": 1}
+	_ok(hs.m.sim_ars.shot_stamp(fake1) < hs.m.sim_ars.shot_stamp(fake2), "P1's silo shot is stamped earlier (reloads faster)")
+	var t0: int = vs[0].m.sim_atk.tick
+	_ok(t0 >= 0 and not vs[0].m.unlocked_for(2, "reload"), "a viewer answers only for itself")
 
 	print("net public: %d failures" % fails)
 	print("NET_PUBLIC_TEST %s fails=%d" % ["PASS" if fails == 0 else "FAIL", fails])

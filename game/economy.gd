@@ -107,8 +107,8 @@ func build_req(k: int, tile: int, o := PLAYER) -> String:
 	if o == PLAYER and (god_mode or no_cd):
 		if tile >= 0 and k != 6 and not (k in NUKES or _is_strike_click(k, tile, o)) and owner_map[tile] != o: return "Must be on your own land"
 		return ""
-	# the Arsenal unlocks are this PC's save: they count for the person playing here, not for nation 1 of a server
-	if o == PLAYER and (net_host == null or net_remote or net_host.host_is_player) and kind_locked(k) != "": return "Locked: unlock it in the Arsenal"
+	# the Arsenal unlocks: this PC's save for the player here, each person's own list on a host (ui_build.gd unlocked_for)
+	if (o == PLAYER or is_net_human(o)) and kind_locked_for(o, k) != "": return "Locked: unlock it in the Arsenal"
 	if _is_strike_click(k, tile, o):
 		var lk := k
 		var have := false

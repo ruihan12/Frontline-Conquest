@@ -1054,6 +1054,22 @@ func kind_locked(k: int) -> String:
 		if it.k == k and not unlocked(it.id): return it.name
 	return ""
 
+## Arsenal item `id` for nation `o`: this PC's save for the player played here; on a host, a person's own list
+## (sent when they joined, net/mp_host.gd join), as for nation 1 of a dedicated server; never an AI's.
+func unlocked_for(o: int, id: String) -> bool:
+	if net_host != null and not net_remote and not (o == PLAYER and net_host.host_is_player):
+		return o > 0 and o < nations.size() and bool(nations[o].get("human", false)) and id in nations[o].get("unlocked", [])
+	return o == PLAYER and unlocked(id)
+
+func kind_locked_for(o: int, k: int) -> String:
+	for it in ARSENAL:
+		if it.k == k and not unlocked_for(o, it.id): return it.name
+	return ""
+
+## Rapid Reload: structures of nation `o` reload twice as fast (sim/arsenal.gd shot_stamp, _battery_gap, Luau hdr)
+func rapid_reload(o: int) -> bool:
+	return unlocked_for(o, "reload")
+
 func is_avail(k: int) -> bool:
 	if god_mode: return k != 9 or mirv_enabled
 	return (k != 9 or mirv_enabled) and kind_locked(k) == ""

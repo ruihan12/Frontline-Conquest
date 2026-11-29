@@ -186,6 +186,25 @@ func _admit_party(key: String) -> bool:
 
 
 ## A person arrives. Returns their nation id or -1 (full / match over).
+## Arsenal unlocks a joining person sent (C_JOIN "unlocked"), until join() gives them a nation.
+var pending_unlocked := {}
+
+
+## The Arsenal ids a person says they own: known ids only, plus the two every save starts with. Their own browser
+## save or account copy says so; the server has no wallet of its own yet, so this is their word for it.
+func clean_unlocked(v) -> Array:
+	var out: Array = ["mega", "reinf"]
+	if v is Array and v.size() <= 32:
+		for id in v:
+			var s := str(id)
+			if s in out: continue
+			for it in g.ARSENAL:
+				if str(it.id) == s:
+					out.append(s)
+					break
+	return out
+
+
 func join(peer: int, pname: String, account = 0, flag := "") -> int:
 	if ended or peers.size() >= max_humans or peers.has(peer) or (team_game and teams_ready):
 		return -1
@@ -215,6 +234,8 @@ func join(peer: int, pname: String, account = 0, flag := "") -> int:
 		g.nations[nid].color = Color.from_hsv(g.rng.randf(), g.rng.randf_range(0.6, 0.85), g.rng.randf_range(0.85, 0.97))
 	g.nations[nid]["human"] = true
 	g.nations[nid]["cflag"] = flag if CosmeticsRules.is_flag(flag) else ""
+	g.nations[nid]["unlocked"] = pending_unlocked.get(peer, clean_unlocked(null))  # this person's Arsenal (game/ui_build.gd unlocked_for)
+	pending_unlocked.erase(peer)
 	g.nations[nid].ai = false
 	g._rebuild_kind_cache()
 	if not key.is_empty():
@@ -365,6 +386,7 @@ func _resume(peer: int, token: String) -> bool:
 func leave(peer: int) -> void:
 	_votes.erase(peer)
 	pending_party.erase(peer)
+	pending_unlocked.erase(peer)
 	team_groups.erase(peer)
 	if party_left.is_valid():
 		party_left.call(peer)
@@ -548,6 +570,7 @@ func on_message(peer: int, pkt: PackedByteArray) -> void:
 				if not _resume(peer, resume):
 					reject(peer, "resume_expired")
 				return
+			pending_unlocked[peer] = clean_unlocked(d.get("unlocked", null))
 			var pk := str(d.get("party", ""))
 			if pk != "" and party_valid.is_valid() and party_valid.call(pk):
 				pending_party[peer] = pk

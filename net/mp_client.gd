@@ -27,7 +27,11 @@ func _init(main, send_cb: Callable) -> void:
 
 func join(pname: String, token := "", party := "", mode := "") -> void:
 	my_name = pname
-	send.call(HostC._pack(HostC.C_JOIN, {"name": pname, "token": token, "party": party, "mode": mode, "flag": str(g.save.get("cosmetics", {}).get("flag", ""))}))
+	var unl: Array = []
+	for id in g.save.get("unlocked", []):
+		unl.append(str(id))
+	send.call(HostC._pack(HostC.C_JOIN, {"name": pname, "token": token, "party": party, "mode": mode, "flag": str(g.save.get("cosmetics", {}).get("flag", "")),
+		"unlocked": unl}))
 
 
 func resume() -> void:

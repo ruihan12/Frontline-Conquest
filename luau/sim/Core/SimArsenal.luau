@@ -94,6 +94,7 @@ local C = {
 	tick = 0,
 	player = 1,
 	rapid = false,
+	rapid_o = {} :: { [number]: boolean }, -- the other people of a hosted match with Rapid Reload (sim/arsenal.gd hdr)
 	r_wh = 0.0,
 	new_ms = {} :: { any },
 	gone_ms = {} :: { number },
@@ -276,6 +277,11 @@ local function stat(k: number, v: number)
 end
 
 -- ---------------------------------------------------------------- missile slots (shots queues)
+-- Rapid Reload for the owner `o`: the player's (this PC's), or a person's own in a hosted match
+local function rapid(o: number): boolean
+	return (o == C.player and C.rapid) or C.rapid_o[o] == true
+end
+
 local function reload_ticks(i: number): number
 	local sk = s_kind(i)
 	if sk < 0 then
@@ -291,7 +297,7 @@ end
 -- SimArsenal.shot_stamp: Rapid Reload records the shot as fired earlier
 local function shot_stamp(i: number): number
 	local t = now()
-	if O[i] == C.player and C.rapid then
+	if rapid(O[i]) then
 		local base = reload_ticks(i)
 		return t - (base - math.max(1, ceil(base * Rules.RAPID_RELOAD_MULT)))
 	end
@@ -392,7 +398,7 @@ end
 -- ---------------------------------------------------------------- artillery (SimArsenal battery)
 local function battery_gap(i: number): number
 	local gap = rng:randi_range(Rules.ARTILLERY_GAP_MIN, Rules.ARTILLERY_GAP_MAX)
-	if O[i] == C.player and C.rapid then
+	if rapid(O[i]) then
 		gap = math.max(1, ceil(gap * Rules.RAPID_RELOAD_MULT))
 	end
 	return gap
@@ -1501,6 +1507,12 @@ local function begin_call(rhi: number, rlo: number, hdr: buffer, rf: buffer, sna
 	C.player = readf64(hdr, 8)
 	C.rapid = readf64(hdr, 16) ~= 0
 	C.r_wh = readf64(hdr, 24)
+	table.clear(C.rapid_o)
+	if buffer.len(hdr) >= 40 then
+		for j = 0, readf64(hdr, 32) - 1 do
+			C.rapid_o[readf64(hdr, 40 + j * 8)] = true
+		end
+	end
 	for i, name in SimAttacks.RULE_FIELDS do
 		(R :: any)[name] = readf64(rf, (i - 1) * 8)
 	end
@@ -1699,7 +1711,7 @@ function M.world_lite(n: number, alive: buffer, kind: buffer, team_mode: boolean
 end
 
 -- One entry for every call from sim/arsenal.gd: op, the sim rng (two uint32 halves), hdr (f64: tick, PLAYER,
--- rapid reload on, warhead radius), the rules fields (SimAttacks.RULE_FIELDS order), the structure snapshot and
+-- rapid reload on, warhead radius, then the count and ids of the other nations with Rapid Reload), the rules fields (SimAttacks.RULE_FIELDS order), the structure snapshot and
 -- its EXT block, the missile / munition ids still in GDScript's lists, troop rules per nation (i32 triples id,
 -- kind, diff; empty when no warhead lands), then the op's arguments.
 function M.call(op: string, rhi: number, rlo: number, hdr: buffer, rf: buffer, snap: buffer, ext: buffer, rms: buffer,

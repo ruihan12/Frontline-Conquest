@@ -45,7 +45,7 @@ func reload_ticks(st) -> int:
 # SimArsenal.shot_stamp: Rapid Reload records the shot as fired earlier
 func shot_stamp(st) -> int:
 	var t := now()
-	if st.o == g.PLAYER and g.reload_mult() < 1.0:
+	if g.rapid_reload(st.o):
 		var base := reload_ticks(st)
 		return t - (base - maxi(1, ceili(base * SimRules.RAPID_RELOAD_MULT)))
 	return t
@@ -145,7 +145,7 @@ func _activate(st) -> void:
 # ---------------------------------------------------------------- artillery (SimArsenal battery)
 func _battery_gap(st) -> int:
 	var gap: int = g.rng.randi_range(SimRules.ARTILLERY_GAP_MIN, SimRules.ARTILLERY_GAP_MAX)
-	if st.o == g.PLAYER and g.reload_mult() < 1.0: gap = maxi(1, ceili(gap * SimRules.RAPID_RELOAD_MULT))
+	if g.rapid_reload(st.o): gap = maxi(1, ceili(gap * SimRules.RAPID_RELOAD_MULT))
 	return gap
 
 func battery_target(st) -> int:
@@ -779,7 +779,13 @@ func _lrun(lu: LuauLink, op: String, extra: Array, world: bool, warheads: bool) 
 		if lu.vm.call_fn(LMOD, "world", w) == null:
 			lu._fail(g, lu.vm.last_error)
 			return null
-	var hdr := PackedFloat64Array([t, g.PLAYER, 1.0 if g.reload_mult() < 1.0 else 0.0, g.nuke_outer(9, SimRules.N_WARHEAD)])
+	var hdr := PackedFloat64Array([t, g.PLAYER, 1.0 if g.rapid_reload(g.PLAYER) else 0.0, g.nuke_outer(9, SimRules.N_WARHEAD)])
+	var rapid_others: Array = []
+	for id in g.listeners():
+		if id != g.PLAYER and g.rapid_reload(id): rapid_others.append(id)
+	if not rapid_others.is_empty():
+		hdr.append(rapid_others.size())
+		for id in rapid_others: hdr.append(id)
 	var rf := PackedFloat64Array()
 	for k in SimAttacks.RULE_FIELDS: rf.append(float(R.get(k)))
 	var rg := LuauLink.rng_args(g)
