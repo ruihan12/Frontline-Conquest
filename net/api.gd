@@ -103,6 +103,16 @@ func put_progress(data: Dictionary) -> Dictionary:
 	return await _request(HTTPClient.METHOD_PUT, "/progress", true, {"data": data})
 
 
+## The account's server-held Stars and unlocks: {stars, unlocked, solo_left}.
+func get_wallet() -> Dictionary:
+	return await _request(HTTPClient.METHOD_GET, "/wallet", true)
+
+
+## One wallet operation ({op_id, op: "solo"|"buy"|"crates", ...}); answers the wallet plus {result}.
+func wallet_op(body: Dictionary) -> Dictionary:
+	return await _request(HTTPClient.METHOD_POST, "/wallet", true, body)
+
+
 func link_code() -> Dictionary:
 	return await _request(HTTPClient.METHOD_POST, "/mc/link-code", true)
 

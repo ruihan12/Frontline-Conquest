@@ -17,10 +17,27 @@ func unlock_arsenal_item(id: String) -> bool:
 			if id == "art" or id == "air": save.stars += 5000  # upstream: Artillery and Air Strike pay +5,000 free Stars with the unlock
 			save.unlocked.append(id)
 			write_save()
+			if progress_sync != null: progress_sync.wallet_op({"op": "buy", "id": id})  # the server checks the price
 			notify("%s unlocked in Shop!" % it.name, "good")
 			_refresh_arsenal()
 			return true
 	return false
+
+## The server's answer to a wallet operation (net/progress_sync.gd): say when it paid less or refused.
+func _on_wallet_result(r: Dictionary) -> void:
+	match str(r.get("op", "")):
+		"solo":
+			var got := int(r.get("credited", 0))
+			var asked := int(r.get("asked", 0))
+			if got < asked:
+				notify("Daily solo Star limit reached: +%s of %s Stars today (online matches still pay)" % [_fmt_int(got), _fmt_int(asked)], "info")
+		"buy":
+			if not bool(r.get("ok", false)):
+				notify("The server didn't confirm that unlock: your Stars were restored", "bad")
+		"crates":
+			if not bool(r.get("ok", false)):
+				notify("The server didn't confirm that crate payment", "bad")
+	_refresh_arsenal()
 
 func _build_arsenal() -> void:
 	pass

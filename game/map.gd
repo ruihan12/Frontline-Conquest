@@ -60,6 +60,7 @@ func _ready() -> void:
 		progress_sync = preload("res://net/progress_sync.gd").new()
 		add_child(progress_sync)
 		progress_sync.setup(self)
+		progress_sync.wallet_changed.connect(Callable(self, "_on_wallet_result"))  # game/shop.gd
 		progress_sync.pull.call_deferred()
 	RenderingServer.set_default_clear_color(Color(0.20, 0.42, 0.62))
 	if autoshot: Engine.time_scale = 4.0

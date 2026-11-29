@@ -4,13 +4,19 @@ extends Node
 # signed out) keep it in the local browser save only. The server's copy wins on login; a new account with nothing
 # stored yet starts from this browser's progress only if that progress is not another account's.
 # Local copy: user://save.json is still written, it is just a cache for a registered account.
+# Stars and Arsenal unlocks are the account server's (its wallet, server/accounts/accounts/wallet.py): they are not
+# pushed with the progress. Earning (solo, capped per UTC day), buying and opening crates send a wallet operation
+# (wallet_op); the local numbers change at once and the server's answer replaces them. Operations wait in
+# save.wallet_q until the server has answered, so a reload or a lost connection doesn't drop them.
 
 const API := preload("res://net/api.gd")
 const KEYS := ["stars", "cosmetics", "stats", "unlocked"]
+const PUSH_KEYS := ["cosmetics", "stats"]  # stars and unlocked belong to the server's wallet
 const PUSH_DELAY_S := 4.0
 const RETRY_S := 30.0
 
 signal applied
+signal wallet_changed(result: Dictionary)
 
 var g
 var api
@@ -20,6 +26,9 @@ var _busy := false
 var _pulling := false
 var _pulled := false  # this session's progress was loaded from the server (nothing is pushed before that)
 var _last_sent := ""
+var _op_busy := false
+var _op_wait := 0.0
+var _has_wallet := false  # the server answered with a wallet (an older server without one keeps the old behaviour)
 
 
 func setup(main, transport := Callable()) -> void:
@@ -40,7 +49,7 @@ func mark_dirty() -> void:
 
 func _payload() -> Dictionary:
 	var p := {}
-	for k in KEYS:
+	for k in (PUSH_KEYS if _has_wallet else KEYS):
 		if g.save.has(k):
 			p[k] = g.save[k]
 	return p
@@ -78,6 +87,78 @@ func _apply(d: Dictionary) -> void:
 		s["stats"] = d.stats
 
 
+## The server's wallet replaces the local Stars and unlocks, unless operations are still waiting to go (their answer
+## brings the newer wallet).
+func _apply_wallet(w) -> void:
+	if not (w is Dictionary) or not w.has("stars"):
+		return
+	_has_wallet = true
+	if not _queue().is_empty():
+		return
+	_apply({"stars": w.stars, "unlocked": w.get("unlocked", ["mega", "reinf"])})
+
+
+func _queue() -> Array:
+	if not (g.save.get("wallet_q") is Array):
+		g.save["wallet_q"] = []
+	return g.save.wallet_q
+
+
+## A registered account's Stars change: {"op": "solo", "stars": n} | {"op": "buy", "id": x} | {"op": "crates", "count": n}.
+## False for a guest (their Stars stay local) or before the account's progress was loaded.
+func wallet_op(op: Dictionary) -> bool:
+	if not active():
+		return false
+	var q := _queue()
+	if q.size() >= 64:
+		return false
+	var o := op.duplicate()
+	o["op_id"] = "%x-%x" % [Time.get_unix_time_from_system() * 1000.0, randi()]
+	q.append(o)
+	g.write_save_file()
+	_op_wait = 0.0
+	_send_ops()
+	return true
+
+
+func _send_ops() -> void:
+	if _op_busy or not active():
+		return
+	var q := _queue()
+	if q.is_empty():
+		return
+	_op_busy = true
+	var o: Dictionary = q[0]
+	var r: Dictionary = await api.wallet_op(o)
+	_op_busy = false
+	var status := int(r.get("status", 0))
+	if r.get("ok", false) or (status >= 400 and status < 500 and status != 401 and status != 429):
+		q.pop_front()  # answered (or refused for good: a bad request is not retried)
+		g.write_save_file()
+		var d = r.get("data", {})
+		if r.get("ok", false) and d is Dictionary:
+			_apply_wallet(d)
+			if d.get("result") is Dictionary:
+				wallet_changed.emit(d.result)
+			if q.is_empty():
+				applied.emit()
+		_send_ops()
+	else:
+		_op_wait = RETRY_S  # offline or busy: try again later
+		if status == 401:
+			api.clear_session()
+
+
+## Ask the server for the wallet again (after an online match the match server pays the Stars).
+func refresh_wallet() -> void:
+	if not active():
+		return
+	var r: Dictionary = await api.get_wallet()
+	if r.get("ok", false):
+		_apply_wallet(r.get("data", {}))
+		applied.emit()
+
+
 ## After startup or a login: the account's stored progress replaces this browser's. Offline: keep playing locally,
 ## nothing is pushed until a pull has worked.
 func pull() -> void:
@@ -98,12 +179,17 @@ func pull() -> void:
 		return
 	var name := str(me.data.get("username", ""))
 	var stored = got.data.get("data", {})
+	if got.data.get("wallet") is Dictionary:
+		_has_wallet = true
+	var owner := str(g.save.settings.get("progress_owner", ""))
+	if owner != "" and owner != name:
+		g.save["wallet_q"] = []  # another account's waiting operations never go out under this one
 	if stored is Dictionary and not (stored as Dictionary).is_empty():
 		_apply(stored)
 	else:
-		var owner := str(g.save.settings.get("progress_owner", ""))
 		if owner != "" and owner != name:
 			_reset_local()  # the progress here belongs to another account
+	_apply_wallet(got.data.get("wallet", null))
 	g.save.settings["progress_owner"] = name
 	g.write_save_file()
 	_pulled = true
@@ -111,6 +197,7 @@ func pull() -> void:
 	_dirty = true  # (sends the baseline when the server had nothing, and is a no-op when it matches)
 	_wait = 0.0
 	applied.emit()
+	_send_ops()  # operations left from an earlier session
 
 
 ## Signed out of an account: the progress goes back to a fresh guest's (it lives on the server).
@@ -118,6 +205,7 @@ func on_logout() -> void:
 	_pulled = false
 	_dirty = false
 	_last_sent = ""
+	g.save["wallet_q"] = []
 	if str(g.save.settings.get("progress_owner", "")) != "":
 		_reset_local()
 		g.save.settings.erase("progress_owner")
@@ -126,11 +214,17 @@ func on_logout() -> void:
 
 
 func flush() -> void:
+	if not _queue().is_empty() and not _op_busy:
+		await _send_ops()
 	if _dirty and _pulled and active() and not _busy:
 		await _push()
 
 
 func _process(dt: float) -> void:
+	if not _op_busy and _op_wait > 0.0:
+		_op_wait -= dt
+		if _op_wait <= 0.0:
+			_send_ops()
 	if not _dirty or not _pulled or _busy or api == null:
 		return
 	_wait -= dt

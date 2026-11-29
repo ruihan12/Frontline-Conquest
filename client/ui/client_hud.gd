@@ -286,7 +286,8 @@ func setup(main, layer: Node, at_index: int = -1) -> void:
 				coach.complete(id)
 			# (port) the tutorial's Stars go into this port's save
 			g.save.stars = int(g.save.get("stars", 0)) + Tutorial.STARS
-			g.write_save())
+			g.write_save()
+			if g.progress_sync != null: g.progress_sync.wallet_op({"op": "solo", "stars": Tutorial.STARS}))
 	_check_new_player("--tutorial" in OS.get_cmdline_user_args())
 	interact.target_card = target_card
 	interact.ui = self

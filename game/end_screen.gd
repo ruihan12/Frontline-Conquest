@@ -60,6 +60,10 @@ func show_end(win: bool) -> void:
 	var earned := match_stars(win)
 	save.stars += earned
 	write_save()
+	# a registered account's Stars are the server's: a solo match asks for them (25k per UTC day); in a match the
+	# server pays (net_hello.awards) it does that itself and the viewer reads the wallet again on S_RESULT
+	if progress_sync != null and earned > 0 and not (net_remote and bool(net_hello.get("awards", false))):
+		progress_sync.wallet_op({"op": "solo", "stars": earned})
 	var clean := 0
 	var mine := 0
 	for i in W * H:
