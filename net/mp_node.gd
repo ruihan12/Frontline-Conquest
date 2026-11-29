@@ -313,7 +313,7 @@ func _join_match(peer: int, data: Dictionary, display_name: String, account := 0
 				return
 			host.team_game = mode == "teams"
 			host.start_match(_last_args[0], _last_args[1], _last_args[2])
-	var nation: int = host.join(peer, display_name, account)
+	var nation: int = host.join(peer, display_name, account, str(data.get("flag", "")))
 	if nation >= 0:
 		_mode_locked = true
 	elif nation == -1:

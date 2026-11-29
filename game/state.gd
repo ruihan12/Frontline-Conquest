@@ -903,6 +903,19 @@ func _T(parent: Node, t: String, pos: Vector2, fs: int, col := TEXT, font: Font 
 func _head(parent: Node, t: String, pos: Vector2, fs := 12, col := MUTED, w := 0.0, align := HORIZONTAL_ALIGNMENT_LEFT) -> Label:
 	return null  # forward declaration; implemented in game/ui_build.gd
 
+## The flag (a crate flag item id) nation `o` wears beside its name, or "" (upstream: the match's cosmetics map,
+## state.cosmetics[o].flag). The local player's is the one equipped in the Locker (Session._apply_own_cosmetics);
+## another person's came with their join (net/mp_host.gd), a bot player's from CosmeticsRules.bot_flag.
+func flag_of(o: int) -> String:
+	if o <= 0 or o >= nations.size():
+		return ""
+	var fid := ""
+	if nations[o].has("cflag"):  # set by a join (net/mp_host.gd), the host's hello, or bot dressing
+		fid = str(nations[o].cflag)
+	elif o == PLAYER and not attract_building:
+		fid = str(save.get("cosmetics", {}).get("flag", ""))
+	return fid if CosmeticsRules.is_flag(fid) else ""
+
 ## The skin (a RWCosmetics.SKINS entry) equipped on nation `o`'s territory, or null. Local player only.
 func skin_of(o: int):
 	if o != PLAYER:

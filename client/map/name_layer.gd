@@ -12,8 +12,12 @@
 #   * style: fill black for humans, 0.3 grey nations, 0.4 grey tribes; outline in the owner's
 #     colour; a crown over the owner with the most land.
 #
-# Port differences: flags, faces and the HUMAN badge come from Roblox cosmetics and accounts and are
-# left out.
+#   * the name line is [flag] name: the owner's equipped flag (a Locker flag item, upstream's cosmetics
+#     map) left of the name, 3 px apart (x the plate's UIScale), about as tall as the capitals
+#     (max(4, round(ts * 0.78)), box 1.5 wide, its own aspect kept), centred on the line.
+#
+# Port differences: faces (Roblox head shots) and the HUMAN badge come from Roblox accounts and are
+# left out (owner 2026-11-29: flags only).
 class_name NameLayer
 extends Control
 
@@ -562,13 +566,33 @@ func _draw_body() -> void:
 		var asc: float = p.c_asc
 		var nh: float = p.c_nh
 		var tw: float = p.c_tw
-		var np := Vector2(roundf(sp.x - nw * 0.5), top + asc)
+		# the flag left of the name (upstream: TextSize caps at 100 and a UIScale takes the rest)
+		var ftex: Texture2D = CosmeticsRules.flag_texture(str(o.get("cflag", ""))) if o != null else null
+		var fbw := 0.0
+		var fbh := 0.0
+		var gap := 0.0
+		if ftex != null:
+			var tsz := minf(px, 100.0)
+			var sc := px / tsz
+			var fh_ts := maxf(4.0, roundf(tsz * 0.78))
+			fbh = fh_ts * sc
+			fbw = roundf(fh_ts * 1.5) * sc
+			gap = 3.0 * sc
+		var lw := fbw + gap + nw
+		var lx := roundf(sp.x - lw * 0.5)
+		if ftex != null:
+			var tex_sz := ftex.get_size()
+			var fit := minf(fbw / maxf(1.0, tex_sz.x), fbh / maxf(1.0, tex_sz.y))
+			var dw := tex_sz.x * fit
+			var dh := tex_sz.y * fit
+			draw_texture_rect(ftex, Rect2(lx + (fbw - dw) * 0.5, top + (nh - dh) * 0.5, dw, dh), false)
+		var np := Vector2(lx + fbw + gap, top + asc)
 		draw_string_outline(_font, np, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, stroke, col)
 		draw_string(_font, np, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, fill)
 		var tp := Vector2(roundf(sp.x - tw * 0.5), top + nh + float(p.c_tasc))
 		draw_string_outline(_font, tp, tt, HORIZONTAL_ALIGNMENT_LEFT, -1, tfs, tstroke, col)
 		draw_string(_font, tp, tt, HORIZONTAL_ALIGNMENT_LEFT, -1, tfs, fill)
-		var w := maxf(nw, tw)
+		var w := maxf(lw, tw)
 		p.rect = Rect2(sp.x - w * 0.5, top, w, nh + float(p.c_th))
 		if id == crown_owner and _status != null:
 			var icon := maxf(line_px * 1.1, CROWN_MIN_PX)

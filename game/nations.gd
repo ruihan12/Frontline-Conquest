@@ -183,6 +183,7 @@ func _start_game() -> void:
 			if bool(e[4]): nations[nid]["human"] = true
 			if bool(e[5]): nations[nid]["prot"] = true
 			nations[nid].alive = bool(e[6])
+			if e.size() > 7: nations[nid]["cflag"] = str(e[7])
 		shield_until.clear()
 	else:
 		_new_nation("You", pc, false)
@@ -420,6 +421,7 @@ func add_bot_player(display_name: String, smart: bool) -> int:
 	var col := Color.from_hsv(rng.randf(), rng.randf_range(0.55, 0.85), rng.randf_range(0.8, 0.95))
 	var id := _new_nation(display_name, col, true)
 	nations[id].bot = true
+	nations[id]["cflag"] = CosmeticsRules.bot_flag()
 	nations[id].skill = SMART_SKILL if smart else NOVICE_SKILL
 	nations[id].troops = start_troops_of(id)
 	var t := _random_start()

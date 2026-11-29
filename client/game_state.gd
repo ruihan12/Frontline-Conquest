@@ -216,6 +216,7 @@ func _fill(o: Dictionary, id: int) -> void:
 	o["team"] = int(n.get("team", 0)) if g.team_mode else 0
 	o["spawned"] = (g.state != "pick" or g.start_tile >= 0) if id == local_owner else true
 	o["flag"] = n.get("flag", "")
+	o["cflag"] = g.flag_of(id)  # the flag item worn beside the name (upstream cosmetics[o].flag)
 	o["traitor_until"] = int(g.traitor.get(id, 0))
 	# (the owner's capital, or the middle of its land: the spawn hint counts neighbours by it)
 	var land := maxf(1.0, float(n.get("land", 0)))

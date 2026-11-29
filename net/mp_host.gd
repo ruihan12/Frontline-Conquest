@@ -9,7 +9,7 @@
 #   S_STATE    var dict {tick, elapsed, state, deploy_t, peace, shields:{id:until}, tiles?}
 #   S_EVENT    var dict {text, kind}                        S_END    var dict {winner, ranks:[[id,land,alive],...]}
 # Client to server:
-#   C_JOIN     var dict {name}                              C_INTENT var dict (validated here, applied as the sender's nation)
+#   C_JOIN     var dict {name, flag}                        C_INTENT var dict (validated here, applied as the sender's nation)
 class_name MPHost
 extends RefCounted
 
@@ -28,7 +28,7 @@ const S_END := 8
 const S_TEAMS := 12  # var {names, config, me_team, teams: {id: team}} (ids in the receiver's space), once the teams are made
 const S_RESULT := 11  # var {placement, elo_before, elo_after, ranked}: this person's result, after the account service rated the match
 const S_REJECT := 10  # var {reason}: the join was refused (full, ranked match needs an account, bad session)
-const S_NATION_INFO := 9  # var [[id, name, #color, alive, human], ...] in the receiver's id space
+const S_NATION_INFO := 9  # var [[id, name, #color, alive, human, flag], ...] in the receiver's id space
 const TeamsC = preload("res://net/teams.gd")
 const C_JOIN := 1
 const C_PARTY := 3   # var {op, ...}: the party hub (net/party_service.gd)
@@ -186,7 +186,7 @@ func _admit_party(key: String) -> bool:
 
 
 ## A person arrives. Returns their nation id or -1 (full / match over).
-func join(peer: int, pname: String, account = 0) -> int:
+func join(peer: int, pname: String, account = 0, flag := "") -> int:
 	if ended or peers.size() >= max_humans or peers.has(peer) or (team_game and teams_ready):
 		return -1
 	if uses_lobby() and (not lobby or (lobby_left < JOIN_CLOSE_SECS and not peers.is_empty())):
@@ -214,6 +214,7 @@ func join(peer: int, pname: String, account = 0) -> int:
 	if nid != int(g.PLAYER):
 		g.nations[nid].color = Color.from_hsv(g.rng.randf(), g.rng.randf_range(0.6, 0.85), g.rng.randf_range(0.85, 0.97))
 	g.nations[nid]["human"] = true
+	g.nations[nid]["cflag"] = flag if CosmeticsRules.is_flag(flag) else ""
 	g.nations[nid].ai = false
 	g._rebuild_kind_cache()
 	if not key.is_empty():
@@ -240,7 +241,7 @@ func _broadcast_nation_info(new_peer: int) -> void:
 		if peer == new_peer:
 			continue
 		var my: int = peers[peer].nid
-		send.call(peer, _pack(S_NATION_INFO, [[NetRepC.swap_id(nid, my), str(n.name), "#" + Color(n.color).to_html(false), bool(n.alive), true]]))
+		send.call(peer, _pack(S_NATION_INFO, [[NetRepC.swap_id(nid, my), str(n.name), "#" + Color(n.color).to_html(false), bool(n.alive), true, g.flag_of(nid)]]))
 
 
 ## Events are small, server-originated and capped independently per recipient.
@@ -347,7 +348,7 @@ func _client_nations(my: int) -> Array:
 	for k in range(1, g.nations.size()):
 		var sid: int = NetRepC.swap_id(k, my)
 		var n: Dictionary = g.nations[sid]
-		out.append([str(n.name), "#" + Color(n.color).to_html(false), bool(n.get("ai", false)), bool(n.get("bot", false)), bool(n.get("human", false)), bool(n.get("prot", false)), bool(n.alive)])
+		out.append([str(n.name), "#" + Color(n.color).to_html(false), bool(n.get("ai", false)), bool(n.get("bot", false)), bool(n.get("human", false)), bool(n.get("prot", false)), bool(n.alive), g.flag_of(sid)])
 	return out
 
 
@@ -507,7 +508,7 @@ func on_message(peer: int, pkt: PackedByteArray) -> void:
 			if join_gate.is_valid():
 				join_gate.call(peer, d)
 			else:
-				join(peer, str(d.get("name", "")))
+				join(peer, str(d.get("name", "")), 0, str(d.get("flag", "")))
 		return
 	if t == C_VOTE:
 		if lobby and peers.has(peer) and d is Dictionary:
@@ -740,7 +741,7 @@ func make_teams() -> void:
 		for q in peers:
 			var my: int = peers[peer].nid
 			var nq: Dictionary = g.nations[peers[q].nid]
-			send.call(peer, _pack(S_NATION_INFO, [[NetRepC.swap_id(int(peers[q].nid), my), str(nq.name), "#" + Color(nq.color).to_html(false), bool(nq.alive), true]]))
+			send.call(peer, _pack(S_NATION_INFO, [[NetRepC.swap_id(int(peers[q].nid), my), str(nq.name), "#" + Color(nq.color).to_html(false), bool(nq.alive), true, g.flag_of(int(peers[q].nid))]]))
 
 
 func _send_teams(peer: int) -> void:

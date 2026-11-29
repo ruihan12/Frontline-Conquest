@@ -886,6 +886,22 @@ placements) from maps/upstream/world.tiles.bin; arsenal_demo.gd MAPS is the mani
 (assets/rw/arsenal/fx, renders, ui). The numbers drawn are upstream's (the x2.5 strike custom is not shown in
 them). The words' rise-in under the preview stays. Display only. tests/test_arsenal_demo.gd.
 
+### Flags beside names, as upstream (no head shots)
+
+Owner (Nov 28 2026): "flags and avatars next to player names like upstream"; Nov 29, asked how avatars should work
+with no Roblox ids here: "Flags only". Upstream keeps a cosmetics map per match (owner -> skin, flag, face) and
+NameLayer draws the name line as [flag][head] name, the Leaderboard row as rank, swatch, flag, head, name. This port
+draws the flag only. Whose flag: game/state.gd flag_of(o), the nation's "cflag" (the key "flag" already holds the
+map's country code), or for the local player the one equipped in the Locker (upstream Session._apply_own_cosmetics).
+Other people: the client sends its equipped flag with C_JOIN; the host keeps it on the joiner's nation (made-up ids
+are dropped) and sends it in the hello rows (8th field) and S_NATION_INFO (6th field); old peers without the field
+still work. Bot players: CosmeticsRules.bot_flag, upstream MatchServer._dress_bots BOT_FLAG_SHARE 0.08 of them, any
+flag item, on its own random generator so the match RNG and the hash never see it (bot skins, BOT_SKIN_SHARE 0.04,
+are not shown: the port draws skins for the local player only). Sizes are upstream's: on the map
+max(4, round(ts * 0.78)) tall, round(fh * 1.5) wide, aspect kept, 3 px from the name (all x the UIScale, ts =
+min(px, 100)), centred on the name line; in the leaderboard 18x12, fit, between the swatch and the name.
+Display only. tests/test_name_flags.gd.
+
 ## Results
 
 | step | commit | parity | hash (seed 5516, 6000 ticks) | perf AVG ms/tick (seed 12345) | tests |
@@ -929,6 +945,7 @@ them). The words' rise-in under the preview stays. Display only. tests/test_arse
 | win goal 95%, fallout counts (owner custom) | see git log | 470/0/7 (477) | 3683567526 (same) | 12.44 / 12.28 | same |
 | gold rate label as upstream | see git log | 470/0/7 (477) | 3683567526 (display only) | 12.70 / 12.03 | same + gold_rate 24/24 |
 | Arsenal previews as upstream ArsenalDemo | see git log | 470/0/7 (477) | 3683567526 (display only) | 12.46 / 12.84 | same + arsenal_demo 45/45 |
+| flags beside names as upstream (no head shots) | see git log | 470/0/7 (477) | 3683567526 (display only, bot flags on their own RNG) | 13.25 / 11.93 (other Godot runs in parallel) | same + name_flags 16/16 |
 
 ## Customs touched per step
 

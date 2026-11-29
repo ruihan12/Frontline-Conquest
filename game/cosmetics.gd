@@ -39,6 +39,47 @@ static func item(id: String):
 	return _items.get(id)
 
 
+static var _flag_tex := {}
+
+
+## A flag item's picture (assets/rw/flags/<code>.svg), or null when `id` is no flag.
+static func flag_texture(id: String) -> Texture2D:
+	if id == "":
+		return null
+	if not _flag_tex.has(id):
+		var it = item(id)
+		var path := "res://assets/rw/flags/%s.svg" % str(it.code) if it != null and it.kind == "flag" else ""
+		_flag_tex[id] = load(path) if path != "" and ResourceLoader.exists(path) else null
+	return _flag_tex[id]
+
+
+## Whether `id` is a flag item (what a player may wear beside their name).
+static func is_flag(id: String) -> bool:
+	var it = item(id)
+	return it != null and it.kind == "flag"
+
+
+## Upstream MatchServer.BOT_FLAG_SHARE: the share of bot players that wear a flag, like people do.
+const BOT_FLAG_SHARE := 0.08
+static var _dress_rng: RandomNumberGenerator = null
+
+
+## A flag for a bot player (upstream MatchServer._dress_bots: BOT_FLAG_SHARE of them, any flag), or "".
+## Its own generator: the match RNG (and the hash) never sees it.
+static func bot_flag() -> String:
+	if _dress_rng == null:
+		_dress_rng = RandomNumberGenerator.new()
+		_dress_rng.randomize()
+	_build()
+	var flags: Array = []
+	for it: Dictionary in _order:
+		if it.kind == "flag":
+			flags.append(it.id)
+	if flags.is_empty() or _dress_rng.randf() >= BOT_FLAG_SHARE:
+		return ""
+	return str(flags[_dress_rng.randi_range(0, flags.size() - 1)])
+
+
 static func rarity(id: String) -> Dictionary:
 	for r: Dictionary in RWCosmetics.RARITIES:
 		if r.id == id:

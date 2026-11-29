@@ -39,6 +39,8 @@ class Row:
 	var rank: Label
 	var sw: PanelContainer
 	var name_l: Label
+	var flag: TextureRect
+	var _flag_id := ""
 	var mark: TextureRect
 	var human: TextureRect
 	var land: Label
@@ -66,6 +68,15 @@ class Row:
 		sw = T.swatch(T.TEXT, 10.0, 3)
 		sw.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		h.add_child(sw)
+		# the owner's flag (a Locker flag item), when one is equipped (upstream 2026-10-22; no head shot here)
+		flag = TextureRect.new()
+		flag.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		flag.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		flag.custom_minimum_size = Vector2(18, 12)
+		flag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		flag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		flag.visible = false
+		h.add_child(flag)
 		name_l = T.label("", 13, 600)
 		name_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -115,6 +126,11 @@ class Row:
 		is_me = o.id == ctx.me()
 		rank.text = str(r)
 		T.set_swatch_color(sw, o.color)
+		var fid: String = str(o.get("cflag", ""))
+		if fid != _flag_id:
+			_flag_id = fid
+			flag.texture = CosmeticsRules.flag_texture(fid)
+			flag.visible = flag.texture != null
 		name_l.text = o.name
 		land.text = T.fmt_pct(s.land_share(o.id))
 		var formatted := T.fmt_troops(o.troops)

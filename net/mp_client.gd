@@ -27,7 +27,7 @@ func _init(main, send_cb: Callable) -> void:
 
 func join(pname: String, token := "", party := "", mode := "") -> void:
 	my_name = pname
-	send.call(HostC._pack(HostC.C_JOIN, {"name": pname, "token": token, "party": party, "mode": mode}))
+	send.call(HostC._pack(HostC.C_JOIN, {"name": pname, "token": token, "party": party, "mode": mode, "flag": str(g.save.get("cosmetics", {}).get("flag", ""))}))
 
 
 func resume() -> void:
@@ -138,6 +138,7 @@ func on_message(pkt: PackedByteArray) -> void:
 					g.nations[id].color = Color.html(str(e[2]))
 					g.nations[id].alive = bool(e[3])
 					if bool(e[4]): g.nations[id]["human"] = true
+					if e.size() > 5: g.nations[id]["cflag"] = str(e[5])
 			g._rebuild_kind_cache()
 		HostC.S_EVENT:
 			var event = bytes_to_var(body)
