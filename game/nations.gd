@@ -468,9 +468,9 @@ func add_bot_players(n: int, names: Array = []) -> Array:
 func shielded(id: int) -> bool:
 	return id > 0 and sim_atk != null and int(shield_until.get(id, 0)) > sim_atk.tick
 
-func shield_text(id: int) -> String:
+func shield_text(id: int, to := PLAYER) -> String:
 	var s := maxi(1, ceili((int(shield_until.get(id, 0)) - sim_atk.tick) / 10.0))
-	return "%s has a spawn shield for %d s" % [_nname(id), s]
+	return "%s has a spawn shield for %d s" % [_nname_to(id, to), s]
 
 # Start of play: every person gets a spawn shield, unless the match is solo.
 func begin_shields() -> void:

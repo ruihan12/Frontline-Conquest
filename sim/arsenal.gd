@@ -93,7 +93,7 @@ func damage_struct(st, dmg: int, by: int) -> void:
 	if int(st.get("level", 1)) <= 1:
 		g._struct_remove(st)
 		stats.struct_down += 1
-		if st.o == g.PLAYER: g.notify("%s destroyed your %s" % [g._nname(by), title], "bad")
+		g.notify_to(st.o, "%s destroyed your %s" % [g._nname_to(by, st.o), title], "bad")
 		return
 	st.level = int(st.level) - 1
 	st.hp = full
@@ -101,7 +101,7 @@ func damage_struct(st, dmg: int, by: int) -> void:
 	if st.k in [4, 5]:
 		var shots: Array = st.get("shots", [])
 		while shots.size() > int(st.level): shots.pop_back()
-	if st.o == g.PLAYER: g.notify("%s knocked your %s down to level %d" % [g._nname(by), title, st.level], "bad")
+	g.notify_to(st.o, "%s knocked your %s down to level %d" % [g._nname_to(by, st.o), title, st.level], "bad")
 
 # ---------------------------------------------------------------- per-tick driver
 func tick() -> void:
@@ -241,10 +241,10 @@ func launch_strike(o: int, nk: int, tile: int) -> bool:
 	if tile < 0 or tile >= g.owner_map.size(): return false
 	var tg: int = g.owner_map[tile]
 	if tg == o:
-		if o == g.PLAYER: g.notify("You can't strike your own land", "info")
+		g.notify_to(o, "You can't strike your own land", "info")
 		return false
 	if tg > 0 and g.allied(o, tg):
-		if o == g.PLAYER: g.notify("You can't strike an ally", "info")
+		g.notify_to(o, "You can't strike an ally", "info")
 		return false
 	var lk := 14 if nk == SimRules.N_AIRSTRIKE else 15
 	var reach := R.airfield_range() if nk == SimRules.N_AIRSTRIKE else 0.0
@@ -262,15 +262,14 @@ func launch_strike(o: int, nk: int, tile: int) -> bool:
 		if best == null or d < bd: best = st; bd = d
 	var what := "airfield" if lk == 14 else "railgun"
 	if best == null:
-		if o == g.PLAYER: g.notify(("That is out of your %s's reach" if out_of_reach else "No %s is ready") % what, "bad")
+		g.notify_to(o, ("That is out of your %s's reach" if out_of_reach else "No %s is ready") % what, "bad")
 		return false
 	if not free: fire_shot(best)
 	_spawn_munition(nk, o, best.tile, tile)
 	stats.strikes += 1
-	if o == g.PLAYER:
-		g.notify("%s on its way to %s" % ["Air Strike" if lk == 14 else "Railgun slug", g._nname(tg)], "info")
-	elif tg == g.PLAYER:
-		g.notify("%s from %s is inbound!" % ["An air strike" if lk == 14 else "A railgun slug", g._nname(o)], "bad")
+	g.notify_to(o, "%s on its way to %s" % ["Air Strike" if lk == 14 else "Railgun slug", g._nname_to(tg, o)], "info")
+	if tg > 0:
+		g.notify_to(tg, "%s from %s is inbound!" % ["An air strike" if lk == 14 else "A railgun slug", g._nname_to(o, tg)], "bad")
 	if lk == 15: g.beams.append({"a": tpos(best.tile, W), "b": tpos(tile, W), "t": 0.0})
 	return true
 
@@ -324,8 +323,8 @@ func strike(m: Dictionary) -> void:
 	var near: bool = g._world_on_screen(c * g.TS)
 	_impact_sfx(nk, near, mine, shooter, c * g.TS)
 	if nk != SimRules.N_SHELL:
-		if victim == g.PLAYER and shooter != g.PLAYER:
-			g.notify("%s from %s hit your land" % ["An air strike" if nk == SimRules.N_AIRSTRIKE else "A railgun slug", g._nname(shooter)], "bad")
+		if victim > 0 and victim != shooter:
+			g.notify_to(victim, "%s from %s hit your land" % ["An air strike" if nk == SimRules.N_AIRSTRIKE else "A railgun slug", g._nname_to(shooter, victim)], "bad")
 		if mine:
 			g._add_shake(1.2)
 
@@ -393,7 +392,7 @@ func nuke_blast(o: int, c: Vector2, r: float, nk: int) -> Dictionary:
 		if float(sdx * sdx + sdy * sdy) <= r2:
 			var so: int = st.o
 			g._struct_remove(st)
-			if so == g.PLAYER and o != g.PLAYER: g.notify("%s destroyed your %s" % [g._nname(o), g.build_data[st.k][1]], "bad")
+			if so != o: g.notify_to(so, "%s destroyed your %s" % [g._nname_to(o, so), g.build_data[st.k][1]], "bad")
 	var cc := Vector2(cx, cy)
 	for ws in g.warships.duplicate():
 		if ws.pos.distance_squared_to(cc) <= r2: SimWarships.erase_ref(g.warships, ws)
@@ -643,8 +642,8 @@ func sam_resolve(ms) -> bool:
 		g.sfx("sam_hit", 0.0, 0.04, g.PLAYER)
 	if int(ms.get("nk", 0)) != SimRules.N_WARHEAD:
 		var title: String = g.build_data[ms.k][1]
-		if st.o == g.PLAYER: g.notify("Your SAM shot down %s from %s" % [title, g._nname(ms.o)], "good")
-		elif ms.o == g.PLAYER: g.notify("Your %s was intercepted by %s" % [title, g._nname(st.o)], "bad")
+		g.notify_to(st.o, "Your SAM shot down %s from %s" % [title, g._nname_to(ms.o, st.o)], "good")
+		g.notify_to(ms.o, "Your %s was intercepted by %s" % [title, g._nname_to(st.o, ms.o)], "bad")
 	return true
 
 # ---------------------------------------------------------------- Step 5c: the arsenal in Luau
@@ -934,14 +933,13 @@ func on_luau_event(ev: PackedFloat64Array, k: int) -> void:
 			var so: int = st.o
 			g._struct_remove(st)
 			if int(ev[k + 3]) == 1:
-				if so == g.PLAYER: g.notify("%s destroyed your %s" % [g._nname(b), title], "bad")
-			elif so == g.PLAYER and b != g.PLAYER:
-				g.notify("%s destroyed your %s" % [g._nname(b), title], "bad")
+				g.notify_to(so, "%s destroyed your %s" % [g._nname_to(b, so), title], "bad")
+			elif b != so:
+				g.notify_to(so, "%s destroyed your %s" % [g._nname_to(b, so), title], "bad")
 		EV_STRUCT_DOWN:
 			var st: Dictionary = _snap[a]
 			g._sv += 1
-			if st.o == g.PLAYER:
-				g.notify("%s knocked your %s down to level %d" % [g._nname(b), g.build_data[st.k][1], int(ev[k + 3])], "bad")
+			g.notify_to(st.o, "%s knocked your %s down to level %d" % [g._nname_to(b, st.o), g.build_data[st.k][1], int(ev[k + 3])], "bad")
 		EV_BOATS_SCALE:
 			var f: float = ev[k + 2]
 			for bt in g.boats:
@@ -1016,8 +1014,8 @@ func _strike_fx(nk: int, to: int, shooter: int) -> void:
 	var near: bool = g._world_on_screen(c * g.TS)
 	_impact_sfx(nk, near, mine, shooter, c * g.TS)
 	if nk != SimRules.N_SHELL:
-		if victim == g.PLAYER and shooter != g.PLAYER:
-			g.notify("%s from %s hit your land" % ["An air strike" if nk == SimRules.N_AIRSTRIKE else "A railgun slug", g._nname(shooter)], "bad")
+		if victim > 0 and victim != shooter:
+			g.notify_to(victim, "%s from %s hit your land" % ["An air strike" if nk == SimRules.N_AIRSTRIKE else "A railgun slug", g._nname_to(shooter, victim)], "bad")
 		if mine:
 			g._add_shake(1.2)
 
@@ -1034,8 +1032,8 @@ func _sam_hit_fx(ms: Dictionary, sam_o: int) -> void:
 		g.sfx("sam_hit", 0.0, 0.04, g.PLAYER)
 	if int(ms.get("nk", 0)) != SimRules.N_WARHEAD:
 		var title: String = g.build_data[ms.k][1]
-		if sam_o == g.PLAYER: g.notify("Your SAM shot down %s from %s" % [title, g._nname(ms.o)], "good")
-		elif ms.o == g.PLAYER: g.notify("Your %s was intercepted by %s" % [title, g._nname(sam_o)], "bad")
+		g.notify_to(sam_o, "Your SAM shot down %s from %s" % [title, g._nname_to(ms.o, sam_o)], "good")
+		g.notify_to(ms.o, "Your %s was intercepted by %s" % [title, g._nname_to(sam_o, ms.o)], "bad")
 
 # game/nukes.gd _detonate_missile + detonate after the blast (effect, shake, viewer event, sound, notes)
 func _detonate_fx(ms: Dictionary, victim: int, tile: int) -> void:
@@ -1048,10 +1046,10 @@ func _detonate_fx(ms: Dictionary, victim: int, tile: int) -> void:
 	var P: int = g.PLAYER
 	var mine: bool = ms.o == P or g.owner_map[tile] == P or victim == P
 	g.sfx("hydrogen_hit" if ms.k in [8, 11] and nk != SimRules.N_WARHEAD else "atom_hit", 0.0 if mine else -8.0, 0.04, P if mine else ms.o, to * g.TS)
-	if victim > 0 and nk != SimRules.N_WARHEAD and victim == P and ms.o != P:
-		g.notify("A %s from %s hit your land" % [g.build_data[ms.k][1], g._nname(ms.o)], "bad")
-	if nk == SimRules.N_HYDROGEN and victim != P:
-		g.notify("Hydrogen bomb detonated over %s" % g._nname(victim), "info")
+	if victim > 0 and nk != SimRules.N_WARHEAD and victim != ms.o:
+		g.notify_to(victim, "A %s from %s hit your land" % [g.build_data[ms.k][1], g._nname_to(ms.o, victim)], "bad")
+	if nk == SimRules.N_HYDROGEN:
+		g.notify_each(func(r: int) -> String: return "Hydrogen bomb detonated over %s" % g._nname_to(victim, r), "info", [victim])
 
 ## sim tick through Luau; false when Luau is off (the GDScript tick runs)
 func _luau_tick() -> bool:

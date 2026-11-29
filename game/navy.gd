@@ -39,7 +39,7 @@ func spawn_warship(o: int, target_tile: int = -1) -> bool:
 		w_tile = wn; home_tile = pt.tile
 		break
 	if w_tile < 0:
-		if o == PLAYER and t_pos.x >= 0: notify("None of your ports reach that water", "bad")
+		if t_pos.x >= 0: notify_to(o, "None of your ports reach that water", "bad")
 		return false
 	var spawn_pos := Vector2(w_tile % W + 0.5, w_tile / W + 0.5)
 	var tgt_pos := t_pos if t_pos.x >= 0 else spawn_pos

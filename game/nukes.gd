@@ -170,24 +170,23 @@ func launch_nuke(o: int, k: int, tile: int) -> bool:
 	var nk: int = SimRules.NUKE_KIND_OF.get(k, SimRules.N_ATOM)
 	var victim: int = owner_map[tile]
 	if victim == o:
-		if o == PLAYER: notify("You can't nuke your own land", "info")
+		notify_to(o, "You can't nuke your own land", "info")
 		return false
 	if victim > 0 and allied(o, victim):
-		if o == PLAYER: notify("You can't nuke an ally", "info")
+		notify_to(o, "You can't nuke an ally", "info")
 		return false
 	if teammate_building_in_blast(o, k, tile):
-		if o == PLAYER:
-			notify("A teammate's building is too close", "info")
+		notify_to(o, "A teammate's building is too close", "info")
 		return false
 	var cost: float = nuke_cost(k, o)
 	var nm: String = build_data[k][1]
 	if nations[o].gold < cost:
-		if o == PLAYER: notify("Not enough gold for %s" % nm, "info")
+		notify_to(o, "Not enough gold for %s" % nm, "info")
 		return false
 	var tp := _tc(tile, W)
 	var silo := nearest_silo(o, tp)
 	if silo.is_empty():
-		if o == PLAYER: notify("No missile silo is ready", "info")
+		notify_to(o, "No missile silo is ready", "info")
 		return false
 	nations[o].gold -= cost
 	var icbm: bool = icbm_on(o)
@@ -213,12 +212,13 @@ func launch_nuke(o: int, k: int, tile: int) -> bool:
 	if victim > 0:
 		nations[victim]["grudge_" + str(o)] = sim_atk.tick + SimRules.NUKE_GRUDGE_TICKS
 		nations[victim]["attacked_tick"] = sim_atk.tick
-	if o == PLAYER: notify("%s launched at %s" % [nm, _nname(victim)], "info")
-	elif victim == PLAYER: notify("%s launched a %s at you!" % [_nname(o), nm], "bad")
-	elif nk != SimRules.N_ATOM: notify("%s launched a %s at %s" % [_nname(o), nm, _nname(victim)], "info")
+	notify_to(o, "%s launched at %s" % [nm, _nname_to(victim, o)], "info")
+	if victim > 0: notify_to(victim, "%s launched a %s at you!" % [_nname_to(o, victim), nm], "bad")
+	if nk != SimRules.N_ATOM: notify_each(func(r: int) -> String: return "%s launched a %s at %s" % [_nname_to(o, r), nm, _nname_to(victim, r)], "info", [o, victim])
 	if nk != SimRules.N_MIRV:
 		for ow in sim_ars.break_nuked_alliances(o, tp, float(ms.r), nk):
-			if ow == PLAYER or o == PLAYER: notify("The %s launch ended the alliance between %s and %s" % [nm, _nname(o), _nname(ow)], "bad")
+			for who in [o, ow]:
+				notify_to(who, "The %s launch ended the alliance between %s and %s" % [nm, _nname_to(o, who), _nname_to(ow, who)], "bad")
 	var lk := "mirv_launch" if k == 9 else ("hydrogen_launch" if k in [8, 11] else "atom_launch")
 	_viewer_event({"type": "nuke_launch", "actor": o, "target": victim, "kind": k}, [o, victim])
 	sfx(lk, 0.0 if o == PLAYER else -8.0, 0.04, o)
@@ -294,10 +294,10 @@ func _detonate_missile(ms) -> void:
 	var mine: bool = ms.o == PLAYER or owner_map[tile] == PLAYER or victim == PLAYER
 	# UIAdvisor.on_nuke_detonated: explosion SFX only when on screen or yours.
 	sfx("hydrogen_hit" if ms.k in [8, 11] and nk != SimRules.N_WARHEAD else "atom_hit", 0.0 if mine else -8.0, 0.04, PLAYER if mine else ms.o, to * TS)
-	if victim > 0 and nk != SimRules.N_WARHEAD and victim == PLAYER and ms.o != PLAYER:
-		notify("A %s from %s hit your land" % [build_data[ms.k][1], _nname(ms.o)], "bad")
-	if nk == SimRules.N_HYDROGEN and victim != PLAYER:
-		notify("Hydrogen bomb detonated over %s" % _nname(victim), "info")
+	if victim > 0 and nk != SimRules.N_WARHEAD and victim != ms.o:
+		notify_to(victim, "A %s from %s hit your land" % [build_data[ms.k][1], _nname_to(ms.o, victim)], "bad")
+	if nk == SimRules.N_HYDROGEN:
+		notify_each(func(r: int) -> String: return "Hydrogen bomb detonated over %s" % _nname_to(victim, r), "info", [victim])
 
 # ---------------------------------------------------------------- MIRV (SimNukes._split_mirv)
 # Up to MIRV_WARHEADS warheads, aimed at the target's land within MIRV_SPREAD of the aim point and at least

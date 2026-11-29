@@ -264,11 +264,11 @@ func intent_attack(id: int, tile: int, ratio: float) -> bool:
 	var home: float = nations[id].troops
 	var blocked: bool = (o > 0 and (allied(id, o) or not nations[o].alive)) or shielded(o)
 	var ok := launch_attack(id, o, clampf(ratio, 0.01, 1.0))
-	if not ok and not blocked and id == PLAYER and nations[id].troops >= home - 0.5 and home * clampf(ratio, 0.01, 1.0) >= 1.0:
+	if not ok and not blocked and (id == PLAYER or is_net_human(id)) and nations[id].troops >= home - 0.5 and home * clampf(ratio, 0.01, 1.0) >= 1.0:
 		if o > 0:
-			notify("You don't border %s — send a boat" % _nname(o), "info")
+			notify_to(id, "You don't border %s — send a boat" % _nname_to(o, id), "info")
 		else:
-			notify("That land isn't next to yours — send a boat", "info")
+			notify_to(id, "That land isn't next to yours — send a boat", "info")
 	return ok
 
 func _adj_any(tile: int, id: int) -> bool:
@@ -922,8 +922,10 @@ func _set_owner(i: int, o: int) -> void:
 				notify("Captured %s from %s!" % [nm, _nname(old)], "good")
 				sfx("ka_ching")
 				add_float(Vector2(i % W + 0.5, i / W + 0.5) * TS, "Captured %s!" % nm, GREEN)
-			elif old == PLAYER:
-				notify("%s captured your %s!" % [_nname(o), nm], "bad")
+			else:
+				notify_to(o, "Captured %s from %s!" % [nm, _nname_to(old, o)], "good")
+			if old > 0:
+				notify_to(old, "%s captured your %s!" % [_nname_to(o, old), nm], "bad")
 		elif o <= 0:
 			_struct_remove(st)
 	if o > 0 and fallout.size() > i and fallout[i] == 1:

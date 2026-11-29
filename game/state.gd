@@ -88,6 +88,39 @@ func sfx_to(o: int, key: String, vol_db := 0.0, pitch_jitter := 0.04, pitch := -
 		net_host.emit_sound(o, key, vol_db, pitch)
 
 
+## Nation `id`'s name as nation `to`'s person reads it in a note ("You" for themselves). _nname(id) is this for PLAYER.
+func _nname_to(id: int, to: int) -> String:
+	if id == to: return "You"
+	if id <= 0: return "the wilds"
+	return str(nations[id].name)
+
+
+## A note for nation `o`'s person: shown here for the player, sent to them for a person in a hosted match
+## (net/mp_host.gd emit_note), nothing for an AI. Offline this is the old `if o == PLAYER: notify(...)`.
+func notify_to(o: int, text: String, kind := "info") -> void:
+	if o == PLAYER:
+		notify(text, kind)
+	elif is_net_human(o):
+		net_host.emit_note(o, text, kind)
+
+
+## Every person in the match: the player, and on a host each person who joined.
+func listeners() -> Array:
+	var out := [PLAYER]
+	if net_host != null and not net_remote:
+		for id in range(1, nations.size()):
+			if id != PLAYER and bool(nations[id].get("human", false)):
+				out.append(id)
+	return out
+
+
+## A note for every person but those in `skip`, worded for each one by text_for.call(their nation).
+func notify_each(text_for: Callable, kind := "info", skip := []) -> void:
+	for r in listeners():
+		if not skip.has(r):
+			notify_to(r, str(text_for.call(r)), kind)
+
+
 var net_lobby := {}  # the waiting room, as the server last sent it (net/mp_host.gd S_LOBBY); empty offline
 var net_remote := false  # remote viewer: the sim never ticks here, replicated state is written into the sim arrays
 var team_mode := false  # a team game (online only): nations[id].team is 0 for tribes, 1..n for players

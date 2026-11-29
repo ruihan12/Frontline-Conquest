@@ -176,8 +176,7 @@ func _play_event(event: Dictionary) -> void:
 			if actor == 1:
 				g.sfx("mirv_launch" if kind == 9 else ("hydrogen_launch" if kind in [8, 11] else "atom_launch"))
 			elif target == 1:
-				g.sfx("nuke_warning")
-				g.notify("%s launched a missile at you" % g._nname(actor), "bad")
+				g.sfx("nuke_warning")  # (the host sends the launch note itself: game/nukes.gd notify_to)
 		"nuke_hit":
 			var tile := int(event.get("tile", -1))
 			if tile < 0 or tile >= g.W * g.H:
@@ -193,8 +192,7 @@ func _play_event(event: Dictionary) -> void:
 			var point: Vector2 = event.get("point", Vector2.ZERO)
 			if g.fx_layer != null:
 				g.fx_layer.burst("sam", point.x, point.y)
-			g.sfx("sam_hit")
-			g.notify("Your SAM intercepted a missile" if actor == 1 else "Your missile was intercepted", "info")
+			g.sfx("sam_hit")  # (the host sends the intercept note itself: sim/arsenal.gd notify_to)
 		"sfx":
 			# a sound of mine from the host's sim (net/mp_host.gd emit_sound)
 			var key := str(event.get("key", ""))

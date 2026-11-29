@@ -293,6 +293,25 @@ func emit_sound(nid: int, key: String, vol_db := 0.0, pitch := -1.0) -> void:
 		return
 
 
+## A note for the person who plays nation `nid` (game/state.gd notify_to). Own budget, like the sounds.
+func emit_note(nid: int, text: String, kind := "info") -> void:
+	if text.is_empty() or not kind in ["info", "good", "bad"]:
+		return
+	var now := Time.get_ticks_msec()
+	for peer in peers:
+		var player: Dictionary = peers[peer]
+		if int(player.nid) != nid or player.has("disconnected_until"):
+			continue
+		var available := minf(6.0, float(player.get("note_budget", 6)) + (now - int(player.get("note_ms", now))) * 0.004)
+		player.note_ms = now
+		player.note_budget = available
+		if available < 1.0:
+			return
+		player.note_budget = available - 1.0
+		send.call(peer, _pack(S_EVENT, {"type": "note", "text": text.substr(0, 160), "kind": kind}))
+		return
+
+
 func reject(peer: int, reason: String) -> void:
 	send.call(peer, _pack(S_REJECT, {"reason": reason}))
 

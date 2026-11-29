@@ -49,8 +49,8 @@ func launch_sortie_legacy(st) -> bool:
 		"dur": maxf(2.5, c.distance_to(target_pt) / 34.0),
 		"warheads": wh, "dropped": 0
 	})
-	if o == PLAYER: notify("Airfield (Lv%d) launched %d-warhead Air Strike at %s" % [lvl, wh, _nname(best_ow)], "info")
-	elif best_ow == PLAYER: notify("Enemy bombers from %s are inbound!" % _nname(o), "bad")
+	notify_to(o, "Airfield (Lv%d) launched %d-warhead Air Strike at %s" % [lvl, wh, _nname_to(best_ow, o)], "info")
+	if best_ow > 0 and best_ow != o: notify_to(best_ow, "Enemy bombers from %s are inbound!" % _nname_to(o, best_ow), "bad")
 	return true
 
 # ---------- railgun (requires a ready Missile Silo) ----------

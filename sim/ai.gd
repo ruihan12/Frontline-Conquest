@@ -446,7 +446,7 @@ func capitulate(loser: int, winner: int) -> void:
 	last_capitulation = g.sim_atk.tick
 	nv["killer"] = winner
 	stats.capitulations += 1
-	g.notify("%s surrendered to %s" % [g._nname(loser), g._nname(winner)], "info")
+	g.notify_each(func(r: int) -> String: return "%s surrendered to %s" % [g._nname_to(loser, r), g._nname_to(winner, r)], "info")
 
 func _defend(id: int) -> bool:
 	var n = g.nations[id]

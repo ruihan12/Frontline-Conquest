@@ -203,7 +203,7 @@ func try_build(k: int, tile: int, o := PLAYER) -> bool:
 		var add := SimRules.reinforce_troops(n.troops, troop_cap(o))
 		if add <= 0.0:
 			n.gold += cost
-			if o == PLAYER: notify("Your army is already at its cap", "info")
+			notify_to(o, "Your army is already at its cap", "info")
 			return false
 		n.troops += add
 		n.reinf_cd = SimRules.REINFORCE_COOLDOWN_TICKS / 10.0
@@ -212,7 +212,7 @@ func try_build(k: int, tile: int, o := PLAYER) -> bool:
 	if k == 6:
 		if not spawn_warship(o, tile):
 			n.gold += cost
-			if o == PLAYER: notify("No coastal water found near your Port", "bad")
+			notify_to(o, "No coastal water found near your Port", "bad")
 			return false
 		if o == PLAYER:
 			build_sel = -1
@@ -388,19 +388,19 @@ func _shares_land_border(a: int, b: int, click_tile: int = -1) -> bool:
 
 func launch_attack(a: int, t: int, share: float) -> bool:
 	if allied(a, t):
-		if a == PLAYER: notify("%s is your ally — right-click to manage alliance" % _nname(t), "info")
+		notify_to(a, "%s is your ally — right-click to manage alliance" % _nname_to(t, a), "info")
 		return false
 	if t == a or t < 0:
 		return false
 	if t > 0 and not nations[t].alive:
 		return false
 	if shielded(t):
-		if a == PLAYER: notify(shield_text(t), "info")
+		notify_to(a, shield_text(t, a), "info")
 		return false
 	if t > 0 and shielded(a) and kind_of(t) != SimRules.KIND_TRIBE:
 		# attacking a person or a nation ends one's own spawn shield
 		shield_until.erase(a)
-		if a == PLAYER: notify("You attacked %s, so your spawn shield is down" % _nname(t), "info")
+		notify_to(a, "You attacked %s, so your spawn shield is down" % _nname_to(t, a), "info")
 	var n = nations[a]
 	var troops: float = n.troops * clampf(share, 0.0, 1.0)
 	if troops < 1.0:
@@ -493,12 +493,12 @@ func launch_boat(a: int, click: int, share: float, max_nodes := 1000000) -> bool
 	if dest < 0: return false  # no coast to land on (vanilla has no transport planes)
 	# RoWorld launch_boat limits: boats at sea (10 for you, 3 for AI), 2 boat orders per second, floored troops
 	if sim_naval.boats_of(a) >= sim_naval.max_boats(a):
-		if a == PLAYER: notify("Too many transports at sea", "info")
+		notify_to(a, "Too many transports at sea", "info")
 		return false
 	var troops: float = floor(nations[a].troops * clampf(share, 0.01, 1.0))
 	if troops < 1.0: return false
 	if not sim_naval.take_token(a):
-		if a == PLAYER: notify("Too many boat orders at once — wait a moment", "info")
+		notify_to(a, "Too many boat orders at once — wait a moment", "info")
 		return false
 	var key := "%d:%d" % [a, dest]
 	if path_cache.has(key) and elapsed - path_cache[key][1] < 30.0:
@@ -576,7 +576,7 @@ func _spawn_boat(a: int, pts: PackedVector2Array, dest: int, troops: float) -> v
 	boat_uid += 1
 	boats.append({"a": a, "troops": troops, "pts": pts, "cum": cum, "d": 0.0, "dest": dest, "sid": rng.randi() % 10, "uid": boat_uid})
 	sfx_to(a, "transport")
-	if a != PLAYER and dest >= 0 and owner_map[dest] == PLAYER: notify("A transport from %s is heading to your coast" % _nname(a), "bad")
+	if dest >= 0 and owner_map[dest] > 0 and owner_map[dest] != a: notify_to(owner_map[dest], "A transport from %s is heading to your coast" % _nname_to(a, owner_map[dest]), "bad")
 
 func _water_los(p0: Vector2, p1: Vector2) -> bool:
 	var n := int(p0.distance_to(p1) * 2.0) + 1
@@ -643,13 +643,13 @@ func _tick_boats(dt: float) -> void:
 			if not nations[a].alive: continue
 			if o == a:
 				nations[a].troops += floor(bt.troops * SimRules.RETREAT_KEEP)  # lands home: -25 %
-				if a == PLAYER: notify("Your transport returned its troops home", "info")
+				notify_to(a, "Your transport returned its troops home", "info")
 				continue
 			if not sim_naval.landable(a, dest):
 				var alt := sim_naval.alt_landing(a, dest, sim_naval.coast_body(dest))
 				if alt < 0:
 					nations[a].troops += floor(bt.troops * 0.5)
-					if a == PLAYER: notify("Your transport could not land", "bad")
+					notify_to(a, "Your transport could not land", "bad")
 					continue
 				dest = alt; o = owner_map[dest]
 			# RoWorld: the transport takes its landing tile, then attacks from that beachhead
@@ -658,10 +658,10 @@ func _tick_boats(dt: float) -> void:
 			if shielded(o):
 				# Sim._landing_allowed: no transport lands on a person under their spawn shield
 				nations[a].troops += floor(bt.troops * SimRules.RETREAT_KEEP)
-				if a == PLAYER: notify(shield_text(o), "info")
+				notify_to(a, shield_text(o, a), "info")
 				continue
 			_set_owner(dest, a)
-			if a == PLAYER: notify("Your transport landed on %s's coast" % _nname(o), "good")
+			notify_to(a, "Your transport landed on %s's coast" % _nname_to(o, a), "good")
 			sim_atk.start(a, o, bt.troops, dest)
 
 func retreat(at) -> void:
@@ -692,7 +692,7 @@ func _supply_tick() -> void:
 		_supply_next = tick + (SUPPLY_GAP_TICKS if t >= 0 else 50)
 		if t >= 0:
 			drops.append({"tile": t, "t0": tick})
-			notify("Supply drop landed: take the land to claim it", "info")
+			notify_each(func(_r: int) -> String: return "Supply drop landed: take the land to claim it", "info")
 			sfx("spawn")
 	for d in drops.duplicate():
 		var o: int = owner_map[d.tile]
@@ -727,8 +727,11 @@ func _supply_claim(o: int, d: Dictionary) -> void:
 	if o == PLAYER:
 		notify(msg, "good")
 		sfx("spawn")
-	elif allied(PLAYER, o):
-		notify("%s claimed a supply drop" % _nname(o), "info")
+	else:
+		notify_to(o, msg, "good")
+	for who in listeners():
+		if who != o and allied(who, o):
+			notify_to(who, "%s claimed a supply drop" % _nname_to(o, who), "info")
 
 # Bulk nuke launches: the 2nd, 3rd... bomb leave NUKE_GAP_TICKS (0.2 s) after the one before (owner request 2026-11-25).
 const NUKE_GAP_TICKS := 2
@@ -778,7 +781,8 @@ func _economy(dt: float) -> void:
 				stats.elims += 1; sfx("eliminate")  # upstream UIAdvisor.on_owner_eliminated: the kill sound, not the old 3 s conquer sting
 				if kind_of(id) != SimRules.KIND_TRIBE: stats["conq"] = int(stats.get("conq", 0)) + 1  # Stars: tribes don't count
 			elif kb != PLAYER and kb != id: sfx_to(kb, "eliminate")  # a person in a hosted match
-			if id != PLAYER and (is_prot(id) or rng.randf() < 0.15): notify("%s has been eliminated" % n.name, "info")
+			if id != PLAYER and (is_prot(id) or rng.randf() < 0.15): notify_each(func(_r: int) -> String: return "%s has been eliminated" % n.name, "info", [id])
+			elif id == PLAYER: notify_each(func(_r: int) -> String: return "%s has been eliminated" % n.name, "info", [id])  # (online: the others hear nation 1's end; no roll, as before)
 			continue
 		# floats run to 1e308: keep a runaway number finite (NaN reads 0, infinity stops at the largest value)
 		if is_nan(n.troops) or is_inf(n.troops): n.troops = 0.0 if is_nan(n.troops) else 1.0e300
@@ -895,6 +899,8 @@ func _upgrade_struct(st) -> void:
 	if st.o == PLAYER:
 		notify("%s upgraded to Lv%d" % [build_data[st.k][1], st.level], "good")
 		add_float(Vector2(st.tile % W + 0.5, st.tile / W + 0.5) * TS, "Lv%d!" % st.level, GOLD_C)
+	else:
+		notify_to(st.o, "%s upgraded to Lv%d" % [build_data[st.k][1], st.level], "good")
 
 # The local player conquered `victim` outright and took `gold`: a victory flag where its name was.
 func _on_conquest(victim: int, by: int, gold: float) -> void:
@@ -918,7 +924,7 @@ func notify(text: String, kind := "info") -> void:
 	if attract_on and state == "menu": return  # the title's demo world is silent
 	if net_host != null and not net_remote and not net_host.host_is_player:
 		# a dedicated server shows nothing itself: nation 1 is a person there, whose messages go to them
-		_viewer_event({"type": "note", "text": text.substr(0, 160), "kind": kind}, [PLAYER])
+		net_host.emit_note(PLAYER, text, kind)
 		return
 	var col := {"good": GREEN, "bad": RED, "info": CYAN}[kind] as Color
 	notes.push_front({"text": text, "col": col, "kind": kind, "t": 0.0})
