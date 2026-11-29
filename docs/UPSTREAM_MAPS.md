@@ -4,7 +4,7 @@ Converter: `python3 tools/convert_upstream_maps.py [/workspace/roworld_upstream_
 
 Maps are decoded **1:1** from RoWorld `@ c422466` `MapList` (10 playable maps). There is no crop, uniform scale, letterbox padding into a 1792×1600 canvas, or Antarctica recolour. `tiles.bin` is the upstream byte grid except for the owner's geography fixes (Suez and Panama canals, Hainan, Hawaii; section Geography fixes below, listed per map under `mapfix` in `<id>.json`); `k_lin` is 1.0; tribe count is 400 (`Rules.DEFAULT_TRIBES`). The camera uses each map's native `width`×`height`, so World land reaches the bottom row (Antarctica) and is not surrounded by invented ocean.
 
-World check: 2000×1000, land 689172 (upstream 689018; the mapfix edits), first land row 25, last land row 999, bottom row all land, top row all water, 71 nations including 3 `aq` spawns, 400 tribes.
+World check: 2000×1000, land 689017 (upstream 689018; the mapfix edits), first land row 25, last land row 999, bottom row all land, top row all water, 71 nations including 3 `aq` spawns, 400 tribes.
 
 ## Decoding
 
@@ -85,7 +85,7 @@ Owner's notes: "Map fixes on all RoWorld maps: Hainan is joined to the mainland;
 - Suez Canal: a 2-tile channel Port Said to Suez. It cuts the Africa–Sinai land link. Bab-el-Mandeb was already open on every map. On World (~5.6 tiles a degree; the Gulf of Suez is land there) the cheapest crossing near the real line is cut instead of the line itself.
 - Panama Canal: a 2-tile channel Colón to Balboa, done the same way.
 - Both canals are then checked as one continuous 4-connected channel at least 2 tiles wide from sea to sea, with no diagonal-only links or 1-tile pinches. Every tile on it sits in an all-water 2x2 block. Where that fails, the cheapest path of 2x2 blocks is cut.
-- Hawaii, World: upstream shows one 31-tile blob (the Big Island; at ~5.6 tiles a degree the others are a few tiles each, under make_maps' 21-tile island cleanup). The chain is redrawn from Natural Earth 10m outlines (simplified, embedded in the script: Hawaiʻi, Maui, Molokaʻi, Lānaʻi, Oʻahu, Kauaʻi), scaled ×2.25 about its centre (−157.3, 20.6), the smallest 0.25 step at which Maui, Oʻahu and Kauaʻi get ≥ 20 tiles each, with ≥ 1 water tile between islands. Islands under 6 tiles are left out (Lānaʻi on World). Elevation comes from the coast distance (coast plains, inland highland, the Big Island's core mountains). No other data was used and nothing was downloaded.
+- Hawaii, World: upstream shows one 31-tile blob (the Big Island; at ~5.6 tiles a degree the others are a few tiles each, under make_maps' 21-tile island cleanup). The chain is redrawn from Natural Earth 10m outlines (simplified, embedded in the script: Hawaiʻi, Maui, Molokaʻi, Lānaʻi, Oʻahu, Kauaʻi), scaled ×1.25 about its centre (−157.3, 20.6) (owner pick 2026-11-29; at real scale they would be Hawaiʻi 31, Maui 5, Kauaʻi 5, Oʻahu 4, Molokaʻi 3, Lānaʻi 1 tiles), with ≥ 1 water tile between islands. All six are kept: Hawaiʻi 45, Maui 9, Oʻahu 8, Kauaʻi 7, Molokaʻi 4, Lānaʻi 2 tiles. Elevation comes from the coast distance (coast plains, inland highland, the Big Island's core mountains). No other data was used and nothing was downloaded.
 - Hawaii, North America: the four main islands were already separate. Molokaʻi and Lānaʻi, which upstream's 21-tile cleanup had dropped, are added at real scale.
 - Hainan: the Qiongzhou Strait is opened to at least 2 water tiles (chessboard distance ≥ 3) where World joined Hainan to Leizhou. Asia was already separate (logged with 0 tiles).
 - Then water bodies, shore bits and water depth are recomputed with a numpy port of make_maps.postprocess (on an unedited map it gives back the upstream bytes exactly), and codes.bin follows from the tile bytes. The `.pop.bin` files (1792×1600, unused) are not touched.
@@ -93,7 +93,7 @@ Owner's notes: "Map fixes on all RoWorld maps: Hainan is joined to the mainland;
 
 | map | fixes (tiles turned to water / to land) | land tiles (upstream → now) | tile bytes changed |
 | --- | --- | --- | --- |
-| world | Suez 34, Panama 6, Hainan 5, Hawaii −31 / +230 (×2.25) | 689018 → 689172 | 13363 (mostly water depth round the new islands) |
+| world | Suez 34, Panama 6, Hainan 5, Hawaii −14 / +58 (×1.25) | 689018 → 689017 | 10456 (mostly water depth round the new islands) |
 | northamerica | Panama 27, Hawaii +23 (Molokaʻi, Lānaʻi) | 738172 → 738168 | 795 |
 | southamerica | Panama 31 | 587124 → 587093 | 53 |
 | asia | Suez 49, Hainan already separate | 1202586 → 1202537 | 127 |

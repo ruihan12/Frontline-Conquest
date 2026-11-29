@@ -65,7 +65,7 @@ HAWAII = {
 }
 HAWAII_CENTRE = (-157.3, 20.6)
 HAWAII_BOX = (-160.5, -154.5, 18.6, 22.6)  # lon0, lon1, lat0, lat1 of the real chain (Niihau and Kahoolawe left out)
-HAWAII_MIN_TILES = 20  # World: scale the chain until the smallest of Maui / O'ahu / Kaua'i has about this many tiles
+HAWAII_WORLD_SCALE = 1.25  # World: the chain redrawn x1.25 about its centre, every island kept (owner pick 2026-11-29)
 
 
 def geo_native(mid):
@@ -348,13 +348,9 @@ def _separate(masks, keep=None):
 
 
 def hawaii_scale(geo):
-    """World: smallest x0.25 step that gives Maui, O'ahu and Kaua'i >= HAWAII_MIN_TILES tiles each"""
-    scale = 1.0
-    while scale < 4.0:
-        ms = _island_masks(geo, scale, ["maui", "oahu", "kauai"])
-        if min(m.sum() for m in ms.values()) >= HAWAII_MIN_TILES: break
-        scale += 0.25
-    return scale
+    """World: the owner's scale for the redrawn chain (real scale gives Maui 5, O'ahu 4, Kaua'i 5, Moloka'i 3,
+    Lana'i 1 tiles; x1.25 gives 9, 8, 7, 4, 2 and the Big Island 45)"""
+    return HAWAII_WORLD_SCALE
 
 
 def hawaii(land, geo, mid):
@@ -386,8 +382,8 @@ def hawaii(land, geo, mid):
     box[max(0, int(min(cl[0][1], geo(lo0, la1)[1]))):int(max(cl[1][1], geo(lo1, la0)[1])) + 1,
         max(0, int(min(cl[0][0], geo(lo0, la1)[0]))):int(max(cl[1][0], geo(lo1, la0)[0])) + 1] = True
     newl = np.zeros((H, W), bool)
-    for nm in names:
-        if ms[nm].sum() >= 6: newl |= ms[nm]
+    for nm in names:  # every island kept, however small (owner pick: all six at x1.25)
+        newl |= ms[nm]
     out = (land & ~box) | newl
     return out, out & ~land, land & ~out, scale
 

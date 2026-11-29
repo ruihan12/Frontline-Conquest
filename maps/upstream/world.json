@@ -39,12 +39,12 @@
  "height": 1000,
  "k_lin": 1.0,
  "resample": "none (native upstream grid, 1:1)",
- "land_tiles": 689172,
+ "land_tiles": 689017,
  "code_counts": [
-  1310828,
-  215106,
-  222116,
-  251950
+  1310983,
+  215009,
+  222070,
+  251938
  ],
  "snow_tiles": 0,
  "lake_tiles": 2303,
@@ -655,15 +655,15 @@
   },
   {
    "fix": "hawaii",
-   "to_land": 230,
-   "to_water": 31,
+   "to_land": 58,
+   "to_water": 14,
    "box_x0y0x1y1": [
-    30,
-    355,
-    91,
-    396
+    44,
+    364,
+    77,
+    386
    ],
-   "scale": 2.25
+   "scale": 1.25
   }
  ]
 }

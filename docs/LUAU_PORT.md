@@ -11,7 +11,7 @@ would need a force-push, so it was merged instead: 84d5260 = `multiplayer` 0fbdd
 
 ```
 godot --headless --path . --script tests/run_upstream_tests.gd            # parity, 0 fail, 5 intentional
-godot --headless --path . -s tests/sim_hash.gd                            # owner=311663041 since the map fixes (3683567526 since the multiplayer merge, 3480782660 before), World 400 tribes, seed 5516, 6000 ticks
+godot --headless --path . -s tests/sim_hash.gd                            # owner=2735449700 since the map fixes (311663041 with Hawaii x2.25, 3683567526 since the multiplayer merge, 3480782660 before), World 400 tribes, seed 5516, 6000 ticks
 godot --headless --path . -s tests/sim_hash.gd -- --sliced                # same hash with both passes cut in tiny slices
 godot --headless --path . -s tests/perf_sim.gd -- --seed=12345            # AVG ms/tick over 3000 ticks
 ```
@@ -961,7 +961,7 @@ load runs. tests/test_attract_load.gd (an attract world with attacks under way, 
 during the load, Luau holds no attack, owners and land counts of the new world agree, no script error), both paths;
 the old code fails 3 checks with about 4,000 script errors.
 
-### Map geography fixes on the upstream maps (owner custom, new hash 311663041)
+### Map geography fixes on the upstream maps (owner custom, new hash 311663041, then 2735449700 with Hawaii x1.25)
 
 Owner's notes (Nov 29 2026): "Map fixes on all RoWorld maps: Hainan is joined to the mainland; the Suez and Panama
 canals do not exist; Hawaii has only one island. Changing maps makes us differ from upstream (new custom, new parity
@@ -974,14 +974,14 @@ maps (never the of_* Others) through each map's own projection (upstream make_ma
   land, the cheapest crossing near the real line is cut.
 - Hainan: World's 1-tile neck at Leizhou opened to >= 2 water tiles (5 tiles); Asia was already separate.
 - Hawaii: World had one 31-tile blob. Redrawn from Natural Earth 10m outlines embedded in the script (no download),
-  scaled x2.25 about its centre so Maui, O'ahu and Kaua'i get >= 20 tiles each; five islands (Lana'i under the 6-tile
-  floor), >= 1 water tile apart, elevation from the coast distance. North America already had the four main islands;
+  scaled x1.25 about its centre (owner pick, Nov 29: "1.25x", after real-scale counts of 31 / 5 / 5 / 4 / 3 / 1 tiles);
+  all six islands kept (Hawai'i 45, Maui 9, O'ahu 8, Kaua'i 7, Moloka'i 4, Lana'i 2 tiles), >= 1 water tile apart, elevation from the coast distance. North America already had the four main islands;
   Moloka'i and Lana'i (dropped by upstream's 21-tile cleanup) are added at real scale (23 tiles).
 - Water bodies, shore bits and water depth are recomputed by a numpy port of make_maps.postprocess (it gives back the
   upstream bytes exactly on all 10 unedited maps); codes.bin follows from the tile bytes. Nations keep upstream's
   x/y (none sat on new water). <id>.json gets the edits under "mapfix" and the new land_tiles / code_counts /
   lake_tiles; index.json the new land_tiles; previews redrawn. The stale 1792x1600 .pop.bin files are not touched.
-- Land tiles: world 689018 -> 689172, northamerica 738172 -> 738168, southamerica 587124 -> 587093, asia 1202586 ->
+- Land tiles: world 689018 -> 689017, northamerica 738172 -> 738168, southamerica 587124 -> 587093, asia 1202586 ->
   1202537, africa 963230 -> 963171, mediterranean 847177 -> 847067, middleeast 811134 -> 811032; europe,
   unitedstates, oceania unchanged. Per-map table in docs/UPSTREAM_MAPS.md.
 - tools/convert_upstream_maps.py applies the same fix_map() after its exact-decode check (NO_MAPFIX=1 skips it) and
@@ -997,6 +997,12 @@ maps (never the of_* Others) through each map's own projection (upstream make_ma
 
 Results (4.5.1): parity 483 total, 474 pass, 0 fail, 9 intentional (the new intentional row and its check; the live nuke cases run again), sim_hash 311663041 (Luau and GDScript, whole and sliced), test list as
 before (lobby_ui 3, account_ui 55 known) plus mapfix, upstream_maps and world_frames pass, perf_sim 11.03 / 11.98.
+
+Hawaii at x1.25 (owner, Nov 29 2026): asked whether the islands exist at real scale (on World they would be 31, 5, 5,
+4, 3 and 1 tiles; the 6-tile floor kept only the Big Island), he picked "1.25x". tools/mapfix.py HAWAII_WORLD_SCALE
+= 1.25 replaces the >= 20-tile search and every island is kept however small. World was re-fixed from the upstream
+bytes: Hawaii -14 / +58 tiles, six separate islands of 45, 9, 8, 7, 4 and 2 tiles, land 689017; the other maps are
+unchanged. New hash 2735449700 (both paths, whole and sliced).
 
 ## Results
 
@@ -1048,6 +1054,7 @@ before (lobby_ui 3, account_ui 55 known) plus mapfix, upstream_maps and world_fr
 | Incoming-nuke banner: MIRV first impact after the split | see git log | 472/0/8 (480) | 3683567526 both paths | 10.80 / 11.79 | same + nuke_banner pass both paths |
 | Starting a match from the title stops the title sim | see git log | 472/0/8 (480) | 3683567526 both paths | 11.76 / 11.84 | same + attract_load pass both paths |
 | map geography fixes: Suez, Panama, Hainan, Hawaii (owner custom) | see git log | 474/0/9 (483) | 311663041 both paths, whole and sliced (World changed) | 11.03 / 11.98 | same + mapfix pass |
+| Hawaii on World at x1.25, all six islands (owner pick) | see git log | 475/0/9 (484) | 2735449700 both paths, whole and sliced | 12.39 / 11.71 | same + mapfix 69/69, upstream_maps, world_frames pass |
 
 ## Customs touched per step
 
