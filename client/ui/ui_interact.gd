@@ -520,8 +520,9 @@ func select_action(kind: String) -> void:
 		return
 	if kind == "reinforce":
 		cancel_aim(false)
-		ctx.send({"type": "reinforce"})
-		ctx.sfx("confirm")
+		# (port) the game's own order: offline it calls them in, online it asks the host and starts the countdown
+		if g.try_build(k, -1):
+			ctx.sfx("confirm")
 		return
 	# (port) the game's own selection: pressing Warship twice launches one from your port
 	var was: int = g.build_sel

@@ -73,6 +73,13 @@ func _viewer_event(data: Dictionary, recipients := []) -> void:
 		net_host.emit_event(data, recipients)
 
 
+## A person playing a hosted online match (net/mp_host.gd join): builds like the player, not on the AI's budget,
+## and gets the player's build checks.
+func is_net_human(id: int) -> bool:
+	return net_host != null and not net_remote and id > 0 and id < nations.size() and bool(nations[id].get("human", false))
+
+
+
 var net_lobby := {}  # the waiting room, as the server last sent it (net/mp_host.gd S_LOBBY); empty offline
 var net_remote := false  # remote viewer: the sim never ticks here, replicated state is written into the sim arrays
 var team_mode := false  # a team game (online only): nations[id].team is 0 for tribes, 1..n for players

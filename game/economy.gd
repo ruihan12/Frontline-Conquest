@@ -107,7 +107,8 @@ func build_req(k: int, tile: int, o := PLAYER) -> String:
 	if o == PLAYER and (god_mode or no_cd):
 		if tile >= 0 and k != 6 and not (k in NUKES or _is_strike_click(k, tile, o)) and owner_map[tile] != o: return "Must be on your own land"
 		return ""
-	if o == PLAYER and kind_locked(k) != "": return "Locked: unlock it in the Arsenal"
+	# the Arsenal unlocks are this PC's save: they count for the person playing here, not for nation 1 of a server
+	if o == PLAYER and (net_host == null or net_remote or net_host.host_is_player) and kind_locked(k) != "": return "Locked: unlock it in the Arsenal"
 	if _is_strike_click(k, tile, o):
 		var lk := k
 		var have := false
@@ -172,8 +173,9 @@ func select_build(k: int) -> void:
 	build_sel = -1 if build_sel == k else k
 
 func try_build(k: int, tile: int, o := PLAYER) -> bool:
+	if net_remote and o == PLAYER: return _net_try_build(k, tile)
 	if not can_build(o): return false
-	if o != PLAYER and not (k in NUKES):
+	if o != PLAYER and not (k in NUKES) and not is_net_human(o):
 		if _ai_place_budget <= 0: return false
 		_ai_place_budget -= 1
 	var n = nations[o]
@@ -228,6 +230,48 @@ func try_build(k: int, tile: int, o := PLAYER) -> bool:
 		return true
 	_struct_add(k, int(site.tile), o)
 	if o == PLAYER: build_sel = -1; sfx("warship" if k == 6 else "build")
+	return true
+
+# An online viewer never changes the match itself: the order goes to the host as an intent (upstream: the
+# client's Session.send_intent; the server checks and applies it). Checked here first against the replicated
+# state so the UI can refuse at once, as it does offline; the structure appears when the host's list arrives.
+func _net_try_build(k: int, tile: int) -> bool:
+	if net_client == null or state != "play": return false
+	if k == 16:
+		return false
+	if strike_only and (k == 14 or k == 15) and not _is_strike_click(k, tile, PLAYER):
+		notify("Pick a target outside your own land", "info")
+		return false
+	var cost := build_cost(PLAYER, k)
+	var req := build_req(k, tile, PLAYER)
+	if req != "" or nations[PLAYER].gold < cost:
+		if k == 6: notify(req if req != "" else ("Need %s gold for Warship" % _fmt(cost)), "bad")
+		elif k == 13 and req == "" : notify("Not enough gold for Reinforcements", "info")
+		return false
+	if k == 13:
+		if SimRules.reinforce_troops(nations[PLAYER].troops, troop_cap(PLAYER)) <= 0.0:
+			notify("Your army is already at its cap", "info")
+			return false
+		net_client.send_intent({"type": "reinforce"})
+		nations[PLAYER].reinf_cd = SimRules.REINFORCE_COOLDOWN_TICKS / 10.0  # until the host's own number arrives
+		sfx("spawn")
+		return true
+	var kind := ""
+	for nm in RWGameState.BUILD_ID:
+		if int(RWGameState.BUILD_ID[nm]) == k:
+			kind = nm
+			break
+	if kind == "": return false
+	if k in NUKES:
+		if tile < 0 or tile >= W * H: return false
+		net_client.send_intent({"type": "nuke", "kind": kind, "tile": tile, "icbm": icbm_mode})
+		build_sel = -1
+		return true
+	net_client.send_intent({"type": "build", "kind": kind, "tile": tile})
+	if not _is_strike_click(k, tile, PLAYER):
+		build_sel = -1
+		sfx("build_warship" if k == 6 else "build")
+		if k == 6: notify("Warship deployed!", "good")
 	return true
 
 # Airfield / Railgun tool on land that isn't yours fires the munition (upstream: Air Strike / Slug buttons)
@@ -818,7 +862,8 @@ func is_prot(id: int) -> bool:
 	return id > 0 and id < nations.size() and (nations[id].get("prot", false) or nations[id].get("bot", false))
 
 func can_build(id: int) -> bool:
-	return id == PLAYER or is_prot(id)
+	return id == PLAYER or is_prot(id) or is_net_human(id)
+
 
 func sam_range(lvl: int) -> float:
 	return 150.0 - 480.0 / float(lvl + 5)  # OpenFront formula: Lv1=70, Lv2=81.4, Lv3=90, cap 150
