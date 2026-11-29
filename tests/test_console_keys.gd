@@ -92,5 +92,15 @@ func _run() -> void:
 			if line.begins_with("  ok") or line.begins_with("  FAIL"):
 				print(line)
 		_check(rc == 0 and text.find("CONSOLE_KEYS_TEST PASS") >= 0, "the owner run passes (rc %d)" % rc)
+		# the public key is not a resource, so exports carry it only through include_filter (it was left out
+		# before Nov 29 2026, so no exported build could check a token)
+		var key := CryptoKey.new()
+		_check(key.load_from_string(FileAccess.get_file_as_string(AdminConsole.PUB), true) == OK, "net/admin_pub.pem loads as a public key")
+		var cfg := ConfigFile.new()
+		_check(cfg.load("res://export_presets.cfg") == OK, "export_presets.cfg loads")
+		for i in 2:
+			var sec := "preset.%d" % i
+			var filt := str(cfg.get_value(sec, "include_filter", ""))
+			_check(filt.split(", ").has("net/admin_pub.pem"), "%s (%s) exports net/admin_pub.pem" % [sec, str(cfg.get_value(sec, "name", ""))])
 	print("CONSOLE_KEYS_TEST %s fails=%d" % ["PASS" if fails == 0 else "FAIL", fails])
 	quit(1 if fails else 0)

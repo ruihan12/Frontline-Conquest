@@ -1011,6 +1011,12 @@ the public key; net/admin_pub.pem now holds it (sha256 of the PEM fcc1371618f404
 signature is still refused. The VM needs ADMIN_USERS=henry9149 and ADMIN_KEY_FILE in accounts.env, a restart of
 rofront-accounts, then a sign-out and sign-in so the game fetches a new token. Hash unchanged.
 
+The key was never exported (Nov 29 2026): export_presets.cfg include_filter took maps/*, *.bin, *.json, *.txt and
+luau/sim/*, and a .pem is not a resource, so no exported build (web or server pack) had net/admin_pub.pem;
+AdminConsole.check got an empty string and refused every token, key or not (checked: an old server pack fails to
+load it, the new one loads it). Both presets now list net/admin_pub.pem. tests/test_console_keys.gd checks the key
+loads and that both presets export it (fails 2 without the fix). Hash unchanged.
+
 ## Results
 
 | step | commit | parity | hash (seed 5516, 6000 ticks) | perf AVG ms/tick (seed 12345) | tests |
