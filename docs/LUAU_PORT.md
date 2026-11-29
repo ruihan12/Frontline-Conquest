@@ -870,6 +870,22 @@ live in game/state.gd (cleared with the nations); net/rep.gd's nation rows carry
 sim (a 5th field, read only when present). Conquest gold stays out of it, as upstream. tests/test_gold_rate.gd
 (Luau and NO_LUAU_SIM runs).
 
+### Arsenal previews, as upstream ArsenalDemo
+
+Owner (Nov 28 2026): "animated Arsenal previews like upstream RoWorld's", "Match upstream". The Arsenal's detail showed
+the item's render on a gradient (with a pop-in, bob and light sweep of the port's own). Upstream (UI/ArsenalDemo.luau,
+Arsenal.luau _build_detail) plays a few seconds of what the item does in a match, on a piece of the World map, with
+the render as a sticker in the top left corner (8, 6; 0.36 of the height, 0.28 of the width at most; no motion but
+the unlock rock). client/ui/arsenal_demo.gd ports it script for script (mega, scatter, reinforce, artillery, airfield,
+railgun, stars2x, reload2x; loop 4.2 s, Rapid Reload 5.6 s), each frame a function of the time into the loop.
+Upstream's instances (ImageLabel / Frame / TextLabel with UIStroke) are parts drawn in z order in _draw; the shake
+offsets the parts, not the map, as upstream's `under` map. The map atlas: upstream uploads it and commits only the
+manifest (Assets/ArsenalMaps), so tools/make_arsenal_maps.py is the port's own copy of upstream's tool (same scenes,
+colours, border noise and packing) building assets/rw/arsenal/maps.png (980x368, 16 cells, the manifest's
+placements) from maps/upstream/world.tiles.bin; arsenal_demo.gd MAPS is the manifest. The art is upstream's
+(assets/rw/arsenal/fx, renders, ui). The numbers drawn are upstream's (the x2.5 strike custom is not shown in
+them). The words' rise-in under the preview stays. Display only. tests/test_arsenal_demo.gd.
+
 ## Results
 
 | step | commit | parity | hash (seed 5516, 6000 ticks) | perf AVG ms/tick (seed 12345) | tests |
@@ -912,6 +928,7 @@ sim (a 5th field, read only when present). Conquest gold stays out of it, as ups
 | elimination gold as upstream | see git log | 467/0/6 (473) | 3683567526 (no non-annex elimination in this run) | 11.19 / 12.38 | same + elim_gold 21/21 |
 | win goal 95%, fallout counts (owner custom) | see git log | 470/0/7 (477) | 3683567526 (same) | 12.44 / 12.28 | same |
 | gold rate label as upstream | see git log | 470/0/7 (477) | 3683567526 (display only) | 12.70 / 12.03 | same + gold_rate 24/24 |
+| Arsenal previews as upstream ArsenalDemo | see git log | 470/0/7 (477) | 3683567526 (display only) | 12.46 / 12.84 | same + arsenal_demo 45/45 |
 
 ## Customs touched per step
 

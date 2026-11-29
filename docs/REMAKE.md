@@ -32,7 +32,7 @@ RangeLayer, RoadLayer, NameLayer, FrontLayer) -> screens (TitleScreen, PauseMenu
 | src/client/UI/AlertBanner.luau | 260 | client/ui/alert_banner.gd | done, live |
 | src/client/UI/Arsenal.luau | 1368 | client/ui/arsenal.gd | done, live (replaces the old shop window; Stars only, no purchases; this port's prices) |
 | src/client/UI/ArsenalButton.luau | 304 | client/ui/arsenal_button.gd | done, live (title screen, opens the Arsenal window) |
-| src/client/UI/ArsenalDemo.luau | 1462 | - | not ported: the Arsenal preview shows the item's render instead of the animated demo |
+| src/client/UI/ArsenalDemo.luau | 1462 | client/ui/arsenal_demo.gd | done, live (the Arsenal detail's gameplay previews; map atlas by tools/make_arsenal_maps.py) |
 | src/client/UI/AttacksPanel.luau | 462 | client/ui/attacks_panel.gd | done, live |
 | src/client/UI/Banner.luau | 188 | client/ui/banner.gd | done, live (THE WAR BEGINS) |
 | src/client/UI/BorderTracker.luau | 327 | client/borders.gd | replaced: its surface answered by the game (no tracked border set) |
