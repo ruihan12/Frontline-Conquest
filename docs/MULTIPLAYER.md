@@ -72,3 +72,13 @@ Account API contract (VM side): /home/opc/frontline-server/API.md and schema.sql
 - Server deploy for this branch: Godot 4.5.1 arm64 and bin/libgdluau.linux.arm64.so next to it (server/deploy/README.md).
   Without the library, or with NO_LUAU_SIM=1 in the service env, the server runs the GDScript sim. Measured in this
   container (x86, seed 12345, headless): about 12.3 ms/tick with Luau; the VM's arm64 cores are not measured.
+
+## Status 2026-11-29: public match fixes (luau-sim)
+- Builds from the viewer's build bar go to the host as intents; seats 2+ may build (game/state.gd is_net_human).
+- Reinforcements: cooldown checked on the viewer and the host; reinf_cd is the 6th field of S_NATIONS entries.
+- Warship move orders and each person's ICBM toggle travel as intents.
+- Boats and traders: the route travels once per viewer, then only {uid, d, a, o, troops, _l} (net/rep.gd ROUTE_LITE).
+  Old viewers that don't know "_l" would drop their routes: server and client must be the same build.
+- Sounds and notes for each person via S_EVENT "sfx" / "note" (game/state.gd sfx_to, net/mp_host.gd emit_sound).
+- Gaps: Luau-path warship shot sounds are still nation 1's only; text-only notes (no event) reach nation 1's person only.
+- tests/test_net_public.gd covers all of the above on a dedicated server with three players.
