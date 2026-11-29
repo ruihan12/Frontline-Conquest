@@ -2,9 +2,9 @@
 
 Converter: `python3 tools/convert_upstream_maps.py [/workspace/roworld_upstream_maps]`. It needs numpy, Pillow and zstandard, and its output is deterministic. Loader: `sim/upstream_maps.gd`. Test: `godot --headless --path . -s res://tests/test_upstream_maps.gd`.
 
-Maps are decoded **1:1** from RoWorld `@ c422466` `MapList` (10 playable maps). There is no crop, uniform scale, letterbox padding into a 1792×1600 canvas, mapfix (Suez / Panama / Hawaii / Hainan), or Antarctica recolour. `tiles.bin` is the exact upstream byte grid; `k_lin` is 1.0; tribe count is 400 (`Rules.DEFAULT_TRIBES`). The camera uses each map's native `width`×`height`, so World land reaches the bottom row (Antarctica) and is not surrounded by invented ocean.
+Maps are decoded **1:1** from RoWorld `@ c422466` `MapList` (10 playable maps). There is no crop, uniform scale, letterbox padding into a 1792×1600 canvas, or Antarctica recolour. `tiles.bin` is the upstream byte grid except for the owner's geography fixes (Suez and Panama canals, Hainan, Hawaii; section Geography fixes below, listed per map under `mapfix` in `<id>.json`); `k_lin` is 1.0; tribe count is 400 (`Rules.DEFAULT_TRIBES`). The camera uses each map's native `width`×`height`, so World land reaches the bottom row (Antarctica) and is not surrounded by invented ocean.
 
-World check: 2000×1000, land 689018, first land row 25, last land row 999, bottom row all land, top row all water, 71 nations including 3 `aq` spawns, 400 tribes.
+World check: 2000×1000, land 689172 (upstream 689018; the mapfix edits), first land row 25, last land row 999, bottom row all land, top row all water, 71 nations including 3 `aq` spawns, 400 tribes.
 
 ## Decoding
 
@@ -78,15 +78,28 @@ Pangaea and Onion are upstream test fixtures, not part of the game's map list. T
 
 Contact sheet: `python3 tools/contact_sheet_upstream.py` -> /workspace/shots/upstream_maps/contact_sheet.png (4x2, no captions).
 
-## Geography fixes (tools/mapfix.py, 2026-11-09)
+## Geography fixes (tools/mapfix.py; owner custom, redone on the native grids 2026-11-29)
 
-Applied by the converter before postprocess (set `NO_MAPFIX=1` to skip) and to sim/real_maps.gd with `python3 tools/mapfix.py` (re-running is a no-op). Each fix runs on every map whose window shows the place, through the map's own lon/lat projection (make_maps.py windows, convert_maps2.py bboxes).
+Owner's notes: "Map fixes on all RoWorld maps: Hainan is joined to the mainland; the Suez and Panama canals do not exist; Hawaii has only one island." First done 2026-11-09 on the old 1792×1600 grids, dropped by the 1:1 decode (46a49a9), redone on the native grids. Only the 10 MapList maps, never the `of_*` OpenFront maps. `python3 tools/mapfix.py` fixes every map whose `<id>.json` has no `mapfix` entry yet (re-running is a no-op); `tools/convert_upstream_maps.py` applies the same `fix_map()` to each freshly decoded map (`NO_MAPFIX=1` writes the plain decode). Each fix runs on every map whose window shows the place, through the map's own projection (upstream make_maps.py MAPS: equirectangular, `ppd` tiles per degree of latitude, `ppd·cos(lat_std)` per degree of longitude, from `lon0` / `lat_top`).
 
-- Suez Canal: a 2-tile channel Port Said to Suez. It cuts the Africa–Sinai land link. Bab-el-Mandeb was already open on every map. On World (~5 tiles a degree), the cheapest crossing near the real line is cut instead of the line itself.
+- Suez Canal: a 2-tile channel Port Said to Suez. It cuts the Africa–Sinai land link. Bab-el-Mandeb was already open on every map. On World (~5.6 tiles a degree; the Gulf of Suez is land there) the cheapest crossing near the real line is cut instead of the line itself.
 - Panama Canal: a 2-tile channel Colón to Balboa, done the same way.
-- Both canals are then checked as one continuous 4-connected channel at least 2 tiles wide from sea to sea, with no diagonal-only links or 1-tile pinches. Every tile on it sits in an all-water 2x2 block. Where that fails, the cheapest path of 2x2 blocks is cut. This also covers a sea that is only 1 tile wide at that scale, like the World Gulf of Suez. test_mapfix.gd checks the same thing.
-- Hawaii, World: the one-blob chain is redrawn from Natural Earth 10m outlines (Hawaiʻi, Maui, Molokaʻi, Lānaʻi, Oʻahu, Kauaʻi). It is scaled ×2.5 about its centre so each island is playable, with water between them. Elevation comes from the coast distance.
-- Hawaii, North America: the islands were already separate. Molokaʻi and Lānaʻi, which upstream's 21-tile cleanup had dropped, are added.
-- Hainan: the Qiongzhou Strait is opened to at least 2 tiles where the map joined Hainan to Leizhou (World only; Asia and Southeast Asia were already separate).
-- Edits per map are listed in `<id>.json` under `mapfix`. No spawn sat on new water.
-- Check: `godot --headless --path . -s res://tests/test_mapfix.gd`. Ships route Med→Red Sea through Suez and Caribbean→Pacific through Panama on every map that has them, and the islands are separate land components. Cases come from `python3 tools/mapfix_cases.py`.
+- Both canals are then checked as one continuous 4-connected channel at least 2 tiles wide from sea to sea, with no diagonal-only links or 1-tile pinches. Every tile on it sits in an all-water 2x2 block. Where that fails, the cheapest path of 2x2 blocks is cut.
+- Hawaii, World: upstream shows one 31-tile blob (the Big Island; at ~5.6 tiles a degree the others are a few tiles each, under make_maps' 21-tile island cleanup). The chain is redrawn from Natural Earth 10m outlines (simplified, embedded in the script: Hawaiʻi, Maui, Molokaʻi, Lānaʻi, Oʻahu, Kauaʻi), scaled ×2.25 about its centre (−157.3, 20.6), the smallest 0.25 step at which Maui, Oʻahu and Kauaʻi get ≥ 20 tiles each, with ≥ 1 water tile between islands. Islands under 6 tiles are left out (Lānaʻi on World). Elevation comes from the coast distance (coast plains, inland highland, the Big Island's core mountains). No other data was used and nothing was downloaded.
+- Hawaii, North America: the four main islands were already separate. Molokaʻi and Lānaʻi, which upstream's 21-tile cleanup had dropped, are added at real scale.
+- Hainan: the Qiongzhou Strait is opened to at least 2 water tiles (chessboard distance ≥ 3) where World joined Hainan to Leizhou. Asia was already separate (logged with 0 tiles).
+- Then water bodies, shore bits and water depth are recomputed with a numpy port of make_maps.postprocess (on an unedited map it gives back the upstream bytes exactly), and codes.bin follows from the tile bytes. The `.pop.bin` files (1792×1600, unused) are not touched.
+- No spawn sat on new water (each map's nations keep upstream's x/y).
+
+| map | fixes (tiles turned to water / to land) | land tiles (upstream → now) | tile bytes changed |
+| --- | --- | --- | --- |
+| world | Suez 34, Panama 6, Hainan 5, Hawaii −31 / +230 (×2.25) | 689018 → 689172 | 13363 (mostly water depth round the new islands) |
+| northamerica | Panama 27, Hawaii +23 (Molokaʻi, Lānaʻi) | 738172 → 738168 | 795 |
+| southamerica | Panama 31 | 587124 → 587093 | 53 |
+| asia | Suez 49, Hainan already separate | 1202586 → 1202537 | 127 |
+| africa | Suez 59 | 963230 → 963171 | 186 |
+| mediterranean | Suez 110 (joins the Great Bitter Lake) | 847177 → 847067 | 476 |
+| middleeast | Suez 102 | 811134 → 811032 | 370 |
+| europe, unitedstates, oceania | none (their windows show none of the four places) | unchanged | 0 |
+
+- Check: `godot --headless --path . -s res://tests/test_mapfix.gd`. Ships route Med→Red Sea through Suez and Caribbean→Pacific through Panama on every map that has them (GDScript nav and the game's nav, Luau when loaded), both canals are 2-wide sea to sea, the islands are separate land components, each json lists its fixes, and every nation start is on land at upstream's x/y. Cases come from `python3 tools/mapfix_cases.py`.

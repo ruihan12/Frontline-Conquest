@@ -38,10 +38,10 @@
  "height": 1420,
  "k_lin": 1.0,
  "resample": "none (native upstream grid, 1:1)",
- "land_tiles": 587124,
+ "land_tiles": 587093,
  "code_counts": [
-  1067176,
-  327210,
+  1067207,
+  327179,
   196151,
   63763
  ],
@@ -341,5 +341,16 @@
   }
  ],
  "notes": [],
- "mapfix": []
+ "mapfix": [
+  {
+   "fix": "panama",
+   "to_water": 31,
+   "box_x0y0x1y1": [
+    226,
+    93,
+    234,
+    101
+   ]
+  }
+ ]
 }

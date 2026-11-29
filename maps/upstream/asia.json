@@ -38,10 +38,10 @@
  "height": 1350,
  "k_lin": 1.0,
  "resample": "none (native upstream grid, 1:1)",
- "land_tiles": 1202586,
+ "land_tiles": 1202537,
  "code_counts": [
-  871014,
-  536791,
+  871063,
+  536742,
   457682,
   208113
  ],
@@ -565,5 +565,22 @@
   }
  ],
  "notes": [],
- "mapfix": []
+ "mapfix": [
+  {
+   "fix": "suez",
+   "to_water": 49,
+   "box_x0y0x1y1": [
+    88,
+    701,
+    93,
+    721
+   ]
+  },
+  {
+   "fix": "hainan",
+   "to_water": 0,
+   "box_x0y0x1y1": null,
+   "note": "already its own island, >= 2 water tiles from the mainland"
+  }
+ ]
 }

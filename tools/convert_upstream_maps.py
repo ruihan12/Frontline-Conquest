@@ -1,15 +1,19 @@
 #!/usr/bin/env python3
 """Decode every playable RoWorld map (MapCodec: base64 -> zstd -> native W*H tile bytes) exactly,
-with no crop, scale, letterbox padding, mapfix, or Antarctica recolour. Writes maps/upstream/<id>.codes.bin
-(zlib, 0 water 1 plains 2 highland 3 mountain), <id>.tiles.bin (zlib, the upstream tile bytes unchanged),
+with no crop, scale, letterbox padding, or Antarctica recolour, then apply the owner's geography fixes
+(tools/mapfix.py: Suez and Panama canals, Hawaii islands, Hainan strait; NO_MAPFIX=1 writes the plain
+decode). Writes maps/upstream/<id>.codes.bin (zlib, 0 water 1 plains 2 highland 3 mountain), <id>.tiles.bin
+(zlib, the upstream tile bytes; changed only where <id>.json "mapfix" lists an edit),
 <id>.json (meta + nations at source x/y), index.json, previews/<id>_small.png.
 
 Usage: python3 tools/convert_upstream_maps.py [/path/to/roworld]
 Source: RoWorld (github.com/lukechatton/roworld, AGPL; maps from Natural Earth + NOAA ETOPO1, public domain).
 """
 import base64, json, os, re, subprocess, sys, zlib
-import numpy as np, zstandard
+import numpy as np
 from PIL import Image
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import mapfix
 
 SRC = sys.argv[1] if len(sys.argv) > 1 else "/workspace/roworld_upstream_maps"
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -56,6 +60,7 @@ def parse(path):
                     for m in re.finditer(r'\{ name = "([^"]+)", flag = "([^"]*)", x = (\d+), y = (\d+) \}', s)]
     t = re.search(r'\tterrain = "([^"]+)"', s).group(1)
     assert d["codec"] == "zstd+base64", d["codec"]
+    import zstandard  # only the decode needs it (tools/mapfix.py imports preview() without it)
     raw = zstandard.ZstdDecompressor().decompress(base64.b64decode(t), max_output_size=d["width"] * d["height"])
     assert len(raw) == d["width"] * d["height"], (path, len(raw))
     d["bytes"] = np.frombuffer(raw, np.uint8).reshape(d["height"], d["width"]).copy()
@@ -148,6 +153,9 @@ def main():
         # Exact edge check against the source bytes.
         assert full.shape == d["bytes"].shape
         assert np.array_equal(full, d["bytes"]), "%s tiles differ from the source" % meta["id"]
+        if not os.environ.get("NO_MAPFIX"):
+            full, log, meta["nations"] = mapfix.fix_map(meta["id"], full, meta["nations"])
+            if log: codes = mapfix.update_meta(meta, full, log)
         open(os.path.join(OUT, meta["id"] + ".codes.bin"), "wb").write(zlib.compress(codes.tobytes(), 9))
         open(os.path.join(OUT, meta["id"] + ".tiles.bin"), "wb").write(zlib.compress(full.tobytes(), 9))
         json.dump(meta, open(os.path.join(OUT, meta["id"] + ".json"), "w"), indent=1, ensure_ascii=False)
@@ -171,10 +179,13 @@ def main():
            for m in re.finditer(r'name = "([^"]+)", code = "(\w+)", lat = ([-\d.]+), lon = ([-\d.]+), x = \d+, y = \d+, color = "(#\w+)"', ns)]
     tr = open(os.path.join(SRC, "src/shared/Data/Tribes.luau"), encoding="utf-8").read()
     tribes = re.findall(r'^\t\t"([^"]+)",$', tr, re.M)
+    old = os.path.join(OUT, "index.json")
+    others = json.load(open(old, encoding="utf-8")).get("others", []) if os.path.exists(old) else []
     json.dump({"source": "RoWorld @ %s (AGPL); maps: Natural Earth + NOAA ETOPO1 (public domain)" % rev,
                "format": {"codes": "zlib(W*H u8): 0 water 1 plains 2 highland 3 mountain; W,H are the map's native size",
-                          "tiles": "zlib(W*H u8) exact upstream tile bytes (bit7 land, bit6 shore, bit5 ocean, bits0-4 magnitude). No padding, crop, or mapfix."},
-               "default": "world", "maps": index, "nation_table": nat, "tribe_names": tribes},
+                          "tiles": "zlib(W*H u8) exact upstream tile bytes (bit7 land, bit6 shore, bit5 ocean, bits0-4 magnitude). No padding or crop; the maps listed in <id>.json mapfix carry the owner's geography fixes (tools/mapfix.py)."},
+               "default": "world", "maps": index, "nation_table": nat, "tribe_names": tribes}
+              | ({"others": others} if others else {}),
               open(os.path.join(OUT, "index.json"), "w"), indent=1, ensure_ascii=False)
     print("nation_table", len(nat), "tribes", len(tribes), "source", rev)
 

@@ -39,12 +39,12 @@
  "height": 1000,
  "k_lin": 1.0,
  "resample": "none (native upstream grid, 1:1)",
- "land_tiles": 689018,
+ "land_tiles": 689172,
  "code_counts": [
-  1310982,
-  214986,
-  222089,
-  251943
+  1310828,
+  215106,
+  222116,
+  251950
  ],
  "snow_tiles": 0,
  "lake_tiles": 2303,
@@ -622,5 +622,48 @@
   }
  ],
  "notes": [],
- "mapfix": []
+ "mapfix": [
+  {
+   "fix": "suez",
+   "to_water": 34,
+   "box_x0y0x1y1": [
+    1115,
+    317,
+    1120,
+    331
+   ]
+  },
+  {
+   "fix": "panama",
+   "to_water": 6,
+   "box_x0y0x1y1": [
+    493,
+    437,
+    494,
+    439
+   ]
+  },
+  {
+   "fix": "hainan",
+   "to_water": 5,
+   "box_x0y0x1y1": [
+    1546,
+    377,
+    1549,
+    378
+   ]
+  },
+  {
+   "fix": "hawaii",
+   "to_land": 230,
+   "to_water": 31,
+   "box_x0y0x1y1": [
+    30,
+    355,
+    91,
+    396
+   ],
+   "scale": 2.25
+  }
+ ]
 }

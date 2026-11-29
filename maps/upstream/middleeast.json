@@ -37,10 +37,10 @@
  "height": 976,
  "k_lin": 1.0,
  "resample": "none (native upstream grid, 1:1)",
- "land_tiles": 811134,
+ "land_tiles": 811032,
  "code_counts": [
-  264418,
-  230793,
+  264520,
+  230691,
   437778,
   142563
  ],
@@ -436,5 +436,16 @@
   }
  ],
  "notes": [],
- "mapfix": []
+ "mapfix": [
+  {
+   "fix": "suez",
+   "to_water": 102,
+   "box_x0y0x1y1": [
+    219,
+    359,
+    228,
+    402
+   ]
+  }
+ ]
 }

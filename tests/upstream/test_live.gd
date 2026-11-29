@@ -37,6 +37,7 @@ func run(harness, tree) -> void:
 	_growth_and_spawn()
 	# bigger blob so buildings have room, then let construction/AI settle a little
 	m._claim_blob(P, home, 80)
+	_absorb_tribe_enclaves(home, 80)
 	m.nations[P].gold = 5e8
 	hs.step(20)
 	m.nations[P].gold = 5e8
@@ -53,6 +54,21 @@ func run(harness, tree) -> void:
 	_ai_and_leftovers()
 	if m != null and is_instance_valid(m):
 		m.queue_free()
+
+# _claim_blob takes unowned land only, so a tribe that spawned inside the blob stays there as an enclave
+# and can take the home tiles the structure / nuke cases build on (where tribes spawn depends on the map and
+# the seed; after the map fixes one sat next to the home tile and took the silo). Fold such tribe land inside
+# the blob into the player so the setup is the safe home blob the cases expect; no case's check changes.
+func _absorb_tribe_enclaves(c: int, r: int) -> void:
+	var W: int = m.W
+	var cx: int = c % W
+	var cy: int = c / W
+	for y in range(maxi(0, cy - r), mini(m.H, cy + r + 1)):
+		for x in range(maxi(0, cx - r), mini(W, cx + r + 1)):
+			var i: int = y * W + x
+			var o: int = m.owner_map[i]
+			if o > 0 and o != P and m.kind_of(o) == SimRules.KIND_TRIBE and Vector2(x - cx, y - cy).length() <= float(r):
+				m._set_owner(i, P)
 
 func _unlock() -> void:
 	if not m.save.has("unlocked"):

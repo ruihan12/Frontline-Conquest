@@ -11,7 +11,7 @@ would need a force-push, so it was merged instead: 84d5260 = `multiplayer` 0fbdd
 
 ```
 godot --headless --path . --script tests/run_upstream_tests.gd            # parity, 0 fail, 5 intentional
-godot --headless --path . -s tests/sim_hash.gd                            # owner=3683567526 since the multiplayer merge (3480782660 before), World 400 tribes, seed 5516, 6000 ticks
+godot --headless --path . -s tests/sim_hash.gd                            # owner=311663041 since the map fixes (3683567526 since the multiplayer merge, 3480782660 before), World 400 tribes, seed 5516, 6000 ticks
 godot --headless --path . -s tests/sim_hash.gd -- --sliced                # same hash with both passes cut in tiny slices
 godot --headless --path . -s tests/perf_sim.gd -- --seed=12345            # AVG ms/tick over 3000 ticks
 ```
@@ -961,6 +961,43 @@ load runs. tests/test_attract_load.gd (an attract world with attacks under way, 
 during the load, Luau holds no attack, owners and land counts of the new world agree, no script error), both paths;
 the old code fails 3 checks with about 4,000 script errors.
 
+### Map geography fixes on the upstream maps (owner custom, new hash 311663041)
+
+Owner's notes (Nov 29 2026): "Map fixes on all RoWorld maps: Hainan is joined to the mainland; the Suez and Panama
+canals do not exist; Hawaii has only one island. Changing maps makes us differ from upstream (new custom, new parity
+and hash baselines)", then "Start map fixes". The fixes were made once on the old 1792x1600 grids (2026-11-09) and
+dropped when the maps were decoded 1:1 (46a49a9). tools/mapfix.py now works on the native grids of the 10 MapList
+maps (never the of_* Others) through each map's own projection (upstream make_maps.py MAPS windows):
+- Suez cut as a 2-tile channel Med to Red Sea on World, Africa, Asia, Mediterranean and Middle East (Europe's window
+  ends at 34 N); Panama the same Caribbean to Pacific on World, North America and South America. Both are checked
+  as one 4-connected channel >= 2 tiles wide (every tile in an all-water 2x2 block); on World, whose Gulf of Suez is
+  land, the cheapest crossing near the real line is cut.
+- Hainan: World's 1-tile neck at Leizhou opened to >= 2 water tiles (5 tiles); Asia was already separate.
+- Hawaii: World had one 31-tile blob. Redrawn from Natural Earth 10m outlines embedded in the script (no download),
+  scaled x2.25 about its centre so Maui, O'ahu and Kaua'i get >= 20 tiles each; five islands (Lana'i under the 6-tile
+  floor), >= 1 water tile apart, elevation from the coast distance. North America already had the four main islands;
+  Moloka'i and Lana'i (dropped by upstream's 21-tile cleanup) are added at real scale (23 tiles).
+- Water bodies, shore bits and water depth are recomputed by a numpy port of make_maps.postprocess (it gives back the
+  upstream bytes exactly on all 10 unedited maps); codes.bin follows from the tile bytes. Nations keep upstream's
+  x/y (none sat on new water). <id>.json gets the edits under "mapfix" and the new land_tiles / code_counts /
+  lake_tiles; index.json the new land_tiles; previews redrawn. The stale 1792x1600 .pop.bin files are not touched.
+- Land tiles: world 689018 -> 689172, northamerica 738172 -> 738168, southamerica 587124 -> 587093, asia 1202586 ->
+  1202537, africa 963230 -> 963171, mediterranean 847177 -> 847067, middleeast 811134 -> 811032; europe,
+  unitedstates, oceania unchanged. Per-map table in docs/UPSTREAM_MAPS.md.
+- tools/convert_upstream_maps.py applies the same fix_map() after its exact-decode check (NO_MAPFIX=1 skips it) and
+  now keeps index.json's "others" list. `python3 tools/mapfix.py` again is a no-op (a map with "mapfix" is left).
+- Tests: tests/test_mapfix.gd (cases from tools/mapfix_cases.py): on all 10 maps, ship routes through both canals
+  (GDScript nav and the game's nav, Luau when loaded), the 2-wide link, separate island components, json fixes,
+  starts on land at upstream's x/y; it fails on the old maps (routes go round Africa / South America). One
+  intentional parity row (test_bot_ai.gd) plus a check that World carries the edits; test_world_frames reads the
+  json land count. tests/upstream/test_live.gd setup: tribe enclaves inside the player's home blob are folded into
+  the player (`_absorb_tribe_enclaves`): with the new map a tribe spawned next to the home tile, took the silo during
+  the build wait, and all 31 live nuke cases were skipped ("need a ready silo"); no check changed.
+- Hash: owner=311663041 on both paths, whole and sliced (World's land changed, so the seeded match differs).
+
+Results (4.5.1): parity 483 total, 474 pass, 0 fail, 9 intentional (the new intentional row and its check; the live nuke cases run again), sim_hash 311663041 (Luau and GDScript, whole and sliced), test list as
+before (lobby_ui 3, account_ui 55 known) plus mapfix, upstream_maps and world_frames pass, perf_sim 11.03 / 11.98.
+
 ## Results
 
 | step | commit | parity | hash (seed 5516, 6000 ticks) | perf AVG ms/tick (seed 12345) | tests |
@@ -1010,9 +1047,12 @@ the old code fails 3 checks with about 4,000 script errors.
 | MIRV splits at two-thirds of its flight (owner custom) | see git log | 472/0/8 (480) | 3683567526 both paths (no MIRV in the hash run) | 12.37 / 12.57 | same + nuke_flight pass both paths |
 | Incoming-nuke banner: MIRV first impact after the split | see git log | 472/0/8 (480) | 3683567526 both paths | 10.80 / 11.79 | same + nuke_banner pass both paths |
 | Starting a match from the title stops the title sim | see git log | 472/0/8 (480) | 3683567526 both paths | 11.76 / 11.84 | same + attract_load pass both paths |
+| map geography fixes: Suez, Panama, Hainan, Hawaii (owner custom) | see git log | 474/0/9 (483) | 311663041 both paths, whole and sliced (World changed) | 11.03 / 11.98 | same + mapfix pass |
 
 ## Customs touched per step
 
+- Map geography fixes: new owner custom (CLAUDE.md Direction): the upstream maps' Suez / Panama / Hainan / Hawaii edits
+  (tools/mapfix.py, maps/upstream/<id>.json mapfix). No gameplay number changed.
 - Didier maps removed: Others tab (131 to 129 maps).
 - Title screen clear: none (a redraw and cache clears; no rule or number).
 - Multiplayer merge: none new here (defense posts off and the memory readout come from multiplayer as they are).

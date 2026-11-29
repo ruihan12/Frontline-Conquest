@@ -38,15 +38,15 @@
  "height": 798,
  "k_lin": 1.0,
  "resample": "none (native upstream grid, 1:1)",
- "land_tiles": 847177,
+ "land_tiles": 847067,
  "code_counts": [
-  487877,
-  309258,
+  487987,
+  309148,
   449353,
   88566
  ],
  "snow_tiles": 0,
- "lake_tiles": 1342,
+ "lake_tiles": 1314,
  "first_land_row": 0,
  "last_land_row": 797,
  "default_tribes": 400,
@@ -437,5 +437,16 @@
   }
  ],
  "notes": [],
- "mapfix": []
+ "mapfix": [
+  {
+   "fix": "suez",
+   "to_water": 110,
+   "box_x0y0x1y1": [
+    1359,
+    660,
+    1369,
+    716
+   ]
+  }
+ ]
 }

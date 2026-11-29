@@ -28,7 +28,10 @@ func _initialize() -> void:
 		if m.owner_map[i] != m.WATER: land += 1
 	_check(top == 0, "row 0 is water, as in upstream (land=%d)" % top)
 	_check(bot == m.W, "the bottom row is land, as in upstream (land=%d)" % bot)
-	_check(land == 689018, "World land_tiles = 689018 (%d)" % land)
+	# upstream's 689018 land tiles, changed only by the owner's geography fixes (tools/mapfix.py)
+	var wm: Dictionary = preload("res://sim/upstream_maps.gd").meta("world")
+	_check(int(wm.get("src_land_tiles", 0)) == 689018 and land == int(wm.get("land_tiles", 0)),
+		"World land = json land_tiles %d (upstream 689018, mapfix %s) (%d)" % [int(wm.get("land_tiles", 0)), str(wm.get("mapfix", []).map(func(f: Dictionary) -> String: return str(f.fix))), land])
 	_check(m.tribe_count() == 400, "World tribes = 400 (%d)" % m.tribe_count())
 	m.rng.seed = 20261121
 	m._start_game()
