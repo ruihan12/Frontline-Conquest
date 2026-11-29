@@ -902,6 +902,17 @@ max(4, round(ts * 0.78)) tall, round(fh * 1.5) wide, aspect kept, 3 px from the 
 min(px, 100)), centred on the name line; in the leaderboard 18x12, fit, between the swatch and the name.
 Display only. tests/test_name_flags.gd.
 
+### Far fallout reachable by land (owner custom)
+
+Owner report (2026-11-29; upstream RoWorld has the same bug): hovering a large fallout zone our land touches said
+"Click: boat invasion". ui_rules.gd asks region_touches_me (BorderTracker.region_touches_me: flood fill of the
+clicked owner-0 region, 3000 tiles at most); a bigger region returns -1 and the fallback borders_owner(0) ->
+touches_neutral counts only unclaimed land without fallout (upstream BorderTracker._touches_neutral). Custom: when
+the region is too big and the clicked tile has fallout, land reach is client/borders.gd touches_fallout (the same
+4-neighbour scan of our border for unclaimed fallout); other tiles keep the old rule. Marked `# CUSTOM`. UI only:
+the sim (game/map.gd intent_attack -> launch_attack(id, 0, ratio)) already expanded into any bordering owner-0 land,
+fallout included, so the hash does not move. tests/test_fallout_reach.gd.
+
 ## Results
 
 | step | commit | parity | hash (seed 5516, 6000 ticks) | perf AVG ms/tick (seed 12345) | tests |
@@ -946,6 +957,7 @@ Display only. tests/test_name_flags.gd.
 | gold rate label as upstream | see git log | 470/0/7 (477) | 3683567526 (display only) | 12.70 / 12.03 | same + gold_rate 24/24 |
 | Arsenal previews as upstream ArsenalDemo | see git log | 470/0/7 (477) | 3683567526 (display only) | 12.46 / 12.84 | same + arsenal_demo 45/45 |
 | flags beside names as upstream (no head shots) | see git log | 470/0/7 (477) | 3683567526 (display only, bot flags on their own RNG) | 13.25 / 11.93 (other Godot runs in parallel) | same + name_flags 16/16 |
+| far fallout reachable by land (owner custom, upstream bug) | see git log | 470/0/7 (477) | 3683567526 (UI only) | 11.55 / 12.61 | same + fallout_reach 14/14 |
 
 ## Customs touched per step
 

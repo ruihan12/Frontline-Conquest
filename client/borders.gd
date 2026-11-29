@@ -80,6 +80,31 @@ func touches_neutral() -> bool:
 	return false
 
 
+## The local owner's border touches unclaimed land that has fallout (touches_neutral's scan, the other
+## half). CUSTOM (owner, 2026-11-29; upstream bug): ui_rules.gd asks it when a big fallout zone is
+## clicked, since touches_neutral (upstream BorderTracker._touches_neutral) skips fallout.
+func touches_fallout() -> bool:
+	var g = st.g
+	var me: int = st.local_owner
+	if me <= 0 or me >= g.border.size():
+		return false
+	var w: int = g.W
+	var n: int = g.owner_map.size()
+	var om: PackedInt32Array = g.owner_map
+	var fo: PackedByteArray = g.fallout
+	for t: int in g.border[me]:
+		var x := t % w
+		for k in 4:
+			var q := -1
+			if k == 0 and x > 0: q = t - 1
+			elif k == 1 and x < w - 1: q = t + 1
+			elif k == 2 and t >= w: q = t - w
+			elif k == 3 and t + w < n: q = t + w
+			if q >= 0 and q < fo.size() and om[q] == 0 and fo[q] != 0:
+				return true
+	return false
+
+
 ## BorderTracker.region_touches_me: flood-fills the clicked owner's region from `tile` (bounded by
 ## `budget` tiles) to see whether it touches us by land. 1 = touches, 0 = region fully explored
 ## without contact, -1 = budget exhausted (the caller then asks borders_owner).

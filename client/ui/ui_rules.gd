@@ -794,7 +794,13 @@ func _primary(tile: int) -> Dictionary:
 		land = true
 	elif own == 0:
 		var touch: int = ctx.borders.region_touches_me(tile)
-		land = touch == 1 or (touch == -1 and ctx.borders.borders_owner(0))
+		# CUSTOM (owner, 2026-11-29; upstream bug): a region too big to flood-fill (-1) is reached by land
+		# when we border its kind of land; upstream asks only for fallout-free land, so a player who
+		# borders nothing but a big fallout zone was offered a boat into it.
+		if touch == -1 and fallout:
+			land = ctx.borders.touches_fallout()
+		else:
+			land = touch == 1 or (touch == -1 and ctx.borders.borders_owner(0))
 	else:
 		land = ctx.borders.borders_owner(own)
 	if land:
