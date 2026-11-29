@@ -162,6 +162,8 @@ local C = {
 	posts_shoot = true,
 	next_tid = 1,
 	cap_msg = -1000,
+	-- the other people of a hosted match: nation id -> tick of their last "capturing your trade ships" note
+	hum = {} :: { [number]: number },
 }
 local ships: { Ship } = {}
 local ship_by_uid: { [number]: Ship } = {}
@@ -269,6 +271,11 @@ local function ports_of(o: number): { Port }
 	return out
 end
 
+-- a person: the player, or (hosted online match) someone who joined (sim/warships.gd hdr)
+local function hum(o: number): boolean
+	return o == C.PLAYER or C.hum[o] ~= nil
+end
+
 local function push(...: number)
 	for i = 1, select("#", ...) do
 		table.insert(ev, (select(i, ...)))
@@ -277,8 +284,9 @@ end
 
 -- events (f64 stream): see sim/warships.gd _lapply
 local E_SFX_SHOT, E_SFX_LOST, E_NOTE, E_FX, E_BOAT_GONE, E_WS_GONE, E_TR_GONE, E_TR_NEW = 1, 2, 3, 4, 5, 6, 7, 8
--- notes: 1 sank your transport (s.o), 2 sank a transport from (bt.a), 3 sank your warship (s.o), 4 sank a warship
--- from (o2.o), 5 veterancy (vet), 6 capturing your trade ships (ws.o), 7 captured a trade ship from (victim)
+-- notes (E_NOTE n, arg, to: the nation whose person reads it): 1 sank your transport (s.o), 2 sank a transport from
+-- (bt.a), 3 sank your warship (s.o), 4 sank a warship from (o2.o), 5 veterancy (vet), 6 capturing your trade ships
+-- (ws.o), 7 captured a trade ship from (victim). E_SFX_SHOT a, b: the two sides; E_SFX_LOST o: the owner.
 
 local function erase_ship(ws: Ship)
 	ws.inlist = false
@@ -431,8 +439,8 @@ local function vet_up(w: Ship)
 	end
 	w.vet += 1
 	w.max_hp = Rules.warship_max_hp(w.vet)
-	if w.o == C.PLAYER then
-		push(E_NOTE, 5, w.vet)
+	if hum(w.o) then
+		push(E_NOTE, 5, w.vet, w.o)
 	end
 end
 
@@ -811,14 +819,14 @@ local function shoot(ws: Ship, tg: Target, t: number)
 		fx = ws.px, fy = ws.py, t0 = t, post = false,
 	})
 	stats.shots += 1
-	local hit_player = false
+	local tgo = -1
 	if tg.kind == KB then
-		hit_player = boat_by_id[tg.id].a == C.PLAYER
+		tgo = boat_by_id[tg.id].a
 	elseif tg.kind == KW then
-		hit_player = ship_by_uid[tg.id].o == C.PLAYER
+		tgo = ship_by_uid[tg.id].o
 	end
-	if ws.o == C.PLAYER or hit_player then
-		push(E_SFX_SHOT)
+	if hum(ws.o) or hum(tgo) then
+		push(E_SFX_SHOT, ws.o, tgo)
 	end
 	if tg.kind == KB then
 		local uid = boat_by_id[tg.id].uid
@@ -871,12 +879,17 @@ local function capture_trade(ws: Ship, tr: Trader, tpx: number, tpy: number)
 	stats.captures += 1
 	vet_progress(ws, Rules.WARSHIP_VET_TRANSPORTS)
 	local t = C.t
-	if victim == C.PLAYER and t - C.cap_msg > 150 then
-		C.cap_msg = t
-		push(E_NOTE, 6, ws.o)
+	if victim == C.PLAYER then
+		if t - C.cap_msg > 150 then
+			C.cap_msg = t
+			push(E_NOTE, 6, ws.o, victim)
+		end
+	elseif C.hum[victim] ~= nil and t - C.hum[victim] > 150 then
+		C.hum[victim] = t
+		push(E_NOTE, 6, ws.o, victim)
 	end
-	if ws.o == C.PLAYER then
-		push(E_NOTE, 7, victim)
+	if hum(ws.o) then
+		push(E_NOTE, 7, victim, ws.o)
 	end
 	ai_ship_loss(victim, tile_of(tpx, tpy), ws.o)
 	local vt = tile_of(tpx, tpy)
@@ -1046,14 +1059,14 @@ local function posts_tick(t: number)
 			fx = spx, fy = spy, t0 = t, post = true,
 		})
 		stats.post_shots += 1
-		local hit_player = false
+		local tgo
 		if tg.kind == KB then
-			hit_player = boat_by_id[tg.id].a == C.PLAYER
+			tgo = boat_by_id[tg.id].a
 		else
-			hit_player = ship_by_uid[tg.id].o == C.PLAYER
+			tgo = ship_by_uid[tg.id].o
 		end
-		if s.o == C.PLAYER or hit_player then
-			push(E_SFX_SHOT)
+		if hum(s.o) or hum(tgo) then
+			push(E_SFX_SHOT, s.o, tgo)
 		end
 		if tg.kind == KB then
 			local key = pt * 1048576 + boat_by_id[tg.id].uid
@@ -1084,10 +1097,11 @@ local function shells_tick(t: number)
 			erase_boat(bt)
 			push(E_FX, bx, by)
 			stats.sunk_transports += 1
-			if bt.a == C.PLAYER then
-				push(E_NOTE, 1, s.o)
-			elseif s.o == C.PLAYER then
-				push(E_NOTE, 2, bt.a)
+			if hum(bt.a) then
+				push(E_NOTE, 1, s.o, bt.a)
+			end
+			if hum(s.o) then
+				push(E_NOTE, 2, bt.a, s.o)
 			end
 			vet_progress(if s.shooter >= 0 then ship_by_uid[s.shooter] else nil, Rules.WARSHIP_VET_TRADES)
 			local ts = f32(C.TS)
@@ -1103,11 +1117,12 @@ local function shells_tick(t: number)
 			if o2.hp <= 0.0 then
 				erase_ship(o2)
 				stats.sunk_warships += 1
-				if o2.o == C.PLAYER then
-					push(E_NOTE, 3, s.o)
-					push(E_SFX_LOST)
-				elseif s.o == C.PLAYER then
-					push(E_NOTE, 4, o2.o)
+				if hum(o2.o) then
+					push(E_NOTE, 3, s.o, o2.o)
+					push(E_SFX_LOST, o2.o)
+				end
+				if hum(s.o) then
+					push(E_NOTE, 4, o2.o, s.o)
 				end
 				local w = if s.shooter >= 0 then ship_by_uid[s.shooter] else nil
 				if w ~= nil and w.inlist then
@@ -1221,6 +1236,16 @@ local function f64s(q: { number }): buffer
 	return b
 end
 
+-- C.hum as a flat list: nation id, tick of their last capture note
+local function cap_hum_list(): { number }
+	local out = {}
+	for id, t in C.hum do
+		table.insert(out, id)
+		table.insert(out, t)
+	end
+	return out
+end
+
 local function pack(done: boolean): any
 	local so: { number } = {}
 	for _, s in ships do
@@ -1321,6 +1346,7 @@ local function pack(done: boolean): any
 		st = f64s({ stats.shots, stats.sunk_transports, stats.sunk_warships, stats.captures, stats.post_shots, stats.rerouted }),
 		next_tid = C.next_tid,
 		cap_msg = C.cap_msg,
+		cap_hum = f64s(cap_hum_list()),
 		done = done,
 		ai = if done or yield_req == nil then nil else f64s(yield_req :: { number }),
 		need_tr = need_tr,
@@ -1348,7 +1374,8 @@ local function step(): any
 end
 
 -- hdr (f64): tick, nav handle, TS, W, H, PLAYER, boat_speed, warship_speed, posts shoot, next trade ship id, the
---   tick of the last "capturing your trade ships" note
+--   tick of the last "capturing your trade ships" note, then (hosted match) the count of other people and for each
+--   their nation id and the tick of their last such note
 -- rf: rule fields (SimAttacks.RULE_FIELDS). ships: see read_ships. boats (f64 each): id, a, uid, px x, px y.
 -- the trade ships come later, only if a ship needs them (out.need_tr, M.resume).
 -- ports (f64 each): tile, o, level, current, finished. posts (f64 each): tile, o.
@@ -1370,6 +1397,13 @@ function M.tick(rhi: number, rlo: number, hdr: buffer, rf: buffer, sb: buffer, b
 	C.posts_shoot = readf64(hdr, 64) ~= 0
 	C.next_tid = readf64(hdr, 72)
 	C.cap_msg = readf64(hdr, 80)
+	table.clear(C.hum)
+	if buffer.len(hdr) >= 96 then
+		local nh = readf64(hdr, 88)
+		for i = 0, nh - 1 do
+			C.hum[readf64(hdr, 96 + i * 16)] = readf64(hdr, 104 + i * 16)
+		end
+	end
 	for i, name in SimAttacks.RULE_FIELDS do
 		(R :: any)[name] = readf64(rf, (i - 1) * 8)
 	end

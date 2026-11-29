@@ -1,5 +1,6 @@
 # A public match on a dedicated server (no player host): three remote players each build, call in reinforcements,
-# steer a warship, buy an ICBM-fee nuke price, see ships move smoothly and hear their own sounds.
+# steer a warship, buy an ICBM-fee nuke price, see ships move smoothly, hear their own sounds (warship fire on the
+# Luau path too) and read their own notes.
 #   godot --headless --path . -s res://tests/test_net_public.gd
 extends SceneTree
 
@@ -41,6 +42,12 @@ func _edge(m, id: int) -> int:
 			for t in [i + 1, i - 1, i + W, i - W]:
 				if m.owner_map[t] == 0: return t
 	return -1
+
+
+func _has_note(evs: Array, part: String) -> bool:
+	for e in evs:
+		if str(e.get("type", "")) == "note" and str(e.get("text", "")).contains(part): return true
+	return false
 
 
 func _count(m, o: int, k: int) -> int:
@@ -219,6 +226,56 @@ func _init() -> void:
 	for k in events: (events[k] as Array).clear()
 	hs.m.sfx_to(nb, "atom_launch")
 	_ok((events[2] as Array).is_empty(), "sounds the viewer already plays from its own events are not sent again")
+
+	# 7) notes: each person reads their own, with the others' names (not "You" for nation 1)
+	var na: int = nids[0]
+	for k in events: (events[k] as Array).clear()
+	hs.m.form_alliance(nb, nc)
+	_ok(_has_note(events[2], "You are now allied with P3") and _has_note(events[3], "You are now allied with P2"), "both new allies get the alliance note with the other's name")
+	_ok(not _has_note(events[1], "allied"), "nation 1's person doesn't get it")
+	hs.m.end_alliance(nb, nc, nb)
+	_ok(_has_note(events[2], "You broke the alliance with P3") and _has_note(events[3], "P2 betrayed you"), "the traitor and the victim each get their own note")
+	for k in events: (events[k] as Array).clear()
+	hs.m.notify_to(nb, "%s did something" % hs.m._nname_to(na, nb), "info")
+	_ok(_has_note(events[2], "P1 did something"), "nation 1 is named, not \"You\", in another person's note")
+	# a nuke at P1: one launch note for P1 (from the host), none made up again by the viewer
+	hs.m.nations[nb].gold = 1e12
+	var silo_ok := false
+	for t2 in range(hs.m.owner_map.size()):
+		if hs.m.owner_map[t2] == nb and hs.m.build_req(5, t2, nb) == "":
+			hs.m._ai_place_budget = 100
+			if hs.m.try_build(5, t2, nb):
+				silo_ok = true
+				break
+	for st in hs.m.structs: st.bt = 0.0
+	hs.m._sv += 1
+	for k in events: (events[k] as Array).clear()
+	var vnotes0: int = vs[0].m.notes.size()
+	var target := _own_tile(hs.m, na)
+	clients[2].send_intent({"type": "nuke", "kind": "atom", "tile": target, "icbm": false})
+	var launch_notes := 0
+	for e in vs[0].m.notes.slice(0, vs[0].m.notes.size() - vnotes0) if vs[0].m.notes.size() > vnotes0 else []:
+		if str(e.text).contains("launched"): launch_notes += 1
+	_ok(silo_ok and _has_note(events[1], "P2 launched a") and _has_note(events[1], "at you"), "P1 gets the host's launch note (silo %s)" % silo_ok)
+	_ok(launch_notes <= 1, "the viewer doesn't add a second launch note (%d)" % launch_notes)
+	_ok(_has_note(events[2], "launched at P1"), "P2 gets its own launch note naming P1")
+
+	# 8) warship fire on the Luau path reaches both people
+	if ws_ok:
+		var hws2: Dictionary = hs.m.warships[hs.m.warships.size() - 1]
+		var enemy := {"o": nb, "pos": Vector2(hws2.pos) + Vector2(2, 0), "home": int(hws2.home), "hp": 1000.0, "vet": 0, "kills": 0, "tgt": Vector2(hws2.pos), "cd": 0.0}
+		if hs.m.owner_map[int(enemy.pos.y) * hs.m.W + int(enemy.pos.x)] != hs.m.WATER: enemy.pos = Vector2(hws2.pos)
+		hs.m.sim_ws.init_ship(enemy)
+		enemy["patrol"] = enemy.pos
+		hs.m.warships.append(enemy)
+		for k in events: (events[k] as Array).clear()
+		var lc0: int = hs.m.sim_ws.luau_calls
+		hs.step(40)
+		var shot := {2: false, 3: false}
+		for k in [2, 3]:
+			for e in events[k]:
+				if str(e.get("type", "")) == "sfx" and str(e.get("key", "")) == "warship_shot": shot[k] = true
+		_ok(shot[2] and shot[3], "both warship owners hear the shots (P2 %s, P3 %s; Luau ticks %d)" % [shot[2], shot[3], hs.m.sim_ws.luau_calls - lc0])
 
 	print("net public: %d failures" % fails)
 	print("NET_PUBLIC_TEST %s fails=%d" % ["PASS" if fails == 0 else "FAIL", fails])

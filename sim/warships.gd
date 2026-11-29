@@ -313,8 +313,8 @@ func _shells_tick(t: int) -> void:
 			erase_ref(g.boats, bt)
 			g.shells.append({"pos": bp, "t": 0.0})
 			stats.sunk_transports += 1
-			if bt.a == g.PLAYER: g.notify("%s's warship sank your transport" % g._nname(s.o), "bad")
-			elif s.o == g.PLAYER: g.notify("Your warship sank a transport from %s" % g._nname(bt.a), "good")
+			g.notify_to(bt.a, "%s's warship sank your transport" % g._nname_to(s.o, bt.a), "bad")
+			g.notify_to(s.o, "Your warship sank a transport from %s" % g._nname_to(bt.a, s.o), "good")
 			_vet_progress(s.shooter, SimRules.WARSHIP_VET_TRADES)
 			g.ai_ship_loss(bt.a, _tile_of(bp / g.TS), s.o)
 		elif tg.kind == "ws":
@@ -325,9 +325,8 @@ func _shells_tick(t: int) -> void:
 			if o2.hp <= 0.0:
 				erase_ref(g.warships, o2)
 				stats.sunk_warships += 1
-				if o2.o == g.PLAYER: g.notify("%s's warship sank your warship" % g._nname(s.o), "bad"); g.sfx("warship_lost")
-				elif s.o == g.PLAYER: g.notify("You sank a warship from %s" % g._nname(o2.o), "good")
-				if o2.o != g.PLAYER: g.sfx_to(o2.o, "warship_lost")  # a person in a hosted match
+				g.notify_to(o2.o, "%s's warship sank your warship" % g._nname_to(s.o, o2.o), "bad"); g.sfx_to(o2.o, "warship_lost")
+				g.notify_to(s.o, "You sank a warship from %s" % g._nname_to(o2.o, s.o), "good")
 				var w = s.shooter
 				if has_ref(g.warships, w):
 					w.vet_p = 0
@@ -346,7 +345,7 @@ func _vet_up(w) -> void:
 	if int(w.vet) >= SimRules.WARSHIP_MAX_VET: return
 	w.vet = int(w.vet) + 1
 	w.max_hp = SimRules.warship_max_hp(w.vet)
-	if w.o == g.PLAYER: g.notify("Your warship reached veterancy %d" % w.vet, "good")
+	g.notify_to(w.o, "Your warship reached veterancy %d" % w.vet, "good")
 
 func _hunt(ws: Dictionary, tg) -> void:
 	var tp := unit_pos(tg)
@@ -415,10 +414,10 @@ func _capture_trade(ws: Dictionary, tr, tp: Vector2) -> void:
 	stats.captures += 1
 	_vet_progress(ws, SimRules.WARSHIP_VET_TRANSPORTS)
 	var t := now()
-	if victim == g.PLAYER and t - int(_capture_msg.get(victim, -1000)) > 150:
+	if (victim == g.PLAYER or g.is_net_human(victim)) and t - int(_capture_msg.get(victim, -1000)) > 150:
 		_capture_msg[victim] = t
-		g.notify("%s's warships are capturing your trade ships" % g._nname(ws.o), "bad")
-	if ws.o == g.PLAYER: g.notify("Your warship captured a trade ship from %s" % g._nname(victim), "good")
+		g.notify_to(victim, "%s's warships are capturing your trade ships" % g._nname_to(ws.o, victim), "bad")
+	g.notify_to(ws.o, "Your warship captured a trade ship from %s" % g._nname_to(victim, ws.o), "good")
 	g.ai_ship_loss(victim, _tile_of(tp), ws.o)
 	var vt := _tile_of(tp)
 	var water := _body_at(tp)
@@ -619,6 +618,11 @@ func _luau_tick() -> bool:
 	var wsp: float = float(g.get("warship_speed")) if g.get("warship_speed") != null else 1.0
 	var hdr := PackedFloat64Array([t, nav._lid, g.TS, g.W, g.H, g.PLAYER, g.boat_speed, wsp,
 		1.0 if defense_posts_shoot else 0.0, _next_id, int(_capture_msg.get(g.PLAYER, -1000))])
+	var others: Array = g.listeners().slice(1)  # the other people of a hosted match (their sounds and notes)
+	if not others.is_empty():
+		hdr.append(others.size())
+		for id in others:
+			hdr.append(id); hdr.append(int(_capture_msg.get(id, -1000)))
 	var rf := PackedFloat64Array()
 	for k in SimAttacks.RULE_FIELDS: rf.append(float(R.get(k)))
 	var rg := LuauLink.rng_args(g)
@@ -709,13 +713,19 @@ func _lapply(out: Dictionary, st: Dictionary) -> bool:
 		var code := int(ev[k])
 		match code:
 			1:
-				g.sfx("warship_shot", -4.0, 0.06, g.PLAYER); k += 1
+				var sa := int(ev[k + 1])
+				var sb2 := int(ev[k + 2])
+				if sa == g.PLAYER or sb2 == g.PLAYER: g.sfx("warship_shot", -4.0, 0.06, g.PLAYER)
+				for hp in [sa, sb2]:
+					if hp != g.PLAYER: g.sfx_to(hp, "warship_shot", -4.0, 0.06)
+				k += 3
 			2:
-				g.sfx("warship_lost"); k += 1
+				g.sfx_to(int(ev[k + 1]), "warship_lost"); k += 2
 			3:
 				var n := int(ev[k + 1]) - 1
 				var arg := int(ev[k + 2])
-				g.notify(NOTES[n] % (arg if n == 4 else g._nname(arg)), NOTE_KIND[n]); k += 3
+				var to := int(ev[k + 3])
+				g.notify_to(to, NOTES[n] % (arg if n == 4 else g._nname_to(arg, to)), NOTE_KIND[n]); k += 4
 			4:
 				g.shells.append({"pos": Vector2(ev[k + 1], ev[k + 2]), "t": 0.0}); k += 3
 			5:
@@ -857,4 +867,7 @@ func _lapply(out: Dictionary, st: Dictionary) -> bool:
 	_next_id = int(out.next_tid)
 	var cm := int(out.cap_msg)
 	if cm != int(_capture_msg.get(g.PLAYER, -1000)): _capture_msg[g.PLAYER] = cm
+	var ch: PackedFloat64Array = (out.get("cap_hum", PackedByteArray()) as PackedByteArray).to_float64_array()
+	for j in range(0, ch.size() - 1, 2):
+		if int(ch[j + 1]) != int(_capture_msg.get(int(ch[j]), -1000)): _capture_msg[int(ch[j])] = int(ch[j + 1])
 	return true
