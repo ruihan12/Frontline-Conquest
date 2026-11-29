@@ -531,7 +531,7 @@ var _nuke_tick := -1
 var _nukes := {}
 
 
-## uid -> {uid, owner, kind (Defs.N_*), to_tile, launch_tick, flight_ticks, raw}. A uid is given to
+## uid -> {uid, owner, kind (Defs.N_*), to_tile, launch_tick, flight_ticks, impact_tick, raw}. A uid is given to
 ## each missile of the game the first time it is seen. (A MIRV bus that has split is not listed: its
 ## warheads are.)
 func nukes() -> Dictionary:
@@ -558,6 +558,8 @@ func nukes() -> Dictionary:
 			"target_owner": int(ms.get("tgt_o", -1)),
 			"launch_tick": int(ms.get("lt", t)),
 			"flight_ticks": int(ms.get("ft", 1)),
+			# when it first hits: launch + flight, but a MIRV bus's first warhead (game/nukes.gd first_impact_tick)
+			"impact_tick": g.first_impact_tick(ms) if ms.has("lt") else t,
 			"raw": ms,
 		}
 	return _nukes

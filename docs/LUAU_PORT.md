@@ -933,6 +933,21 @@ speed custom, they failed 9 times before), tests/test_luau_arsenal.gd (split tic
 both paths), tests/upstream/test_nukes.gd (one more intentional line; parity 480 / 472 pass / 0 fail / 8 intentional).
 The seed-5516 hash is unchanged (3683567526, both paths, whole and sliced): no MIRV is launched in that run.
 
+### Incoming-nuke banner: a MIRV's first impact after the split
+
+Owner (Nov 29 2026): "Fix the banner time". The banner (client/ui/alert_banner.gd) counted a MIRV bus down to its own
+aim time, launch + flight, which no longer is when anything lands. RWGameState.nukes() now gives each missile an
+impact_tick (game/nukes.gd first_impact_tick) and the banner counts to it: launch + flight for every other missile;
+for a bus, the split tick plus the flight of the warhead that always goes to the aim point (warhead speed, from the
+split point, ICBM roll included) without its 0..15 tick stagger, so it never reads later than that warhead. The other
+warheads' targets are only drawn at the split, so until then this is the estimate (0 to 1.5 s early for the aim
+warhead); after the split the bus leaves the list and the warheads count with their real landing ticks. Client side
+only: nothing is written to the missile, so the sim, the hash and the net rows are untouched. The gap it fixes is
+small on today's maps (the warhead's new arc from the split point is close to the bus's remaining arc: a probe over
+40 targets had the old time between 0.9 s early and 0.6 s late), but the banner now follows the rule. tests/
+test_nuke_banner.gd (estimate formula, the banner's text before and after the split, the aim warhead landing within
+its stagger, an atom bomb unchanged).
+
 ## Results
 
 | step | commit | parity | hash (seed 5516, 6000 ticks) | perf AVG ms/tick (seed 12345) | tests |
@@ -980,6 +995,7 @@ The seed-5516 hash is unchanged (3683567526, both paths, whole and sliced): no M
 | far fallout reachable by land (owner custom, upstream bug) | see git log | 470/0/7 (477) | 3683567526 (UI only) | 11.55 / 12.61 | same + fallout_reach 14/14 |
 | Warship Warship map from the warship sprite (owner custom) | see git log | 470/0/7 (477) | 3683567526 (World map unchanged) | 10.67 / 12.70 | same + upstream_maps pass |
 | MIRV splits at two-thirds of its flight (owner custom) | see git log | 472/0/8 (480) | 3683567526 both paths (no MIRV in the hash run) | 12.37 / 12.57 | same + nuke_flight pass both paths |
+| Incoming-nuke banner: MIRV first impact after the split | see git log | 472/0/8 (480) | 3683567526 both paths | 10.80 / 11.79 | same + nuke_banner pass both paths |
 
 ## Customs touched per step
 

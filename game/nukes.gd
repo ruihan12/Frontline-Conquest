@@ -253,6 +253,23 @@ static func due_k(ms) -> int:
 
 # CUSTOM (owner 2026-11-29): where a MIRV bus splits: its arc at the split tick (split_k / flight), floored to a
 # tile and given as that tile's centre, as the SAM trajectory (sim/arsenal.gd _traj) samples it
+## The tick a missile in flight first hits: its landing tick, or for a MIRV bus (which splits at two-thirds of its
+## flight, owner custom) the split tick plus the flight of the warhead that always goes to the aim point, at warhead
+## speed from the split point without its 0..15 tick stagger (_split_mirv). For the incoming-nuke banner: the other
+## warheads' targets are only drawn at the split, so until then this is the estimate; afterwards the warheads are
+## listed with their own landing ticks. (Nothing is written to the missile: the sim hashes and mirrors it.)
+func first_impact_tick(ms) -> int:
+	if int(ms.get("nk", 0)) != SimRules.N_MIRV:
+		return int(ms.lt) + int(ms.ft)
+	var f := maxi(1, int(ms.ft))
+	var from := mirv_split_point(_missile_arc(ms), f, W, H)
+	var to: Vector2 = ms.to
+	var dp := _tc(int(to.y) * W + int(to.x), W)
+	var arc: Dictionary = sim_rules.nuke_arc(H, from, dp)
+	var k: int = SimRules.mirv_split_k(f) + flight_ticks(sim_rules.nuke_arc_ticks(arc, SimRules.N_WARHEAD), bool(ms.get("icbm", false)))
+	return int(ms.lt) + k
+
+
 static func mirv_split_point(arc: Dictionary, ft: int, w: int, h: int) -> Vector2:
 	var f := maxi(1, ft)
 	var p: Vector2 = SimRules.nuke_arc_at(arc, float(SimRules.mirv_split_k(f)) / float(f))
