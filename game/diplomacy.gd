@@ -229,27 +229,25 @@ func is_embargoed(_a: int, _b: int) -> bool:
 	return false
 
 func donate(a: int, b: int, frac := 0.3333) -> void:
-	if a == PLAYER and donate_troop_cd > 0.0:
-		notify("Troop donation on cooldown (%ds)" % ceili(donate_troop_cd), "info")
+	if donate_cd(a) > 0.0:
+		notify_to(a, "Troop donation on cooldown (%ds)" % ceili(donate_cd(a)), "info")
 		return
 	var amt: float = floor(nations[a].troops * frac)
 	if amt < 100: return
 	nations[a].troops -= amt
 	nations[b].troops = minf(troop_cap(b) * 1.25, nations[b].troops + amt)
-	if a == PLAYER:
-		donate_troop_cd = 10.0
+	nations[a]["don_cd"] = DONATE_CD
 	notify_to(a, "Donated %s troops to %s" % [UITheme.fmt_troops(amt), _nname_to(b, a)], "good")
 
 func donate_gold(a: int, b: int, frac := 0.25) -> void:
-	if a == PLAYER and donate_gold_cd > 0.0:
-		notify("Gold donation on cooldown (%ds)" % ceili(donate_gold_cd), "info")
+	if donate_cd(a, true) > 0.0:
+		notify_to(a, "Gold donation on cooldown (%ds)" % ceili(donate_cd(a, true)), "info")
 		return
 	var amt: float = floor(nations[a].gold * frac)
 	if amt < 1000: return
 	nations[a].gold -= amt
 	nations[b].gold += amt
-	if a == PLAYER:
-		donate_gold_cd = 10.0
+	nations[a]["don_gcd"] = DONATE_CD
 	notify_to(a, "Donated %s gold to %s" % [UITheme.fmt_troops(amt), _nname_to(b, a)], "good")
 
 # The player's renewal card: once per window (the last ALLIANCE_EXTEND_WINDOW_TICKS). Expiry, renewals
@@ -385,8 +383,8 @@ func _refresh_diplo() -> void:
 		diplo_refs.b_ally.text = "BREAK ALLIANCE (%s)" % _fmt_time(maxf(0.0, left))
 	else:
 		diplo_refs.b_ally.text = "PROPOSE ALLIANCE (5:00)"
-	diplo_refs.b_troops.text = ("Troops CD %ds" % ceili(donate_troop_cd)) if donate_troop_cd > 0 else "DONATE 1/3 TROOPS"
-	diplo_refs.b_gold.text = ("Gold CD %ds" % ceili(donate_gold_cd)) if donate_gold_cd > 0 else "DONATE 25% GOLD"
+	diplo_refs.b_troops.text = ("Troops CD %ds" % ceili(donate_cd(PLAYER))) if donate_cd(PLAYER) > 0 else "DONATE 1/3 TROOPS"
+	diplo_refs.b_gold.text = ("Gold CD %ds" % ceili(donate_cd(PLAYER, true))) if donate_cd(PLAYER, true) > 0 else "DONATE 25% GOLD"
 	diplo_refs.foot.text = "Breaking an alliance marks you [TRAITOR] (0.5x def, 30s)"
 
 func _right_click() -> void:

@@ -179,7 +179,7 @@ func _start_game() -> void:
 	if sim_ws: sim_ws.reset()
 	sel_ws = null
 	struct_at.clear(); missiles.clear(); warships.clear(); traders.clear(); blasts.clear(); shells.clear(); notes.clear(); cap_fx.clear()
-	trains.clear(); floats.clear(); embargoes.clear(); embargo_all = false; donate_troop_cd = 0.0; donate_gold_cd = 0.0
+	trains.clear(); floats.clear(); embargoes.clear(); embargo_all = false
 	allies.clear(); traitor.clear(); ally_warned.clear(); ally_ext.clear(); ally_extensions.clear(); path_cache.clear(); rail_cache.clear(); _rail_nb_cache.clear(); path_fail.clear()
 	if diplo_panel: diplo_panel.visible = false
 	if ally_card: ally_card.visible = false

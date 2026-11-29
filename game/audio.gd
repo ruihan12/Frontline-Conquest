@@ -1483,9 +1483,10 @@ func _sim_tick_end() -> void:
 	_tick_boats(0.1)
 	prof.boat += Time.get_ticks_usec() - a0
 	_pf_add("boats", Time.get_ticks_usec() - a0)
-	# donation cooldowns: same length as before (they ran on the visual clock, SPEED_BASE x game time)
-	donate_troop_cd = maxf(0.0, donate_troop_cd - 0.1 * SPEED_BASE)
-	donate_gold_cd = maxf(0.0, donate_gold_cd - 0.1 * SPEED_BASE)
+	# donation cooldowns, every person's, in game seconds (DONATE_CD)
+	for dn in nations:
+		if dn.get("don_cd", 0.0) > 0.0: dn["don_cd"] = maxf(0.0, float(dn.don_cd) - 0.1)
+		if dn.get("don_gcd", 0.0) > 0.0: dn["don_gcd"] = maxf(0.0, float(dn.don_gcd) - 0.1)
 	# Luau's tile layer catches up (Step 4); Luau modules' changes come back before the host replicates the tick
 	a0 = Time.get_ticks_usec()
 	if luau_link == null: luau_link = LuauLink.new()

@@ -582,9 +582,13 @@ var ally_extensions := []  # [due_tick, from, to] renewal requests an AI ally mu
 var traitor := {}      # id -> traitor until tick (TRAITOR_TICKS)
 var embargoes := {}    # "a:b" -> expiry (elapsed)
 var embargo_all := false
-var donate_troop_cd := 0.0
-var donate_gold_cd := 0.0
+const DONATE_CD := 50.0  # port custom: game seconds (at 1x) between one person's troop (or gold) donations. Same length as
+# the old 10 "visual" seconds, which counted down at SPEED_BASE x game time while the notes showed 10 s.
 var diplo_panel: Panel
+## Seconds until `o` may donate troops (gold=false) or gold again; nations[o].don_cd / don_gcd (replicated in S_NATIONS).
+func donate_cd(o: int, gold := false) -> float:
+	if o <= 0 or o >= nations.size(): return 0.0
+	return float(nations[o].get("don_gcd" if gold else "don_cd", 0.0))
 var diplo_who := -1
 var diplo_refs := {}
 var ally_card: Control

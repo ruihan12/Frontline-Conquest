@@ -1102,6 +1102,11 @@ func donate_to(own: int, pos: Vector2) -> bool:
 		ctx.sfx("deny", -4.0)
 		_float("No troops to spare" if plan.want < 1 else nm + " is at its troop cap", "info", Th.RED, pos)
 		return false
+	var dcd: float = ctx.state.g.donate_cd(ctx.me()) if ctx.state != null and ctx.state.g != null else 0.0
+	if dcd > 0.0:
+		ctx.sfx("deny", -4.0)
+		_float("Troop donation on cooldown (%ds)" % ceili(dcd), "info", Th.RED, pos)
+		return false
 	ctx.send({"type": "donate", "target": own, "troops": plan.amount})
 	_float("Sent %s troops  ·  %s is now at its troop cap" % [Th.fmt_troops(plan.amount), nm] if plan.capped else "Sent %s troops to %s" % [Th.fmt_troops(plan.amount), nm], "donate", Th.GREEN, pos)
 	return true

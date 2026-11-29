@@ -86,5 +86,6 @@ Account API contract (VM side): /home/opc/frontline-server/API.md and schema.sql
   (mp_host.gd clean_unlocked) in nations[id].unlocked, build_req refuses locked kinds, Rapid Reload works per seat
   (ui_build.gd unlocked_for, rapid_reload; SimArsenal.luau hdr offset 32). The list is still the person's own claim
   until the server-held star wallet exists.
-- Gaps: donation cooldowns are nation 1's only.
+- Donation cooldowns are each person's own (nations[id].don_cd / don_gcd, game seconds, S_NATIONS fields 7-8); the radial
+  menu shows "Ready in Ns". Upstream has no donation cooldown (port custom, 50 game s, same length as before).
 - tests/test_net_public.gd covers all of the above on a dedicated server with three players.

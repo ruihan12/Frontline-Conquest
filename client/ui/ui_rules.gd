@@ -959,16 +959,19 @@ func radial_items(tile: int) -> Array:
 		var target_info = s.get_owner(own)
 		if s.are_allies(mine, own):
 			var plan := donate_plan(own)
+			# port custom: 10 s between one person's donations (game/state.gd DONATE_CD)
+			var dcd: float = s.g.donate_cd(mine) if s.g != null else 0.0
+			var gcd: float = s.g.donate_cd(mine, true) if s.g != null else 0.0
 			items.append({
 				"id": "donate", "label": "Donate", "icon": "donate",
-				"ok": plan.want >= 1 and not plan.full,
-				"reason": "No troops to spare" if plan.want < 1 else ("At their troop cap" if plan.full else ""),
+				"ok": plan.want >= 1 and not plan.full and dcd <= 0.0,
+				"reason": "No troops to spare" if plan.want < 1 else ("At their troop cap" if plan.full else ("Ready in %ds" % ceili(dcd) if dcd > 0.0 else "")),
 				"danger": false, "troops": plan.amount, "capped": plan.capped,
 			})
 			# port-only: this port's gold donation (a quarter of the treasury)
 			var me_o = ctx.my()
 			var gold: float = floorf(float(me_o.gold) * 0.25) if me_o != null else 0.0
-			items.append({"id": "donate_gold", "label": "Gold", "icon": "gold", "ok": gold >= 1.0, "reason": "No gold to spare" if gold < 1.0 else "", "danger": false, "note": UITheme.fmt_num(gold) + " gold (25%)"})
+			items.append({"id": "donate_gold", "label": "Gold", "icon": "gold", "ok": gold >= 1.0 and gcd <= 0.0, "reason": "No gold to spare" if gold < 1.0 else ("Ready in %ds" % ceili(gcd) if gcd > 0.0 else ""), "danger": false, "note": UITheme.fmt_num(gold) + " gold (25%)"})
 			# the last ALLIANCE_EXTEND_WINDOW_TICKS: ask to renew (renewed once both asked)
 			var ai = s.alliance_info(mine, own)
 			if ai != null and ai.in_window:

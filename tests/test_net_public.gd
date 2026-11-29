@@ -297,6 +297,33 @@ func _init() -> void:
 	var t0: int = vs[0].m.sim_atk.tick
 	_ok(t0 >= 0 and not vs[0].m.unlocked_for(2, "reload"), "a viewer answers only for itself")
 
+	# 10) donation cooldowns are each person's own (were nation 1's only)
+	var ncc: int = nids[2]
+	hs.m.form_alliance(nb, ncc)
+	hs.m.form_alliance(na, ncc)
+	hs.m.nations[nb].troops = 50000.0
+	hs.m.nations[na].troops = 50000.0
+	for k in events: (events[k] as Array).clear()
+	var tb0: float = float(hs.m.nations[nb].troops)
+	clients[2].send_intent({"type": "donate", "target": NetRep.swap_id(ncc, nb), "troops": 1000.0})
+	hs.step(1)
+	var tb1: float = float(hs.m.nations[nb].troops)
+	_ok(tb1 < tb0 and hs.m.donate_cd(nb) > 0.0 and hs.m.donate_cd(na) == 0.0, "P2's donation starts P2's cooldown only (%.0f -> %.0f)" % [tb0, tb1])
+	clients[2].send_intent({"type": "donate", "target": NetRep.swap_id(ncc, nb), "troops": 1000.0})
+	hs.step(1)
+	_ok(float(hs.m.nations[nb].troops) >= tb1 - 1.0 and _has_note(events[2], "Troop donation on cooldown"), "a second one from P2 is refused, and P2 is told")
+	var ta0: float = float(hs.m.nations[na].troops)
+	clients[1].send_intent({"type": "donate", "target": NetRep.swap_id(ncc, na), "troops": 1000.0})
+	hs.step(1)
+	_ok(float(hs.m.nations[na].troops) < ta0, "P1 can still donate")
+	clients[2].send_intent({"type": "donate_gold", "target": NetRep.swap_id(ncc, nb)})
+	hs.step(1)
+	_ok(hs.m.donate_cd(nb, true) > 0.0 and hs.m.donate_cd(na, true) == 0.0, "gold donation cooldown is P2's own")
+	hs.step(4)
+	_ok(vs[1].m.donate_cd(1) > 0.0 and vs[0].m.donate_cd(1) > 0.0 and vs[2].m.donate_cd(1) == 0.0, "each viewer sees its own cooldown (P2 %.1f, P1 %.1f, P3 %.1f)" % [vs[1].m.donate_cd(1), vs[0].m.donate_cd(1), vs[2].m.donate_cd(1)])
+	hs.step(int(hs.m.DONATE_CD * 10.0) + 2)
+	_ok(hs.m.donate_cd(nb) == 0.0 and hs.m.donate_cd(nb, true) == 0.0, "the cooldown runs out")
+
 	print("net public: %d failures" % fails)
 	print("NET_PUBLIC_TEST %s fails=%d" % ["PASS" if fails == 0 else "FAIL", fails])
 	quit(1 if fails > 0 else 0)
