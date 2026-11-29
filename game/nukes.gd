@@ -60,8 +60,16 @@ func nuke_outer(k: int, nk: int) -> float:
 func nuke_cost(k: int, o := -1) -> float:
 	var nk: int = SimRules.NUKE_KIND_OF.get(k, SimRules.N_ATOM)
 	var base: float = SimRules.NUKE_COST[nk] + (SimRules.MIRV_COST_STEP * mirvs_launched if nk == SimRules.N_MIRV else 0.0)
-	var fee := icbm_mode and (o < 0 or o == PLAYER)
+	var fee := icbm_on(o)
 	return base * ((1.0 + ICBM_FEE_PCT) if fee else 1.0)
+
+# The ICBM toggle of buyer `o` (o < 0: the HUD asking for the local player's price). Online, the host keeps each
+# person's own toggle on their nation (sent with every nuke order, net/intents.gd); nation 1 of a dedicated server is
+# a person too, so this PC's own toggle counts only offline, on a viewer and for a player host's own nation.
+func icbm_on(o: int) -> bool:
+	if net_host != null and not net_remote and o > 0 and not (o == PLAYER and net_host.host_is_player):
+		return o < nations.size() and bool(nations[o].get("icbm", false))
+	return icbm_mode and (o < 0 or o == PLAYER)
 
 func set_icbm(on: bool) -> void:
 	icbm_mode = on
@@ -182,7 +190,7 @@ func launch_nuke(o: int, k: int, tile: int) -> bool:
 		if o == PLAYER: notify("No missile silo is ready", "info")
 		return false
 	nations[o].gold -= cost
-	var icbm: bool = icbm_mode and o == PLAYER
+	var icbm: bool = icbm_on(o)
 	_use_slot(silo, 0.0 if (o == PLAYER and (god_mode or no_cd)) else 1.0)
 	if icbm and not (god_mode or no_cd):
 		# ICBM: the silo is ready ICBM_CD_X as soon (the shot just fired is stamped earlier by the difference)

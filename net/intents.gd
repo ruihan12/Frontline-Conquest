@@ -17,6 +17,8 @@ static func apply(g, me: int, intent: Dictionary) -> void:
 		"build", "nuke":
 			var k: int = RWGameState.BUILD_ID.get(String(intent.get("kind", "")), -1)
 			if k >= 0 and String(intent.get("type", "")) == "nuke":
+				if intent.has("icbm") and me > 0 and me < g.nations.size():
+					g.nations[me]["icbm"] = bool(intent.icbm)  # this person's ICBM toggle (game/nukes.gd icbm_on)
 				var n_amt := maxi(1, int(intent.get("amount", 1)))
 				if g.try_build(k, int(intent.get("tile", -1)), me):
 					for j in range(1, n_amt):

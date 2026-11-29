@@ -603,6 +603,8 @@ func apply_intent(nid: int, d: Dictionary) -> bool:
 		it["kind"] = String(d.kind)
 	if d.has("accept"):
 		it["accept"] = bool(d.accept)
+	if d.has("icbm"):
+		it["icbm"] = bool(d.icbm)
 	if it.has("tile") and (int(it.tile) < -1 or int(it.tile) >= g.W * g.H):
 		return false
 	if it.has("target") and (int(it.target) < 0 or int(it.target) >= g.nations.size()):

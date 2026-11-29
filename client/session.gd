@@ -31,6 +31,10 @@ func move_warship(uid: int, tile: int) -> String:
 		if int(ws.get("uid", 0)) == uid:
 			if int(ws.o) != int(g.PLAYER):
 				return "Not your warship"
+			if g.net_client != null:
+				# online: the host moves it (the replicated list shows the new course); same uid on both sides
+				g.net_client.send_intent({"type": "move_warship", "uid": uid, "tile": tile})
+				return ""
 			return g.order_warship(ws, tile)
 	return "That warship is gone"
 

@@ -1051,7 +1051,7 @@ func on_radial(id: String, tile: int) -> void:
 		var nparts := id.split(":")
 		var nk := nparts[1]
 		var nn := maxi(1, int(nparts[2]) if nparts.size() > 2 else 1)
-		ctx.send({"type": "nuke", "kind": nk, "tile": tile, "amount": nn})
+		ctx.send({"type": "nuke", "kind": nk, "tile": tile, "amount": nn, "icbm": bool(ctx.session.g.icbm_mode)})
 		_float("%s%s launched at %s" % [UIRules.TITLES[nk], " ×%d" % nn if nn > 1 else "", s.owner_name(own)], nk, Th.RED, pos)
 		return
 	if id == "attack":
