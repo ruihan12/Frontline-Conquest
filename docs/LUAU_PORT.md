@@ -1004,6 +1004,13 @@ Hawaii at x1.25 (owner, Nov 29 2026): asked whether the islands exist at real sc
 bytes: Hawaii -14 / +58 tiles, six separate islands of 45, 9, 8, 7, 4 and 2 tiles, land 689017; the other maps are
 unchanged. New hash 2735449700 (both paths, whole and sliced).
 
+New owner console key (owner, Nov 29 2026): F2 and Esc then Tab did nothing on the live site because the account
+service had no ADMIN_USERS / ADMIN_KEY_FILE and no private key on the VM (the old private key is lost). He made a
+new RSA 2048 pair on the VM (private key /home/opc/frontline-server/console_private.pem, never in the repo) and sent
+the public key; net/admin_pub.pem now holds it (sha256 of the PEM fcc1371618f40448). Godot loads it and a bogus
+signature is still refused. The VM needs ADMIN_USERS=henry9149 and ADMIN_KEY_FILE in accounts.env, a restart of
+rofront-accounts, then a sign-out and sign-in so the game fetches a new token. Hash unchanged.
+
 ## Results
 
 | step | commit | parity | hash (seed 5516, 6000 ticks) | perf AVG ms/tick (seed 12345) | tests |
