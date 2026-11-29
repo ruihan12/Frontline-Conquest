@@ -138,15 +138,46 @@ const LISTS := {
 }
 
 
-static func encode_lists(main, my := 1, names := []) -> PackedByteArray:
+## Ships on a fixed route (transports, trade ships): the route (pts, cum) travels once per ship and receiver; after
+## that only these fields do (ROUTE_LITE), as {uid, ..., "_l": true}. Trade ships have no uid in the sim, so the host
+## stamps a net id ("nuid") on its own record the first time one is sent. Their port records (src, dst) never travel.
+const ROUTED := ["boats", "traders"]
+const ROUTE_LITE := ["uid", "d", "a", "o", "troops"]
+const ROUTE_NEVER := ["src", "dst"]
+static var _nuid := 0
+
+
+## `sent` (optional, one per receiver, kept by the caller): {list name: {uid: true}} of the routed ships this
+## receiver already holds; pass {} again (or clear it) to make every route travel again (a fresh snapshot).
+static func encode_lists(main, my := 1, names := [], sent := {}) -> PackedByteArray:
 	var out := {}
 	for name in LISTS:
 		if not names.is_empty() and not names.has(name):
 			continue
 		var own: Array = LISTS[name].own
 		var arr := []
+		var routed: bool = ROUTED.has(name)
+		var had: Dictionary = sent.get(name, {}) if routed else {}
+		var now_has := {}
 		for e in main.get(name):
-			var d: Dictionary = e.duplicate(false)
+			var d: Dictionary
+			if routed:
+				if not e.has("uid") and not e.has("nuid"):
+					_nuid += 1
+					e["nuid"] = _nuid
+				var uid := int(e.get("uid", e.get("nuid", 0)))
+				now_has[uid] = true
+				if had.has(uid):
+					d = {"_l": true}
+					for kk in ROUTE_LITE:
+						if e.has(kk): d[kk] = e[kk]
+				else:
+					d = e.duplicate(false)
+					for kk in ROUTE_NEVER: d.erase(kk)
+					d.erase("nuid")
+				d["uid"] = uid
+			else:
+				d = e.duplicate(false)
 			if LISTS[name].has("keep"):
 				var lite := {}
 				for kk in LISTS[name].keep:
@@ -157,6 +188,8 @@ static func encode_lists(main, my := 1, names := []) -> PackedByteArray:
 					d[k] = swap_id(int(d[k]), my)
 			arr.append(d)
 		out[name] = arr
+		if routed:
+			sent[name] = now_has
 	return var_to_bytes(out).compress(FileAccess.COMPRESSION_DEFLATE)
 
 
@@ -168,15 +201,42 @@ static func apply_lists(main, packet: PackedByteArray, draw_sample := Callable()
 		if name == "attacks":
 			_apply_attacks(main, got[name])
 			continue
+		var incoming: Array = got[name]
+		if ROUTED.has(name):
+			incoming = _merge_routes(dst, incoming)
 		if draw_sample.is_valid():
-			draw_sample.call(name, dst, got[name])
+			draw_sample.call(name, dst, incoming)
 		dst.clear()
-		dst.append_array(got[name])
+		dst.append_array(incoming)
 	if got.has("structs"):
 		main.struct_at.clear()
 		for st in main.structs:
 			main.struct_at[int(st.tile)] = st
 		main._sv += 1
+
+
+## Routed ships sent as {uid, d, ..., _l}: the rest (route, cum, ...) comes from the record this viewer already holds.
+## A light record whose ship this viewer never got is dropped (it can't be drawn without its route).
+static func _merge_routes(old: Array, incoming: Array) -> Array:
+	var by_uid := {}
+	for e in old:
+		if e.has("uid"): by_uid[int(e.uid)] = e
+	var out := []
+	for e in incoming:
+		if not e.has("_l"):
+			out.append(e)
+			continue
+		var prev = by_uid.get(int(e.get("uid", -1)))
+		if prev == null:
+			continue
+		var full: Dictionary = {}
+		for k in prev:
+			if not str(k).begins_with("_draw"):
+				full[k] = prev[k]
+		for k in e:
+			if k != "_l": full[k] = e[k]
+		out.append(full)
+	return out
 
 
 ## A viewer's attack list: updated in place by attack id so the label springs keep moving smoothly.

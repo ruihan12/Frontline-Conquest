@@ -361,7 +361,8 @@ func _send_full(peer: int) -> void:
 	var my: int = peers[peer].nid
 	send.call(peer, _pack_raw(S_SNAPSHOT, NetRepC.encode_snapshot(g, my)))
 	send.call(peer, _pack_raw(S_NATIONS, NetRepC.encode_nations(g, my)))
-	send.call(peer, _pack_raw(S_LISTS, NetRepC.encode_lists(g, my)))
+	peers[peer]["sent"] = {}  # every ship route travels again with this full picture (net/rep.gd encode_lists)
+	send.call(peer, _pack_raw(S_LISTS, NetRepC.encode_lists(g, my, [], peers[peer].sent)))
 	send.call(peer, _pack(S_STATE, _state_dict(my)))
 
 
@@ -427,7 +428,7 @@ func on_tick() -> void:
 			names.append("attacks")  # 400+ light entries (~14 KB): twice a second is enough for the attack rows
 		if sv_changed:
 			names.append("structs")
-		send.call(peer, _pack_raw(S_LISTS, NetRepC.encode_lists(g, my, names)))
+		send.call(peer, _pack_raw(S_LISTS, NetRepC.encode_lists(g, my, names, peers[peer].get("sent", {}))))
 		if _ntick % 5 == 0:
 			send.call(peer, _pack(S_STATE, _state_dict(my)))
 
