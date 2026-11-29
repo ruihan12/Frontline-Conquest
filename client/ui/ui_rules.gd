@@ -803,6 +803,13 @@ func _primary(tile: int) -> Dictionary:
 			land = touch == 1 or (touch == -1 and ctx.borders.borders_owner(0))
 	else:
 		land = ctx.borders.borders_owner(own)
+		# CUSTOM (owner 2026-11-29, port of upstream's newer Roblox fix, after c422466: "Boats can now go to
+		# countries you border by land but only want the island"): a tile on a piece of their land that doesn't
+		# touch ours (an island; region fully explored) gets a boat when one can land there. The land attack
+		# along the shared frontier stays in the radial menu.
+		if land and boat_landing(tile) >= 0 and ctx.borders.region_touches_me(tile) == 0:
+			land = false
+			out["land_too"] = true
 	if land:
 		out.type = "expand" if own == 0 else "attack"
 		out.ok = true
@@ -888,8 +895,11 @@ func radial_items(tile: int) -> Array:
 		var p := primary(tile)
 		var is_boat := str(p.type) == "boat"
 		var verb := "Expand" if own == 0 else "Attack"
-		var atk := {"id": "attack", "label": verb, "icon": "attack", "ok": p.ok and not is_boat, "reason": "", "danger": false}
-		if is_boat:
+		var land_too := bool(p.get("land_too", false))
+		var atk := {"id": "attack", "label": verb, "icon": "attack", "ok": (p.ok and not is_boat) or (land_too and float(p.get("troops", 0.0)) >= 1.0), "reason": "", "danger": false}
+		if is_boat and land_too:
+			pass  # (CUSTOM: an island of a land neighbour: the land attack along the frontier is still on offer)
+		elif is_boat:
 			atk.reason = "No land border: send a boat"
 		elif not p.ok:
 			atk.reason = str(p.reason)

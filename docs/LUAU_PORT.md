@@ -1037,6 +1037,16 @@ player" with no clock, and the solo vote is gone (vote_min is always 2). net/mp_
 (`# CUSTOM:`); tests/test_net_lobby.gd checks 100 s alone holds, the waiting flag, that her lone vote does nothing,
 and that a second join starts it. Sim untouched (hash unchanged).
 
+Boats to an island of a land neighbour (owner custom Nov 29 2026, "upstream had a boat fix / Boats can now go to
+countries you border by land but only want the island"; from upstream's newer Roblox build, not on GitHub, which stops
+at c422466, so written from his description). UIRules.primary picked a land attack whenever we border the tile's
+owner anywhere, so clicking a neighbour's island attacked along the mainland frontier. Now a tile whose land region
+(the owner's tiles connected to it) is fully explored without touching us, with a boat landing in reach, is a "Boat
+invasion"; a region too big to flood-fill (-1) stays a land attack, as does the neighbour's land next to ours. The
+radial menu keeps the land attack on such an island (ui_interact.gd sends it as an attack). UI only (client/ui,
+`# CUSTOM:`); the sim's launch_boat never refused a neighbour. tests/test_boat_island.gd (new, in VERIFY) fails 2
+without the fix. Hash unchanged.
+
 ## Results
 
 | step | commit | parity | hash (seed 5516, 6000 ticks) | perf AVG ms/tick (seed 12345) | tests |
@@ -1089,9 +1099,13 @@ and that a second join starts it. Sim untouched (hash unchanged).
 | map geography fixes: Suez, Panama, Hainan, Hawaii (owner custom) | see git log | 474/0/9 (483) | 311663041 both paths, whole and sliced (World changed) | 11.03 / 11.98 | same + mapfix pass |
 | Hawaii on World at x1.25, all six islands (owner pick) | see git log | 475/0/9 (484) | 2735449700 both paths, whole and sliced | 12.39 / 11.71 | same + mapfix 69/69, upstream_maps, world_frames pass |
 | map text at a fixed size ladder (iPad font cache OOM) | see git log | 475/0/9 (484) | 2735449700 both paths | 11.89 / 12.35 (drawing only) | same + font_cache 9/9 |
+| public matches wait for a second player (owner custom) | see git log | 475/0/9 (484) | 2735449700 both paths | 12.39 / 12.06 (no sim change) | same + net_lobby 20/20 |
+| boats to a land neighbour's island (upstream's newer fix) | see git log | 475/0/9 (484) | 2735449700 both paths | 11.83 / 12.53 (UI only) | same + boat_island 12/12 |
 
 ## Customs touched per step
 
+- Boats to a land neighbour's island: new owner custom (CLAUDE.md Direction), a port of upstream's newer fix
+  (client/ui/ui_rules.gd primary). No gameplay number changed.
 - Two-player minimum: new owner custom (CLAUDE.md Direction): the public waiting room holds until two players are
   in, no solo vote (net/mp_host.gd, client/ui/waiting_room.gd). No gameplay number changed.
 - Map geography fixes: new owner custom (CLAUDE.md Direction): the upstream maps' Suez / Panama / Hainan / Hawaii edits

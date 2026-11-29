@@ -1056,6 +1056,8 @@ func on_radial(id: String, tile: int) -> void:
 		return
 	if id == "attack":
 		var act: Dictionary = ctx.rules.primary(tile)
+		if str(act.type) == "boat":
+			act.type = "attack"  # (an island of a land neighbour: the radial's land attack, ui_rules.gd primary)
 		ctx.send({"type": "attack", "tile": tile, "ratio": ctx.order_ratio()})
 		_float(ctx.rules.confirm_text(act), "attack", Th.AMBER if own != 0 else Th.GREEN, pos)
 	elif id == "boat":
