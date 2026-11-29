@@ -31,7 +31,7 @@ func form_alliance(a: int, b: int) -> void:
 	if surface != null: surface.repaint_between(a, b)
 	for at in attacks.duplicate():
 		if (at.a == a and at.t == b) or (at.a == b and at.t == a): sim_atk.end_attack(at, true)
-	if a == PLAYER or b == PLAYER: sfx("ally_accept")
+	sfx_to(a, "ally_accept"); sfx_to(b, "ally_accept")
 	if a == PLAYER or b == PLAYER: notify("You are now allied with %s" % _nname(b if a == PLAYER else a), "good")
 
 # SimState.end_alliance: broken by `traitor_id` (> 0), ended by an elimination (0) or `expired`
@@ -47,7 +47,7 @@ func end_alliance(a: int, b: int, traitor_id: int, expired := false) -> void:
 		traitor[traitor_id] = sim_atk.tick + SimRules.TRAITOR_TICKS
 		var gk := "grudge_" + str(traitor_id)
 		nations[victim][gk] = maxi(int(nations[victim].get(gk, 0)), sim_atk.tick + SimRules.HOSTILE_TICKS * 3)
-		if traitor_id == PLAYER or victim == PLAYER: sfx("ally_broken")
+		sfx_to(traitor_id, "ally_broken"); sfx_to(victim, "ally_broken")
 		if traitor_id == PLAYER: notify("You broke the alliance with %s — you are a traitor for 30 s" % _nname(victim), "bad")
 		elif victim == PLAYER: notify("%s betrayed you! Attacks on them cost half for 30 s" % _nname(traitor_id), "bad")
 
@@ -148,8 +148,9 @@ func ally_reply(id: int, target: int, accept: bool) -> bool:
 	_close_request(target, id)
 	if accept and nations[target].alive:
 		form_alliance(target, id)
-	elif target == PLAYER:
-		sfx("ally_decline"); notify("%s declined your alliance" % _nname(id), "info")
+	else:
+		sfx_to(target, "ally_decline")
+		if target == PLAYER: notify("%s declined your alliance" % _nname(id), "info")
 	return true
 
 func _ally_count(id: int) -> int:

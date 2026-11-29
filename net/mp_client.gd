@@ -195,6 +195,15 @@ func _play_event(event: Dictionary) -> void:
 				g.fx_layer.burst("sam", point.x, point.y)
 			g.sfx("sam_hit")
 			g.notify("Your SAM intercepted a missile" if actor == 1 else "Your missile was intercepted", "info")
+		"sfx":
+			# a sound of mine from the host's sim (net/mp_host.gd emit_sound)
+			var key := str(event.get("key", ""))
+			if key.length() <= 32:
+				g.sfx(key, clampf(float(event.get("vol", 0.0)), -40.0, 6.0), 0.04, g.PLAYER, Vector2(NAN, NAN), clampf(float(event.get("pitch", -1.0)), -1.0, 3.0))
+		"note":
+			var nt := str(event.get("text", ""))
+			if not nt.is_empty() and str(event.get("kind", "info")) in ["info", "good", "bad"]:
+				g.notify(nt, str(event.get("kind", "info")))
 		"alliance_request":
 			# The replicated request list still delivers the alliance card and its sound.
 			g.notify("%s sent you an alliance request" % g._nname(actor), "info")

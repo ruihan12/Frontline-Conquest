@@ -215,6 +215,8 @@ func _fired_sfx(m: Dictionary) -> void:
 	var at: Vector2 = (m["from"] as Vector2) * g.TS
 	var mine: bool = o == g.PLAYER
 	var near: bool = g._world_on_screen(at)
+	if not mine and g.is_net_human(o):  # a person in a hosted match: their own shot, as "mine" (no screen there)
+		g.sfx_to(o, "shell_fire" if nk == SimRules.N_SHELL or nk == SimRules.N_SLUG else "sam_launch", -8.0 if nk == SimRules.N_SHELL else -2.0, 0.08, 0.6 if nk == SimRules.N_SLUG else (0.85 if nk != SimRules.N_SHELL else -1.0))
 	if nk == SimRules.N_SHELL:
 		if near:
 			g.sfx("shell_fire", -8.0 if mine else -12.0, 0.08, g.PLAYER if mine else o, at)
@@ -224,6 +226,9 @@ func _fired_sfx(m: Dictionary) -> void:
 
 
 func _impact_sfx(nk: int, near: bool, mine: bool, shooter: int, at: Vector2) -> void:
+	if not mine and g.is_net_human(shooter):  # a person in a hosted match: their own shot's hit
+		if nk == SimRules.N_SHELL: g.sfx_to(shooter, "shell_hit", -6.0, 0.08)
+		else: g.sfx_to(shooter, "intercept", -1.0, 0.0, 1.25 if nk == SimRules.N_SLUG else 0.8)
 	if nk == SimRules.N_SHELL:
 		if near:
 			g.sfx("shell_hit", -6.0 if mine else -11.0, 0.08, g.PLAYER if mine else shooter, at)
@@ -608,6 +613,8 @@ func _sam_tick(t: int) -> void:
 			stats.sam_fired += 1
 			sam_shots.append({"from": sp, "ms": ms, "k": k, "t0": t, "t1": ms.sam_hit, "o": st.o})
 			if st.o == g.PLAYER or ms.o == g.PLAYER: g.sfx("sam_shoot", 0.0, 0.04, g.PLAYER)
+			for hp in [st.o, ms.o]:
+				if hp != g.PLAYER: g.sfx_to(hp, "sam_shoot")
 	for ms in g.missiles.duplicate():
 		if ms.get("sam_st") != null and t >= int(ms.sam_hit): sam_resolve(ms)
 
@@ -967,6 +974,8 @@ func on_luau_event(ev: PackedFloat64Array, k: int) -> void:
 			ms["sam_k"] = kk
 			sam_shots.append({"from": tpos(st.tile, W), "ms": ms, "k": kk, "t0": now(), "t1": ms.sam_hit, "o": st.o})
 			if st.o == g.PLAYER or ms.o == g.PLAYER: g.sfx("sam_shoot", 0.0, 0.04, g.PLAYER)
+			for hp in [st.o, ms.o]:
+				if hp != g.PLAYER: g.sfx_to(hp, "sam_shoot")
 		EV_SAM_HIT:
 			_sam_hit_fx(_by_mid[a], b)
 		EV_SAM_CLEAR:

@@ -194,6 +194,10 @@ func _world_on_screen(world: Vector2) -> bool:
 
 func sfx(key: String, vol_db := 0.0, pitch_jitter := 0.04, who := PLAYER, at_world := Vector2(NAN, NAN), pitch := -1.0) -> void:
 	if attract_on and state == "menu": return  # the title's demo world is silent
+	if net_host != null and not net_remote and not net_host.host_is_player:
+		# a dedicated server plays nothing itself: nation 1 is a person there, whose sounds go to them
+		if who == PLAYER: net_host.emit_sound(PLAYER, key, vol_db, pitch)
+		return
 	# Upstream UIAdvisor: a bomb's launch sting is the local player's own launch only; blasts play for
 	# anyone's bomb when on screen or yours. Every other caller here already asks only for the
 	# player's own events, as upstream does (on_structure / on_unit count only yours).

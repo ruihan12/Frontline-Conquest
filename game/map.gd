@@ -917,6 +917,7 @@ func _set_owner(i: int, o: int) -> void:
 			var lvl := int(st.get("level", 1))
 			var ltxt := (" Lv%d" % lvl) if lvl > 1 else ""
 			var nm: String = build_data[st.k][1] + ltxt
+			if o != PLAYER: sfx_to(o, "ka_ching")  # a person in a hosted match (the player's own below)
 			if o == PLAYER:
 				notify("Captured %s from %s!" % [nm, _nname(old)], "good")
 				sfx("ka_ching")

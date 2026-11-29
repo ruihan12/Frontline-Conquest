@@ -267,6 +267,32 @@ func emit_event(data: Dictionary, recipients := []) -> void:
 			send.call(peer, packet)
 
 
+## Sounds a viewer already plays from its own events or its own click (net/mp_client.gd _play_event, game/economy.gd
+## _net_try_build): never sent again.
+const SOUND_SKIP := ["atom_launch", "hydrogen_launch", "mirv_launch", "nuke_warning", "atom_hit", "hydrogen_hit", "sam_hit",
+	"ally_suggest", "build", "build_warship", "warship", "spawn", "victory", "defeat", "click"]
+
+
+## A sound for the person who plays nation `nid` (game/state.gd sfx_to; on a dedicated server also nation 1's own).
+## Own budget, so a burst of shots never crowds out the events above.
+func emit_sound(nid: int, key: String, vol_db := 0.0, pitch := -1.0) -> void:
+	if key.length() > 32 or SOUND_SKIP.has(key):
+		return
+	var now := Time.get_ticks_msec()
+	for peer in peers:
+		var player: Dictionary = peers[peer]
+		if int(player.nid) != nid or player.has("disconnected_until"):
+			continue
+		var available := minf(8.0, float(player.get("sfx_budget", 8)) + (now - int(player.get("sfx_ms", now))) * 0.006)
+		player.sfx_ms = now
+		player.sfx_budget = available
+		if available < 1.0:
+			return
+		player.sfx_budget = available - 1.0
+		send.call(peer, _pack(S_EVENT, {"type": "sfx", "key": key, "vol": vol_db, "pitch": pitch}))
+		return
+
+
 func reject(peer: int, reason: String) -> void:
 	send.call(peer, _pack(S_REJECT, {"reason": reason}))
 

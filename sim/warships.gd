@@ -111,6 +111,8 @@ func _posts_tick(t: int) -> void:
 		stats.post_shots += 1
 		if s.o == g.PLAYER or (best.kind == "boat" and best.ref.a == g.PLAYER) or (best.kind == "ws" and best.ref.o == g.PLAYER):
 			g.sfx("warship_shot", -4.0, 0.06, g.PLAYER)
+		for hp in [s.o, best.ref.a if best.kind == "boat" else best.ref.o]:
+			if hp != g.PLAYER: g.sfx_to(hp, "warship_shot", -4.0, 0.06)
 		if best.kind == "boat": _post_shelled[pt * 1048576 + int(best.ref.get("uid", -1))] = true
 
 func _ship_tick(ws: Dictionary, t: int) -> void:
@@ -293,6 +295,8 @@ func _shoot(ws: Dictionary, tg, t: int) -> void:
 	stats.shots += 1
 	if ws.o == g.PLAYER or (tg.kind == "boat" and tg.ref.a == g.PLAYER) or (tg.kind == "ws" and tg.ref.o == g.PLAYER):
 		g.sfx("warship_shot", -4.0, 0.06, g.PLAYER)
+	for hp in [ws.o, tg.ref.a if tg.kind == "boat" else tg.ref.o]:
+		if hp != g.PLAYER: g.sfx_to(hp, "warship_shot", -4.0, 0.06)
 	if tg.kind == "boat":
 		ws.shelled[int(tg.ref.get("uid", -1))] = true
 		tref.erase(int(ws.uid))
@@ -323,6 +327,7 @@ func _shells_tick(t: int) -> void:
 				stats.sunk_warships += 1
 				if o2.o == g.PLAYER: g.notify("%s's warship sank your warship" % g._nname(s.o), "bad"); g.sfx("warship_lost")
 				elif s.o == g.PLAYER: g.notify("You sank a warship from %s" % g._nname(o2.o), "good")
+				if o2.o != g.PLAYER: g.sfx_to(o2.o, "warship_lost")  # a person in a hosted match
 				var w = s.shooter
 				if has_ref(g.warships, w):
 					w.vet_p = 0

@@ -575,7 +575,7 @@ func _spawn_boat(a: int, pts: PackedVector2Array, dest: int, troops: float) -> v
 	nations[a].troops -= troops
 	boat_uid += 1
 	boats.append({"a": a, "troops": troops, "pts": pts, "cum": cum, "d": 0.0, "dest": dest, "sid": rng.randi() % 10, "uid": boat_uid})
-	if a == PLAYER: sfx("transport")
+	sfx_to(a, "transport")
 	if a != PLAYER and dest >= 0 and owner_map[dest] == PLAYER: notify("A transport from %s is heading to your coast" % _nname(a), "bad")
 
 func _water_los(p0: Vector2, p1: Vector2) -> bool:
@@ -777,6 +777,7 @@ func _economy(dt: float) -> void:
 			if id != PLAYER and n.get("last_by", 0) == PLAYER:
 				stats.elims += 1; sfx("eliminate")  # upstream UIAdvisor.on_owner_eliminated: the kill sound, not the old 3 s conquer sting
 				if kind_of(id) != SimRules.KIND_TRIBE: stats["conq"] = int(stats.get("conq", 0)) + 1  # Stars: tribes don't count
+			elif kb != PLAYER and kb != id: sfx_to(kb, "eliminate")  # a person in a hosted match
 			if id != PLAYER and (is_prot(id) or rng.randf() < 0.15): notify("%s has been eliminated" % n.name, "info")
 			continue
 		# floats run to 1e308: keep a runaway number finite (NaN reads 0, infinity stops at the largest value)
@@ -915,6 +916,10 @@ func add_float(world_pos: Vector2, text: String, col: Color = GOLD_C) -> void:
 
 func notify(text: String, kind := "info") -> void:
 	if attract_on and state == "menu": return  # the title's demo world is silent
+	if net_host != null and not net_remote and not net_host.host_is_player:
+		# a dedicated server shows nothing itself: nation 1 is a person there, whose messages go to them
+		_viewer_event({"type": "note", "text": text.substr(0, 160), "kind": kind}, [PLAYER])
+		return
 	var col := {"good": GREEN, "bad": RED, "info": CYAN}[kind] as Color
 	notes.push_front({"text": text, "col": col, "kind": kind, "t": 0.0})
 	if notes.size() > 5: notes.resize(5)

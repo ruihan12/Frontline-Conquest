@@ -74,10 +74,18 @@ func _viewer_event(data: Dictionary, recipients := []) -> void:
 
 
 ## A person playing a hosted online match (net/mp_host.gd join): builds like the player, not on the AI's budget,
-## and gets the player's build checks.
+## and hears their own sounds (sfx_to).
 func is_net_human(id: int) -> bool:
 	return net_host != null and not net_remote and id > 0 and id < nations.size() and bool(nations[id].get("human", false))
 
+
+## A sound for nation `o`'s person: played here for the player, sent to them for a person in a hosted match
+## (net/mp_host.gd emit_sound), nothing for an AI. Offline this is the old `if o == PLAYER: sfx(...)`.
+func sfx_to(o: int, key: String, vol_db := 0.0, pitch_jitter := 0.04, pitch := -1.0) -> void:
+	if o == PLAYER:
+		sfx(key, vol_db, pitch_jitter, PLAYER, Vector2(NAN, NAN), pitch)
+	elif is_net_human(o):
+		net_host.emit_sound(o, key, vol_db, pitch)
 
 
 var net_lobby := {}  # the waiting room, as the server last sent it (net/mp_host.gd S_LOBBY); empty offline
