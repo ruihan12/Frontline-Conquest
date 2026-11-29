@@ -1551,7 +1551,7 @@ func _attract_allowed() -> bool:
 		and bool(save.get("settings", {}).get("attract_on", true)) and not _loading
 
 func _attract_active() -> bool:
-	return attract_on and state == "menu"
+	return attract_on and state == "menu" and not _loading
 
 func _attract_boost() -> float:
 	if _attract_t < 3.0: return 20.0  # fast opening so nations are visible within ~2 s

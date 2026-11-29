@@ -103,8 +103,24 @@ func _start_game_ui() -> void:
 		for ch in load_ov.get_children(): ch.visible = false
 	load_ov.visible = true; load_ov.move_to_front(); _load_progress(0.05)
 	var load_t0 := Time.get_ticks_msec()
-	# the finished round must not show through while the new map builds (old territory, buildings, names)
-	if nations.size() > 1: _clear_round_state()
+	# the finished round must not show through while the new map builds (old territory, buildings, names).
+	# The title's attract sim stops here: it ticked on through the load (state stays "menu"), and its attacks,
+	# still held in Luau, kept writing owners of nations the cleared list no longer had (web debug build:
+	# "Out of bounds get index" in _set_owner at every match start). Luau's lists are emptied too, as
+	# _clear_world_view (game/ui_anim.gd, later in the chain) does.
+	if attract_on:
+		attract_on = false
+		_tick_stage = 0
+		tick_acc = 0.0
+		_clear_round_state()
+		# the attract world's queued repaints point at owners the cleared list no longer has
+		_rp_clear(); _pend_paint.clear()
+		drops.clear()
+		if sim_atk != null: sim_atk.reset()
+		if sim_rails != null: sim_rails.luau_reset()
+		if luau_link != null: luau_link.reset_world(self)
+		if client != null and client.ctx != null and client.ctx.state != null: client.ctx.state.reset_caches()
+	elif nations.size() > 1: _clear_round_state()
 	_set_world_visible(false)
 	await get_tree().process_frame
 	await get_tree().process_frame

@@ -948,6 +948,19 @@ small on today's maps (the warhead's new arc from the split point is close to th
 test_nuke_banner.gd (estimate formula, the banner's text before and after the split, the aim warhead landing within
 its stagger, an atom bomb unchanged).
 
+### Starting a match from the title stops the title's sim first
+
+Owner (Nov 29 2026): "Fix and rebuild". The web debug build printed "Out of bounds get index" in map.gd _set_owner at
+every match start (also in the Nov 27 build; release builds hide it, but land counts could drift). Cause: the title
+screen's attract sim kept ticking through the load (state stays "menu" until the new world is built), and its
+attacks, held in Luau, kept writing owner ids of nations the cleared list no longer had. Now _start_game_ui stops the
+attract sim when the load starts (attract off, tick stage and accumulator reset), clears the round state, the
+attract world's queued repaints (they pointed at the old owners), the drops, and Luau's attacks, rails and world
+(as _clear_world_view does; that function sits later in the extends chain), and _attract_active() is false while a
+load runs. tests/test_attract_load.gd (an attract world with attacks under way, then Play: the sim never ticks
+during the load, Luau holds no attack, owners and land counts of the new world agree, no script error), both paths;
+the old code fails 3 checks with about 4,000 script errors.
+
 ## Results
 
 | step | commit | parity | hash (seed 5516, 6000 ticks) | perf AVG ms/tick (seed 12345) | tests |
@@ -996,6 +1009,7 @@ its stagger, an atom bomb unchanged).
 | Warship Warship map from the warship sprite (owner custom) | see git log | 470/0/7 (477) | 3683567526 (World map unchanged) | 10.67 / 12.70 | same + upstream_maps pass |
 | MIRV splits at two-thirds of its flight (owner custom) | see git log | 472/0/8 (480) | 3683567526 both paths (no MIRV in the hash run) | 12.37 / 12.57 | same + nuke_flight pass both paths |
 | Incoming-nuke banner: MIRV first impact after the split | see git log | 472/0/8 (480) | 3683567526 both paths | 10.80 / 11.79 | same + nuke_banner pass both paths |
+| Starting a match from the title stops the title sim | see git log | 472/0/8 (480) | 3683567526 both paths | 11.76 / 11.84 | same + attract_load pass both paths |
 
 ## Customs touched per step
 
