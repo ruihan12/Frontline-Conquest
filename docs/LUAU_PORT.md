@@ -958,6 +958,7 @@ fallout included, so the hash does not move. tests/test_fallout_reach.gd.
 | Arsenal previews as upstream ArsenalDemo | see git log | 470/0/7 (477) | 3683567526 (display only) | 12.46 / 12.84 | same + arsenal_demo 45/45 |
 | flags beside names as upstream (no head shots) | see git log | 470/0/7 (477) | 3683567526 (display only, bot flags on their own RNG) | 13.25 / 11.93 (other Godot runs in parallel) | same + name_flags 16/16 |
 | far fallout reachable by land (owner custom, upstream bug) | see git log | 470/0/7 (477) | 3683567526 (UI only) | 11.55 / 12.61 | same + fallout_reach 14/14 |
+| Warship Warship map from the warship sprite (owner custom) | see git log | 470/0/7 (477) | 3683567526 (World map unchanged) | 10.67 / 12.70 | same + upstream_maps pass |
 
 ## Customs touched per step
 
