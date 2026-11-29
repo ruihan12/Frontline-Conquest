@@ -161,6 +161,8 @@ func on_message(pkt: PackedByteArray) -> void:
 				g.notify("You are on team %s" % g.team_names[mt - 1], "info")
 		HostC.S_RESULT:
 			result = bytes_to_var(body)
+			if int(result.get("stars", -1)) >= 0 and g.progress_sync != null:
+				g.progress_sync.refresh_wallet()  # the account server just paid this match's Stars
 		HostC.S_REJECT:
 			rejected = str(bytes_to_var(body).get("reason", "refused"))
 		HostC.S_END:

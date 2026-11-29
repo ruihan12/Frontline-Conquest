@@ -127,7 +127,7 @@ func start_match(map_tab: int, map_i: int, bots: int, diff := 1) -> void:
 	peers.clear()
 	_reservations.clear()
 	team_groups.clear()
-	died_tick.clear(); left_early.clear(); departed.clear()
+	died_tick.clear(); left_early.clear(); departed.clear(); peak_land.clear()
 	started_ms = Time.get_ticks_msec()
 	lobby = uses_lobby()
 	lobby_left = lobby_secs
@@ -188,10 +188,13 @@ func _admit_party(key: String) -> bool:
 ## A person arrives. Returns their nation id or -1 (full / match over).
 ## Arsenal unlocks a joining person sent (C_JOIN "unlocked"), until join() gives them a nation.
 var pending_unlocked := {}
+## The account server pays Stars for this match (net/mp_node.gd with INTERNAL_KEY): viewers then don't ask for solo Stars.
+var awards_stars := false
+var peak_land := {}  # nid -> most tiles held this match (online Stars, game/strikes.gd online_stars)
 
 
-## The Arsenal ids a person says they own: known ids only, plus the two every save starts with. Their own browser
-## save or account copy says so; the server has no wallet of its own yet, so this is their word for it.
+## The Arsenal ids a person owns: known ids only, plus the two every save starts with. For an account the match server
+## (net/mp_node.gd _gate_join) puts the account server's own list here (its wallet); a guest's is their browser's word.
 func clean_unlocked(v) -> Array:
 	var out: Array = ["mega", "reinf"]
 	if v is Array and v.size() <= 32:
@@ -421,7 +424,7 @@ func _client_nations(my: int) -> Array:
 
 func _send_hello(peer: int) -> void:
 	var my: int = peers[peer].nid
-	send.call(peer, _pack(S_HELLO, {"map_tab": g.map_tab, "map_i": g.map_i, "nations": _client_nations(my), "my": my, "resume": peers[peer].resume, "diff": g.diff_i, "team_game": team_game, "team_expected": team_expected}))
+	send.call(peer, _pack(S_HELLO, {"map_tab": g.map_tab, "map_i": g.map_i, "nations": _client_nations(my), "my": my, "resume": peers[peer].resume, "diff": g.diff_i, "team_game": team_game, "team_expected": team_expected, "awards": awards_stars}))
 
 
 func _send_full(peer: int) -> void:
@@ -478,6 +481,7 @@ func on_tick() -> void:
 		return
 	for p in peers.values():
 		var pn: int = p.nid
+		peak_land[pn] = maxi(int(peak_land.get(pn, 0)), int(g.nations[pn].land))
 		if not died_tick.has(pn) and (not g.nations[pn].alive or (g.state == "play" and int(g.nations[pn].land) <= 0)):
 			died_tick[pn] = g.ticks_done
 	var sv_changed: bool = g._sv != _sv_sent

@@ -19,7 +19,7 @@ class H(BaseHTTPRequestHandler):
             t = str(body.get("token", ""))
             if t.startswith("acct-"):
                 n = int(t[5:])
-                return self.out(200, {"guest": False, "account_id": n, "username": "Player_%d" % n, "elo": 1000})
+                return self.out(200, {"guest": False, "account_id": n, "username": "Player_%d" % n, "elo": 1000, "unlocked": ["mega", "reinf"]})
             if t.startswith("guest-"):
                 return self.out(200, {"guest": True, "name": "Guest_%04d" % int(t[6:])})
             return self.out(401, {"error": "invalid_session"})

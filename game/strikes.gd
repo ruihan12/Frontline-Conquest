@@ -172,25 +172,44 @@ func match_stars(win: bool) -> int:
 	var mine_alive: bool = pl.alive and pl.land > 0
 	var place := 1 if win else ((1 + more) if mine_alive else (alive_others + 1))
 	var minutes := clampf(elapsed / 60.0, 0.0, 240.0)
+	var out := _stars_calc(win, place, field, minutes, int(stats.get("peak_tiles", 0)), int(stats.get("conq", 0)), unlocked("x2"))
+	star_lines = out[1]
+	return int(out[0])
+
+## The payout above from its inputs: [total, lines].
+func _stars_calc(win: bool, place: int, field: int, minutes: float, peak_tiles: int, conq: int, x2: bool) -> Array:
 	var share := maxf(float(land_total), 1.0) / float(maxi(field, 1))
-	var shares := float(stats.get("peak_tiles", 0)) / share
+	var shares := float(peak_tiles) / share
 	var pscore := 1.0
 	if field > 1:
 		var sc := clampf(1.0 - float(place - 1) / float(field - 1), 0.0, 1.0)
 		pscore = sc * sc
 	var mult: float = STARS_MODE_MULT[clampi(diff_i, 0, 2)]
-	star_lines = []
+	var lines: Array = []
 	var total := 0
 	var rows := [["played", 100.0], ["survived", 15.0 * minutes], ["territory", 30.0 * maxf(shares, 0.0)],
-		["conquests", 54.0 * float(stats.get("conq", 0))], ["placed", 14.0 * pscore * minutes]]
+		["conquests", 54.0 * float(conq)], ["placed", 14.0 * pscore * minutes]]
 	if win: rows.append(["victory", 18.0 * minutes])
 	for r in rows:
 		var a := _stars_quantum(float(r[1]) * mult)
 		if a > 0:
-			star_lines.append([r[0], a]); total += a
-	if unlocked("x2") and total > 0:
-		star_lines.append(["double", total]); total *= 2
-	return total
+			lines.append([r[0], a]); total += a
+	if x2 and total > 0:
+		lines.append(["double", total]); total *= 2
+	return [total, lines]
+
+## A person's Stars for an online match, worked out on the match server (it reports them to the account server, which
+## pays them without the solo cap): the solo formula with their place among the people and nations, the minutes they
+## lasted, their own peak land and conquests, and 2x Stars from their server-held unlocks.
+func online_stars(o: int, place: int, survival_secs: int, peak_tiles: int) -> int:
+	if o <= 0 or o >= nations.size():
+		return 0
+	var field := 0
+	for id in range(1, nations.size()):
+		if kind_of(id) != SimRules.KIND_TRIBE: field += 1
+	var minutes := clampf(float(survival_secs) / 60.0, 0.0, 240.0)
+	var ul: Array = nations[o].get("unlocked", [])
+	return int(_stars_calc(place == 1, place, maxi(field, 1), minutes, peak_tiles, int(nations[o].get("conq", 0)), ul.has("x2"))[0])
 
 func next_locked() -> Dictionary:
 	var best := {}

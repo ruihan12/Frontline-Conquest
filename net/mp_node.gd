@@ -83,6 +83,7 @@ func start_server(main, port: int, bots: int, map_tab: int, map_i: int, max_huma
 	if internal_key != "":
 		host.join_gate = _gate_join
 		host.on_end = _report_result
+		host.awards_stars = true  # accounts are paid their Stars by the account server (see _report_result)
 	elif ranked:
 		push_warning("FRONTLINE_RANKED=1 without INTERNAL_KEY: results will not be reported")
 	if mixed_modes and not host.join_gate.is_valid():
@@ -297,6 +298,8 @@ func _gate_join(peer: int, d: Dictionary) -> void:
 			if not guest and int(p.get("account", 0)) == int(r.get("account_id", -1)):
 				host.reject(peer, "already_joined")
 				return
+		if not guest and r.get("unlocked") is Array:
+			host.pending_unlocked[peer] = host.clean_unlocked(r.unlocked)  # the account's own Arsenal, not the client's word
 		_join_match(peer, d, str(r.get("username", r.get("name", d.get("name", "")))), 0 if guest else int(r.get("account_id", 0))))
 
 
@@ -328,6 +331,8 @@ func _report_result(placements: Array) -> void:
 		if int(p.account) > 0:
 			var row := {"account_id": int(p.account), "placement": int(p.placement), "survival_secs": int(p.survival_secs),
 				"tile_share": snappedf(float(p.tile_share), 0.0001), "left_early": bool(p.left_early)}
+			if not bool(p.left_early):  # Stars for staying to the end (the account server pays them, no daily cap)
+				row["stars"] = clampi(g.online_stars(int(p.nid), int(p.placement), int(p.survival_secs), int(host.peak_land.get(int(p.nid), 0))), 0, 10000000)
 			if host.team_game:
 				row["team"] = int(p.get("team", 0))
 			players.append(row)
@@ -350,4 +355,5 @@ func _report_result(placements: Array) -> void:
 				var place := 0
 				for q in placements:
 					if int(q.account) == int(pl.account): place = int(q.placement)
-				host.send.call(peer, host._pack(host.S_RESULT, {"placement": place, "elo_before": int(ch.elo_before), "elo_after": int(ch.elo_after), "ranked": ranked})))
+				host.send.call(peer, host._pack(host.S_RESULT, {"placement": place, "elo_before": int(ch.elo_before), "elo_after": int(ch.elo_after), "ranked": ranked,
+					"stars": int(ch.get("stars", -1)), "earned": int(ch.get("earned", 0))})))

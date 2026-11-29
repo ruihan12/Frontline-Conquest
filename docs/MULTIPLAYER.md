@@ -84,8 +84,12 @@ Account API contract (VM side): /home/opc/frontline-server/API.md and schema.sql
 - Warship shots, losses and their notes reach every owner on both sim paths (SimWarships.luau hdr offset 88 lists the human seats).
 - Arsenal unlocks per seat: the viewer sends its unlocked list on join (C_JOIN "unlocked"), the host keeps known ids only
   (mp_host.gd clean_unlocked) in nations[id].unlocked, build_req refuses locked kinds, Rapid Reload works per seat
-  (ui_build.gd unlocked_for, rapid_reload; SimArsenal.luau hdr offset 32). The list is still the person's own claim
-  until the server-held star wallet exists.
+  (ui_build.gd unlocked_for, rapid_reload; SimArsenal.luau hdr offset 32). For an account the list comes from the
+  account server's wallet (/internal/verify-session "unlocked"); only a guest's is still their own claim.
+- Online Stars: the match server works out each account's payout (game/strikes.gd online_stars: place, minutes
+  lasted, peak land from mp_host.gd peak_land, conquests in nations[id].conq, 2x from its unlocks) and sends it with
+  /internal/match-result; S_HELLO "awards" tells viewers not to ask for solo Stars; S_RESULT "stars" makes them
+  read the wallet again.
 - Donation cooldowns are each person's own (nations[id].don_cd / don_gcd, game seconds, S_NATIONS fields 7-8); the radial
   menu shows "Ready in Ns". Upstream has no donation cooldown (port custom, 50 game s, same length as before).
 - tests/test_net_public.gd covers all of the above on a dedicated server with three players.

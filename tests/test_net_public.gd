@@ -324,6 +324,22 @@ func _init() -> void:
 	hs.step(int(hs.m.DONATE_CD * 10.0) + 2)
 	_ok(hs.m.donate_cd(nb) == 0.0 and hs.m.donate_cd(nb, true) == 0.0, "the cooldown runs out")
 
+	# 11) online Stars: worked out per person on the match server, 2x from their own unlocks; viewers are told the
+	# server pays them (so they don't ask for solo Stars)
+	host.awards_stars = true
+	host._send_hello(1)
+	_ok(bool(vs[0].m.net_hello.get("awards", false)), "viewers learn the server pays the Stars")
+	var s1: int = hs.m.online_stars(na, 1, 1200, int(host.peak_land.get(na, 0)))
+	var s3: int = hs.m.online_stars(na, 3, 1200, int(host.peak_land.get(na, 0)))
+	_ok(s1 > s3 and s3 > 0 and int(host.peak_land.get(na, 0)) > 0, "first place pays more than third (%d, %d; peak %d tiles)" % [s1, s3, int(host.peak_land.get(na, 0))])
+	var ul_b: Array = hs.m.nations[nb].unlocked
+	var plain: int = hs.m.online_stars(nb, 2, 600, 500)
+	ul_b.append("x2")
+	_ok(hs.m.online_stars(nb, 2, 600, 500) == plain * 2, "2x Stars doubles an online payout (%d)" % plain)
+	ul_b.erase("x2")
+	hs.m.nations[nb]["conq"] = 2
+	_ok(hs.m.online_stars(nb, 2, 600, 500) > plain, "conquests count for the person who made them")
+
 	print("net public: %d failures" % fails)
 	print("NET_PUBLIC_TEST %s fails=%d" % ["PASS" if fails == 0 else "FAIL", fails])
 	quit(1 if fails > 0 else 0)

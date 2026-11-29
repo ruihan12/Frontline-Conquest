@@ -781,6 +781,8 @@ func _economy(dt: float) -> void:
 				stats.elims += 1; sfx("eliminate")  # upstream UIAdvisor.on_owner_eliminated: the kill sound, not the old 3 s conquer sting
 				if kind_of(id) != SimRules.KIND_TRIBE: stats["conq"] = int(stats.get("conq", 0)) + 1  # Stars: tribes don't count
 			elif kb != PLAYER and kb != id: sfx_to(kb, "eliminate")  # a person in a hosted match
+			if id != kb and kb > 0 and is_net_human(kb) and kind_of(id) != SimRules.KIND_TRIBE:
+				nations[kb]["conq"] = int(nations[kb].get("conq", 0)) + 1  # online Stars (game/strikes.gd online_stars)
 			if id != PLAYER and (is_prot(id) or rng.randf() < 0.15): notify_each(func(_r: int) -> String: return "%s has been eliminated" % n.name, "info", [id])
 			elif id == PLAYER: notify_each(func(_r: int) -> String: return "%s has been eliminated" % n.name, "info", [id])  # (online: the others hear nation 1's end; no roll, as before)
 			continue
