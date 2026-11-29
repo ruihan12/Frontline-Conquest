@@ -912,6 +912,26 @@ the region is too big and the clicked tile has fallout, land reach is client/bor
 4-neighbour scan of our border for unclaimed fallout); other tiles keep the old rule. Marked `# CUSTOM`. UI only:
 the sim (game/map.gd intent_attack -> launch_attack(id, 0, ratio)) already expanded into any bordering owner-0 land,
 fallout included, so the hash does not move. tests/test_fallout_reach.gd.
+### MIRV splits at two-thirds of its flight (owner custom)
+
+Owner (Nov 29 2026): "Split earlier", then "Two-thirds". Upstream SimNukes splits a MIRV bus when tick >= launch_tick +
+flight, at the aim. Now the bus splits at lt + SimRules.mirv_split_k(ft) = round(ft x 2/3) (integer (2 ft + 1) div 3;
+sim/rules.gd and luau/sim/Core/Rules.luau Rules.mirv_split_k) and vanishes there (it is erased as before; no event, no
+blast, the client never drew a ring for it). The warheads leave from the bus's arc at that tick: nuke_arc_at(arc,
+split_k / ft), floored to the tile and given as its centre, as the SAM trajectory samples it (game/nukes.gd due_k /
+mirv_split_point / _split_mirv, sim/arsenal.gd luau_missiles' due check, luau/sim/Core/SimArsenal.luau due_k /
+mirv_split_point / split_mirv / missiles_tick). Each warhead flies the arc from the split point to its target:
+flight_ticks(nuke_arc_ticks(arc, N_WARHEAD), icbm) + randi_range(0, 15). Targets, spread, count, the 55-tile gap, the
+alliance break, the RNG draws and their order are unchanged (still picked around the aim). The bus stays
+uninterceptable; the warheads are SAM targets as before (near their start and their target), so SAMs around the aim
+engage them in flight. Checked, unchanged: the client's incoming-nuke banners (the bus leaves the list when it is
+erased, its warheads join it), the renderer (the bus is drawn up to the split point, where the warheads start), net
+rows (missiles are sent as they are), the AI (reads no missiles in flight). Legacy arsenal card text says "two-thirds
+of the way to the aim". tests/test_nuke_flight.gd (split tick, split point, the same targets / count / draws from the
+same RNG state as upstream's pick, SAMs shooting down warheads; also its flight-tick checks now include the 0.9x
+speed custom, they failed 9 times before), tests/test_luau_arsenal.gd (split tick, point and warheads identical on
+both paths), tests/upstream/test_nukes.gd (one more intentional line; parity 480 / 472 pass / 0 fail / 8 intentional).
+The seed-5516 hash is unchanged (3683567526, both paths, whole and sliced): no MIRV is launched in that run.
 
 ## Results
 
@@ -959,6 +979,7 @@ fallout included, so the hash does not move. tests/test_fallout_reach.gd.
 | flags beside names as upstream (no head shots) | see git log | 470/0/7 (477) | 3683567526 (display only, bot flags on their own RNG) | 13.25 / 11.93 (other Godot runs in parallel) | same + name_flags 16/16 |
 | far fallout reachable by land (owner custom, upstream bug) | see git log | 470/0/7 (477) | 3683567526 (UI only) | 11.55 / 12.61 | same + fallout_reach 14/14 |
 | Warship Warship map from the warship sprite (owner custom) | see git log | 470/0/7 (477) | 3683567526 (World map unchanged) | 10.67 / 12.70 | same + upstream_maps pass |
+| MIRV splits at two-thirds of its flight (owner custom) | see git log | 472/0/8 (480) | 3683567526 both paths (no MIRV in the hash run) | 12.37 / 12.57 | same + nuke_flight pass both paths |
 
 ## Customs touched per step
 

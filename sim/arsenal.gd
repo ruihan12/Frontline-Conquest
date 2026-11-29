@@ -1060,7 +1060,7 @@ func luau_missiles() -> bool:
 	for ms in g.missiles:
 		if not ms.has("lt"): continue
 		ms.t = float(t - int(ms.lt)) * DT_TICK
-		if (ms.get("sam_st") != null and t >= int(ms.get("sam_hit", 1 << 60))) or t >= int(ms.lt) + int(ms.ft):
+		if (ms.get("sam_st") != null and t >= int(ms.get("sam_hit", 1 << 60))) or t >= int(ms.lt) + g.due_k(ms):
 			due = true
 			if int(ms.nk) == SimRules.N_WARHEAD: wh = true
 	if not due: return true

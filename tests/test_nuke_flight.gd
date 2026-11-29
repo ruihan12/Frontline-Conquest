@@ -6,8 +6,10 @@
 #    launch + Rules.nuke_arc_ticks (ceil(arc length x k_lin / 10)).
 # 2. What is drawn is that map position through the camera: the screen head maps back to the arc point at
 #    the drawn flight fraction, and that fraction stays inside the current sim tick.
-# 3. Flight ticks of every kind match upstream's formula; the MIRV bus splits on its arrival tick into
-#    warheads that follow SimNukes._split_mirv; Scattershot warheads follow SimArsenal._scatter_warheads.
+# 3. Flight ticks of every kind match upstream's formula; the MIRV bus splits two-thirds into its flight (owner
+#    custom 2026-11-29; upstream: on arrival) into warheads that follow SimNukes._split_mirv's targets and draws,
+#    flown from the split point; Scattershot warheads follow SimArsenal._scatter_warheads.
+# 4. SAMs of the MIRV's target engage its warheads in flight (the bus itself can't be intercepted).
 extends SceneTree
 
 var fails := 0
@@ -26,6 +28,37 @@ func _clear_sams() -> void:
 
 func _arc_len(a: Vector2, b: Vector2) -> float:
 	return float(m.sim_rules.nuke_arc(m.H, a, b).length)
+
+# SimNukes._split_mirv's pick (targets around the aim, 55 full-size tiles apart, the same RNG draws in the same
+# order), with each warhead's flight from `from` (CUSTOM: the split point): [[to, ft], ...]
+func _ref_split(bus, from: Vector2) -> Array:
+	var W: int = m.W
+	var to: Vector2 = bus.to
+	var to_tile := int(to.y) * W + int(to.x)
+	var tg: int = int(bus.tgt_o)
+	var spread: float = float(m.sim_rules.mirv_spread())
+	var gap := int(ceil(55.0 / m.sim_rules.k_lin))
+	var targets := [to_tile]
+	var land: PackedInt32Array = m._mirv_land_list()
+	var nlt := land.size()
+	for _i in 8000:
+		if targets.size() >= SimRules.MIRV_WARHEADS or nlt == 0: break
+		var c: int = land[m.rng.randi() % nlt]
+		if m.owner_map[c] != tg or tg <= 0: continue
+		var dx: int = c % W - to_tile % W
+		var dy: int = c / W - to_tile / W
+		if float(dx * dx + dy * dy) > spread * spread: continue
+		var near := false
+		for t2: int in targets:
+			if absi(t2 % W - c % W) + absi(t2 / W - c / W) < gap: near = true; break
+		if near: continue
+		targets.append(c)
+	var out := []
+	for t: int in targets:
+		var dp := Vector2(t % W + 0.5, t / W + 0.5)
+		var arc: Dictionary = m.sim_rules.nuke_arc(m.H, from, dp)
+		out.append([dp, m.flight_ticks(m.sim_rules.nuke_arc_ticks(arc, SimRules.N_WARHEAD), bool(bus.get("icbm", false))) + m.rng.randi_range(0, 15)])
+	return out
 
 func _run() -> void:
 	var hs = load("res://sim/headless_sim.gd").new(self)
@@ -55,7 +88,8 @@ func _run() -> void:
 	var from := Vector2(silo_t % m.W + 0.5, silo_t / m.W + 0.5)
 	var to := Vector2(tgt % m.W + 0.5, tgt / m.W + 0.5)
 	var k_lin: float = m.sim_rules.k_lin
-	var want_ft := maxi(1, int(ceil(_arc_len(from, to) * k_lin / 10.0)))
+	# (the owner's 0.9x nuke speed custom: game/nukes.gd flight_ticks)
+	var want_ft: int = m.flight_ticks(maxi(1, int(ceil(_arc_len(from, to) * k_lin / 10.0))), false)
 	print("  k_lin=%.4f silo=%s target=%s arc=%.1f tiles want_ft=%d" % [k_lin, str(from), str(to), _arc_len(from, to), want_ft])
 
 	# ---- 1. three runs: zoom, frame dt and game speed differ
@@ -78,7 +112,7 @@ func _run() -> void:
 		var ms = m.missiles[m.missiles.size() - 1]
 		var lt: int = ms.lt
 		var ft: int = ms.ft
-		_check(ft == want_ft, "run %d: flight %d ticks = ceil(arc x k_lin / 10) = %d" % [ri, ft, want_ft])
+		_check(ft == want_ft, "run %d: flight %d ticks = ceil(ceil(arc x k_lin / 10) / 0.9) = %d" % [ri, ft, want_ft])
 		var lg := {}
 		var last_tick := -1
 		var landed := -1
@@ -137,8 +171,8 @@ func _run() -> void:
 			_check(false, "launch %s" % m.build_data[bk][1]); continue
 		var ms = m.missiles[n0]
 		var spd: float = kinds[bk][1]
-		var wft := maxi(1, int(ceil(_arc_len(from, aim_v) * k_lin / spd)))
-		_check(int(ms.nk) == kinds[bk][0] and int(ms.ft) == wft, "%s: flight %d ticks = ceil(arc x k_lin / %.0f) = %d" % [m.build_data[bk][1], int(ms.ft), spd, wft])
+		var wft: int = m.flight_ticks(maxi(1, int(ceil(_arc_len(from, aim_v) * k_lin / spd))), false)
+		_check(int(ms.nk) == kinds[bk][0] and int(ms.ft) == wft, "%s: flight %d ticks = ceil(ceil(arc x k_lin / %.0f) / 0.9) = %d" % [m.build_data[bk][1], int(ms.ft), spd, wft])
 		var r_want: float = m.sim_rules.nuke_radii(SimRules.N_WARHEAD if bk == 9 else int(ms.nk)).y
 		_check(bk == 9 or absf(float(ms.r) - r_want) < 1e-4, "%s: outer radius %.2f = upstream %.2f" % [m.build_data[bk][1], float(ms.r), r_want])
 		if bk == 12:
@@ -148,39 +182,103 @@ func _run() -> void:
 			for i in whs.size():
 				var w = whs[i]
 				var d: float = (w.to as Vector2).distance_to(aim_v)
-				var wl: int = maxi(int(ms.ft), m.sim_rules.nuke_arc_ticks(m.sim_rules.nuke_arc(m.H, from, w.to), SimRules.N_SCATTER)) + (i + 1) * 2
+				var wl: int = maxi(int(ms.ft), m.flight_ticks(m.sim_rules.nuke_arc_ticks(m.sim_rules.nuke_arc(m.H, from, w.to), SimRules.N_SCATTER), false)) + (i + 1) * 2
 				if int(w.nk) != SimRules.N_WARHEAD or int(w.ft) != wl or d < m.sim_rules.scatter_near() - 1.5 or d > m.sim_rules.scatter_far() + 1.5: ok_sc = false
 			_check(ok_sc, "scattershot: %d warheads, 28-46 full-size tiles out, each 2 ticks after the last" % whs.size())
 		if bk == 9:
 			var lt: int = ms.lt
+			var ft: int = ms.ft
+			# CUSTOM (owner 2026-11-29): the bus splits at round(flight x 2/3), from its own arc at that tick
+			var sk: int = SimRules.mirv_split_k(ft)
+			_check(sk == int(roundf(float(ft) * 2.0 / 3.0)) and sk < ft, "MIRV split tick into the flight = round(%d x 2/3) = %d" % [ft, sk])
+			var sp_raw: Vector2 = SimRules.nuke_arc_at(m._missile_arc(ms), float(sk) / float(ft))
+			var split_pt := Vector2(clampf(floorf(sp_raw.x), 0.0, m.W - 1) + 0.5, clampf(floorf(sp_raw.y), 0.0, m.H - 1) + 0.5)
+			_check(split_pt.distance_to(aim_v) > 2.0, "MIRV split point %s is on the bus's arc short of the aim %s" % [str(split_pt), str(aim_v)])
+			# the same split from the same RNG state: the warheads match upstream's target pick (the old rule's
+			# targets, count and draw order), only their start moved to the split point
+			var rs0: int = m.rng.state
+			var n_p: int = m.missiles.size()
+			m._split_mirv(ms.duplicate())
+			var probe: Array = m.missiles.slice(n_p)
+			m.missiles.resize(n_p)
+			var rs1: int = m.rng.state
+			m.rng.state = rs0
+			var ref := _ref_split(ms, split_pt)
+			var same: bool = probe.size() == ref.size() and m.rng.state == rs1
+			for i in mini(probe.size(), ref.size()):
+				var w = probe[i]
+				if (w.to as Vector2) != ref[i][0] or int(w.ft) != int(ref[i][1]) or (w.from as Vector2) != split_pt: same = false
+			m.rng.state = rs0
+			_check(same and probe.size() >= 1, "MIRV split from the same RNG state: %d warheads, the same targets, count and draws as upstream's pick (ref %d), flown from the split point" % [probe.size(), ref.size()])
 			var split_at := -1
-			var n_before: int = m.missiles.size()
-			for _i in int(ms.ft) + 2:
+			for _i in ft + 2:
 				hs.step(1)
 				if not m.missiles.has(ms): split_at = m.sim_atk.tick; break
-			_check(split_at == lt + int(ms.ft), "MIRV bus splits on its arrival tick (%d = %d + %d)" % [split_at, lt, int(ms.ft)])
+			_check(split_at == lt + sk, "MIRV bus splits two-thirds into its flight (%d = %d + %d of %d), not on arrival" % [split_at, lt, sk, ft])
+			_check(not m.missiles.has(ms), "the MIRV bus vanishes at the split")
 			var whs := []
 			for w in m.missiles:
 				if int(w.nk) == SimRules.N_WARHEAD and int(w.lt) == split_at and w.mirv: whs.append(w)
 			var gap := int(ceil(55.0 / k_lin))
 			var spread: float = float(m.sim_rules.mirv_spread())
 			var ok_w := whs.size() >= 1 and whs.size() <= SimRules.MIRV_WARHEADS
+			var ok_from := ok_w
 			var tgo: int = int(ms.tgt_o)
 			for i in whs.size():
 				var w = whs[i]
 				var wt: int = int(w.to.y) * m.W + int(w.to.x)
-				var base: int = m.sim_rules.nuke_arc_ticks(m.sim_rules.nuke_arc(m.H, aim_v, w.to), SimRules.N_WARHEAD)
+				var base: int = m.flight_ticks(m.sim_rules.nuke_arc_ticks(m.sim_rules.nuke_arc(m.H, split_pt, w.to), SimRules.N_WARHEAD), false)
 				if int(w.ft) < base or int(w.ft) > base + 15: ok_w = false
-				if (w.from as Vector2) != aim_v or (w.to as Vector2).distance_to(aim_v) > spread + 1e-3: ok_w = false
+				if (w.from as Vector2) != split_pt: ok_from = false
+				if (w.to as Vector2).distance_to(aim_v) > spread + 1e-3: ok_w = false
+				if i == 0 and (w.to as Vector2) != aim_v: ok_w = false
 				if i > 0 and m.owner_map[wt] != tgo: ok_w = false
 				for j in i:
 					var o2 = whs[j]
 					if absi(int(o2.to.x) - int(w.to.x)) + absi(int(o2.to.y) - int(w.to.y)) < gap: ok_w = false
-			_check(ok_w, "MIRV: %d warheads from the aim, on the target's land, >= %d tiles apart, flight = warhead arc + 0..15" % [whs.size(), gap])
+			_check(ok_from, "MIRV: all %d warheads start at the split point %s" % [whs.size(), str(split_pt)])
+			_check(ok_w, "MIRV: %d warheads around the aim, on the target's land, >= %d tiles apart, flight = warhead arc from the split point + 0..15" % [whs.size(), gap])
 		# let them all land
 		var guard := 0
 		while not m.missiles.is_empty() and guard < 4000:
 			hs.step(1); guard += 1
 	_check(m.missiles.is_empty(), "every munition landed")
+
+	# ---- 4. SAMs engage MIRV warheads in flight (the bus can't be intercepted; its warheads can)
+	var foe2 := -1
+	for id in range(2, m.nations.size()):
+		if id != foe and m.nations[id].alive and (foe2 < 0 or m.nations[id].land > m.nations[foe2].land): foe2 = id
+	var aim2: int = m._pt_center(foe2)
+	m._claim_blob(foe2, aim2, 150)
+	aim2 = m._pt_center(foe2)
+	var n_sam := 0
+	for r_s in [0, 12, 24, 36]:
+		var t_s: int = m._pt_free_land_near(foe2, aim2, 20 + r_s)
+		if t_s >= 0 and not m.struct_at.has(t_s):
+			m._struct_add(4, t_s, foe2); m.struct_at[t_s].bt = 0.0; n_sam += 1
+	m._pt_rearm()
+	var fired0: int = m.sim_ars.stats.sam_fired
+	var hits0: int = m.sim_ars.stats.sam_hits
+	var n1: int = m.missiles.size()
+	var okb: bool = m.launch_nuke(P, 9, aim2)
+	_check(okb and n_sam >= 2, "MIRV launched at a nation with %d SAMs around the aim" % n_sam)
+	if okb:
+		var bus = m.missiles[n1]
+		var bus_fired := 0
+		var guard2 := 0
+		while m.missiles.has(bus) and guard2 < 4000:
+			hs.step(1); guard2 += 1
+			if m.missiles.has(bus): bus_fired = m.sim_ars.stats.sam_fired - fired0
+		var n_wh := 0
+		for w in m.missiles:
+			if int(w.nk) == SimRules.N_WARHEAD and w.mirv: n_wh += 1
+		guard2 = 0
+		while not m.missiles.is_empty() and guard2 < 4000:
+			hs.step(1); guard2 += 1
+		var fired: int = m.sim_ars.stats.sam_fired - fired0
+		var hits: int = m.sim_ars.stats.sam_hits - hits0
+		_check(bus_fired == 0, "no SAM fires at the MIRV bus (%d shots while it flew)" % bus_fired)
+		_check(n_wh >= 1 and fired >= 1 and hits >= 1, "SAMs engage the MIRV's warheads in flight: %d warheads, %d SAM shots, %d shot down" % [n_wh, fired, hits])
+		print("  MIRV_SAM warheads=%d sam_fired=%d sam_hits=%d" % [n_wh, fired, hits])
 	print("NUKE_FLIGHT %s (%d failures)" % ["PASS" if fails == 0 else "FAIL", fails])
 	quit(0 if fails == 0 else 1)

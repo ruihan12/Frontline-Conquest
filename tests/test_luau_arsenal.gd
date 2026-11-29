@@ -205,7 +205,7 @@ func _run() -> void:
 	var p := float(ev.count(true)) / maxf(1.0, float(ev.size()))
 	_check(ev.size() >= 50 and ev == cg.evades and p > 0.05 and p < 0.40,
 		"player ICBM launches evade %d of %d (%.0f%%, rolled at 20%%), the same rolls as GDScript" % [ev.count(true), ev.size(), p * 100.0])
-	_check(cl.whs > 0 and cl.whs == cg.whs and cl.sig == cg.sig, "the ICBM MIRV splits into %d warheads, like GDScript's %d (same targets, rolls and speeds)" % [cl.whs, cg.whs])
+	_check(cl.whs > 0 and cl.whs == cg.whs and cl.sig == cg.sig, "the ICBM MIRV splits into %d warheads, like GDScript's %d (same split tick and point, targets, rolls and speeds)" % [cl.whs, cg.whs])
 	_done()
 
 
@@ -259,17 +259,20 @@ func _icbm_customs(luau: bool) -> Dictionary:
 	var whs := 0
 	var sig := []
 	if bus != null:
-		var land := int(bus.lt) + int(bus.ft)
+		# CUSTOM (owner 2026-11-29): the bus splits at round(flight x 2/3), from its own arc at that tick
+		var land := int(bus.lt) + SimRules.mirv_split_k(int(bus.ft))
+		var sp: Vector2 = m.mirv_split_point(m._missile_arc(bus), int(bus.ft), m.W, m.H)
 		while m.sim_atk.tick <= land: m._sim_tick_whole()
+		if m.missiles.has(bus): split_ok = false
 		for w in m.missiles:
 			if bool(w.get("mirv", false)) and int(w.nk) == SimRules.N_WARHEAD and int(w.lt) == land:
 				whs += 1
-				sig.append([w.to, w.ft, w.evade, w.icbm])
-				if bool(w.evade) != bool(bus.evade) or not bool(w.icbm): split_ok = false
+				sig.append([w.from, w.to, w.ft, w.evade, w.icbm, int(w.lt)])
+				if bool(w.evade) != bool(bus.evade) or not bool(w.icbm) or (w.from as Vector2) != sp: split_ok = false
 				var want_w: int = m.flight_ticks(m.sim_rules.nuke_arc_ticks(w.arc, SimRules.N_WARHEAD), true)
 				if int(w.ft) < want_w or int(w.ft) > want_w + 15: split_ok = false
 		split_ok = split_ok and whs > 0
-		_check(split_ok, tag + " an ICBM MIRV splits into %d warheads with its roll and ICBM speed (+0..15 ticks)" % whs)
+		_check(split_ok, tag + " an ICBM MIRV splits two-thirds into its flight (tick %d) into %d warheads from %s with its roll and ICBM speed (+0..15 ticks)" % [land, whs, str(sp)])
 	else:
 		_check(false, tag + " an ICBM MIRV was launched")
 	# 60 more atom bombs with the toggle on: the evade rolls

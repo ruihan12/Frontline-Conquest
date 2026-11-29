@@ -143,6 +143,11 @@ Rules.NUKE_SPEED_FULL = { [0] = 10.0, 10.0, 15.0, 22.0, 10.0, 10.0, 6.0, 8.0, 80
 Rules.NUKE_FLAT = { [0] = false, false, false, false, false, false, true, true, true }
 Rules.NUKE_KINDS = 9 -- size of the N_* tables
 Rules.MIRV_WARHEADS = 350
+-- CUSTOM (owner, 2026-11-29, "Split earlier", "Two-thirds"): a MIRV bus splits two-thirds of the way along its
+-- flight, at launch tick + mirv_split_k(flight) = round(flight x 2/3) (upstream SimNukes: on arrival at the aim).
+function Rules.mirv_split_k(ft: number): number
+	return (2 * math.max(1, ft) + 1) // 3
+end
 Rules.NUKE_ALLIANCE_BREAK_FULL = 100.0
 Rules.NUKE_GRUDGE_TICKS = 3000
 Rules.SAM_COOLDOWN_TICKS = 90

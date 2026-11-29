@@ -4,7 +4,8 @@ extends "res://game/economy.gd"
 # (_scatter_warheads) and Rules.luau (nuke arc, flight ticks, radii). AGPL-3.0, lukechatton/roworld.
 #
 # Flight is on the sim clock only: a missile carries its launch tick `lt` and flight time `ft` (ticks,
-# Rules.nuke_arc_ticks), and it detonates on the sim tick lt + ft. Its position is the arc point at
+# Rules.nuke_arc_ticks), and it detonates on the sim tick lt + ft (a MIRV bus splits at lt + round(ft x 2/3):
+# owner custom, see _split_mirv). Its position is the arc point at
 # (tick - lt) / ft in map (tile) space; the renderer adds the fraction of the tick in progress and then
 # applies the camera. Nothing here depends on zoom, viewport, frame rate or the render dt; the game
 # speed slider only changes how many sim ticks run per second.
@@ -238,12 +239,24 @@ func _tick_missiles(_dt := 0.0) -> void:
 		if not ms.has("lt"): continue  # (a screenshot prop)
 		ms.t = float(t - int(ms.lt)) * SimArsenal.DT_TICK
 		if ms.get("sam_st") != null and t >= int(ms.get("sam_hit", 1 << 60)) and sim_ars.sam_resolve(ms): continue
-		if t < int(ms.lt) + int(ms.ft): continue
+		if t < int(ms.lt) + due_k(ms): continue
 		missiles.erase(ms)
 		if int(ms.nk) == SimRules.N_MIRV:
 			_split_mirv(ms)
 		else:
 			_detonate_missile(ms)
+
+# Ticks into its flight at which a missile is done: a MIRV bus splits at two-thirds of it (CUSTOM, owner
+# 2026-11-29; upstream: at the aim), everything else lands at the end.
+static func due_k(ms) -> int:
+	return SimRules.mirv_split_k(int(ms.ft)) if int(ms.nk) == SimRules.N_MIRV else int(ms.ft)
+
+# CUSTOM (owner 2026-11-29): where a MIRV bus splits: its arc at the split tick (split_k / flight), floored to a
+# tile and given as that tile's centre, as the SAM trajectory (sim/arsenal.gd _traj) samples it
+static func mirv_split_point(arc: Dictionary, ft: int, w: int, h: int) -> Vector2:
+	var f := maxi(1, ft)
+	var p: Vector2 = SimRules.nuke_arc_at(arc, float(SimRules.mirv_split_k(f)) / float(f))
+	return Vector2(clampf(floorf(p.x), 0.0, w - 1) + 0.5, clampf(floorf(p.y), 0.0, h - 1) + 0.5)
 
 func _detonate_missile(ms) -> void:
 	var nk: int = int(ms.nk)
@@ -263,8 +276,10 @@ func _detonate_missile(ms) -> void:
 
 # ---------------------------------------------------------------- MIRV (SimNukes._split_mirv)
 # Up to MIRV_WARHEADS warheads, aimed at the target's land within MIRV_SPREAD of the aim point and at least
-# 55 full-size tiles (manhattan) apart, leave the bus when it arrives; each flies the arc from the aim point
-# at warhead speed plus 0..15 random ticks.
+# 55 full-size tiles (manhattan) apart, leave the bus; each flies the arc from where the bus is at warhead
+# speed plus 0..15 random ticks. CUSTOM (owner 2026-11-29, "Split earlier", "Two-thirds"): the bus splits
+# two-thirds of the way along its flight (mirv_split_point), not at the aim point; it vanishes there.
+# Targets are still chosen around the aim point.
 var _land_list := PackedInt32Array()
 var _land_list_key := ""
 
@@ -318,7 +333,7 @@ func _split_mirv(ms) -> void:
 		var key := _mirv_cell(c, W, gap)
 		if grid.has(key): grid[key].append(c)
 		else: grid[key] = [c]
-	var from := _tc(to_tile, W)
+	var from := mirv_split_point(_missile_arc(ms), int(ms.ft), W, H)
 	for t in targets:
 		var dp := _tc(t, W)
 		var arc: Dictionary = sim_rules.nuke_arc(H, from, dp)
