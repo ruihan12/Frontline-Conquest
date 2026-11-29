@@ -13,3 +13,9 @@ INSERT INTO schema_version SELECT 4 WHERE NOT EXISTS (SELECT 1 FROM schema_versi
 -- Version 5 preserves existing free-for-all rows with a NULL team.
 ALTER TABLE match_players ADD COLUMN IF NOT EXISTS team INT NULL;
 UPDATE schema_version SET version = 5 WHERE version = 4;
+
+-- Version 6: the server-held Star wallet (accounts/wallet.py). Stars and Arsenal unlocks move out of the
+-- client-written progress blob; an old account's wallet is seeded from its progress on first use.
+CREATE TABLE IF NOT EXISTS wallets (account_id BIGINT UNSIGNED PRIMARY KEY, stars BIGINT UNSIGNED NOT NULL DEFAULT 0, unlocked JSON NOT NULL, solo_day DATE NULL, solo_today INT UNSIGNED NOT NULL DEFAULT 0, FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS wallet_ops (account_id BIGINT UNSIGNED NOT NULL, op_id VARCHAR(64) NOT NULL, result JSON NOT NULL, at DATETIME NOT NULL, PRIMARY KEY (account_id, op_id), INDEX (account_id, at), FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE) ENGINE=InnoDB;
+UPDATE schema_version SET version = 6 WHERE version = 5;

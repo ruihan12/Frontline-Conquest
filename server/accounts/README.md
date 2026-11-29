@@ -4,7 +4,7 @@ Use Python 3.11 or later and MariaDB. Apply `schema.sql` once using a database a
 Give the service account SELECT, INSERT, UPDATE and DELETE on the accounts database. Use
 a case-insensitive collation for the database so usernames are unique regardless of case.
 From this directory, install requirements with `python -m pip install -r requirements.txt`
-and run `python -m accounts`. The service checks schema version 5 before listening on
+and run `python -m accounts`. The service checks schema version 6 before listening on
 `127.0.0.1:8071` and handles the full `/api/v1/` path.
 
 Set all of these environment variables:

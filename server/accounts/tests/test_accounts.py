@@ -26,6 +26,8 @@ CREATE TABLE link_codes (code TEXT PRIMARY KEY, account_id INTEGER, kind TEXT, e
 CREATE TABLE guest_counter (id INTEGER PRIMARY KEY AUTOINCREMENT, issued_at DATETIME);
 CREATE TABLE matches (id INTEGER PRIMARY KEY, ranked INTEGER, map TEXT, started_at DATETIME, ended_at DATETIME);
 CREATE TABLE match_players (match_id INTEGER, account_id INTEGER, placement INTEGER, survival_secs INTEGER, tile_share REAL, left_early INTEGER, elo_before INTEGER, elo_after INTEGER, team INTEGER);
+CREATE TABLE wallets (account_id INTEGER PRIMARY KEY, stars INTEGER NOT NULL DEFAULT 0, unlocked TEXT NOT NULL, solo_day TEXT, solo_today INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE wallet_ops (account_id INTEGER, op_id TEXT, result TEXT, at DATETIME, PRIMARY KEY (account_id, op_id));
 """
 
 
@@ -40,7 +42,7 @@ def service(tmp_path, clock):
     if os.environ.get("TEST_MARIADB") == "1":
         store = mariadb(os.environ)
         with store.transaction() as db:
-            for table in ("match_players", "matches", "sessions", "progress", "link_codes", "mc_links", "ratings", "accounts", "guest_counter"):
+            for table in ("wallet_ops", "wallets", "match_players", "matches", "sessions", "progress", "link_codes", "mc_links", "ratings", "accounts", "guest_counter"):
                 db.execute("DELETE FROM " + table)
             db.execute("ALTER TABLE guest_counter AUTO_INCREMENT=1")
     else:
@@ -113,14 +115,75 @@ def test_rate_limits_and_proxy_hop(service, clock):
     error(429, "rate_limited", signup, service, "Player_2")
 
 
+FRESH = {"stars": 0, "unlocked": ["mega", "reinf"], "solo_left": 25000}
+
+
 def test_progress(service):
     token = signup(service)["token"]
-    assert call(service, "GET", "/progress", token=token) == {"data": {}, "updated_at": None}
-    original = {"stars": 5000}
+    assert call(service, "GET", "/progress", token=token) == {"data": {}, "updated_at": None, "wallet": FRESH}
+    original = {"stars": 5000, "unlocked": ["rail"], "cosmetics": {"skin": "a"}}
     saved = call(service, "PUT", "/progress", {"data": original}, token=token)
-    assert call(service, "GET", "/progress", token=token) == {"data": original, **saved}
+    # Stars and unlocks in the blob are ignored: the wallet's own values come back
+    assert call(service, "GET", "/progress", token=token) == {
+        "data": {"cosmetics": {"skin": "a"}, "stars": 0, "unlocked": ["mega", "reinf"]}, **saved, "wallet": FRESH}
     error(413, "too_large", call, service, "PUT", "/progress", {"data": {"v": "é" * 32768}}, token=token)
-    assert call(service, "GET", "/progress", token=token)["data"] == original
+    assert call(service, "GET", "/progress", token=token)["data"]["cosmetics"] == {"skin": "a"}
+
+
+def op(service, token, n, **body):
+    return call(service, "POST", "/wallet", {"op_id": "op-%08d" % n, **body}, token=token)
+
+
+def test_wallet_solo_cap_buy_crates(service, clock):
+    clock[0] = 1_780_000_000.0 - (1_780_000_000 % 86400) + 3600  # 01:00 UTC
+    token = signup(service, progress={"stars": 99999, "unlocked": ["rail"]})["token"]
+    # a guest's local Stars come along only up to one day's cap, and its unlocks don't
+    assert call(service, "GET", "/wallet", token=token) == {"stars": 25000, "unlocked": ["mega", "reinf"], "solo_left": 25000}
+    r = op(service, token, 1, op="solo", stars=20000)
+    assert (r["stars"], r["solo_left"], r["result"]["credited"]) == (45000, 5000, 20000)
+    r = op(service, token, 2, op="solo", stars=9000)
+    assert (r["stars"], r["solo_left"], r["result"]["credited"]) == (50000, 0, 5000)
+    assert op(service, token, 2, op="solo", stars=9000)["repeat"] is True  # a retry is not paid twice
+    assert op(service, token, 3, op="solo", stars=100)["result"]["credited"] == 0
+    assert call(service, "GET", "/wallet", token=token)["stars"] == 50000
+    clock[0] += 23 * 3600  # the next UTC day
+    assert call(service, "GET", "/wallet", token=token)["solo_left"] == 25000
+    r = op(service, token, 4, op="buy", id="art")
+    assert r["result"]["ok"] and r["stars"] == 5000 and "art" in r["unlocked"]  # 50,000 - 50,000 + 5,000 bonus
+    assert not op(service, token, 5, op="buy", id="art")["result"]["ok"]  # already owned
+    assert not op(service, token, 6, op="buy", id="rail")["result"]["ok"]  # can't afford
+    assert not op(service, token, 7, op="buy", id="nope")["result"]["ok"]
+    assert not op(service, token, 8, op="crates", count=2)["result"]["ok"]  # 6,000 > 5,000
+    r = op(service, token, 9, op="crates", count=1)
+    assert r["result"]["ok"] and r["stars"] == 2000
+    error(400, "bad_request", call, service, "POST", "/wallet", {"op": "solo", "stars": 5}, token=token)
+    error(400, "bad_request", call, service, "POST", "/wallet", {"op_id": "op-00000010", "op": "gift"}, token=token)
+    error(401, "invalid_session", call, service, "GET", "/wallet", token="x" * 43)
+
+
+def test_wallet_seeded_from_old_progress(service):
+    account = signup(service)
+    token, aid = account["token"], account["account_id"]
+    with service.store.transaction() as db:  # an account from before the wallet: no row, Stars in its progress
+        db.execute("DELETE FROM wallets WHERE account_id=%s", aid)
+        db.execute("INSERT INTO progress (account_id,data,updated_at) VALUES (%s,%s,%s)", aid,
+                   json.dumps({"stars": 70000, "unlocked": ["x2", "bogus"]}), "2026-11-01 00:00:00")
+    assert call(service, "GET", "/wallet", token=token) == {"stars": 70000, "unlocked": ["mega", "reinf", "x2"], "solo_left": 25000}
+
+
+def test_wallet_match_credit_and_verify(service):
+    account = signup(service)
+    token, aid = account["token"], account["account_id"]
+    op(service, token, 1, op="solo", stars=25000)
+    op(service, token, 2, op="buy", id="reload")
+    assert call(service, "POST", "/internal/verify-session", {"token": token}, key=KEY)["unlocked"] == ["mega", "reinf", "reload"]
+    body = {"ranked": False, "map": "World", "started_at": "2026-11-29T10:00:00+00:00", "ended_at": "2026-11-29T10:20:00+00:00",
+            "players": [{"account_id": aid, "placement": 1, "survival_secs": 1200, "tile_share": 0.5, "left_early": False, "stars": 4000}]}
+    r = call(service, "POST", "/internal/match-result", body, key=KEY)
+    assert r["changes"][0]["stars"] == 19000 and r["changes"][0]["earned"] == 4000  # online Stars skip the solo cap
+    assert call(service, "GET", "/wallet", token=token)["solo_left"] == 0
+    body["players"][0]["stars"] = -1
+    error(400, "bad_request", call, service, "POST", "/internal/match-result", body, key=KEY)
 
 
 def test_guest_verify(service, clock):
