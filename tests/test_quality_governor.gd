@@ -130,6 +130,16 @@ func _run() -> void:
 	m._gov_apply(0)
 	_check(m.qual_cap == 3 and m._q() == 3, "_gov_apply(0) restores it")
 	_check(int(m.save.settings["qual_i"]) == 3, "the saved quality is untouched")
+	# a new match starts at full quality (a slow lobby's floor is not carried over)
+	m.gov = QualityGovernor.new()
+	m.gov.level = 3
+	m.gov.hold_floor = true
+	m._gov_apply(3)
+	_check(m.qual_cap == 0, "floor cap before the reset (%d)" % m.qual_cap)
+	m.gov_reset()
+	_check(m.gov.level == 0 and not m.gov.hold_floor and m.qual_cap == 3, "gov_reset() returns to level 0 and full cap")
+	m.gov.feed(0.5); m.gov.feed(0.5)
+	_check(m.gov.level == 0, "the first frames after a reset are not judged on stale state")
 	_check(bool(m.save.settings.get("quality_auto", false)), "quality_auto defaults on")
 	# render size round trip: viewport stretch mode, same click mapping, then back
 	var w: Window = root

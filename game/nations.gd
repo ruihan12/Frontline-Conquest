@@ -160,6 +160,7 @@ func _start_game_ui() -> void:
 	load_ov.visible = false
 	_loading = false
 	if client != null: client.set_loading(false)
+	call("gov_reset")  # main.gd: a new match starts at full quality
 
 func _start_game() -> void:
 	supply_on = false; drops.clear(); _supply_next = 0

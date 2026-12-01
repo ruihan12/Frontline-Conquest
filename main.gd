@@ -125,6 +125,17 @@ func _gov_apply(level: int) -> void:
 	if overlay:
 		overlay.queue_redraw()
 
+## A fresh match starts at full quality: a slow lobby or menu must not carry its floor into the next match. A machine
+## that really is slow gets back to the floor within a few seconds (crawl rule), so this costs nothing.
+func gov_reset() -> void:
+	if gov == null:
+		return
+	var was := gov.level
+	gov.reset()
+	if was != 0 or gov.hold_floor:
+		gov.hold_floor = false
+		_gov_apply(0)
+
 ## The Auto quality switch (client/ui/pause_menu.gd) and tests.
 func gov_set_auto(on: bool) -> void:
 	save.settings["quality_auto"] = on
