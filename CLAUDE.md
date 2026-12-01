@@ -107,6 +107,25 @@ World Control bar = tiles / (contestable - fallout), win at 95% with fallout cou
 - Team games (online only, 2026-11-25): upstream Teams rules, random team size, no bot players; see docs/MULTIPLAYER.md.
 - Known gaps: see the last Status entry in docs/MULTIPLAYER.md (attack list replication, interpolation, host events, VM deploy).
 
+## Performance: GPU map + sim thread (2026-12-01, luau-sim)
+Owner ask: "Hyperthreading", "GPU based and CPU for others". No gameplay change (sim_hash stays 2735449700).
+- GPU map (client/map/gpu_map.gd, quality >= 2 with a screen): owner_map / fallout go to the GPU as 256x64-tile
+  blocks (2-tile apron), MapSurface's colour rules (fill, borders, hover, ally, skin, fallout noise) and the
+  MAP_SHADER box filter run in a shader. A changed tile only marks its block (game/map.gd _repaint); main.gd
+  uploads dirty blocks (24 a frame native, 8 web). Old CPU painter: quality < 2, headless, `--cpumap`, `?cpumap=1`
+  (map_force_cpu / map_force_gpu for tools and tests). Same pixels as the CPU path except its 1-px chunk seams
+  (tools/gpu_map_compare.gd). tests/test_gpu_map.gd; tools/paint_bench.gd (paint per tick: CPU 5.5 ms, GPU 2.7 ms).
+- Sim thread (game/sim_thread.gd): main.gd _sim_ticks_run (the tick loop) runs on a WorkerThreadPool task from
+  RenderingServer.frame_pre_draw and is joined at the next physics_frame / process_frame / window input, so the sim
+  overlaps the frame's draw. The worker's budget also takes ~85% of the time the main thread is away (cap 30 ms
+  native, 16 ms web). Off: headless, 1 core, online (net_host / net_remote), `--nosimthread`, NO_SIM_THREAD env,
+  `?simthread=0`. Sim code that touches nodes must defer when SimThread.off_main() (notify, sfx, _on_conquest,
+  _show_ally_card, _fade_in/_fade_out, _fx_shake_at do); the AI reads the ally card through _ally_card_up().
+  Engine thread-guard errors ("can only be accessed from either the main thread") mean a new call needs that.
+  tests/test_sim_thread.gd (worker, 6000 ticks, same hash); tools/frame_bench.gd (real frames, thread vs not).
+- Web: the preset already exports with threads (COOP/COEP needed; release/serve.py sends them). The live site
+  already sends COOP same-origin / COEP require-corp (checked 2026-12-01), so nothing changes on the VM.
+
 ## What's left
 1. Measure fps of the vanilla-merge web build in a real browser; target steady 60fps at 1x on World (user measured ~30fps before fix-perf). Name relabel spike still to check.
    Known hotspots: per-tick attack pass ~80–90ms in web build (sliced 8ms/frame -> only ~1–1.5 ticks/s in software-rendered Chrome);
