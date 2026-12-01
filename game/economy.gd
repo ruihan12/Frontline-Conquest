@@ -906,6 +906,9 @@ func _upgrade_struct(st) -> void:
 
 # The local player conquered `victim` outright and took `gold`: a victory flag where its name was.
 func _on_conquest(victim: int, by: int, gold: float) -> void:
+	if SimThread.off_main():
+		call_deferred("_on_conquest", victim, by, gold)
+		return
 	if by != PLAYER or fx_layer == null: return
 	var loc = names.name_location(victim) if names != null else null
 	var n = nations[victim]
@@ -923,6 +926,9 @@ func add_float(world_pos: Vector2, text: String, col: Color = GOLD_C) -> void:
 	if floats.size() > 24: floats.pop_front()
 
 func notify(text: String, kind := "info") -> void:
+	if SimThread.off_main():
+		call_deferred("notify", text, kind)  # (from the sim's worker: the toast is UI)
+		return
 	if attract_on and state == "menu": return  # the title's demo world is silent
 	if net_host != null and not net_remote and not net_host.host_is_player:
 		# a dedicated server shows nothing itself: nation 1 is a person there, whose messages go to them

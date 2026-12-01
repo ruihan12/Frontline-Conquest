@@ -223,7 +223,7 @@ func _requests_tick() -> void:
 				_close_request(from, to)
 				notify_to(from, "%s did not answer your alliance request" % _nname_to(to, from), "info")
 				if to == PLAYER and ally_card != null and ally_card_mode == "propose" and ally_card_who == from and ally_card.visible: _fade_out(ally_card)
-				if to == PLAYER and client != null: client.close_ally_request(from)
+				if to == PLAYER and client != null: client.call_deferred("close_ally_request", from)
 
 func is_embargoed(_a: int, _b: int) -> bool:
 	return false
@@ -277,7 +277,17 @@ func _build_ally_card() -> void:
 	ally_card_btn_b.pressed.connect(func(): _fade_out(ally_card))
 	ally_card.visible = false
 
+## The old ally card is up (sim/ai.gd waits with a proposal to the player). On the sim's worker: as it was when
+## the worker started (game/sim_thread.gd), since UI changes from the worker are deferred until after it.
+var ally_card_vis := false
+func _ally_card_up() -> bool:
+	if SimThread.off_main(): return ally_card_vis
+	return ally_card != null and ally_card.visible
+
 func _show_ally_card(mode: String, who: int) -> void:
+	if SimThread.off_main():
+		call_deferred("_show_ally_card", mode, who)  # (from the sim's worker: UI)
+		return
 	if client != null:  # the remade client's EventFeed draws the card
 		client.show_ally_card(mode, who)
 		return

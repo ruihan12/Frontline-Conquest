@@ -5,7 +5,7 @@ func _pf_add(k: String, v: float) -> void: _pf[k] = _pf.get(k, 0.0) + v
 func _pf_line() -> String:
 	var f: float = maxf(1.0, _pf.get("frames", 0.0))
 	var out := "frames=%d ms/frame:" % int(f)
-	for k in ["process", "sim", "atk", "ai", "eco", "missiles", "fx", "boats", "paint", "draw", "wfx", "w_cap", "w_meta", "w_rail", "hud", "nv_bfs"]:
+	for k in ["process", "sim", "sim_wait", "atk", "ai", "eco", "missiles", "fx", "boats", "paint", "draw", "wfx", "w_cap", "w_meta", "w_rail", "hud", "nv_bfs"]:
 		out += " %s=%.1f" % [k, _pf.get(k, 0.0) / f / 1000.0]
 	out += " state=%s paused=%s tick=%d pland=%d" % [state, str(sim_paused), sim_atk.tick if sim_atk else -1, nations[PLAYER].land if nations.size() > PLAYER else -1]
 	out += " dt_avg=%.1f dt_max=%.1f fps=%d drawcalls=%d" % [_pf.get("dt", 0.0) / f * 1000.0, _pf.get("dt_max", 0.0) * 1000.0, Engine.get_frames_per_second(), int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))]
@@ -175,6 +175,44 @@ func _pace_step() -> void:
 		if sim_atk.tick % 3000 == 0:
 			print("  t=%dmin lead=%.2f" % [sim_atk.tick / 600, float(best) / maxf(1.0, land_total)])
 
+## The sim ticks this frame owes (tick_acc), within `sim_budget` µs. On the main thread, or on a worker (SimThread)
+## while the frame draws; the main thread joins it before the next input / physics / process step.
+func _sim_ticks_run(sim_budget: int) -> void:
+	var nt := 0
+	var loop_t0 := Time.get_ticks_usec()
+	# frame budget: the sim gets a slice of the frame; a long attacks pass is time-sliced over frames
+	# (upstream runs a local step as a Coop job spread over frames), so the window never stalls and the
+	# sim simply runs slower than the chosen speed when it can't keep up
+	while (tick_acc >= 0.1 or _tick_stage > 0) and nt < MAX_TICKS_PER_FRAME:
+		if Time.get_ticks_usec() - loop_t0 > sim_budget: break
+		var a0 := Time.get_ticks_usec()
+		if _tick_stage == 0:
+			tick_acc -= 0.1
+			nt += 1
+			_sim_tick_begin()
+			_tick_stage = 1
+		if _tick_stage == 1:
+			var atk_done := sim_atk.run_slice(loop_t0 + sim_budget)
+			prof.atk += Time.get_ticks_usec() - a0
+			_fp["t_atk"] = Time.get_ticks_usec() - a0; _pf_add("atk", _fp.t_atk)
+			if not atk_done: break
+			_tick_stage = 2
+			_ai_place_budget = 24
+			sim_ai.begin_tick()
+		# the AI pass is spread over frames too (same nations, same order)
+		a0 = Time.get_ticks_usec()
+		var ai_done := sim_ai.run_slice(loop_t0 + sim_budget)
+		var e_ai := Time.get_ticks_usec() - a0
+		_fp["t_ai"] = e_ai; _pf_add("ai", e_ai)
+		prof.ai += e_ai; prof.ai_max = maxi(prof.ai_max, e_ai)
+		if not ai_done: break
+		_tick_stage = 0
+		a0 = Time.get_ticks_usec()
+		_sim_tick_end()
+		prof.eco += Time.get_ticks_usec() - a0
+		_fp["t_eco"] = Time.get_ticks_usec() - a0; _pf_add("eco", _fp.t_eco)
+	_fp["sim"] = Time.get_ticks_usec() - loop_t0; _fp["ticks"] = nt; _pf_add("sim", _fp.sim); _pf_add("ticks", nt)
+
 func _process_inner(dt: float) -> void:
 	var _qp := Time.get_ticks_usec()
 	_pump_previews()
@@ -230,41 +268,10 @@ func _process_inner(dt: float) -> void:
 		if _at: tdt *= _attract_boost()
 		tick_acc += tdt
 		tick_acc = minf(tick_acc, 0.1 * MAX_TICKS_PER_FRAME)
-		var nt := 0
-		var loop_t0 := Time.get_ticks_usec()
-		var sim_budget := _sim_frame_budget_us()
-		# frame budget: the sim gets a slice of the frame; a long attacks pass is time-sliced over frames
-		# (upstream runs a local step as a Coop job spread over frames), so the window never stalls and the
-		# sim simply runs slower than the chosen speed when it can't keep up
-		while (tick_acc >= 0.1 or _tick_stage > 0) and nt < MAX_TICKS_PER_FRAME:
-			if Time.get_ticks_usec() - loop_t0 > sim_budget: break
-			var a0 := Time.get_ticks_usec()
-			if _tick_stage == 0:
-				tick_acc -= 0.1
-				nt += 1
-				_sim_tick_begin()
-				_tick_stage = 1
-			if _tick_stage == 1:
-				var atk_done := sim_atk.run_slice(loop_t0 + sim_budget)
-				prof.atk += Time.get_ticks_usec() - a0
-				_fp["t_atk"] = Time.get_ticks_usec() - a0; _pf_add("atk", _fp.t_atk)
-				if not atk_done: break
-				_tick_stage = 2
-				_ai_place_budget = 24
-				sim_ai.begin_tick()
-			# the AI pass is spread over frames too (same nations, same order)
-			a0 = Time.get_ticks_usec()
-			var ai_done := sim_ai.run_slice(loop_t0 + sim_budget)
-			var e_ai := Time.get_ticks_usec() - a0
-			_fp["t_ai"] = e_ai; _pf_add("ai", e_ai)
-			prof.ai += e_ai; prof.ai_max = maxi(prof.ai_max, e_ai)
-			if not ai_done: break
-			_tick_stage = 0
-			a0 = Time.get_ticks_usec()
-			_sim_tick_end()
-			prof.eco += Time.get_ticks_usec() - a0
-			_fp["t_eco"] = Time.get_ticks_usec() - a0; _pf_add("eco", _fp.t_eco)
-		_fp["sim"] = Time.get_ticks_usec() - loop_t0; _fp["ticks"] = nt; _pf_add("sim", _fp.sim); _pf_add("ticks", nt)
+		if sim_thread != null and sim_thread.active():
+			sim_thread.request(_sim_frame_budget_us())  # the ticks run on a worker while this frame draws (game/sim_thread.gd)
+		else:
+			_sim_ticks_run(_sim_frame_budget_us())
 		var u0 := Time.get_ticks_usec()
 		_fp["missiles"] = 0; _fp["ships"] = 0; _fp["trains"] = 0
 		_tick_fx(dt, tdt); _fp["fx"] = Time.get_ticks_usec() - u0; _pf_add("fx", _fp.fx); u0 = Time.get_ticks_usec()

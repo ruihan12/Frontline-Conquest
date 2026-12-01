@@ -753,7 +753,7 @@ func _consider_diplomacy(id: int, age: int) -> void:
 		if g.kind_of(p) == SimRules.KIND_HUMAN: sc += 0.4
 		if sc > best_s: best_s = sc; best = p
 	if best > 0 and best_s > 0.6:
-		if best == g.PLAYER and g.ally_card != null and g.ally_card.visible: return
+		if best == g.PLAYER and g._ally_card_up(): return
 		if g.propose_alliance(id, best): stats.asks += 1
 
 # ---------------- economy (SimAIEconomy._consider_build 244-573) ----------------

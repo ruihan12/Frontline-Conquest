@@ -380,6 +380,9 @@ func detonate(o: int, c: Vector2, r: float, _eff_mult := 1.0, nk := SimRules.N_A
 
 # MapCamera.add_shake(strength) when the tile is within 200 px of the screen: +-strength x 10 px.
 func _fx_shake_at(c: Vector2, strength: float) -> void:
+	if SimThread.off_main():
+		call_deferred("_fx_shake_at", c, strength)  # (from the sim's worker: the camera)
+		return
 	if cam == null or not is_inside_tree(): return
 	var sp := _screen_of(c * TS)
 	var vp := get_viewport_rect().size

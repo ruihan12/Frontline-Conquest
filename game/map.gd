@@ -91,6 +91,7 @@ func _ready() -> void:
 		surface = MapSurface.new(self)
 		gpu_map = GpuMap.new(self)  # the territory drawn by a shader (quality >= 2; client/map/gpu_map.gd)
 		surface.gpu = gpu_map
+		sim_thread = SimThread.new(self)
 		fallout_glow = FalloutGlow.new(self)
 		ol.add_child(fallout_glow)
 		ol.move_child(fallout_glow, 0)

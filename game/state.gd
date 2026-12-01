@@ -646,6 +646,8 @@ var fallout_glow: FalloutGlow
 var surface: MapSurface
 ## the territory shader (client/map/gpu_map.gd); active when its blocks are built
 var gpu_map: GpuMap
+## the sim's ticks on a worker thread while the frame draws (game/sim_thread.gd)
+var sim_thread: SimThread
 ## true: the CPU painter even where the shader could draw (tools/gpu_map_compare.gd)
 var map_force_cpu := false
 ## (tests) the GPU map also under --headless

@@ -25,6 +25,9 @@ func _animate_ui(dt: float) -> void:
 		pick_ring.scale = Vector2(sc, sc)
 
 func _fade_in(n: CanvasItem, offset := Vector2(0, 10), dur := 0.2) -> void:
+	if SimThread.off_main():
+		call_deferred("_fade_in", n, offset, dur)  # (from the sim's worker: UI)
+		return
 	n.visible = true
 	n.modulate.a = 0.0
 	var tw := create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
@@ -37,6 +40,9 @@ func _fade_in(n: CanvasItem, offset := Vector2(0, 10), dur := 0.2) -> void:
 		tw.tween_property(c, "position", base, dur)
 
 func _fade_out(n: CanvasItem, dur := 0.15) -> void:
+	if SimThread.off_main():
+		call_deferred("_fade_out", n, dur)  # (from the sim's worker: UI)
+		return
 	if n.has_meta("fade_tw"):
 		var old: Tween = n.get_meta("fade_tw")
 		if old and old.is_valid(): old.kill()

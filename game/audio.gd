@@ -193,6 +193,9 @@ func _world_on_screen(world: Vector2) -> bool:
 	return sp.x >= 0.0 and sp.y >= 0.0 and sp.x <= vr.size.x and sp.y <= vr.size.y
 
 func sfx(key: String, vol_db := 0.0, pitch_jitter := 0.04, who := PLAYER, at_world := Vector2(NAN, NAN), pitch := -1.0) -> void:
+	if SimThread.off_main():
+		call_deferred("sfx", key, vol_db, pitch_jitter, who, at_world, pitch)  # (from the sim's worker)
+		return
 	if attract_on and state == "menu": return  # the title's demo world is silent
 	if net_host != null and not net_remote and not net_host.host_is_player:
 		# a dedicated server plays nothing itself: nation 1 is a person there, whose sounds go to them
