@@ -12,6 +12,12 @@ var peer: MultiplayerPeer
 var is_server := false
 var kind := ""
 
+# counters for the server's telemetry line (net/mp_node.gd); a few integer adds per packet
+var sent_bytes := 0
+var sent_packets := 0
+var dropped_sends := 0
+var _ids := {}  # peers that are connected as far as the engine told us
+
 const BUF := 1 << 22  # 4 MB WebSocket buffers: a full snapshot of a busy map is well below this
 
 
@@ -56,8 +62,12 @@ func _attach(p: MultiplayerPeer, server: bool, k: String) -> void:
 	is_server = server
 	kind = k
 	p.transfer_mode = MultiplayerPeer.TRANSFER_MODE_RELIABLE
-	p.peer_connected.connect(func(id: int) -> void: peer_connected.emit(id))
-	p.peer_disconnected.connect(func(id: int) -> void: peer_disconnected.emit(id))
+	p.peer_connected.connect(func(id: int) -> void:
+		_ids[id] = true
+		peer_connected.emit(id))
+	p.peer_disconnected.connect(func(id: int) -> void:
+		_ids.erase(id)
+		peer_disconnected.emit(id))
 
 
 func poll() -> void:
@@ -75,11 +85,27 @@ func is_up() -> bool:
 	return peer != null and peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED
 
 
+## False when a packet to `id` could not go out right now: a WebSocket whose socket is closing or closed (a player
+## who just left; the engine would print "ready_state != STATE_OPEN" for every packet).
+func can_send(id: int) -> bool:
+	if peer == null or not _ids.has(id):
+		return false  # (also keeps get_peer from printing an engine error for an id that is already gone)
+	if peer is WebSocketMultiplayerPeer:
+		var wp: WebSocketPeer = (peer as WebSocketMultiplayerPeer).get_peer(id)
+		return wp != null and wp.get_ready_state() == WebSocketPeer.STATE_OPEN
+	return true
+
+
 func send(id: int, data: PackedByteArray) -> void:
 	if peer == null:
 		return
+	if not can_send(id):
+		dropped_sends += 1
+		return
 	peer.set_target_peer(id)
 	peer.put_packet(data)
+	sent_bytes += data.size()
+	sent_packets += 1
 
 
 func disconnect_peer(id: int) -> void:

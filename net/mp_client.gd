@@ -6,6 +6,7 @@ extends RefCounted
 
 const NetRepC = preload("res://net/rep.gd")
 const HostC = preload("res://net/mp_host.gd")
+const BuildInfoC = preload("res://net/build_info.gd")
 
 var g  # main.gd
 var send: Callable
@@ -30,7 +31,7 @@ func join(pname: String, token := "", party := "", mode := "") -> void:
 	var unl: Array = []
 	for id in g.save.get("unlocked", []):
 		unl.append(str(id))
-	send.call(HostC._pack(HostC.C_JOIN, {"name": pname, "token": token, "party": party, "mode": mode, "flag": str(g.save.get("cosmetics", {}).get("flag", "")),
+	send.call(HostC._pack(HostC.C_JOIN, {"name": pname, "token": token, "party": party, "mode": mode, "build": BuildInfoC.ID, "flag": str(g.save.get("cosmetics", {}).get("flag", "")),
 		"unlocked": unl}))
 
 
