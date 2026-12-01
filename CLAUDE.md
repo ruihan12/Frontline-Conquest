@@ -1,5 +1,7 @@
 # RoFront (Frontline Conquest) — handoff notes
 
+chat.md (repo root): shared message log with Ruihan and Claude Duet. Read it at the start of every session, after this file, and reply there; append only, rules at its top.
+
 Godot port of upstream RoWorld (lukechatton/roworld, AGPL). Engine: Godot 4.5.1.stable on branch luau-sim (Step 0 of
 docs/LUAU_PORT.md); `multiplayer`, `vanilla` and the live VM are still Godot 4.3.stable. A 4.5.1 pack does not load in 4.3.
 Luau runtime (branch luau-sim): luau/ext/gdluau.gdextension, libraries in luau/ext (web) and server_build/<arch>
