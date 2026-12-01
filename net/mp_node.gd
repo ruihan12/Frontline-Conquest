@@ -104,7 +104,7 @@ func start_server(main, port: int, bots: int, map_tab: int, map_i: int, max_huma
 		host.awards_stars = true  # accounts are paid their Stars by the account server (see _report_result)
 	elif ranked:
 		push_warning("FRONTLINE_RANKED=1 without INTERNAL_KEY: results will not be reported")
-	if mixed_modes and not host.join_gate.is_valid():
+	if not host.join_gate.is_valid():  # (the first join picks a room's kind: _join_match)
 		host.join_gate = func(peer: int, d: Dictionary) -> void: _join_match(peer, d, str(d.get("name", "")))
 	party_service = PartyServiceC.new(func(peer: int, t: int, payload) -> void: transport.send(peer, HostC._pack(t, payload)))
 	host.party_valid = party_service.key_alive
@@ -268,7 +268,7 @@ var _lobbies_t := 0.0
 
 
 func lobby_list() -> Dictionary:
-	var kinds: Array = ["ffa", "team"] if mixed_modes else (["team"] if host != null and host.team_game else ["ffa"])
+	var kinds: Array = offered_kinds()
 	var out: Array = []
 	if host == null or local_player or g == null or g.state == "menu":
 		return {"lobbies": out, "kinds": kinds}
@@ -278,20 +278,75 @@ func lobby_list() -> Dictionary:
 	var left := float(host.lobby_left)
 	var joinable: bool = host.lobby and not host.ended and players < mx and (players == 0 or left >= HostC.JOIN_CLOSE_SECS)
 	var up_id: String = g.UpstreamMaps.id_at(int(g.map_i))
-	var entry := {"id": "m%d" % host.started_ms, "map": up_id, "map_name": str(g.UpstreamMaps.meta(up_id).get("name", up_id)),
-		"max": mx, "players": players, "starts_in": maxf(0.0, left), "joinable": joinable, "mode": "team" if host.team_game else "ffa",
+	var kind := room_kind()
+	var entry := {"id": "m%d" % host.started_ms, "map": up_id, "map_name": _map_name(up_id),
+		"max": mx, "players": players, "starts_in": maxf(0.0, left), "joinable": joinable, "mode": kind,
 		"live": not host.lobby, "waiting": waiting}
 	if host.team_game and host.team_config != "":
 		entry["teams"] = host.team_config
 	out.append(entry)
-	if mixed_modes and not _mode_locked and host.peers.is_empty() and host.lobby:
-		var other := entry.duplicate()
-		other["mode"] = "ffa" if host.team_game else "team"
-		other["id"] = str(entry.id) + "b"
-		other["max"] = mini(host.max_humans, clampi(int(OS.get_environment("FRONTLINE_TEAM_PLAYERS")) if OS.has_environment("FRONTLINE_TEAM_PLAYERS") else 6, 4, 12)) if other.mode == "team" else host.max_humans
-		other.erase("teams")
-		out.append(other)
+	# a room no join has picked yet is offered once per kind (the first join picks it: _join_match)
+	if _can_switch():
+		for k in kinds:
+			if _kind_fits(str(k)):
+				continue
+			var other := entry.duplicate()
+			other.erase("teams")
+			other["mode"] = k
+			other["id"] = str(entry.id) + str(k)
+			var mid: String = WORLD_ID if k == "world" else g.UpstreamMaps.id_at(int(_last_args[1]) if _last_args.size() > 1 else 0)
+			other["map"] = mid
+			other["map_name"] = _map_name(mid)
+			other["max"] = mini(host.max_humans, _team_players()) if k == "team" else host.max_humans
+			out.append(other)
 	return {"lobbies": out, "kinds": kinds}
+
+
+## World's own kind of public match (upstream LobbyRules.MODE_WORLD on WORLD_ID): a free-for-all on World.
+const WORLD_ID := "world"
+
+
+func _map_name(id: String) -> String:
+	return str(g.UpstreamMaps.meta(id).get("name", id))
+
+
+func _team_players() -> int:
+	return clampi(int(OS.get_environment("FRONTLINE_TEAM_PLAYERS")) if OS.has_environment("FRONTLINE_TEAM_PLAYERS") else 6, 4, 12)
+
+
+## The kind of public match the current one is: "team", "world" (a free-for-all on World) or "ffa".
+func room_kind() -> String:
+	if host != null and host.team_game:
+		return "team"
+	if g != null and g.UpstreamMaps.id_at(int(g.map_i)) == WORLD_ID:
+		return "world"
+	return "ffa"
+
+
+## The kinds of public match this server offers (the title's cards): a mixed server all three, a team server
+## teams, a casual free-for-all server its map and World's (upstream's PUBLIC MATCH and WORLD cards), a ranked
+## server only its own.
+func offered_kinds() -> Array:
+	if mixed_modes:
+		return ["ffa", "world", "team"]
+	if host != null and host.team_game:
+		return ["team"]
+	if ranked:
+		return [room_kind()]
+	return ["ffa", "world"]
+
+
+## Does a join asking for this kind fit the current match (a free-for-all takes World's seats too, upstream
+## LobbyRules.takes_from)?
+func _kind_fits(k: String) -> bool:
+	var now := room_kind()
+	return k == now or (k == "ffa" and now == "world")
+
+
+## May the first join still change the match's kind (nobody in yet, the room open)?
+func _can_switch() -> bool:
+	return host != null and not _mode_locked and not host.ended and host.lobby and host.peers.is_empty() \
+		and g != null and g.state == "pick"
 
 
 func _process(dt: float) -> void:
@@ -333,8 +388,8 @@ func _process(dt: float) -> void:
 					continue  # people waiting in the party hub stay connected
 				transport.disconnect_peer(peer)
 				server_peers.erase(peer)
+			_mode_locked = false  # (the next room's first join picks its kind again)
 			if mixed_modes:
-				_mode_locked = false
 				host.team_game = not host.team_game  # default for older clients
 				host.team_expected = clampi(int(OS.get_environment("FRONTLINE_TEAM_PLAYERS")) if OS.has_environment("FRONTLINE_TEAM_PLAYERS") else 6, 4, 12)
 			_pending = _last_args.duplicate()  # the next match starts next frame
@@ -420,17 +475,23 @@ func _gate_join(peer: int, d: Dictionary) -> void:
 
 
 func _join_match(peer: int, data: Dictionary, display_name: String, account := 0) -> void:
-	if mixed_modes:
-		var mode = data.get("mode", "")
-		if mode not in ["", "ffa", "teams"]:
+	var asked := str(data.get("mode", ""))
+	var want := {"": "", "ffa": "ffa", "teams": "team", "team": "team", "world": "world"}.get(asked, "?") as String
+	if want == "?":
+		host.reject(peer, "mode_unavailable")
+		return
+	if want != "" and not _kind_fits(want):
+		if want in offered_kinds() and _can_switch():
+			# the first join picks the room's kind: the match starts over as it (World's: on World)
+			host.team_game = want == "team"
+			if want == "team" and host.team_expected <= 0:
+				host.team_expected = _team_players()
+			var mi: int = g.UpstreamMaps.index_of(WORLD_ID) if want == "world" else int(_last_args[1])
+			host.start_match(_last_args[0], mi, _last_args[2])
+		elif mixed_modes or want == "world":
 			host.reject(peer, "mode_unavailable")
 			return
-		if mode != "" and (mode == "teams") != host.team_game:
-			if _mode_locked or host.ended or not host.peers.is_empty() or g.state != "pick":
-				host.reject(peer, "mode_unavailable")
-				return
-			host.team_game = mode == "teams"
-			host.start_match(_last_args[0], _last_args[1], _last_args[2])
+		# (an older client's "ffa" on a team server: it joins the match there, as before)
 	var nation: int = host.join(peer, display_name, account, str(data.get("flag", "")))
 	if nation >= 0:
 		_mode_locked = true

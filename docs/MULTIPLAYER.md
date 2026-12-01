@@ -103,5 +103,9 @@ Account API contract (VM side): /home/opc/frontline-server/API.md and schema.sql
   the client joins as soon as the hub lists a joinable room of its kind.
 - Waiting room: upstream's queue card over the match map; S_LOBBY adds vote_started and up to 16 names.
 - NEXT MATCH ONLINE card: leaves a solo match to the title, then Quick Play ffa.
-- Not done: online GameOver "next match" line and staying on the server for the next round; World-only card.
+- Kinds: casual offers ffa + world (mixed also team, team server only team, ranked only its room kind). The list shows
+  one card per offered kind while the room is empty in pick; the first join of another kind restarts the room on that
+  kind (World map for "world"). ffa joins fit a World room. Party go sends mode teams / world / ffa.
+- Dock follows the live RoWorld dock (owner screenshot 2026-12-01): no Multiplayer window button; Account stays.
+- Not done: online GameOver "next match" line and staying on the server for the next round.
 - tests/test_quick_play.gd.

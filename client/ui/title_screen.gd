@@ -4,13 +4,14 @@
 # line and the Arsenal button, with the entrance animation and the wordmark's shine sweep.
 # (GradientText, at the top of the Luau file, is client/ui/gradient_text.gd.)
 #
-# Public matches (2026-12-01, owner request "add the upstream multiplayer GUI"): the "PUBLIC MATCHES" rule and
-# upstream's Quick Play cards (one per kind of public match the server offers: PUBLIC MATCH, TEAM GAME), fed by
-# the party hub's list (net/party_net_model.gd lobbies) and net/quick_play.gd; before a list arrives the first
-# card shows the server's status (Connecting… / Offline, RETRY). The queue card is the waiting room
-# (client/ui/waiting_room.gd): a join opens the match's map at once here.
-# Not ported: the shop, starter-pack and General buttons (no purchases), World's own card (one match per
-# server), Roblox teleports.
+# Public matches (2026-12-01, owner requests "add the upstream multiplayer GUI", then "replace the multiplayer
+# panel with this" with a screenshot of RoWorld's live dock): the "PUBLIC MATCHES" rule and upstream's Quick Play
+# cards, one per kind of public match the server offers (PUBLIC MATCH, WORLD, TEAM GAME; net/mp_node.gd
+# offered_kinds), fed by the party hub's list (net/party_net_model.gd lobbies) and net/quick_play.gd; before a
+# list arrives the first card shows the server's status (Connecting… / Offline, RETRY). The queue card is the
+# waiting room (client/ui/waiting_room.gd): a join opens the match's map at once here.
+# Not ported: the shop, starter-pack and General buttons (no purchases), Roblox teleports.
+# Port's own: the Account button beside the help button (logins; upstream has Roblox accounts).
 # Port's own: the name and the compass emblem, the tag line, the BOT PLAYERS row of the PLAY SOLO
 # panel, and the wordmark's width (the name is longer than "ROWORLD").
 class_name TitleScreen
@@ -49,6 +50,8 @@ const INK := Color(0.01, 0.015, 0.05)
 ## A lobby card goes when its countdown here reaches this (the server closes joins at MPHost.JOIN_CLOSE_SECS = 6 s;
 ## the card's whole seconds round up).
 const JOIN_CLOSE_S := 5
+## World's own kind of public match (upstream TitleScreen.WORLD_MAP): its card always shows World.
+const WORLD_MAP := "world"
 const SHAPES := "res://assets/rw/ui_shapes/"
 
 var ctx: UICtx
@@ -100,7 +103,6 @@ var _dock_div: HBoxContainer
 var _cards: Array = []
 var _cards_box: BoxContainer
 var _cards_compact := -1
-var _multi_btn: Button
 ## the hub (net/party_net_model.gd) and Quick Play (net/quick_play.gd), bound by the HUD; null offline
 var hub = null
 var quick = null
@@ -325,11 +327,8 @@ func _build_dock() -> void:
 	_cards_box = VBoxContainer.new()
 	v.add_child(_cards_box)
 	_reflow_cards(false)
-	# (port) the Multiplayer window: ranked, host on this PC, join an address, accounts' rankings
-	var multiplayer := UITheme.button("Ranked, host or join", "GlassButton", "", 42)
-	multiplayer.pressed.connect(func() -> void: open_multiplayer.emit())
-	_multi_btn = multiplayer
-	v.add_child(multiplayer)
+	# (the port's own Multiplayer window, ranked / host / join an address, had a button here until 2026-12-01:
+	# owner request "replace the multiplayer panel with this", upstream's dock; client/ui/lobby.gd stays unused)
 
 	# (these three live in the PLAY SOLO panel)
 	var mb := UITheme.button("", "GlassButton", "globe", 42.0)
@@ -581,11 +580,16 @@ func _refresh_kind_card(card: Dictionary, kind: String, l, elapsed: float) -> vo
 	if going:
 		map = str(pub.info.get("map", ""))
 		map_name = str(pub.info.get("map_name", ""))
+	elif kind == "world":
+		map = WORLD_MAP  # (World's card always shows World)
+		map_name = "World"
 	elif mine and pstate == "line":
 		map = null
 	elif l != null:
 		map = str(l.get("map", ""))
 		map_name = str(l.get("map_name", l.get("map", "")))
+	if kind == "world" and map_name == null:
+		map_name = "World"
 	# a free-for-all is any map: its card isn't titled with the next one; the status line names it
 	var next_map = null
 	if kind == "ffa" and not going:
@@ -595,7 +599,7 @@ func _refresh_kind_card(card: Dictionary, kind: String, l, elapsed: float) -> vo
 	if _tight:
 		(card.icon as Control).visible = false
 		(card.thumb as Control).visible = false
-		(card.title as Label).text = str(map_name if map_name != null else map).to_upper() if going else ("TEAM GAME" if kind == "team" else "PUBLIC MATCH")
+		(card.title as Label).text = str(map_name if map_name != null else map).to_upper() if going else _kind_title(kind)
 	elif map != null and map != "":
 		(card.icon as Control).visible = false
 		var tex := _thumb_of(str(map))
@@ -606,7 +610,7 @@ func _refresh_kind_card(card: Dictionary, kind: String, l, elapsed: float) -> vo
 	else:
 		(card.icon as Control).visible = true
 		(card.thumb as Control).visible = false
-		(card.title as Label).text = "TEAM GAME" if kind == "team" else "PUBLIC MATCH"
+		(card.title as Label).text = _kind_title(kind)
 	var teams = null
 	if l != null and QuickPlay.mode_of(l) == "team" and l.get("teams") != null and str(l.get("teams")) != "":
 		teams = ("%d Teams" % int(l.teams)) if (l.teams is int or l.teams is float) else str(l.teams)
@@ -654,6 +658,11 @@ func _refresh_kind_card(card: Dictionary, kind: String, l, elapsed: float) -> vo
 	(card.title as Label).add_theme_color_override("font_color", UITheme.TEXT)
 	var ready := not follower and not busy_other and (pstate == "idle" or (mine and pstate == "line"))
 	(card.btn as Button).disabled = not ready
+
+
+## A kind's card title without a map (upstream: TEAM GAME, WORLD, PUBLIC MATCH).
+static func _kind_title(kind: String) -> String:
+	return "TEAM GAME" if kind == "team" else ("WORLD" if kind == "world" else "PUBLIC MATCH")
 
 
 ## A map's card thumbnail (null when it can't be made here).
@@ -741,7 +750,6 @@ func apply_layout() -> void:
 	_dock_div.visible = not compact
 	for c: Dictionary in _cards:
 		(c.btn as Button).custom_minimum_size = Vector2(0, 52 if compact else 62)
-	_multi_btn.custom_minimum_size.y = 40 if compact else 42
 	_account_btn.custom_minimum_size.y = 44 if compact else 50
 	for ch in _chips:
 		ch.custom_minimum_size = Vector2(64 if compact else 0, 44 if ctx.touch else 34)

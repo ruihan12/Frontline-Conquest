@@ -120,7 +120,7 @@ func on_message(peer: int, d: Variant) -> void:
 		"kick": party.kick(peer, uid)
 		"leave": party.leave(peer)
 		"join_code": _join_code(peer, str(d.get("code", "")))
-		"go": _go(peer, bool(d.get("ranked", false)), "teams" if d.get("mode") == "teams" else "ffa")
+		"go": _go(peer, bool(d.get("ranked", false)), str(d.get("mode")) if d.get("mode") in ["teams", "world"] else "ffa")
 
 
 func peer_left(peer: int) -> void:
