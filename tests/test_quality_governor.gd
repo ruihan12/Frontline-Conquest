@@ -62,11 +62,30 @@ func _run() -> void:
 		ch += _run_frames(g, 0.040, 1.5)
 		ch += _run_frames(g, 1.0 / 144.0, 1.5)
 	_check(ch == 0 and g.level == 0, "short slow bursts do not step down (%d changes)" % ch)
-	# spikes (tab hidden, map load) are ignored
+	# lone spikes (tab hidden, map load) are ignored, even many of them with normal frames between
 	g = QualityGovernor.new()
 	for i in 200:
 		g.feed(1.0)
-	_check(g.level == 0, "1 s frames are ignored")
+		g.feed(1.0 / 60.0)
+	_check(g.level == 0, "lone 1 s frames are ignored")
+	# a machine that draws at 0.5 fps (every frame 2 s: the Chromebook at 0.02 TPS) goes to the floor fast
+	g = QualityGovernor.new()
+	var n := 0
+	while g.level < QualityGovernor.MAX_LEVEL and n < 10:
+		g.feed(2.0)
+		n += 1
+	_check(g.level == QualityGovernor.MAX_LEVEL and n <= 6, "2 s frames reach the floor in %d frames" % n)
+	g = QualityGovernor.new()
+	n = 0
+	while g.level < QualityGovernor.MAX_LEVEL and n < 60:
+		g.feed(0.3)
+		n += 1
+	_check(g.level == QualityGovernor.MAX_LEVEL, "0.3 s frames reach the floor (%d frames)" % n)
+	# the sim's slice grows with very slow frames (normal frames keep the cap)
+	_check(QualityGovernor.slow_frame_budget_us(0.016, 8000) == 8000, "normal frame: budget is the cap")
+	_check(QualityGovernor.slow_frame_budget_us(0.1, 8000) == 8000, "100 ms frame: still the cap")
+	_check(QualityGovernor.slow_frame_budget_us(2.0, 8000) == 600000, "2 s frame: capped at 600 ms")
+	_check(QualityGovernor.slow_frame_budget_us(0.4, 8000) == 200000, "0.4 s frame: half of it")
 	# the 30 fps cap holds the floor
 	g = QualityGovernor.new()
 	_run_frames(g, 0.040, 90.0)

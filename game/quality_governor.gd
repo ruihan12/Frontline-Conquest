@@ -17,6 +17,8 @@ const HOLD_DOWN_S := 3.0
 const HOLD_UP_S := 15.0
 const COOLDOWN_S := 6.0
 const SPIKE_S := 0.25
+const SPIKE_RUN := 3        # this many long frames in a row are real, not a hitch
+const CRAWL_S := 0.1        # smoothed frame time over this (under 10 fps): go straight to the floor
 const EMA_K := 0.08
 
 var enabled := true
@@ -29,6 +31,7 @@ var _fast_t := 0.0
 var _cool := COOLDOWN_S
 var hold_floor := false     # true while a 30 fps cap runs at the floor: frame times look better than they are, so never step up
 var _primed := false
+var _spikes := 0
 
 
 ## Feed one frame. `dt` is the real frame time in seconds; `work_us` the frame's own work time in us (optional, readout only).
@@ -36,8 +39,17 @@ var _primed := false
 func feed(dt: float, work_us: int = 0) -> bool:
 	if not enabled:
 		return false
-	if dt <= 0.0 or dt > SPIKE_S:
+	if dt <= 0.0:
 		return false
+	if dt > SPIKE_S:
+		# One long frame (a tab switch, a map load) is ignored; three in a row is a machine running at a few
+		# fps, which is exactly what this must react to (a Chromebook measured 0.02 TPS, 2026-12-01).
+		_spikes += 1
+		if _spikes < SPIKE_RUN:
+			return false
+		dt = minf(dt, 1.0)
+	else:
+		_spikes = 0
 	if not _primed:
 		_primed = true
 		ema = dt
@@ -55,6 +67,8 @@ func feed(dt: float, work_us: int = 0) -> bool:
 	else:
 		_slow_t = 0.0
 		_fast_t = 0.0
+	if ema > CRAWL_S and _slow_t >= 1.0 and level < MAX_LEVEL:
+		return _step_to(MAX_LEVEL)
 	if _cool > 0.0:
 		return false
 	if _slow_t >= HOLD_DOWN_S and level < MAX_LEVEL:
@@ -92,6 +106,7 @@ func reset() -> void:
 	_fast_t = 0.0
 	_cool = COOLDOWN_S
 	_primed = false
+	_spikes = 0
 
 
 ## The effects quality cap (0..3) for a level: draw_helpers _q() uses min(saved quality, this).
@@ -110,3 +125,12 @@ static func names_redraw_s(lvl: int) -> float:
 
 func label() -> String:
 	return "auto q%d" % level if enabled else "auto off"
+
+
+## The sim's per-frame slice when frames are very slow. The normal slice is 40% of a 2-100 ms frame, capped at
+## `cap` (8 ms on the web): at 2 s a frame that is 8 ms of sim per 2 s, so a machine that draws at 0.5 fps ticked
+## at 0.02 a second. A frame that long is the renderer's doing, so the sim may take up to half of it.
+static func slow_frame_budget_us(raw_frame_s: float, cap_us: int) -> int:
+	if raw_frame_s <= 0.1:
+		return cap_us
+	return clampi(int(raw_frame_s * 1.0e6 * 0.5), cap_us, 600000)
