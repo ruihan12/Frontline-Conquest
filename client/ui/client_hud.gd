@@ -22,6 +22,7 @@ var feed: EventFeed
 var alert: AlertBanner
 var spawn: SpawnOverlay
 var waiting: WaitingRoom
+var quick_play: QuickPlay
 var topbar: ClientTopbar
 var pause: PauseMenu
 var over: GameOver
@@ -114,19 +115,24 @@ func setup(main, layer: Node, at_index: int = -1) -> void:
 	title = TitleScreen.new(ctx, main)
 	root.add_child(title)
 	title.play_solo.connect(func(d: int) -> void:
+		if quick_play != null:
+			quick_play.leave_line()
 		g.diff_i = d
 		g._start_game_ui())
 	title.show_help.connect(toggle_help)
 	title.open_arsenal.connect(func() -> void: open_arsenal(null, "title"))
 	title.open_crates.connect(func() -> void: crates.open())
 	# The party hub: its own connection to the game server, opened from the title screen (save.settings.party_on).
-	var party_model = null
-	if bool(main.save.get("settings", {}).get("party_on", true)):
-		party_model = PartyNetModel.new(main, str(main.save.get("settings", {}).get("server_url", NetLobbyModel.DEFAULT_URL)), str(main.save.settings.get("guest_name", ctx.username())))
+	# It also brings the public-match list for the title's Quick Play cards (upstream LobbyDirectory), so it connects
+	# with the party off too; save.settings.party_on=false only hides the party panel.
+	var party_model = PartyNetModel.new(main, str(main.save.get("settings", {}).get("server_url", NetLobbyModel.DEFAULT_URL)), str(main.save.get("settings", {}).get("guest_name", ctx.username())))
+	var party_on := bool(main.save.get("settings", {}).get("party_on", true))
+	if party_on:
 		title.party.bind(party_model)
 		title.party.notice.connect(func(t: String) -> void: main.notify(t, "bad"))
-		party_model.notice.connect(func(t: String) -> void: main.notify(t, "bad"))
-		main.add_child(PartyNet.new(party_model))
+	party_model.notice.connect(func(t: String) -> void: main.notify(t, "bad"))
+	main.add_child(PartyNet.new(party_model))
+	title.hub = party_model
 	title.open_account.connect(func() -> void: account.open())
 	title.open_multiplayer.connect(func() -> void: lobby.open())
 
@@ -166,6 +172,7 @@ func setup(main, layer: Node, at_index: int = -1) -> void:
 	next_match = NextMatch.new(ctx)
 	root.add_child(next_match)
 	next_match.solo.connect(func() -> void: _next_match_go("solo"))
+	next_match.public.connect(func() -> void: _next_match_go("public"))
 	next_match.closed.connect(func() -> void: _next_going = "")
 	over.opened.connect(_maybe_next_match)
 	spectate_pill = _build_spectate_pill()
@@ -307,8 +314,21 @@ func setup(main, layer: Node, at_index: int = -1) -> void:
 	if party_model != null:
 		account.display_name_changed.connect(party_model.set_display_name)
 	var net_lobby := NetLobbyModel.new(main)
-	if party_model != null:
+	if party_on:
 		net_lobby.bind_party(party_model)
+	# Quick Play: the title's public-match cards (upstream Session.join_public / leave_line)
+	quick_play = QuickPlay.new(party_model, func(mode: String) -> void:
+		net_lobby.player_name = str(main.save.get("settings", {}).get("guest_name", net_lobby.player_name))
+		net_lobby.join_casual("teams" if mode == "team" else "ffa"))
+	net_lobby.quick_play = quick_play
+	title.quick = quick_play
+	title.join_public.connect(func(mode: String) -> void:
+		quick_play.join(mode)
+		title.refresh_mp())
+	title.leave_line.connect(func() -> void:
+		quick_play.leave_line()
+		title.refresh_mp())
+	title.retry_server.connect(func() -> void: party_model.retry_now())
 	lobby = LobbyWindow.new(ctx, main, net_lobby)
 	root.add_child(lobby)
 	map_picker = MapPicker.new(ctx, main)
@@ -454,13 +474,23 @@ func open_next_match(from: String) -> void:
 	next_match.open(UIMaps.name_of(g), over.is_open)
 
 
-## NEXT MATCH's choice: a solo match on the player's difficulty and map (the only kind here).
+## NEXT MATCH's choice: a solo match on the player's difficulty and map, or Quick Play into a public match
+## (from a match: back to the title first, then the seat; upstream asks once the title is up).
 func _next_match_go(kind: String) -> void:
 	_next_going = kind
 	next_match.close()
 	if over.is_open:
 		over.close()
-	g._start_game_ui()  # (g.diff_i and the picked map: the player's own)
+	if kind != "public":
+		g._start_game_ui()  # (g.diff_i and the picked map: the player's own)
+		return
+	ctx.sfx("click")
+	if g.state != "menu":
+		g._to_menu()
+		await g.get_tree().create_timer(0.5).timeout
+	if quick_play != null:
+		quick_play.join("ffa")
+		title.refresh_mp()
 
 
 ## The top bar's ? and the H key.

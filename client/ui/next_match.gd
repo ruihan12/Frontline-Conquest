@@ -4,8 +4,9 @@
 # moment after it (DELAY_S: the outcome and the Stars land first); "See results" closes it. The
 # game menu's "Next-match screen" (staging / admins upstream) opens it from the title to try it.
 #
-# (port) Solo only: this port has no public matches, so the ONLINE card is built but stays hidden
-# (public never fires).
+# ONLINE: Quick Play into the soonest public match (client_hud.gd _next_match_go; 2026-12-01, with the title's
+# public-match cards). (port) Its line drops upstream's "up to 50 in a match": a RoFront server's seat count is
+# its own.
 #
 # API: NextMatch.new(ctx); open(map_name, over_results); close(); apply_layout(); signals solo,
 # public, closed.
@@ -18,8 +19,8 @@ signal closed
 
 ## Seconds after the results screen opens.
 const DELAY_S := 2.5
-## (port) whether the ONLINE card is shown (no public matches here).
-const ONLINE := false
+## whether the ONLINE card is shown (public matches: the title's Quick Play)
+const ONLINE := true
 
 var ctx: UICtx
 var is_open := false
@@ -62,7 +63,7 @@ func _init(c: UICtx) -> void:
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.add_child(row)
 	_solo_text = _card(row, "troops", "SOLO", "", "PLAY SOLO", solo)
-	_card(row, "users", "ONLINE", "Real players from around the world, up to 50 in a match.", "PLAY ONLINE", public)
+	_card(row, "users", "ONLINE", "Real players from around the world.", "PLAY ONLINE", public)
 	_cards[1].panel.visible = ONLINE
 	_back = T.button("See results", "GhostButton", "", 40.0)
 	_back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER

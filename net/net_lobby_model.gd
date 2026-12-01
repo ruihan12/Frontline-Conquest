@@ -12,6 +12,8 @@ var party = null
 var token_getter := Callable()
 var _node: Node
 var _entered := false
+## Quick Play (net/quick_play.gd): told when a join enters, or is refused (a "not now" keeps the player in line)
+var quick_play = null
 
 
 func _init(m) -> void:
@@ -74,9 +76,15 @@ func _connect(ranked: bool, party_key := "", mode := "ffa") -> void:
 			return
 		_entered = true
 		queue_state.emit(false, 0.0)
+		if quick_play != null:
+			quick_play.entered()
 		match_starting.emit({"ranked": ranked, "online": true, "map": "World", "host": "server"}))
 	_node.rejected.connect(func(reason: String) -> void:
 		if gen != _generation:
+			return
+		if quick_play != null and quick_play.refused(reason):
+			leave()
+			main.notify("That match just started or filled up: you're in line for the next one.", "info")
 			return
 		_fail(_reason_text(reason)))
 	_node.result.connect(func(r: Dictionary) -> void:
@@ -84,6 +92,8 @@ func _connect(ranked: bool, party_key := "", mode := "ffa") -> void:
 		main.notify("%s: #%d  Elo %d → %d" % ["Ranked" if r.get("ranked", false) else "Result", int(r.placement), int(r.elo_before), int(r.elo_after)], "info"))
 	await (Engine.get_main_loop() as SceneTree).create_timer(CONNECT_TIMEOUT).timeout
 	if gen == _generation and not _entered and _node != null:
+		if quick_play != null:
+			quick_play.refused("timeout")
 		_fail("The server did not answer. Try again in a moment.")
 
 

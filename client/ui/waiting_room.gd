@@ -1,23 +1,33 @@
-# Online waiting room (upstream TitleScreen's public-match card): over the match's map, a bottom panel with the kind
-# of match and its map, the countdown, how many players are in (and some names), "Vote to start" and Leave.
-# Fed by the server's S_LOBBY packets (g.net_lobby, net/mp_host.gd); shown while the room is open, before the shared
-# spawn phase. Vote and Leave act through main.gd (net_client.send_vote, _to_menu).
+# Online waiting room: upstream TitleScreen's queue card (_build_queue, the "match" branch of _refresh_mp, and
+# _countdown_ticks), shown over the match's map while a public match's room is open, before the shared spawn phase.
+# PUBLIC MATCH · WORLD (TEAM GAME · QUADS · ...), "Match starts in 0:42", "3 / 8 players:  a, b, c", Vote to start
+# (two thirds of the players start it in 10 s; a press takes the vote back), Leave match. The queue sound plays as
+# it opens, BedWars' countdown ticks over the last 10 s.
+# Fed by the server's S_LOBBY packets (g.net_lobby, net/mp_host.gd _lobby_dict); Vote and Leave act through main.gd
+# (net_client.send_vote, _to_menu).
+# Port's own: it sits over the match's map (a join opens the round here at once), and CUSTOM (owner 2026-11-29,
+# "Should be at least 2 people for matches") "Waiting for another player" while the server holds the countdown.
 class_name WaitingRoom
 extends Control
 
 const LOBBY_SECS := 60.0
+## BedWars' countdown: its tick each second over the last TICK_FROM_S before the match starts.
+const TICK_FROM_S := 10
 
 var ctx: UICtx
 var g
 var panel: GlassPanel
 var _title: Label
-var _count: Label
-var _bar: FillBar
-var _who: Label
+var _status: Label
+var _players: Label
 var _vote: Button
-var _head: Label
 var _leave: Button
 var _accum := 0.0
+var _tick_sec := -1
+var _was_open := false
+## (local clock) when the last S_LOBBY arrived, to count down between packets
+var _lb_ref = null
+var _lb_msec := 0
 
 
 func _init(c: UICtx, game) -> void:
@@ -27,49 +37,46 @@ func _init(c: UICtx, game) -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var T := UITheme
-	panel = GlassPanel.new(24.0, 18.0, T.R_LG, true, 26)
+	panel = GlassPanel.new(26.0, 22.0, 18, true, 28)
 	add_child(panel)
 	var v := T.vbox(10)
 	panel.add_child(v)
-	var head := T.hbox(10)
-	var ic := TextureRect.new()
-	ic.texture = T.icon_texture("users")
-	ic.custom_minimum_size = Vector2(22, 22)
-	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	ic.modulate = T.CYAN
-	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	head.add_child(ic)
-	_title = T.label("PUBLIC MATCH", 20, 800, T.TEXT, 3)
-	head.add_child(_title)
-	v.add_child(head)
-	var row := T.hbox(10)
-	_head = T.label("Match starts in", 15, 500, T.TEXT_2)
-	_head.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(_head)
-	_count = T.label("1:00", 28, 800, T.AMBER)
-	row.add_child(_count)
-	v.add_child(row)
-	_bar = FillBar.new(5.0, T.AMBER)
-	_bar.glow = false
-	v.add_child(_bar)
-	_who = T.label("", 13, 500, T.TEXT_2)
-	_who.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	v.add_child(_who)
-	var btns := T.hbox(12)
+	var h := T.hbox(12)
+	var uic := T.icon_rect("users", 26.0, T.CYAN)
+	uic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(uic)
+	_title = T.label("JOINING MULTIPLAYER", 18, 800, T.TEXT, 2)
+	_title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(_title)
+	v.add_child(h)
+	_status = T.label("Contacting the server…", 14, 600, T.AMBER)
+	v.add_child(_status)
+	_players = T.label("", 12, 500, T.TEXT_2)
+	_players.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_players.custom_minimum_size = Vector2(340, 0)
+	v.add_child(_players)
 	_vote = T.button("Vote to start", "PrimaryButton", "play", 44.0)
-	_vote.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_vote.pressed.connect(_on_vote)
-	btns.add_child(_vote)
-	_leave = T.button("Leave", "GlassButton", "exit", 44.0)
+	_vote.visible = false
+	v.add_child(_vote)
+	_leave = T.button("Leave match", "GlassButton", "exit", 44.0)
 	_leave.pressed.connect(func() -> void: g._to_menu())
-	btns.add_child(_leave)
-	v.add_child(btns)
+	v.add_child(_leave)
 	visible = false
+	visibility_changed.connect(func() -> void:
+		if visible and not _was_open:
+			ctx.sfx("queue_start")  # (Airship BedWars' queue sound: the waiting room opens)
+		_was_open = visible
+		if not visible:
+			_tick_sec = -1)
 
 
 func _lobby() -> Dictionary:
-	return g.net_lobby
+	var lb = g.net_lobby
+	if not is_same(lb, _lb_ref):
+		_lb_ref = lb
+		_lb_msec = Time.get_ticks_msec()
+	return lb if lb is Dictionary else {}
 
 
 func _on_vote() -> void:
@@ -83,44 +90,63 @@ func should_show() -> bool:
 	return g.net_remote and g.state == "pick" and bool(_lobby().get("on", false))
 
 
-func refresh() -> void:
+## Seconds left on the room's countdown, counted down between the server's packets.
+func countdown() -> float:
 	var lb := _lobby()
 	var left := maxf(0.0, float(lb.get("left", 0.0)))
-	var secs := int(ceil(left))
-	# CUSTOM: (owner 2026-11-29 "Should be at least 2 people for matches") the server holds the countdown until a
-	# second player is in (net/mp_host.gd _lobby_frame)
-	var waiting := bool(lb.get("waiting", false))
-	_head.text = "Waiting for another player" if waiting else "Match starts in"
-	_count.visible = not waiting
-	_count.text = "%d:%02d" % [secs / 60, secs % 60]
-	_count.add_theme_color_override("font_color", UITheme.RED if left <= 5.0 else UITheme.AMBER)
-	_bar.set_target(0.0 if waiting else clampf(1.0 - left / maxf(1.0, float(lb.get("total", LOBBY_SECS))), 0.0, 1.0), true)
-	var kind := "TEAM GAME" if bool(lb.get("team", false)) else "PUBLIC MATCH"
-	var tm := str(lb.get("teams", ""))
-	if kind == "TEAM GAME" and tm != "":
-		kind += "  ·  " + tm.to_upper()
+	if bool(lb.get("waiting", false)):
+		return left
+	return maxf(0.0, left - float(Time.get_ticks_msec() - _lb_msec) / 1000.0)
+
+
+func refresh() -> void:
+	var lb := _lobby()
+	var T := UITheme
+	# a team game says so: "TEAM GAME · QUADS · FOUR ISLANDS"
+	var kind := "PUBLIC MATCH"
+	if bool(lb.get("team", false)):
+		var tm := str(lb.get("teams", ""))
+		kind = "TEAM GAME" + ("  ·  " + tm.to_upper() if tm != "" else "")
 	_title.text = kind + "  ·  " + UIMaps.name_of(g).to_upper()
-	var players := int(lb.get("players", 0))
-	var names: Array = lb.get("names", [])
-	var more := players - names.size()
-	var txt := "%d / %d players" % [players, int(lb.get("max", 0))]
-	if not names.is_empty():
-		txt += "  ·  " + ", ".join(names.map(func(n) -> String: return str(n)))
-		if more > 0:
-			txt += " +%d" % more
-	_who.text = txt
+	var n := int(lb.get("players", 0))
+	var maxp := int(lb.get("max", 0))
 	var votes := int(lb.get("votes", 0))
-	var need := int(lb.get("need", 1))
-	var min_p := int(lb.get("vote_min", 2))
-	_vote.text = ("Voted to start" if bool(lb.get("voted", false)) else "Vote to start") + "  ·  %d / %d" % [votes, need]
-	_vote.disabled = players < min_p
-	_vote.tooltip_text = "Needs at least %d players" % min_p if players < min_p else ""
+	var need := maxi(int(lb.get("need", 1)), 1)
+	var started := bool(lb.get("vote_started", false))
+	var waiting := bool(lb.get("waiting", false))
+	var cd := T.fmt_time(ceilf(countdown()))
+	if waiting:
+		_status.text = "Waiting for another player"  # CUSTOM: the countdown starts with the second player
+	elif started:
+		_status.text = "Voted to start  ·  starting in " + cd
+	else:
+		_status.text = "Match starts in " + cd
+	var names: Array = lb.get("names", []) if lb.get("names") is Array else []
+	var head := ("%d / %d players" % [n, maxp]) if maxp > 0 else ("%d players" % n)
+	var listed := ", ".join(names.map(func(x) -> String: return str(x)))
+	if names.size() < n and names.size() > 0:
+		listed += " +%d" % (n - names.size())
+	_players.text = (head + ":  " + listed) if n > 0 and listed != "" else head
+	# vote to start: two thirds of the players here start the match in 10 s (MPHost.VOTE_SHARE)
+	_vote.visible = true
+	var tally := "%d / %d" % [mini(votes, need), need]
+	var min_players := int(lb.get("vote_min", 2))
+	var lonely := n < min_players
+	if started:
+		_vote.text = "Starting…"
+	elif lonely:
+		_vote.text = "Vote to start needs %d players" % min_players
+	elif bool(lb.get("voted", false)):
+		_vote.text = "Voted  ·  " + tally + "  (tap to undo)"
+	else:
+		_vote.text = "Vote to start  ·  " + tally
+	_vote.disabled = started or (lonely and not bool(lb.get("voted", false)))
 	_place()
 
 
 func _place() -> void:
-	var w := minf(ctx.vp.x - 24.0, 640.0)
-	panel.custom_minimum_size = Vector2(w, 0)
+	var bottom := (40.0 if not ctx.compact else 20.0) + ctx.insets.w
+	panel.custom_minimum_size = Vector2(minf(ctx.vp.x - 24.0, 560.0) if ctx.compact else 0.0, 0)
 	panel.anchor_left = 0.5
 	panel.anchor_right = 0.5
 	panel.anchor_top = 1.0
@@ -129,8 +155,8 @@ func _place() -> void:
 	panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	panel.offset_left = 0.0
 	panel.offset_right = 0.0
-	panel.offset_top = -(18.0 + ctx.insets.w)
-	panel.offset_bottom = -(18.0 + ctx.insets.w)
+	panel.offset_top = -bottom
+	panel.offset_bottom = -bottom
 	panel.reset_size()
 
 
@@ -138,8 +164,34 @@ func apply_layout() -> void:
 	_place()
 
 
+## BedWars' countdown: its tick each second over the last TICK_FROM_S, its numbered ticks over the last five,
+## its start sound at zero (upstream TitleScreen._countdown_ticks).
+func _countdown_ticks() -> void:
+	var lb := _lobby()
+	if not visible or bool(lb.get("waiting", false)):
+		_tick_sec = -1
+		return
+	var sec := ceili(countdown())
+	var prev := _tick_sec
+	if sec == prev:
+		return
+	_tick_sec = sec
+	# (the first reading only arms it; a countdown that jumps back up doesn't tick)
+	if prev < 0 or sec >= prev or sec > TICK_FROM_S:
+		return
+	if sec <= 0:
+		ctx.sfx("countdown_gamestart", -2.0, 0.0)
+	elif sec <= 5:
+		ctx.sfx("countdown_tick_%d" % sec, -2.0, 0.0)
+	else:
+		ctx.sfx("tick", -6.0, 0.0)
+
+
 func _process(delta: float) -> void:
+	if not visible:
+		return
+	_countdown_ticks()
 	_accum += delta
-	if _accum >= 0.1 and visible:
+	if _accum >= 0.1:
 		_accum = 0.0
 		refresh()
