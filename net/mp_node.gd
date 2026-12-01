@@ -50,6 +50,21 @@ var _last_args := []
 const NEXT_MATCH_AFTER := 25.0  # seconds the end screen stays up before the server starts the next match
 var netlog := false
 var _log_t := 0.0
+# server telemetry (one journal line per window; FRONTLINE_TELEMETRY_SECS, default 10, 0 = off). While nobody is
+# connected the line comes once a minute instead, so an idle server's journal stays quiet.
+var tele_secs := 10.0
+var _tele_ms0 := 0
+var _tele_ticks0 := 0
+var _tele_bytes0 := 0
+var _tele_packets0 := 0
+var _tele_drops0 := 0
+var _tele_skips0 := 0
+var _tele_us_last := 0
+var _tele_us_sum := 0
+var _tele_us_max := 0
+var _tele_frames := 0
+var _tele_quiet := 0
+const TELE_IDLE_EVERY := 6
 
 
 func start_server(main, port: int, bots: int, map_tab: int, map_i: int, max_humans: int, use_enet := false) -> int:
@@ -64,6 +79,9 @@ func start_server(main, port: int, bots: int, map_tab: int, map_i: int, max_huma
 		if server_peers.has(peer):
 			transport.send(peer, pkt))
 	host.max_humans = max_humans
+	host.peer_open = func(p: int) -> bool: return transport.can_send(p)
+	if OS.has_environment("FRONTLINE_TELEMETRY_SECS"):
+		tele_secs = maxf(0.0, float(OS.get_environment("FRONTLINE_TELEMETRY_SECS")))
 	if OS.has_environment("FRONTLINE_LOBBY_SECS"):
 		host.lobby_secs = clampf(float(OS.get_environment("FRONTLINE_LOBBY_SECS")), 5.0, 600.0)
 	if not use_enet or DisplayServer.get_name() == "headless":
@@ -182,6 +200,57 @@ func _poll_reconnect() -> void:
 		_wire_client()
 
 
+## The sim's cost so far in microseconds: the attack pass, the AI pass and the end of each tick (main.gd keeps these
+## running totals in `prof`). The difference between two frames is that frame's sim work.
+func _sim_us() -> int:
+	return int(g.prof.get("atk", 0)) + int(g.prof.get("ai", 0)) + int(g.prof.get("eco", 0))
+
+
+## One telemetry call per frame. Returns the line to print when a window has just ended (and someone is connected, or
+## a minute of idle windows has gone by), else "".
+func _telemetry() -> String:
+	var cur := _sim_us()
+	var d := cur - _tele_us_last
+	_tele_us_last = cur
+	if d > 0:
+		_tele_us_sum += d
+		_tele_us_max = maxi(_tele_us_max, d)
+	_tele_frames += 1
+	var now := Time.get_ticks_msec()
+	if _tele_ms0 == 0:
+		_tele_ms0 = now
+		_tele_ticks0 = int(g.ticks_done)
+		return ""
+	var win := float(now - _tele_ms0) / 1000.0
+	if win < tele_secs:
+		return ""
+	var ticks := int(g.ticks_done) - _tele_ticks0
+	var bytes: int = transport.sent_bytes - _tele_bytes0
+	var packets: int = transport.sent_packets - _tele_packets0
+	var drops: int = transport.dropped_sends - _tele_drops0
+	var skips: int = host.skipped_closed - _tele_skips0
+	var humans: int = host.human_count()
+	var line := "MPSERVER telemetry win=%.0fs state=%s ticks/s=%.1f tick_ms=%.1f frame_sim_max_ms=%.1f fps=%.0f peers=%d humans=%d tx_kb/s=%.1f tx_b/tick=%d pkts/s=%.0f drops=%d skipped=%d mem_mb=%d" % [
+		win, str(g.state), ticks / win, (_tele_us_sum / 1000.0 / ticks) if ticks > 0 else 0.0, _tele_us_max / 1000.0, _tele_frames / win,
+		server_peers.size(), humans, bytes / 1024.0 / win, (bytes / ticks) if ticks > 0 else 0, packets / win, drops, skips,
+		OS.get_static_memory_usage() / 1048576]
+	_tele_ms0 = now
+	_tele_ticks0 = int(g.ticks_done)
+	_tele_bytes0 = transport.sent_bytes
+	_tele_packets0 = transport.sent_packets
+	_tele_drops0 = transport.dropped_sends
+	_tele_skips0 = host.skipped_closed
+	_tele_us_sum = 0
+	_tele_us_max = 0
+	_tele_frames = 0
+	if server_peers.is_empty():
+		_tele_quiet += 1
+		if _tele_quiet < TELE_IDLE_EVERY:
+			return ""
+	_tele_quiet = 0
+	return line
+
+
 func _dbg(m: String) -> void:
 	var f := FileAccess.open("/tmp/mpnode.log", FileAccess.READ_WRITE if FileAccess.file_exists("/tmp/mpnode.log") else FileAccess.WRITE)
 	f.seek_end()
@@ -209,6 +278,10 @@ func _process(dt: float) -> void:
 		_lost_connection()
 	if role == "server" and host != null:
 		host.frame(dt)
+		if tele_secs > 0.0 and not local_player:
+			var tl := _telemetry()
+			if tl != "":
+				print(tl)
 	if role == "server" and host != null and host.ended and not local_player:
 		_end_wait += dt
 		if _end_wait >= NEXT_MATCH_AFTER:

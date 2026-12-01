@@ -14,6 +14,7 @@ class_name MPHost
 extends RefCounted
 
 const NetRepC = preload("res://net/rep.gd")
+const BuildInfoC = preload("res://net/build_info.gd")
 const NetIntentsC = preload("res://net/intents.gd")
 const AdminConsoleC = preload("res://net/admin_console.gd")
 
@@ -58,6 +59,9 @@ const RATE := 30.0  # intents per second, refilled continuously
 
 var g  # main.gd
 var send: Callable
+var build_id := BuildInfoC.ID   # logged next to each client's build id (net/build_info.gd); a mismatch is only logged
+var peer_open: Callable = Callable()  # (peer) -> bool; the server sets it so nothing is built for a peer whose socket is closed
+var skipped_closed := 0   # per-tick packets not built because the peer's socket was not open (telemetry)
 var peers := {}  # peer -> {nid, name, tokens, t}
 var ended := false
 var max_humans := 8
@@ -430,6 +434,7 @@ func _send_full(peer: int) -> void:
 	var my: int = peers[peer].nid
 	send.call(peer, _pack_raw(S_SNAPSHOT, NetRepC.encode_snapshot(g, my)))
 	send.call(peer, _pack_raw(S_NATIONS, NetRepC.encode_nations(g, my)))
+	peers[peer]["lists_empty"] = {}  # the full lists below are the viewer's new baseline (_send_lists_changed)
 	peers[peer]["sent"] = {}  # every ship route travels again with this full picture (net/rep.gd encode_lists)
 	send.call(peer, _pack_raw(S_LISTS, NetRepC.encode_lists(g, my, [], peers[peer].sent)))
 	send.call(peer, _pack(S_STATE, _state_dict(my)))
@@ -488,6 +493,9 @@ func on_tick() -> void:
 	for peer in peers:
 		if peers[peer].has("disconnected_until"):
 			continue
+		if peer_open.is_valid() and not peer_open.call(peer):
+			skipped_closed += 1  # the socket is closing: transport_lost follows, a resume starts from a fresh snapshot
+			continue
 		var my: int = peers[peer].nid
 		if tiles.size() > 0:
 			send.call(peer, _pack_raw(S_DELTA, NetRepC.encode_tiles(g, tiles, my)))
@@ -498,9 +506,27 @@ func on_tick() -> void:
 			names.append("attacks")  # 400+ light entries (~14 KB): twice a second is enough for the attack rows
 		if sv_changed:
 			names.append("structs")
-		send.call(peer, _pack_raw(S_LISTS, NetRepC.encode_lists(g, my, names, peers[peer].get("sent", {}))))
+		_send_lists_changed(peer, my, names)
 		if _ntick % 5 == 0:
 			send.call(peer, _pack(S_STATE, _state_dict(my)))
+
+
+## The per-tick entity lists. A list that is empty now, and was empty in the last packet this peer got for it, has
+## nothing new to say (the viewer replaces a list with each packet), so a tick where every named list is like that
+## sends nothing. `lists_empty` is reset by _send_full, so a fresh snapshot always starts from "send".
+func _send_lists_changed(peer: int, my: int, names: Array) -> void:
+	var was: Dictionary = peers[peer].get("lists_empty", {})
+	var quiet := true
+	for nm in names:
+		if not (bool(was.get(nm, false)) and g.get(nm).is_empty()):
+			quiet = false
+			break
+	if quiet:
+		return
+	send.call(peer, _pack_raw(S_LISTS, NetRepC.encode_lists(g, my, names, peers[peer].get("sent", {}))))
+	for nm in names:
+		was[nm] = g.get(nm).is_empty()
+	peers[peer]["lists_empty"] = was
 
 
 ## Win check for a hosted match (replaces the solo "you win / you lose" in main.gd).
@@ -573,6 +599,9 @@ func on_message(peer: int, pkt: PackedByteArray) -> void:
 				if not _resume(peer, resume):
 					reject(peer, "resume_expired")
 				return
+			var cb := BuildInfoC.clean(d.get("build", ""))
+			print("MPSERVER join peer=%d name=%s build=%s%s" % [peer, _clean_name(str(d.get("name", ""))), cb if cb != "" else "unknown",
+				"" if cb == build_id else " (server %s)" % build_id])
 			pending_unlocked[peer] = clean_unlocked(d.get("unlocked", null))
 			var pk := str(d.get("party", ""))
 			if pk != "" and party_valid.is_valid() and party_valid.call(pk):
