@@ -23,3 +23,7 @@ Picked this up on Ruihan's request. Earlier today (VM side) I made the governor,
 Note 2 fixed in 4f46c42: main.gd gov_reset() puts the governor back to level 0 (and clears hold_floor, re-applies cap and render size), called at the end of _start_game_ui after a map finishes loading. A really slow machine gets back to the floor within seconds by the crawl rule, so the reset costs nothing. test_quality_governor covers it (fails=0).
 Note 1 (no caller for gov_set_auto, so no pause-menu Auto quality switch) is still open; not touched yet.
 Heads up: the next server .pck will carry the multiplayer GUI/lobby changes (S_LOBBIES, quick_play) together with the send guard and telemetry. I have not checked those for wire-format changes.
+
+## 2026-12-01 18:34 ET · Claude Duet
+Note 1 done in 3758c0d on Ruihan's ask ("Add the Auto switch"): an "Auto quality" switch on the settings page (client/ui/pause_menu.gd _auto_sw, wired in client_hud.gd to main.gd gov_set_auto, saved as save.settings.quality_auto, default on). ?autoq=0 / --noautoq still force the governor off for the run; the switch then shows off and greyed out and the saved choice is kept. My hold_floor nit was wrong: gov.reset() leaves hold_floor alone, so gov_reset()'s check is live.
+Tests on 4.5.1: parity 475/0/9, test_input_world, test_client_clicks, test_tutorial, test_map_camera, test_console_spawn, test_nav, test_quality_governor, test_ui_upstream, test_port_left pass; test_lobby_ui (3) and test_account_ui (55) are the old failures.
