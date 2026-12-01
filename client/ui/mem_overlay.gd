@@ -50,7 +50,8 @@ func line() -> String:
 	var objs := int(Performance.get_monitor(Performance.OBJECT_COUNT))
 	var nodes := int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT))
 	var tick: int = int(g.sim_atk.tick) if g.sim_atk != null else 0
-	return "mem %s/%s MB (peak) tex %s vid %s obj %d nodes %d t%d:%02d" % [_mb(used), _mb(peak), _mb(tex), _mb(vid), objs, nodes, tick / 600, (tick / 10) % 60]
+	var gv: String = (" " + g.gov.label()) if g.gov != null else ""
+	return "mem %s/%s MB (peak) tex %s vid %s obj %d nodes %d t%d:%02d%s" % [_mb(used), _mb(peak), _mb(tex), _mb(vid), objs, nodes, tick / 600, (tick / 10) % 60, gv]
 
 func _refresh() -> void:
 	var cur := line()

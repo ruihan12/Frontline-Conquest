@@ -648,6 +648,11 @@ var surface: MapSurface
 var gpu_map: GpuMap
 ## the sim's ticks on a worker thread while the frame draws (game/sim_thread.gd)
 var sim_thread: SimThread
+## Auto quality (game/quality_governor.gd, applied by main.gd _gov_apply): slow frames step the cheap knobs down
+var gov: QualityGovernor
+var qual_cap := 3  # draw_helpers _q() = min(saved quality, this)
+var _gov_res_on := false
+var _cap30_on := false
 ## true: the CPU painter even where the shader could draw (tools/gpu_map_compare.gd)
 var map_force_cpu := false
 ## (tests) the GPU map also under --headless
@@ -719,7 +724,7 @@ var save := {
 	"cosmetics": {"owned": {}, "skin": "", "flag": "", "opened": 0, "last": ""},
 	"stars": 0,
 	"unlocked": ["mega", "reinf"],
-	"settings": {"res_i": 3, "win_i": 0, "fps_i": 3, "qual_i": 3, "msaa_i": 2, "vsync": false, "shake_i": 1, "vol_master": 0.8, "vol_music": 0.5, "vol_sfx": 0.8}
+	"settings": {"res_i": 3, "win_i": 0, "fps_i": 3, "qual_i": 3, "msaa_i": 2, "quality_auto": true, "vsync": false, "shake_i": 1, "vol_master": 0.8, "vol_music": 0.5, "vol_sfx": 0.8}
 }
 var progress_sync = null  # net/progress_sync.gd (registered accounts keep their progress on the server)
 var settings_dlg: Control

@@ -73,6 +73,14 @@ var _status: Texture2D
 const TROOP_TEXT_S := 0.0
 ## Longest gap between redraws while the camera is still (s).
 const REDRAW_S := 0.05
+## Auto quality (game/quality_governor.gd, owner ask 2026-12-01): a slow machine places and redraws the plates less often.
+## Level 0 is the owner's 0.1 s cadence above, so a machine that keeps its frame rate never changes.
+var play_s := REPLACE_PLAY_S
+var redraw_s := REDRAW_S
+
+func set_lod(level: int) -> void:
+	play_s = QualityGovernor.names_place_s(level)
+	redraw_s = QualityGovernor.names_redraw_s(level)
 var _redraw_t := 0.0
 ## True while a plate is still easing to a new spot: redraw every frame so the move stays smooth.
 var _easing := false
@@ -383,7 +391,7 @@ func _placement_step() -> void:
 	# (port) a new pass only once the last one is through (a pass of a few hundred flood fills goes
 	# over many frames here; upstream starts one every REPLACE_PLAY_S), and every 3 s of real time for a
 	# game that is paused or stepped by hand
-	if (_queue.is_empty() and _job == null) and (tick < _last_place_tick or now_s - _last_place_s >= (REPLACE_SPAWN_S if spawn else REPLACE_PLAY_S)):
+	if (_queue.is_empty() and _job == null) and (tick < _last_place_tick or now_s - _last_place_s >= (REPLACE_SPAWN_S if spawn else play_s)):
 		_last_place_tick = tick
 		_last_place_s = now_s
 		_refresh_queue()
@@ -461,7 +469,7 @@ func _process(dt: float) -> void:
 	if cs != _last_cam or hover_owner != _last_hover or _redraw_t <= 0.0 or _easing:
 		_last_cam = cs
 		_last_hover = hover_owner
-		_redraw_t = REDRAW_S
+		_redraw_t = redraw_s
 		queue_redraw()
 
 

@@ -199,7 +199,7 @@ func _draw_railway(st_a, st_b, col: Color) -> void:
 
 
 func _q() -> int:
-	return clampi(int(save.get("settings", {}).get("qual_i", 3)), 0, 3)
+	return mini(clampi(int(save.get("settings", {}).get("qual_i", 3)), 0, 3), qual_cap)  # qual_cap < 3 only while the auto quality governor is down a level
 
 func _sdir(obj: Dictionary, raw: Vector2) -> Vector2:
 	if raw == Vector2.ZERO: raw = obj.get("sdir", Vector2.RIGHT)

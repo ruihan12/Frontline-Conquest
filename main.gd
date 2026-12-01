@@ -81,6 +81,102 @@ func net_host_local(port := 8070, bots := 40, max_humans := 8) -> Node:
 		return null
 	return node
 
+# ---- auto quality (game/quality_governor.gd; owner ask 2026-12-01) ----
+# Slow frames step the cheap knobs down (name plate cadence, effect detail, then a smaller render size and an
+# optional 30 fps cap); fast frames step them back. Off in headless; turn it off with the Auto quality switch
+# (save.settings.quality_auto), ?autoq=0 on the web or --noautoq. The player's own quality setting is never changed.
+const GOV_RES_H := 720
+
+func _gov_wanted() -> bool:
+	if "--noautoq" in OS.get_cmdline_user_args():
+		return false
+	if OS.has_feature("web") and str(JavaScriptBridge.eval("String(window.location.search || '')", true)).find("autoq=0") >= 0:
+		return false
+	return bool(save.get("settings", {}).get("quality_auto", true))
+
+func _gov_cap30_wanted() -> bool:
+	if bool(save.get("settings", {}).get("quality_cap30", false)):
+		return true
+	if OS.has_feature("web"):
+		return str(JavaScriptBridge.eval("String(window.location.search || '')", true)).find("cap30=1") >= 0
+	return "--cap30" in OS.get_cmdline_user_args()
+
+func _gov_tick(dt: float, work_us: int) -> void:
+	if _cap30_on:
+		_cap30_frame()
+	if DisplayServer.get_name() == "headless" or _loading:
+		return
+	if gov == null:
+		gov = QualityGovernor.new()
+		gov.enabled = _gov_wanted()
+	if gov.feed(dt, work_us):
+		_gov_apply(gov.level)
+
+## Apply a level (also called with 0 when the governor is turned off).
+func _gov_apply(level: int) -> void:
+	qual_cap = QualityGovernor.qual_cap(level)
+	if names != null:
+		names.set_lod(level)
+	var floor_on := level >= QualityGovernor.MAX_LEVEL
+	if gov != null:
+		gov.hold_floor = floor_on and _gov_cap30_wanted()
+	_gov_res(floor_on)
+	_gov_cap30(floor_on and _gov_cap30_wanted())
+	if overlay:
+		overlay.queue_redraw()
+
+## The Auto quality switch (client/ui/pause_menu.gd) and tests.
+func gov_set_auto(on: bool) -> void:
+	save.settings["quality_auto"] = on
+	if gov != null and gov.set_enabled(on):
+		_gov_apply(gov.level)
+
+## A smaller render size at the floor: the root window renders at 1280x720 and is scaled up (stretch mode viewport)
+## instead of at the full canvas size. Not on touch devices (map.gd _fit_scale already keeps those at 400-600 logical
+## px) and not on windows under 800 px high, where there is nothing to save.
+var _gov_res_saved := []
+
+func _gov_res(on: bool, force := false) -> void:
+	var w := get_window()
+	if w == null or on == _gov_res_on or (DisplayServer.get_name() == "headless" and not force):
+		return
+	if on:
+		if not force and (_touch_short_css() > 0.0 or w.size.y < 800):
+			return
+		_gov_res_saved = [w.content_scale_mode, w.content_scale_size, w.content_scale_factor]
+		w.content_scale_mode = Window.CONTENT_SCALE_MODE_VIEWPORT
+		w.content_scale_size = Vector2i(GOV_RES_H * 16 / 9, GOV_RES_H)
+		w.content_scale_factor = 1.0
+	else:
+		if _gov_res_saved.size() == 3:
+			w.content_scale_mode = _gov_res_saved[0]
+			w.content_scale_size = _gov_res_saved[1]
+			w.content_scale_factor = _gov_res_saved[2]
+		_fit_scale()
+	_gov_res_on = on
+	if client != null and client.has_method("layout"):
+		client.layout()
+
+## 30 fps drawing at the floor, only when asked for (setting quality_cap30, ?cap30=1, --cap30). Native: Engine.max_fps.
+## Web: Engine.max_fps does nothing there, so every other frame skips the render (RenderingServer.render_loop_enabled)
+## while input and the sim keep running at the full rate; the browser keeps showing the last drawn frame.
+var _cap30_odd := false
+
+func _gov_cap30(on: bool) -> void:
+	if on == _cap30_on:
+		return
+	_cap30_on = on
+	if not on:
+		RenderingServer.render_loop_enabled = true
+	if not OS.has_feature("web"):
+		Engine.max_fps = 30 if on else 0
+
+func _cap30_frame() -> void:
+	if not OS.has_feature("web"):
+		return
+	_cap30_odd = not _cap30_odd
+	RenderingServer.render_loop_enabled = _cap30_odd
+
 func _process(dt: float) -> void:
 	var _t0 := Time.get_ticks_usec()
 	map_t += dt
@@ -88,6 +184,7 @@ func _process(dt: float) -> void:
 	_process_inner(dt)
 	_audio_diag_tick(dt)
 	_fp["process"] = Time.get_ticks_usec() - _t0
+	_gov_tick(dt, int(_fp["process"]))
 	_pf_add("frames", 1.0); _pf_add("process", _fp.process); _pf_add("dt", dt); _pf["dt_max"] = maxf(_pf.get("dt_max", 0.0), dt)
 	if _sfx_log and _fp.process > 60000: print("SLOW process ", _fp)
 	if _webprof_on:

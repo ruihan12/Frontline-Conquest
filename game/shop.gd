@@ -276,6 +276,8 @@ func _update_console_fps(dt: float) -> void:
 	var res_i := clampi(int(save.get("settings", {}).get("res_i", 3)), 0, RES_LIST.size() - 1)
 	var r_v: Vector2i = RES_LIST[res_i]
 	console_fps_lbl.text = "FPS %d / %s   ·   %.1f ms   ·   hitch %.0f ms   ·   %dp" % [fps_now, cap_s, avg_ms, _fps_hitch_ms, r_v.y]
+	if gov != null:
+		console_fps_lbl.text += "   ·   %s" % gov.label()
 
 var _esc_msec := -100000
 
