@@ -307,7 +307,15 @@ func _process_inner(dt: float) -> void:
 	elif cam.offset != Vector2.ZERO:
 		shake_amp = 0.0
 		cam.offset = Vector2.ZERO
-	if dirty:
+	if gpu_map != null and gpu_map.active():
+		gpu_map.step(dt)  # palette, alliances and skin follow the nations
+	if dirty and _gpu_on():
+		# the territory shader: owner / fallout bytes of the changed blocks go to the GPU (client/map/gpu_map.gd)
+		var gp0 := Time.get_ticks_usec()
+		if not _pend_paint.is_empty(): _flush_paint_budget(0)
+		dirty = gpu_map.upload(8 if OS.has_feature("web") else 24)
+		_pf_add("paint", Time.get_ticks_usec() - gp0)
+	elif dirty:
 		var more := false
 		var p0 := Time.get_ticks_usec()
 		if _paint_pending(): more = _flush_paint_budget(_paint_budget_us())  # spread big repaints over frames (time budget)

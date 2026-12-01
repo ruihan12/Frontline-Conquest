@@ -121,6 +121,7 @@ func apply(g, out: Dictionary) -> void:
 				g.fallout[t] = v
 				if v == 1: g.fallout_list[t] = true
 				else: g.fallout_list.erase(t)
+				if g.gpu_map != null and not g.gpu_map.blocks.is_empty(): g.gpu_map.mark(t)
 				applied_fall += 1
 		g.luau_rec = true
 	var tr: PackedFloat64Array = (out.troops as PackedByteArray).to_float64_array()

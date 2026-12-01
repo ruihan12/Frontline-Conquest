@@ -80,6 +80,7 @@ func _clear_round_state() -> void:
 func _set_world_visible(on: bool) -> void:
 	for sp in chunk_sp:
 		if is_instance_valid(sp): sp.visible = on
+	if gpu_map != null: gpu_map.set_visible(on)
 	if fx_layer != null and fx_layer.get_parent() is CanvasLayer:
 		fx_layer.get_parent().visible = on
 

@@ -644,6 +644,12 @@ var road_layer: RoadLayer
 var fallout_glow: FalloutGlow
 ## the territory painting rules, hover and ally tint (client/map/map_surface.gd)
 var surface: MapSurface
+## the territory shader (client/map/gpu_map.gd); active when its blocks are built
+var gpu_map: GpuMap
+## true: the CPU painter even where the shader could draw (tools/gpu_map_compare.gd)
+var map_force_cpu := false
+## (tests) the GPU map also under --headless
+var map_force_gpu := false
 ## the player's nation fell and they chose to keep watching (UIRoot's spectate pill)
 var spectating := false
 var attract_on := false
