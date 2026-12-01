@@ -1047,6 +1047,15 @@ radial menu keeps the land attack on such an island (ui_interact.gd sends it as 
 `# CUSTOM:`); the sim's launch_boat never refused a neighbour. tests/test_boat_island.gd (new, in VERIFY) fails 2
 without the fix. Hash unchanged.
 
+Team-game end screen copy (owner request Dec 1 2026, "Port team copy now", after he saw the spectators' MATCH OVER
+screen live). Upstream GameOver._copy (c422466) has a team branch: when a team wins and you were not eliminated,
+VICTORY reads "Your team won with X of the land." ("Time! Your team holds the most land with X." on the time limit),
+DEFEAT and MATCH OVER read "The <team> won with X of the land." ("Team 3", "Humans" keep their name without "The"),
+with the TIME LIMIT REACHED kicker on time. The port had no team branch, so a team win read as one nation's. Ported
+as written in c422466 (the newer live wording, "conquered the world with" and "Back to the lobby in", waits for
+upstream's push). Plumbing: the viewer stores S_END's winner_team on g (net/mp_client.gd), RWGameState.winner_team
+reads it, and _start_game clears it. tests/test_team_end_copy.gd (new, in VERIFY). Hash unchanged (UI only).
+
 ## Results
 
 | step | commit | parity | hash (seed 5516, 6000 ticks) | perf AVG ms/tick (seed 12345) | tests |
@@ -1101,6 +1110,7 @@ without the fix. Hash unchanged.
 | map text at a fixed size ladder (iPad font cache OOM) | see git log | 475/0/9 (484) | 2735449700 both paths | 11.89 / 12.35 (drawing only) | same + font_cache 9/9 |
 | public matches wait for a second player (owner custom) | see git log | 475/0/9 (484) | 2735449700 both paths | 12.39 / 12.06 (no sim change) | same + net_lobby 20/20 |
 | boats to a land neighbour's island (upstream's newer fix) | see git log | 475/0/9 (484) | 2735449700 both paths | 11.83 / 12.53 (UI only) | same + boat_island 12/12 |
+| team-game end screen copy (upstream c422466) | see git log | 475/0/9 (484) | 2735449700 both paths | 12.15 / 13.18 (6ebfeb7 same run: 12.03 / 12.53; UI only) | same + team_end_copy 10/10 |
 
 ## Customs touched per step
 

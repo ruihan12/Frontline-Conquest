@@ -169,6 +169,7 @@ func on_message(pkt: PackedByteArray) -> void:
 			var e: Dictionary = bytes_to_var(body)
 			winner = int(e.winner)
 			ranks = e.ranks
+			g.winner_team = int(e.get("winner_team", 0))  # (the end screen's team copy reads it)
 			g._game_over(winner == 1 or (int(e.get("winner_team", 0)) != 0 and int(e.get("winner_team", 0)) == int(e.get("me_team", -1))))
 
 

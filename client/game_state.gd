@@ -141,6 +141,11 @@ var winner: int:
 	get:
 		return int(g.get("win_id")) if g.get("win_id") != null else 0
 
+## A team game: the winning team (0: none, or not a team game). Sim.winner_team in upstream's GameState.
+var winner_team: int:
+	get:
+		return int(g.get("winner_team")) if g.get("winner_team") != null else 0
+
 var over_reason: int:
 	get:
 		return Defs.OVER_DOMINATION
