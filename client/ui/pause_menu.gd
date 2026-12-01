@@ -7,6 +7,9 @@
 #
 # This port keeps its own Settings window (graphics, volumes, ...): when `port_settings` is set, the
 # Settings row and the gear open that one instead of the page.
+#
+# Port custom (owner ask 2026-12-01): an "Auto quality" switch on the settings page for the frame-time
+# governor (game/quality_governor.gd). It shows when `auto_quality_state` is set (client_hud.gd).
 class_name PauseMenu
 extends Control
 
@@ -22,6 +25,8 @@ signal restart_requested
 signal tips_reset
 signal new_player_requested
 signal next_match_preview
+## (port) the Auto quality switch changed (client_hud.gd calls main.gd gov_set_auto and saves)
+signal auto_quality_toggled(on: bool)
 
 
 # =============================================================================================
@@ -216,6 +221,10 @@ var _music_keep := 1.0
 ## Port: when set, the Settings row calls this (the port's own Settings window) instead of turning
 ## the page.
 var port_settings: Callable = Callable()
+## Port: the Auto quality switch's state when the window opens: "on", "off", or "forced" (?autoq=0 /
+## --noautoq turned the governor off for this run: the switch shows off and cannot be pressed).
+## Unset: the switch is hidden.
+var auto_quality_state: Callable = Callable()
 
 var _dim: ColorRect
 var _panel: GlassPanel
@@ -235,6 +244,7 @@ var _music: VolumeRow
 var _pops: Switch
 var _confirm_sw: Switch
 var _tut_sw: Switch
+var _auto_sw: Switch
 var _tips: Button
 var _new_player: Button
 var _next_preview: Button
@@ -342,6 +352,10 @@ func _init(c: UICtx) -> void:
 	_confirm_sw.pressed.connect(func() -> void: ctx.set_setting(_confirm_key(), _confirm_sw.on))
 	_tut_sw = Switch.new("Tutorial", "help")  # (owner request 2026-11-25) off: the tutorial never starts or offers itself
 	_tut_sw.pressed.connect(func() -> void: ctx.set_setting("tutorial_off", not _tut_sw.on))
+	_auto_sw = Switch.new("Auto quality", "eye")  # (port custom 2026-12-01) the frame-time governor
+	_auto_sw.name = "AutoQuality"
+	_auto_sw.visible = false
+	_auto_sw.pressed.connect(func() -> void: auto_quality_toggled.emit(_auto_sw.on))
 	_tips = T.button("Show tips again", "GhostButton", "info", 44.0)
 	_tips.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_tips.add_theme_font_size_override("font_size", 13)
@@ -454,6 +468,7 @@ func open(labels_on: bool, page: String = "menu") -> void:
 	var cs = ctx.setting(_confirm_key(), ctx.touch_device or ctx.touch) if ctx.touch else ctx.setting(_confirm_key(), false)
 	_confirm_sw.snap(cs == true)
 	_tut_sw.snap(not bool(ctx.setting("tutorial_off", false)))
+	_sync_auto()
 	var mp := ctx.mode() == UICtx.MODE_MULTI
 	var on_title := not ctx.in_match()
 	_on_title = on_title
@@ -486,6 +501,15 @@ func open(labels_on: bool, page: String = "menu") -> void:
 	UIFx.fade(_dim, 1.0, 0.2)
 	UIFx.pop_in(_panel, 0.0, 0.94, 0.3)
 	ctx.sfx("open")
+
+
+## The Auto quality switch from `auto_quality_state` (hidden when it is not set).
+func _sync_auto() -> void:
+	var st: String = str(auto_quality_state.call()) if auto_quality_state.is_valid() else ""
+	_auto_sw.visible = st != ""
+	_auto_sw.disabled = st == "forced"
+	_auto_sw.modulate.a = 0.45 if st == "forced" else 1.0
+	_auto_sw.snap(st == "on")
 
 
 ## Separate settings for touch and mouse (UIInteract.confirm_orders reads the same keys).
@@ -553,12 +577,12 @@ func _reflow(compact: bool) -> void:
 	if want == _layout_compact:
 		return
 	_layout_compact = want
-	for cc in [_resume, _help_btn, _settings_btn, _labels, _music, _pops, _confirm_sw, _tut_sw, _tips, _new_player, _next_preview, _divider, _restart, _leave, _done]:
+	for cc in [_resume, _help_btn, _settings_btn, _labels, _music, _pops, _confirm_sw, _tut_sw, _auto_sw, _tips, _new_player, _next_preview, _divider, _restart, _leave, _done]:
 		if cc.get_parent() != null:
 			cc.get_parent().remove_child(cc)
 	var h := 44.0 if compact else 46.0
 	_leave.custom_minimum_size = Vector2(0, 46.0 if compact else 56.0)
-	for b in [_help_btn, _settings_btn, _restart, _labels, _music, _pops, _confirm_sw, _tut_sw]:
+	for b in [_help_btn, _settings_btn, _restart, _labels, _music, _pops, _confirm_sw, _tut_sw, _auto_sw]:
 		b.custom_minimum_size = Vector2(0, h)
 	_resume.custom_minimum_size = Vector2(0, 46.0 if compact else 50.0)
 	# one column on desktop, two side by side on phones (short screens)
@@ -574,18 +598,18 @@ func _reflow(compact: bool) -> void:
 	_done.custom_minimum_size = Vector2(120, 38) if slim else Vector2(0, 46.0 if compact else 50.0)
 	_tips.custom_minimum_size = Vector2(0, 38.0 if slim else 44.0)
 	if slim:
-		for sw in [_labels, _music, _pops, _confirm_sw, _tut_sw]:
+		for sw in [_labels, _music, _pops, _confirm_sw, _tut_sw, _auto_sw]:
 			sw.custom_minimum_size = Vector2(0, 42.0)
 		_head_actions.add_child(_tips)
 		_head_actions.add_child(_done)
 		if _on_title:
-			a = [_music, _new_player]
+			a = [_music, _auto_sw, _new_player]
 			b2 = [_pops, _tut_sw, _next_preview]
 		else:
-			a = [_music, _pops, _new_player]
+			a = [_music, _pops, _auto_sw, _new_player]
 			b2 = [_labels, _confirm_sw, _tut_sw]
 	elif _page == "settings":
-		a = [_music, _pops, _labels, _confirm_sw, _tut_sw, _tips, _new_player, _next_preview, _done]
+		a = [_music, _pops, _labels, _confirm_sw, _tut_sw, _auto_sw, _tips, _new_player, _next_preview, _done]
 	elif compact:
 		a = [_resume, _help_btn, _new_player]
 		b2 = [_settings_btn, _restart, _leave]
@@ -614,6 +638,6 @@ func _center() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PREDELETE:
-		for cc in [_resume, _help_btn, _settings_btn, _labels, _music, _pops, _confirm_sw, _tut_sw, _tips, _new_player, _next_preview, _divider, _restart, _leave, _done]:
+		for cc in [_resume, _help_btn, _settings_btn, _labels, _music, _pops, _confirm_sw, _tut_sw, _auto_sw, _tips, _new_player, _next_preview, _divider, _restart, _leave, _done]:
 			if is_instance_valid(cc) and cc.get_parent() == null:
 				cc.free()

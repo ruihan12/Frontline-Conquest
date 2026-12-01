@@ -141,6 +141,42 @@ func _run() -> void:
 	m.gov.feed(0.5); m.gov.feed(0.5)
 	_check(m.gov.level == 0, "the first frames after a reset are not judged on stale state")
 	_check(bool(m.save.settings.get("quality_auto", false)), "quality_auto defaults on")
+	# the Auto quality switch (main.gd gov_set_auto, client/ui/pause_menu.gd): off drops to level 0 and saves
+	m._gov_forced = 0
+	m.gov = QualityGovernor.new()
+	_run_frames(m.gov, 0.040, 30.0)
+	m._gov_apply(m.gov.level)
+	_check(m.gov.level >= 1 and m.qual_cap < 3, "slow: below full quality before the switch (level %d)" % m.gov.level)
+	m.gov_set_auto(false)
+	_check(not m.gov.enabled and m.gov.level == 0 and m.qual_cap == 3, "switch off: governor off, full quality")
+	_check(m.save.settings["quality_auto"] == false and not m._gov_wanted(), "switch off: saved")
+	m.gov_set_auto(true)
+	_check(m.gov.enabled and m.save.settings["quality_auto"] == true and m._gov_wanted(), "switch on: governor on, saved")
+	# ?autoq=0 / --noautoq: the governor stays off whatever the switch says
+	m._gov_forced = 1
+	m.gov_set_auto(false)
+	m.gov_set_auto(true)
+	_check(not m.gov.enabled and not m._gov_wanted() and m.gov_auto_saved(), "forced off: switch saved on, governor stays off")
+	# the pause menu's settings page shows the switch and drives main.gd through client_hud.gd
+	var pm = m.client.pause if m.client != null else null
+	_check(pm != null and pm.auto_quality_state.is_valid(), "pause menu has the Auto quality hook")
+	if pm != null and pm.auto_quality_state.is_valid():
+		_check(str(pm.auto_quality_state.call()) == "forced", "state forced while ?autoq=0 / --noautoq")
+		pm.open(true, "settings")
+		_check(pm._auto_sw.visible and pm._auto_sw.disabled and not pm._auto_sw.on, "forced: the switch shows off and greyed out")
+		pm.close()
+		m._gov_forced = 0
+		pm.open(true, "settings")
+		_check(pm._auto_sw.is_visible_in_tree() and not pm._auto_sw.disabled and pm._auto_sw.on, "settings page: Auto quality on")
+		pm._auto_sw.pressed.emit()
+		_check(not pm._auto_sw.on and not m.gov.enabled and m.save.settings["quality_auto"] == false, "pressing it turns the governor off and saves")
+		pm._auto_sw.pressed.emit()
+		_check(pm._auto_sw.on and m.gov.enabled and m.save.settings["quality_auto"] == true, "pressing it again turns it back on")
+		pm.close()
+		pm.open(true, "menu")
+		_check(not pm._auto_sw.is_visible_in_tree(), "game menu page: the switch is on the settings page only")
+		pm.close()
+	m._gov_forced = -1
 	# render size round trip: viewport stretch mode, same click mapping, then back
 	var w: Window = root
 	var mode0 := w.content_scale_mode

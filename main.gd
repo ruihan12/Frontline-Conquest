@@ -88,11 +88,22 @@ func net_host_local(port := 8070, bots := 40, max_humans := 8) -> Node:
 const GOV_RES_H := 720
 
 func _gov_wanted() -> bool:
-	if "--noautoq" in OS.get_cmdline_user_args():
-		return false
-	if OS.has_feature("web") and str(JavaScriptBridge.eval("String(window.location.search || '')", true)).find("autoq=0") >= 0:
-		return false
+	return gov_auto_saved() and not gov_auto_forced_off()
+
+## The saved Auto quality switch (save.settings.quality_auto, on by default).
+func gov_auto_saved() -> bool:
 	return bool(save.get("settings", {}).get("quality_auto", true))
+
+## ?autoq=0 (web) or --noautoq: off for this run whatever the switch says (the switch shows off and greyed out).
+var _gov_forced: int = -1
+
+func gov_auto_forced_off() -> bool:
+	if _gov_forced < 0:
+		var off: bool = "--noautoq" in OS.get_cmdline_user_args()
+		if not off and OS.has_feature("web"):
+			off = str(JavaScriptBridge.eval("String(window.location.search || '')", true)).find("autoq=0") >= 0
+		_gov_forced = 1 if off else 0
+	return _gov_forced == 1
 
 func _gov_cap30_wanted() -> bool:
 	if bool(save.get("settings", {}).get("quality_cap30", false)):
@@ -136,10 +147,11 @@ func gov_reset() -> void:
 		gov.hold_floor = false
 		_gov_apply(0)
 
-## The Auto quality switch (client/ui/pause_menu.gd) and tests.
+## The Auto quality switch (client/ui/pause_menu.gd, wired in client_hud.gd) and tests. Saves the switch; the
+## governor follows it unless ?autoq=0 / --noautoq forces it off for this run.
 func gov_set_auto(on: bool) -> void:
 	save.settings["quality_auto"] = on
-	if gov != null and gov.set_enabled(on):
+	if gov != null and gov.set_enabled(on and not gov_auto_forced_off()):
 		_gov_apply(gov.level)
 
 ## A smaller render size at the floor: the root window renders at 1280x720 and is scaled up (stretch mode viewport)

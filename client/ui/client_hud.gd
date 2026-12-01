@@ -196,6 +196,15 @@ func setup(main, layer: Node, at_index: int = -1) -> void:
 	pause.music_volume_changed.connect(func(v: float, final: bool) -> void: ctx.set_music_volume(v, final))
 	pause.next_match_preview.connect(func() -> void: open_next_match("preview"))
 	pause.pops_toggled.connect(func(on: bool) -> void: ctx.set_pops(on))
+	# (port custom 2026-12-01) the Auto quality switch: main.gd's frame-time governor, saved in save.settings
+	if g != null and g.has_method("gov_set_auto"):
+		pause.auto_quality_state = func() -> String:
+			if g.gov_auto_forced_off():
+				return "forced"
+			return "on" if g.gov_auto_saved() else "off"
+		pause.auto_quality_toggled.connect(func(on: bool) -> void:
+			g.gov_set_auto(on)
+			g.write_save_file())
 	# "Replay as new player": the tutorial and the match count start over, and the tutorial runs from the title
 	pause.new_player_requested.connect(func() -> void:
 		ctx.set_setting("tutorial", "")
