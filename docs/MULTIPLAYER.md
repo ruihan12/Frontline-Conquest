@@ -94,3 +94,14 @@ Account API contract (VM side): /home/opc/frontline-server/API.md and schema.sql
   menu shows "Ready in Ns". Upstream has no donation cooldown (port custom, 50 game s, same length as before).
 - tests/test_net_public.gd covers all of the above on a dedicated server with three players.
 - 2026-12-01 (luau-sim, server patches): net/transport.gd `send` drops packets to a peer whose socket is not open (the 'ready_state != STATE_OPEN' engine error from mp_host on_tick when someone just left) and counts them; `can_send` tracks connected ids itself so it never asks the engine about a peer that is gone. The host builds nothing for such a peer (`peer_open`, `skipped_closed`). The per-tick entity lists (boats, traders, warships, missiles, planes) are not sent while they are empty and were empty in the peer's last packet (`lists_empty`, reset by every full snapshot); wire format unchanged. Server telemetry: one line every FRONTLINE_TELEMETRY_SECS (default 10, 0 = off; once a minute while nobody is connected) with ticks/s, sim ms per tick, worst frame, peers, humans, tx kB/s, bytes per tick, drops, skipped, memory (net/mp_node.gd `_telemetry`). Build id: net/build_info.gd `ID` ('dev'; release tools overwrite it) goes out in C_JOIN as `build`, the server logs 'MPSERVER join peer name build=.. (server ..)'; a mismatch is only logged. Tests: tests/test_net_transport.gd (real sockets), tests/test_net_telemetry.gd, and new cases in tests/test_net_match.gd.
+
+## Status 2026-12-01: upstream multiplayer GUI (luau-sim)
+- Hub list: the server sends S_LOBBIES (17) to every hub peer on hello and each second: {lobbies: [{id, map, map_name,
+  max, players, starts_in, joinable, mode, live, waiting, teams}], kinds} (net/mp_node.gd lobby_list). One server has one
+  match, so the list has one room (two on a mixed-mode server before the first join picks the mode).
+- Title cards and Quick Play: client/ui/title_screen.gd refresh_mp, net/quick_play.gd (idle / line / going). In line,
+  the client joins as soon as the hub lists a joinable room of its kind.
+- Waiting room: upstream's queue card over the match map; S_LOBBY adds vote_started and up to 16 names.
+- NEXT MATCH ONLINE card: leaves a solo match to the title, then Quick Play ffa.
+- Not done: online GameOver "next match" line and staying on the server for the next round; World-only card.
+- tests/test_quick_play.gd.
