@@ -11,6 +11,14 @@ const RETRY_S := 6.0
 signal go(key: String, ranked: bool)
 var go_mode := "ffa"
 signal notice(text: String)
+## The hub's public-match list arrived (S_LOBBIES; the title's Quick Play cards, net/quick_play.gd).
+signal lobbies_changed
+
+## upstream LobbyDirectory's list: [{id, map, map_name, max, players, starts_in, joinable, mode, teams, live, waiting}]
+## (null: none heard yet) and the kinds of public match the server offers
+var lobbies = null
+var kinds = null
+var lobbies_msec := 0
 
 var main
 var url := ""
@@ -62,7 +70,10 @@ func _dropped() -> void:
 		_players = []
 		_code = ""
 		_retry = RETRY_S
+		lobbies = null
+		kinds = null
 		changed.emit()
+		lobbies_changed.emit()
 
 
 ## Called every frame by the PartyNet node.
@@ -112,6 +123,28 @@ func _on_packet(_id: int, data: PackedByteArray) -> void:
 			go.emit(str(d.get("key", "")), bool(d.get("ranked", false)))
 		HostC.S_NOTICE:
 			notice.emit(str(d.get("text", "")))
+		HostC.S_LOBBIES:
+			var ls = d.get("lobbies", [])
+			var ks = d.get("kinds", null)
+			lobbies = (ls as Array).slice(0, 8).filter(func(e) -> bool: return e is Dictionary) if ls is Array else []
+			kinds = (ks as Array).filter(func(k) -> bool: return k in ["ffa", "team", "world"]) if ks is Array else null
+			lobbies_msec = Time.get_ticks_msec()
+			lobbies_changed.emit()
+
+
+## The title card's server line (upstream Session.multiplayer_status): "connected", "connecting" or "offline".
+func hub_status() -> String:
+	if online:
+		return "connected"
+	if _t != null or _waiting:
+		return "connecting"
+	return "offline"
+
+
+## RETRY on the title card: try the hub again now.
+func retry_now() -> void:
+	if _t == null:
+		_retry = 0.0
 
 
 func state() -> Dictionary:

@@ -4,6 +4,7 @@
 #   C_PARTY var {op, ...}: hello {name} · invite {uid} · accept {uid} · decline {uid} · kick {uid} · leave
 #                          · join_code {code} · go {ranked}
 #   S_PARTY var {me, code, state: Party.state, players: [{uid, name}]}      S_GO var {key, ranked}
+#   S_LOBBIES var {lobbies, kinds}: the public matches (title screen cards), on hello and about once a second
 class_name PartyService
 extends RefCounted
 
@@ -19,6 +20,8 @@ var party: PartyCore
 var send: Callable           # (peer: int, type: int, payload) -> void
 var rng := RandomNumberGenerator.new()
 var peers := {}              # peer -> {name, code, tokens, t}
+## () -> {lobbies, kinds}: the public-match list for the title's cards (net/mp_node.gd lobby_list); sent as S_LOBBIES
+var lobby_list := Callable()
 var _match_parties := {}
 var _codes := {}             # code -> peer
 
@@ -151,6 +154,7 @@ func _hello(peer: int, pname: String) -> void:
 	_codes[code] = peer
 	party.names[peer] = nm
 	_push_all()
+	_push_lobbies_to(peer)
 
 
 ## Joining by code: the code's owner's party takes you in (made if they had none). The code is the consent.
@@ -201,3 +205,17 @@ func _push(peer: int) -> void:
 			if players.size() >= LISTED:
 				break
 	send.call(peer, 13, {"me": peer, "code": peers[peer].code, "state": party.state(peer), "players": players})
+
+
+## Every hub peer gets the public-match list (S_LOBBIES), called about once a second by net/mp_node.gd.
+func push_lobbies() -> void:
+	if not lobby_list.is_valid() or peers.is_empty():
+		return
+	var d: Dictionary = lobby_list.call()
+	for peer: int in peers:
+		send.call(peer, 17, d)
+
+
+func _push_lobbies_to(peer: int) -> void:
+	if lobby_list.is_valid():
+		send.call(peer, 17, lobby_list.call())

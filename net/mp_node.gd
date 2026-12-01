@@ -125,6 +125,7 @@ func start_server(main, port: int, bots: int, map_tab: int, map_i: int, max_huma
 				party_service.on_message(id, bytes_to_var(data.slice(1)))
 		else:
 			host.on_message(id, data))
+	party_service.lobby_list = lobby_list
 	_pending = [map_tab, map_i, bots]
 	_last_args = [map_tab, map_i, bots]
 	status = "listening on %d" % port
@@ -257,6 +258,42 @@ func _dbg(m: String) -> void:
 	f.store_line(m)
 	f.close()
 
+## The public-match list the party hub sends the title screen (upstream LobbyDirectory's list, Quick Play cards):
+## this server's one match as a lobby {id, map, map_name, max, players, starts_in, joinable, mode, teams, live,
+## waiting} and the kinds of public match it offers. A mixed server whose mode no join has picked yet lists the
+## room once per kind (the first join picks it). `waiting`: CUSTOM (owner 2026-11-29) the countdown holds until a
+## second player is in, so starts_in doesn't count down.
+const LOBBIES_EVERY := 1.0
+var _lobbies_t := 0.0
+
+
+func lobby_list() -> Dictionary:
+	var kinds: Array = ["ffa", "team"] if mixed_modes else (["team"] if host != null and host.team_game else ["ffa"])
+	var out: Array = []
+	if host == null or local_player or g == null or g.state == "menu":
+		return {"lobbies": out, "kinds": kinds}
+	var players: int = host.human_count()
+	var mx: int = mini(host.max_humans, host.team_expected) if host.team_game and host.team_expected > 0 else host.max_humans
+	var waiting := players < HostC.VOTE_MIN
+	var left := float(host.lobby_left)
+	var joinable: bool = host.lobby and not host.ended and players < mx and (players == 0 or left >= HostC.JOIN_CLOSE_SECS)
+	var up_id: String = g.UpstreamMaps.id_at(int(g.map_i))
+	var entry := {"id": "m%d" % host.started_ms, "map": up_id, "map_name": str(g.UpstreamMaps.meta(up_id).get("name", up_id)),
+		"max": mx, "players": players, "starts_in": maxf(0.0, left), "joinable": joinable, "mode": "team" if host.team_game else "ffa",
+		"live": not host.lobby, "waiting": waiting}
+	if host.team_game and host.team_config != "":
+		entry["teams"] = host.team_config
+	out.append(entry)
+	if mixed_modes and not _mode_locked and host.peers.is_empty() and host.lobby:
+		var other := entry.duplicate()
+		other["mode"] = "ffa" if host.team_game else "team"
+		other["id"] = str(entry.id) + "b"
+		other["max"] = mini(host.max_humans, clampi(int(OS.get_environment("FRONTLINE_TEAM_PLAYERS")) if OS.has_environment("FRONTLINE_TEAM_PLAYERS") else 6, 4, 12)) if other.mode == "team" else host.max_humans
+		other.erase("teams")
+		out.append(other)
+	return {"lobbies": out, "kinds": kinds}
+
+
 func _process(dt: float) -> void:
 	if transport == null:
 		return
@@ -282,6 +319,11 @@ func _process(dt: float) -> void:
 			var tl := _telemetry()
 			if tl != "":
 				print(tl)
+		if party_service != null and not local_player:
+			_lobbies_t -= dt
+			if _lobbies_t <= 0.0:
+				_lobbies_t = LOBBIES_EVERY
+				party_service.push_lobbies()
 	if role == "server" and host != null and host.ended and not local_player:
 		_end_wait += dt
 		if _end_wait >= NEXT_MATCH_AFTER:

@@ -38,7 +38,9 @@ const S_GO := 14     # var {key, ranked}: the party leader chose a match, everyo
 const S_NOTICE := 15 # var {text}
 const C_INTENT := 2
 const C_VOTE := 4    # var {vote: bool}: wants the waiting match to start now
-const S_LOBBY := 16  # var {on, left, players, max, votes, need, voted, names, team, total, vote_min, waiting}: the waiting room
+const S_LOBBY := 16  # var {on, left, players, max, votes, need, voted, names, team, total, vote_min, waiting, vote_started}: the waiting room
+const S_LOBBIES := 17  # var {lobbies: [{id, map, map_name, max, players, starts_in, joinable, mode, teams, live, waiting}], kinds}: the
+                       # hub's public-match list for the title screen's cards (upstream LobbyDirectory's list; net/mp_node.gd lobby_list)
 # Waiting room (upstream MatchServer: lobby, then a shared spawn phase): LOBBY_SECS from the first player in; two thirds
 # of the waiting players voting (at least VOTE_MIN of them) starts it in VOTE_START_SECS;
 # joins close JOIN_CLOSE_SECS before the start; then everyone picks a start within SPAWN_SECS (nobody who didn't gets one
@@ -936,11 +938,11 @@ func _lobby_dict(peer: int) -> Dictionary:
 	var c := _vote_counts()
 	var names := []
 	for p in peers.values():
-		if names.size() < 3:
+		if names.size() < 16:  # (the queue card lists every player, as upstream's)
 			names.append(str(p.name))
 	return {"on": lobby, "left": maxf(0.0, lobby_left), "players": int(c[2]), "max": max_humans, "votes": int(c[0]), "need": int(c[1]),
 		"voted": _votes.has(peer), "names": names, "team": team_game, "teams": team_config,
-		"total": lobby_secs, "vote_min": VOTE_MIN, "waiting": int(c[2]) < VOTE_MIN, "spawn": SPAWN_SECS}
+		"total": lobby_secs, "vote_min": VOTE_MIN, "waiting": int(c[2]) < VOTE_MIN, "spawn": SPAWN_SECS, "vote_started": _vote_locked}
 
 
 func _send_lobby(peer: int) -> void:
