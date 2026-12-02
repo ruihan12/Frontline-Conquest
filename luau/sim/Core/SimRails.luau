@@ -819,11 +819,15 @@ local function trains_tick()
 		end
 		local rate = Rules.train_spawn_rate(fac_lv[f.o] or 0, units_w)
 		local go = false
-		for _l = 1, mini(f.level, 1000) do
+		local lv = mini(f.level, Rules.LEVEL_CAP)
+		for _l = 1, mini(lv, Rules.LEVEL_ROLLS) do
 			if rng:randi() % rate == 0 then
 				go = true
 				break
 			end
+		end
+		if not go and lv > Rules.LEVEL_ROLLS then -- CUSTOM: rails.gd, the levels past LEVEL_ROLLS roll once
+			go = rng:randf() < Rules.roll_tail_p(rate, lv - Rules.LEVEL_ROLLS)
 		end
 		if go and spawn_train_from(f) then
 			set_last_spawn(f, tick)

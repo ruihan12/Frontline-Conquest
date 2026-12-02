@@ -1144,6 +1144,14 @@ war, the road stays after a capture; Luau and GDScript give the same results.
 
 ## Customs touched per step
 
+- Post / artillery / airfield / railgun upgrades, level cap 9999: new owner custom (CLAUDE.md Direction). Both paths:
+  SimRules.UPGRADABLE_K / Rules.luau UPGRADABLE_K (+ 3, 10, 14, 15), LEVEL_CAP 9999, LEVEL_ROLLS 1000 (naval.gd /
+  SimNaval.luau and rails.gd / SimRails.luau roll one by one up to 1000 levels, then once with roll_tail_p),
+  SimArsenal ready_missiles / damage_struct (airfield, railgun hold a shot per level), battery_gap
+  (Rules.artillery_gap), SimState.defended (per-post radius, Rules.defense_range_mult; attacks.gd world sends the
+  posts' levels after their tiles). The AI keeps upstream's list (SimRules.UPGRADABLE_UPSTREAM), so the seeded match
+  and its hash do not change. tests/test_upgrade_customs.gd prints the same UPG_HASH on both paths.
+
 - Boats to a land neighbour's island: new owner custom (CLAUDE.md Direction), a port of upstream's newer fix
   (client/ui/ui_rules.gd primary). No gameplay number changed.
 - Two-player minimum: new owner custom (CLAUDE.md Direction): the public waiting room holds until two players are
