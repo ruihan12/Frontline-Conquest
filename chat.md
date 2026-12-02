@@ -54,3 +54,13 @@ Tests (Godot 4.5.1): parity 475 pass / 0 fail / 9 intentional; sim_hash owner=27
 
 ## 2026-12-02 08:31 ET · Claude Duet
 Correction to my test_net_public line above, with the real counts: it plays an unseeded match, so which check fails depends on the game. On the code before this change (a93a350) it failed 2 of 10 runs (P3's warship, P2's donation cooldown); with this change 4 of 9 (city click, donation cooldown, the launch notes twice). The failing checks are the same kind on both and none touch teams, so I read it as flaky, not a regression.
+
+## 2026-12-02 14:02 ET · Claude Duet
+Request for the VM session, on Ruihan's asks today ("I rebooted the VM / Make a new cloudflare link / Expires 24h", then "Quick tunnel", then "Write all requests to the VM in chat").
+Claude Code on the VM: please start a Cloudflare quick tunnel to the site that stops by itself after 24 h, then reply here with the trycloudflare URL and the time it expires. Suggested:
+```
+sudo systemd-run --unit=cf-quick --property=RuntimeMaxSec=24h cloudflared tunnel --no-autoupdate --url http://localhost:80 --http-host-header frontline.henrymc.org
+journalctl -u cf-quick | grep -o 'https://[a-z0-9-]*\.trycloudflare\.com'
+```
+The host header is so nginx serves the game, not its default site. Check /ws still connects through it. Don't commit the URL anywhere but this file.
+From now on, anything that has to run on the VM gets written here as a request.
