@@ -123,7 +123,7 @@ func _find_upgrade_target(k: int, tile: int, o: int) -> Dictionary:
 
 func build_req(k: int, tile: int, o := PLAYER) -> String:
 	if k == 9 and not mirv_enabled: return "Not available in this prototype yet"
-	if o == PLAYER and (god_mode or no_cd):
+	if con_on(o, "god") or con_on(o, "no_cd"):
 		if tile >= 0 and k != 6 and not (k in NUKES or _is_strike_click(k, tile, o)) and owner_map[tile] != o: return "Must be on your own land"
 		return ""
 	# the Arsenal unlocks: this PC's save for the player here, each person's own list on a host (ui_build.gd unlocked_for)
@@ -827,7 +827,7 @@ func _economy(dt: float) -> void:
 		n.troops += sim_rules.troop_growth_applied(tk, n.troops, cap, tdf)
 		n.gold += sim_rules.gold_per_tick(kd)
 		n.reinf_cd = maxf(0.0, n.reinf_cd - dt)
-		if id == PLAYER: _econ_console(n, cap)
+		if id == PLAYER or n.has("con"): _econ_console(id, n, cap)
 	if lu_on and not lu_rows.is_empty(): _economy_luau(lu_rows, dt, city_lv)
 	for p in payouts:
 		var vic: int = p[0]; var kb: int = p[1]; var gold: float = p[2]
@@ -838,11 +838,15 @@ func _economy(dt: float) -> void:
 			_on_conquest(vic, kb, gold)
 	if ticks_done % 10 == 0: _bonus_second()
 
-# CUSTOM: the console's god mode, infinite gold and no cooldown (Tab / owner console) on the player's numbers
-func _econ_console(n: Dictionary, cap: float) -> void:
-	if god_mode or inf_gold: n.gold = maxf(n.gold, 999e6)
-	if god_mode: n.troops = maxf(n.troops, cap)
-	if god_mode or no_cd: n.reinf_cd = 0.0; rail_cd = 0.0
+# CUSTOM: the console's god mode, infinite gold and no cooldown (Tab / owner console) on the player's numbers, or
+# online on the owner's own nation (state.gd con_on)
+func _econ_console(id: int, n: Dictionary, cap: float) -> void:
+	var god := con_on(id, "god")
+	if god or con_on(id, "inf_gold"): n.gold = maxf(n.gold, 999e6)
+	if god: n.troops = maxf(n.troops, cap)
+	if god or con_on(id, "no_cd"):
+		n.reinf_cd = 0.0
+		if id == PLAYER: rail_cd = 0.0
 
 var econ_luau_calls := 0  # tests
 
@@ -868,7 +872,7 @@ func _economy_luau(rows: PackedFloat64Array, dt: float, city_lv: Dictionary) -> 
 			n.troops += sim_rules.troop_growth_applied(tk, n.troops, cap, tdf)
 			n.gold += sim_rules.gold_per_tick(int(rows[j + 8]))
 			n.reinf_cd = maxf(0.0, n.reinf_cd - dt)
-			if id == PLAYER: _econ_console(n, cap)
+			if id == PLAYER or n.has("con"): _econ_console(id, n, cap)
 		return
 	econ_luau_calls += 1
 	var res: PackedFloat64Array = (out.rows as PackedByteArray).to_float64_array()
@@ -877,7 +881,7 @@ func _economy_luau(rows: PackedFloat64Array, dt: float, city_lv: Dictionary) -> 
 		var id := int(rows[j])
 		var n = nations[id]
 		n.regen = res[o + 2]; n.troops = res[o]; n.gold = res[o + 1]; n.reinf_cd = res[o + 3]
-		if id == PLAYER: _econ_console(n, res[o + 4])
+		if id == PLAYER or n.has("con"): _econ_console(id, n, res[o + 4])
 		o += 5
 
 func _ai(_dt: float) -> void:

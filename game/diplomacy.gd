@@ -236,22 +236,28 @@ func donate(a: int, b: int, frac := 0.3333) -> void:
 		notify_to(a, "Troop donation on cooldown (%ds)" % ceili(donate_cd(a)), "info")
 		return
 	var amt: float = floor(nations[a].troops * frac)
-	if amt < 100: return
+	if amt < 1.0: return  # upstream Sim.donate: nothing under 1 troop (the port's old floor of 100 dropped small gifts silently)
 	nations[a].troops -= amt
 	nations[b].troops = minf(troop_cap(b) * 1.25, nations[b].troops + amt)
 	nations[a]["don_cd"] = DONATE_CD
 	notify_to(a, "Donated %s troops to %s" % [UITheme.fmt_troops(amt), _nname_to(b, a)], "good")
+	# upstream Sim.donate: the receiver's feed line (MSG_GOOD), to their client in a hosted match
+	notify_to(b, "%s sent you %s troops" % [_nname_to(a, b), UITheme.fmt_troops(amt)], "good")
 
 func donate_gold(a: int, b: int, frac := 0.25) -> void:
 	if donate_cd(a, true) > 0.0:
 		notify_to(a, "Gold donation on cooldown (%ds)" % ceili(donate_cd(a, true)), "info")
 		return
 	var amt: float = floor(nations[a].gold * frac)
-	if amt < 1000: return
+	if amt < GOLD_DONATE_MIN:
+		notify_to(a, "Not enough gold to donate (%s needed)" % UITheme.fmt_num(ceilf(GOLD_DONATE_MIN / frac)), "info")
+		return
 	nations[a].gold -= amt
 	nations[b].gold += amt
 	nations[a]["don_gcd"] = DONATE_CD
-	notify_to(a, "Donated %s gold to %s" % [UITheme.fmt_troops(amt), _nname_to(b, a)], "good")
+	notify_to(a, "Donated %s gold to %s" % [UITheme.fmt_num(amt), _nname_to(b, a)], "good")  # (gold was shown as troops, a tenth of the real amount)
+	# port-only gold donation, worded like upstream's troop line: the receiver's feed line
+	notify_to(b, "%s sent you %s gold" % [_nname_to(a, b), UITheme.fmt_num(amt)], "good")
 
 # The player's renewal card (UIAdvisor.check_renewals): when an alliance of ours enters its renewal window (the last
 # ALLIANCE_EXTEND_WINDOW_TICKS), a Renew / Ignore card, once per window; it closes once we asked, the alliance was

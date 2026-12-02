@@ -2,8 +2,15 @@
 # connected, invite them or share a code, and the leader sends the whole party into a match together.
 # Rules live in net/party.gd (upstream Party.luau). Messages (net/mp_host.gd C_PARTY / S_PARTY / S_GO):
 #   C_PARTY var {op, ...}: hello {name} · invite {uid} · accept {uid} · decline {uid} · kick {uid} · leave
-#                          · join_code {code} · go {ranked}
-#   S_PARTY var {me, code, state: Party.state, players: [{uid, name}]}      S_GO var {key, ranked}
+#                          · join_code {code} · go {ranked} · rename {name} · ping
+#   S_PARTY var {me, name, code, state: Party.state, players: [{uid, name}]}      S_GO var {key, ranked}
+# Who is listed (upstream PartyPanel lists Players:GetPlayers(), refreshed on PlayerAdded / PlayerRemoving): a client
+# that pings (every PartyNetModel.PING_S, answered with its S_PARTY) is listed while it was heard from in the last
+# AWAY_MS; a socket that went quiet (a closed phone tab whose close never reached the server, a dead network) drops
+# out of everyone's list at the next tick() and comes back with its next ping. Its party and code stay meanwhile (a
+# background tab stops its frames). Clients that never pinged (older builds) are always listed, as before.
+# Names: a bare name ("", Player, Guest, or Commander, an older client's default) becomes Guest_ and four digits,
+# unique in the hub, as the match server's guest numbers (net/mp_host.gd _guest_number).
 #   S_LOBBIES var {lobbies, kinds}: the public matches (title screen cards), on hello and about once a second
 class_name PartyService
 extends RefCounted
@@ -15,11 +22,16 @@ const CODE_CHARS := "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 const CODE_LEN := 6
 const BURST := 12.0
 const RATE := 4.0
+const AWAY_MS := 15000
+const PING_MIN_MS := 1000
+const BARE_NAMES := ["", "player", "guest", "commander"]
 
 var party: PartyCore
 var send: Callable           # (peer: int, type: int, payload) -> void
 var rng := RandomNumberGenerator.new()
-var peers := {}              # peer -> {name, code, tokens, t}
+var peers := {}              # peer -> {name, code, tokens, t, seen, pings, ping_t, away}
+## () -> int msec; tests set a fake clock
+var clock: Callable = Time.get_ticks_msec
 ## () -> {lobbies, kinds}: the public-match list for the title's cards (net/mp_node.gd lobby_list); sent as S_LOBBIES
 var lobby_list := Callable()
 var _match_parties := {}
@@ -85,9 +97,25 @@ func on_message(peer: int, d: Variant) -> void:
 	if not peers.has(peer):
 		return
 	var p: Dictionary = peers[peer]
-	var now := Time.get_ticks_msec()
-	p.tokens = minf(BURST, float(p.tokens) + float(now - int(p.t)) / 1000.0 * RATE)
-	p.t = now
+	var now: int = clock.call()
+	p.seen = now
+	if op == "ping":
+		if now - int(p.ping_t) < PING_MIN_MS:
+			return
+		p.ping_t = now
+		var first := not bool(p.pings)
+		p.pings = true
+		if bool(p.away):
+			p.away = false
+			_push_all()  # (back in everyone's list; its own S_PARTY included)
+		elif first:
+			_push_all()
+		else:
+			_push(peer)  # the answer: keeps its link and its list fresh
+		return
+	var real := Time.get_ticks_msec()
+	p.tokens = minf(BURST, float(p.tokens) + float(real - int(p.t)) / 1000.0 * RATE)
+	p.t = real
 	if float(p.tokens) < 1.0:
 		return
 	p.tokens = float(p.tokens) - 1.0
@@ -98,6 +126,8 @@ func on_message(peer: int, d: Variant) -> void:
 	match op:
 		"rename":
 			var display_name := _clean_name(str(d.get("name", "")))
+			if _bare(display_name):
+				return  # (keeps its guest number)
 			if display_name != p.name:
 				p.name = display_name
 				party.names[peer] = display_name
@@ -141,16 +171,52 @@ func _clean_name(pname: String) -> String:
 	return nm if not nm.is_empty() else "Player"
 
 
+func _bare(nm: String) -> bool:
+	return nm.to_lower() in BARE_NAMES
+
+
+## A bare name gets "Guest_" and four digits not used by another hub peer.
+func _guest_name() -> String:
+	var taken := {}
+	for o: int in peers:
+		taken[str(peers[o].name)] = true
+	for _i in 200:
+		var cand := "Guest_%04d" % rng.randi_range(1000, 9999)
+		if not taken.has(cand):
+			return cand
+	return "Guest_%d" % (Time.get_ticks_usec() % 100000)
+
+
+## Called about once a second by net/mp_node.gd: a pinging peer not heard from for AWAY_MS leaves everyone's list.
+func tick() -> void:
+	var now: int = clock.call()
+	var changed := false
+	for o: int in peers:
+		var p: Dictionary = peers[o]
+		if bool(p.pings) and not bool(p.away) and now - int(p.seen) > AWAY_MS:
+			p.away = true
+			changed = true
+	if changed:
+		_push_all()
+
+
+func _listed(o: int) -> bool:
+	return not bool(peers[o].away)
+
+
 func _hello(peer: int, pname: String) -> void:
 	if peers.has(peer) or peers.size() >= MAX_HUB:
 		return
 	var nm := _clean_name(pname)
+	if _bare(nm):
+		nm = _guest_name()
 	var code := ""
 	while code == "" or _codes.has(code):
 		code = ""
 		for i in CODE_LEN:
 			code += CODE_CHARS[rng.randi() % CODE_CHARS.length()]
-	peers[peer] = {"name": nm, "code": code, "tokens": BURST, "t": Time.get_ticks_msec()}
+	var now: int = clock.call()
+	peers[peer] = {"name": nm, "code": code, "tokens": BURST, "t": Time.get_ticks_msec(), "seen": now, "pings": false, "ping_t": -PING_MIN_MS, "away": false}
 	_codes[code] = peer
 	party.names[peer] = nm
 	_push_all()
@@ -200,11 +266,11 @@ func _push(peer: int) -> void:
 	var mine := party.key_of(peer)
 	var players: Array = []
 	for o: int in peers:
-		if o != peer and not _busy(o) and (mine == "" or party.key_of(o) != mine):
+		if o != peer and _listed(o) and not _busy(o) and (mine == "" or party.key_of(o) != mine):
 			players.append({"uid": o, "name": peers[o].name})
 			if players.size() >= LISTED:
 				break
-	send.call(peer, 13, {"me": peer, "code": peers[peer].code, "state": party.state(peer), "players": players})
+	send.call(peer, 13, {"me": peer, "name": peers[peer].name, "code": peers[peer].code, "state": party.state(peer), "players": players})
 
 
 ## Every hub peer gets the public-match list (S_LOBBIES), called about once a second by net/mp_node.gd.

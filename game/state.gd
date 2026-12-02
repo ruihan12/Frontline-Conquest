@@ -74,6 +74,18 @@ func _viewer_event(data: Dictionary, recipients := []) -> void:
 		net_host.emit_event(data, recipients)
 
 
+## CUSTOM (owner console): whether nation `o` has the console toggle `f` ("god", "inf_gold" or "no_cd") on. The local
+## player's are god_mode / inf_gold / no_cd; online the server keeps the owner's own on their nation (nations[o].con,
+## set by net/mp_host.gd _admin_console through game/shop.gd console_sim), since nation 1 there is someone else.
+func con_on(o: int, f: String) -> bool:
+	if o == PLAYER and (god_mode if f == "god" else (inf_gold if f == "inf_gold" else no_cd)):
+		return true
+	if o <= 0 or o >= nations.size():
+		return false
+	var c = nations[o].get("con")
+	return c is Dictionary and bool(c.get(f, false))
+
+
 ## A person playing a hosted online match (net/mp_host.gd join): builds like the player, not on the AI's budget,
 ## and hears their own sounds (sfx_to).
 func is_net_human(id: int) -> bool:
@@ -589,6 +601,7 @@ var embargoes := {}    # "a:b" -> expiry (elapsed)
 var embargo_all := false
 const DONATE_CD := 50.0  # port custom: game seconds (at 1x) between one person's troop (or gold) donations. Same length as
 # the old 10 "visual" seconds, which counted down at SPEED_BASE x game time while the notes showed 10 s.
+const GOLD_DONATE_MIN := 1000.0  # port-only gold donation: the smallest gift (a quarter of 4,000 gold); the radial greys it out below
 var diplo_panel: Panel
 ## Seconds until `o` may donate troops (gold=false) or gold again; nations[o].don_cd / don_gcd (replicated in S_NATIONS).
 func donate_cd(o: int, gold := false) -> float:
@@ -739,7 +752,10 @@ var stats := {"peak": 0.0, "maxtroops": 0.0, "elims": 0}
 var planes := []   # {o,from,to,t,dur,warheads,dropped}
 var air_t := 0.0
 var rail_cd := 0.0
-var beams := []    # {a,b,t}
+var beams := []    # {a,b,t}: a railgun's flash from the gun to its target, 0.6 s (port's own, on top of the slug's trail)
+## An online viewer's copy of the warships' and defense posts' shells in flight (net/rep.gd "wshells": its own
+## sim_ws never fires; client/map/unit_layer.gd draws these instead). Empty where the sim runs.
+var wshells := []
 var stars_lbl: Label
 var arsenal_dlg: Control
 var arsenal_cards := []
@@ -763,6 +779,7 @@ const CONSOLE_PASS := "5516"
 var console_log: RichTextLabel
 var console_in: LineEdit
 var console_hist := []
+var console_tile := -1  # tests: the tile console commands aim at instead of the mouse's (game/shop.gd _cons_tile)
 var console_hist_i := -1
 
 # ---------------- sound (OpenFront CC BY-SA 4.0 assets, see sounds/LICENSE.txt) ----------------
@@ -986,15 +1003,24 @@ func flag_of(o: int) -> String:
 		fid = str(save.get("cosmetics", {}).get("flag", ""))
 	return fid if CosmeticsRules.is_flag(fid) else ""
 
-## The skin (a RWCosmetics.SKINS entry) equipped on nation `o`'s territory, or null. Local player only.
+## The skin item id nation `o` wears over its territory, or "" (upstream: the match's cosmetics map,
+## state.cosmetics[o].skin, MapSurface loads every owner's). Like flag_of: a person's came with their join
+## (net/mp_host.gd: an account's from the account server), a bot player's from CosmeticsRules.bot_skin, and the
+## local player's is the Locker's until the match server says otherwise.
+func skin_id_of(o: int) -> String:
+	if o <= 0 or o >= nations.size():
+		return ""
+	var sid := ""
+	if nations[o].has("cskin"):  # set by a join (net/mp_host.gd), the host's hello, or bot dressing
+		sid = str(nations[o].cskin)
+	elif o == PLAYER:
+		sid = str(save.get("cosmetics", {}).get("skin", ""))
+	return sid if CosmeticsRules.is_skin(sid) else ""
+
+## The skin (a RWCosmetics.SKINS entry) equipped on nation `o`'s territory, or null.
 func skin_of(o: int):
-	if o != PLAYER:
-		return null
-	var sid := str(save.get("cosmetics", {}).get("skin", ""))
-	if sid == "":
-		return null
-	var it = CosmeticsRules.item(sid)
-	return it if it != null and it.kind == "skin" else null
+	var sid := skin_id_of(o)
+	return CosmeticsRules.item(sid) if sid != "" else null
 
 func _close_x(_b: Button) -> void:
 	pass  # forward declaration; implemented in game/ui_build.gd

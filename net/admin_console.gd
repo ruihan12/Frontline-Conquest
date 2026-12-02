@@ -4,6 +4,8 @@ class_name AdminConsole
 extends RefCounted
 
 const PUB := "res://net/admin_pub.pem"
+## Tests only: a public key PEM used in place of PUB (tests/test_console_online.gd signs with its own throwaway key).
+static var test_pub := ""
 
 
 ## The username in a valid, unexpired token, else "".
@@ -14,7 +16,7 @@ static func check(payload: String, sig_b64: String, now_unix := -1.0) -> String:
 	var now := Time.get_unix_time_from_system() if now_unix < 0.0 else now_unix
 	if float(int(parts[2])) < now:
 		return ""
-	var pem := FileAccess.get_file_as_string(PUB)
+	var pem := test_pub if test_pub != "" else FileAccess.get_file_as_string(PUB)
 	if pem.is_empty():
 		return ""
 	var key := CryptoKey.new()

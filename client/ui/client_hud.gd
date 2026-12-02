@@ -8,6 +8,7 @@ extends Node
 const LobbyWindow := preload("res://client/ui/lobby.gd")
 const NetLobbyModel := preload("res://net/net_lobby_model.gd")
 const AccountWindow := preload("res://client/ui/account.gd")
+const ApiC := preload("res://net/api.gd")
 
 var g  # main.gd
 var ctx: UICtx
@@ -127,7 +128,11 @@ func setup(main, layer: Node, at_index: int = -1) -> void:
 	# The party hub: its own connection to the game server, opened from the title screen (save.settings.party_on).
 	# It also brings the public-match list for the title's Quick Play cards (upstream LobbyDirectory), so it connects
 	# with the party off too; save.settings.party_on=false only hides the party panel.
-	var party_model = PartyNetModel.new(main, str(main.save.get("settings", {}).get("server_url", NetLobbyModel.DEFAULT_URL)), str(main.save.get("settings", {}).get("guest_name", ctx.username())))
+	# listed under the account's username, else the guest name, else a number the hub gives (net/api.gd hub_name);
+	# rechecked each second, so a login, logout or guest name fetched later renames it
+	var hub_name := func() -> String: return ApiC.hub_name(main.save.get("settings", {}))
+	var party_model = PartyNetModel.new(main, str(main.save.get("settings", {}).get("server_url", NetLobbyModel.DEFAULT_URL)), str(hub_name.call()))
+	party_model.name_source = hub_name
 	var party_on := bool(main.save.get("settings", {}).get("party_on", true))
 	if party_on:
 		title.party.bind(party_model)
@@ -604,13 +609,12 @@ func _track_nukes() -> void:
 		_seen_nukes[uid] = now[uid].raw
 
 
+## upstream UIRoot: the attacks panel's Retreat goes through UIInteract.retreat (attack_id, click, "Retreating from" float),
+## like Backspace and the radial menu. It sent {"attack": row} before 2026-12-02, which only the solo path understood.
 func _on_retreat(aid: int) -> void:
-	for a in ctx.state.attacks():
-		if a.aid == aid:
-			ctx.send({"type": "retreat", "attack": a})
-			ctx.sfx("click", -6.0)
-			attacks.mark_dirty()
-			return
+	if interact != null:
+		interact.retreat(aid)
+	attacks.mark_dirty()
 
 
 func _on_build_chosen(kind: String) -> void:

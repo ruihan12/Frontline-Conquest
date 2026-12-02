@@ -81,6 +81,25 @@ def progress_json(value):
     return encoded
 
 
+def worn_cosmetics(data):
+    """The skin and flag an account wears in a match (its saved Locker): an equipped id counts only when the
+    account owns it. The game server checks the ids against its catalog (game/cosmetics.gd)."""
+    try:
+        blob = json.loads(data) if isinstance(data, (str, bytes)) else data
+    except ValueError:
+        blob = None
+    co = blob.get("cosmetics") if isinstance(blob, dict) else None
+    out = {"skin": "", "flag": ""}
+    if not isinstance(co, dict):
+        return out
+    owned = co.get("owned")
+    for slot in out:
+        v = co.get(slot)
+        if isinstance(v, str) and 0 < len(v) <= 64 and isinstance(owned, (dict, list)) and v in owned:
+            out[slot] = v
+    return out
+
+
 def token_hash(token):
     return hashlib.sha256(token.encode("ascii")).hexdigest()
 
@@ -408,11 +427,15 @@ class Service:
         op_id = body.get("op_id")
         if not isinstance(op_id, str) or not 8 <= len(op_id) <= OP_ID_MAX or not re.fullmatch(r"[A-Za-z0-9_-]+", op_id):
             raise bad_request("Each wallet operation needs an op_id.")
-        if body.get("op") not in ("solo", "buy", "crates"):
+        if body.get("op") not in ("solo", "buy", "crates", "admin"):
             raise bad_request()
         self.limits.take(("wallet", token[:16]), 120)
         with self.store.transaction() as db:
-            aid = self._account(db, token)["account_id"]
+            account = self._account(db, token)
+            aid = account["account_id"]
+            if body.get("op") == "admin" and account["username"].lower() not in self.admin_users:
+                # the owner console's stars / unlock / lock: only for the ADMIN_USERS accounts
+                raise ApiError(403, "forbidden", "Not available.")
             self._lock_account(db, aid)
             seen = db.one("SELECT result FROM wallet_ops WHERE account_id=%s AND op_id=%s", aid, op_id)
             if seen:  # a retry of an operation that already went through: same answer, nothing applied twice
@@ -534,7 +557,8 @@ class Service:
         with self.store.transaction() as db:
             account = self._account(db, token)
             wallet = self.wallets.get(db, account["account_id"])
-            return {**account, "guest": False, "unlocked": wallet["unlocked"]}
+            row = db.one("SELECT data FROM progress WHERE account_id=%s", account["account_id"])
+            return {**account, "guest": False, "unlocked": wallet["unlocked"], "cosmetics": worn_cosmetics(row["data"] if row else None)}
 
     def mc_confirm(self, body, query, token, ip):
         code = body.get("code")

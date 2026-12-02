@@ -450,6 +450,7 @@ func _process(dt: float) -> void:
 			_lobbies_t -= dt
 			if _lobbies_t <= 0.0:
 				_lobbies_t = LOBBIES_EVERY
+				party_service.tick()  # (quiet hub sockets leave the invite lists)
 				party_service.push_lobbies()
 	if role == "server" and host != null and host.ended and not local_player:
 		_end_wait += dt
@@ -593,6 +594,14 @@ func _gate_join(peer: int, d: Dictionary) -> void:
 				return
 		if not guest and r.get("unlocked") is Array:
 			host.pending_unlocked[peer] = host.clean_unlocked(r.unlocked)  # the account's own Arsenal, not the client's word
+		if not guest and r.get("cosmetics") is Dictionary:
+			# the account's equipped skin and flag (its saved Locker, owned items only), not the client's word;
+			# a guest's (and an older account server's) are their browser's, as the Arsenal
+			var worn: Dictionary = d.duplicate()
+			worn["flag"] = str(r.cosmetics.get("flag", ""))
+			worn["skin"] = str(r.cosmetics.get("skin", ""))
+			_join_match(peer, worn, str(r.get("username", r.get("name", d.get("name", "")))), int(r.get("account_id", 0)))
+			return
 		_join_match(peer, d, str(r.get("username", r.get("name", d.get("name", "")))), 0 if guest else int(r.get("account_id", 0))))
 
 
@@ -635,7 +644,7 @@ func _join_match(peer: int, data: Dictionary, display_name: String, account := 0
 			host.reject(peer, "mode_unavailable")
 			return
 		# (an older client's "ffa" on a team server: it joins the match there, as before)
-	var nation: int = host.join(peer, display_name, account, str(data.get("flag", "")))
+	var nation: int = host.join(peer, display_name, account, str(data.get("flag", "")), str(data.get("skin", "")))
 	if nation >= 0:
 		_mode_locked = true
 	elif nation == -1:

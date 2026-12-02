@@ -983,7 +983,9 @@ func radial_items(tile: int) -> Array:
 			# port-only: this port's gold donation (a quarter of the treasury)
 			var me_o = ctx.my()
 			var gold: float = floorf(float(me_o.gold) * 0.25) if me_o != null else 0.0
-			items.append({"id": "donate_gold", "label": "Gold", "icon": "gold", "ok": gold >= 1.0 and gcd <= 0.0, "reason": "No gold to spare" if gold < 1.0 else ("Ready in %ds" % ceili(gcd) if gcd > 0.0 else ""), "danger": false, "note": UITheme.fmt_num(gold) + " gold (25%)"})
+			# the sim's floor (game/diplomacy.gd donate_gold): under it the tap did nothing at all
+			var gold_min: float = s.g.GOLD_DONATE_MIN if s.g != null else 1000.0
+			items.append({"id": "donate_gold", "label": "Gold", "icon": "gold", "ok": gold >= gold_min and gcd <= 0.0, "reason": "No gold to spare" if gold < gold_min else ("Ready in %ds" % ceili(gcd) if gcd > 0.0 else ""), "danger": false, "note": UITheme.fmt_num(gold) + " gold (25%)"})
 			# the last ALLIANCE_EXTEND_WINDOW_TICKS: ask to renew (renewed once both asked)
 			var ai = s.alliance_info(mine, own)
 			if ai != null and ai.in_window:
