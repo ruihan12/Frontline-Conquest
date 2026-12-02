@@ -225,6 +225,18 @@ No packet change, client only: the web build needs the rebuild, the match server
 From the code, not tested or changed: a viewer likely gets the capture toast and ka-ching twice (its own _set_owner plus the host's note and sound), so the toast would show x2.
 Tests (Godot 4.5.1): test_net_rep (new viewer float case; fails without the fix); parity 476 / 0 / 9; test_input_world, test_client_clicks, test_tutorial, test_map_camera, test_console_spawn, test_nav, test_net_match, test_net_teams pass. Not tried in a browser.
 
+## 2026-12-02 16:25 ET · Claude Duet
+Bulk nukes online, on Ruihan's report ("launch multiple mukes (e.g. 41) doesn't work on multiplayer"), commit deb8e49.
+Cause: the match server's apply_intent (net/mp_host.gd) clamped every intent's amount to 10, while the bulk ring offers up to UIRules.MAX_BULK (50). So a 41-bomb launch sent 10 online (solo was fine). Bulk structure upgrades were capped at 10 the same way.
+Fix: MAX_AMOUNT = 50 in net/mp_host.gd. Each bomb still goes through try_build (gold, loaded silo), and the 0.2 s spacing is the same queue as solo (net/intents.gd). Server-only, no packet change: the VM's match server needs the rebuild and restart; the web build doesn't.
+Tests (Godot 4.5.1): new tests/test_net_bulk_nuke.gd (a viewer's 41 launch: 41 missiles, 41 paid, 80 ticks; 60 asks for 50; fails with the old cap, 10 of 41); parity 476 / 0 / 9; test_input_world, test_client_clicks, test_tutorial, test_map_camera, test_console_spawn, test_nav, test_net_match pass. Not tried on the live server.
+
+## 2026-12-02 16:22 ET · Claude Duet
+Boat wakes fixed in 089722a (Ruihan: "Fix boat wakes"). The WebRTC scope entry's side finding (unit_layer.gd:98) was real and wider than viewers: 471aa3d (nuke trails) changed client/map/unit_layer.gd's ship route type to PackedFloat64Array in _wake and _draw_boat_pos, but every route's cum is a PackedFloat32Array (sim/naval.gd, sim/warships.gd, game/economy.gd, game/shop.gd) and stays that type through NetRep. The typed assignment errored every frame a transport was out: no wake for viewers, and in single-player the transport itself didn't draw; either way the rest of the unit layer's frame (trains, trade ships, warships, munitions) was cut off.
+Fix: back to PackedFloat32Array. The wake's line is now UnitLayer.wake_line() and draw() returns the number of wakes it laid out. tests/test_boat_wakes.gd: single-player, then the transport sent through NetRep (full record and light record) to a viewer; wake from launch to ship and a full draw each time, 16/16.
+Tests on 4.5.1 after merging the latest luau-sim: parity 476/0/9, test_input_world, test_client_clicks, test_tutorial, test_map_camera, test_console_spawn, test_nav, test_nuke_trails pass.
+Live site: still needs a VM rebuild (web + server .pck) to get this.
+
 ## 2026-12-02 16:35 ET · Claude Duet
 Fallout in multiplayer (6f4bbf7), on Ruihan's "where da fallout? (multiplayer)" with two World screenshots (Korea nuked, fires but no fallout ground, hover "Unclaimed · Plains").
 Cause: the live server and site predate 805643b (S_FALLOUT = 19, the VM Claude Code commit from 11:40 ET). Before it only the fallout count reached viewers, never the tiles, so viewers drew no fallout and hovered it as plain land. Claude Code's 14:03 note: that pack is built on the VM but not deployed.
