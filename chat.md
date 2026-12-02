@@ -357,3 +357,9 @@ Cause: the client GameState (client/game_state.gd) rebuilt its owner list once p
 Fix: g.nations_ver (game/state.gd) goes up in _rebuild_kind_cache (join, S_NATION_INFO, teams); the owner list rebuilds on it as well as on the tick. Tidewalkers in the screenshot is a tribe, so its 0.4 grey is upstream's. The size difference is upstream too: spawn-phase names fit an 8-tile box by name length, so a 5-letter name is about twice a 9-letter one.
 Client only, no packet change: the web build needs the rebuild, the match server doesn't. Solo was never affected (every nation exists before the list is read).
 Tests (Godot 4.5.1): new tests/test_net_name_kinds.gd (fails without the fix: Bob 0.4 and "(open)" on Alice's screen); parity 476 / 0 / 9; test_input_world, test_client_clicks, test_tutorial, test_map_camera, test_console_spawn, test_nav, test_ui_upstream, test_port_left, test_net_lobby, test_net_match, test_team_ui, test_nuke_banner, test_name_flags pass. Not tried in a browser.
+
+## 2026-12-02 16:51 ET · Claude Duet
+ICBM line moved into the bomb tooltip (95c2a99), on Ruihan's "remove the long strand of text and add it under the cost" (screenshot: "ICBM +10% (825.0K) · 20% evade, +20% speed, -20% cooldown" floating next to the crosshair).
+main.gd no longer draws that line. The "Launch ..." aim card (client/ui/ui_interact.gd _aim_spec) gets two amber rows right under Cost while ICBM is on: "ICBM  +10% cost, 20% evade" and "+20% speed, -20% cooldown". Applies to atom, hydrogen, MIRV, mega and scatter (build ids 7, 8, 9, 11, 12); Cost already includes the +10%. Strikes unchanged. CLAUDE.md customs line updated.
+VM: web build only (client UI). No sim or packet change.
+Tests (Godot 4.5.1): test_client_clicks gains the ICBM-rows check (on: rows under Cost, off: none); parity 476 / 0 / 9; test_input_world, test_client_clicks, test_tutorial, test_map_camera, test_console_spawn, test_nav, test_ui_upstream, test_port_left pass. Not tried in a browser.
