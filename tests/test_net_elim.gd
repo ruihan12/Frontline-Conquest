@@ -18,6 +18,15 @@ func _ok(cond: bool, what: String) -> void:
 	print(("  ok   " if cond else "  FAIL ") + what)
 
 
+func _texts(n: Node) -> Array:
+	var out := []
+	if n is Label:
+		out.append(str(n.text))
+	for ch in n.get_children():
+		out.append_array(_texts(ch))
+	return out
+
+
 func _frames(n: int) -> void:
 	for _i in n:
 		await process_frame
@@ -75,6 +84,31 @@ func _initialize() -> void:
 	_ok(m.state == "play" and bool(m.nations[1].alive) and int(m.nations[1].land) > 0, "the viewer plays (%s, %d tiles)" % [m.state, int(m.nations[1].land)])
 	await _frames(3)
 	_ok(m.client.bar.visible, "the bottom bar shows while alive")
+	# the result's numbers on a viewer (owner report 2026-12-02, an online VICTORY read 0.0% / 0 / 0): its own peak
+	# land and army, and the nations it took the last tile of (the viewer runs no sim, so the kill rides the scalars)
+	var bob0: int = host.peers[2].nid
+	var victim := 0
+	for id in range(2, hs.m.nations.size()):
+		if id != nb and id != bob0 and bool(hs.m.nations[id].alive) and int(hs.m.nations[id].land) > 0 \
+				and (victim == 0 or int(hs.m.nations[id].land) < int(hs.m.nations[victim].land)):
+			victim = id
+	_ok(victim > 0, "a small nation to take (%d)" % victim)
+	_ok(int(m.stats.elims) == 0, "no kills yet")
+	for t in hs.m.owner_map.size():
+		if hs.m.owner_map[t] == victim:
+			hs.m.nations[victim]["last_by"] = nb
+			hs.m._set_owner(t, nb)
+	for _k in 3:
+		hs.step(1)
+		await process_frame
+	_ok(not bool(hs.m.nations[victim].alive), "the host marks the taken nation dead")
+	_ok(int(m.stats.elims) == 1, "the viewer counts it: Nations eliminated %d" % int(m.stats.elims))
+	_ok(float(m.stats.peak) > 0.0, "peak land tracked on the viewer (%.2f%%)" % float(m.stats.peak))
+	_ok(float(m.stats.maxtroops) > 0.0, "max troops tracked on the viewer (%.0f)" % float(m.stats.maxtroops))
+	for _k in 3:
+		hs.step(1)
+		await process_frame
+	_ok(int(m.stats.elims) == 1, "counted once")
 	_ok(not m.client.over.is_open, "no end screen while alive")
 	# the killer: a nation (id 2 on the host) takes every tile of ours
 	var bob: int = host.peers[2].nid
@@ -130,6 +164,9 @@ func _initialize() -> void:
 	_ok(over.is_open and over._kind == "result", "the result replaces it at the end (%s)" % over._kind)
 	_ok(not m.spectating and not m.client.spectate_pill.visible, "no pill over the result")
 	_ok(not over._again.visible, "no PLAY AGAIN on the online result")
+	var cards := _texts(over._stats)
+	_ok(cards.has("1") and not cards.has("0.0%") and cards.size() >= 8, "result cards: %s" % [cards])
+	_ok(not str(over._sub.text).contains("fallout included"), "copy: '%s'" % over._sub.text)
 	print("NET_ELIM_TEST ", "PASS" if fails == 0 else "FAIL", " fails=", fails)
 	m.queue_free()
 	hs.m.queue_free()
