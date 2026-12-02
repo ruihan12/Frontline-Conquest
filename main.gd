@@ -432,6 +432,12 @@ func _process_inner(dt: float) -> void:
 						_game_over(false)
 					break
 		_pf_add("dominates", Time.get_ticks_usec() - _q2)
+	elif net_remote:
+		# a viewer never runs _tick_fx (the host's sim owns it), but its "Captured" floats are its own: age them
+		# on the same animation clock (sim_speed is the host's 1x here, set_speed_x)
+		_tick_floats((0.0 if sim_paused else rdt) * sim_speed / SPEED_BASE)
+	if (net_remote or net_host != null) and client != null:
+		_online_elim_tick(rdt)
 	dt = rdt
 	var _q3 := Time.get_ticks_usec()
 	_pan(dt)
@@ -1763,3 +1769,51 @@ func _attract_check() -> void:
 	for id in range(2, nations.size()):
 		if nations[id].alive and dominates(id):
 			_attract_begin(); return
+
+
+# ---- online elimination (upstream UIAdvisor.on_owner_eliminated / on_elim_timeout) ----
+## 0 alive, 1 fallen (the curtain waits net_elim_t), 2 the ELIMINATED screen was shown.
+var net_elim := 0
+var net_elim_t := 0.0
+## elapsed when our nation fell (the result's "duration_s"), -1 while alive
+var net_elim_s := -1.0
+
+## Online (a viewer of a hosted match, or the player on a host's PC): the host's sim marks our nation dead
+## (net/rep.gd nation scalars) while the war goes on, and the match only ends for everyone at S_END. Solo
+## opens the result at once (main.gd _process: land <= 0); online, as upstream, the ELIMINATED screen comes
+## 0.8 s after the fall ("let the last tiles fall on screen"), with Keep watching and Return to title, and the
+## match's result follows at the end. A viewer's sim never runs here, so its stats are tracked here too.
+func _online_elim_tick(rdt: float) -> void:
+	if nations.size() <= PLAYER or _attract_active():
+		return
+	if net_host != null and not net_remote and not net_host.host_is_player:
+		return
+	var me: Dictionary = nations[PLAYER]
+	if bool(me.get("alive", true)):
+		if net_elim != 0:
+			net_elim = 0; net_elim_s = -1.0
+		if state != "play":
+			spectating = false
+		elif net_remote:
+			# upstream UIAdvisor.track_stats: the viewer's own peak land and army (the host's _tick_meta does it there)
+			stats.peak = maxf(stats.peak, 100.0 * float(me.get("land", 0)) / maxf(1, land_total))
+			stats["peak_tiles"] = maxi(int(stats.get("peak_tiles", 0)), int(me.get("land", 0)))
+			stats.maxtroops = maxf(stats.maxtroops, float(me.get("troops", 0.0)))
+		return
+	if state != "play":
+		return
+	if net_elim == 0:
+		net_elim = 1
+		net_elim_t = 0.8
+		net_elim_s = elapsed
+		build_sel = -1
+		return
+	if net_elim == 1:
+		net_elim_t -= rdt
+		if net_elim_t > 0.0:
+			return
+		net_elim = 2
+		if spectating or client.over.is_open:
+			return
+		sfx("defeat")
+		client.show_eliminated(int(me.get("last_by", 0)), net_elim_s)

@@ -186,6 +186,14 @@ func _connected_rail_stations(st) -> Array:
 func _tick_artillery(_dt: float) -> void:
 	pass
 
+## Floating map text ("+12K", "Captured", "Lv2!"): rises and fades over 1.4 s of animation time. A remote
+## viewer runs this alone (main.gd): it never ticks the sim or _tick_fx, but its own _set_owner still adds a
+## "Captured" float for every structure it takes, and those used to stay on the map for the whole match.
+func _tick_floats(adt: float) -> void:
+	for fl in floats.duplicate():
+		fl.t += adt
+		if fl.t > 1.4: floats.erase(fl)
+
 ## `dt` is game time (sim_speed scaled: fallout wear, nuke blasts); `adt` is the animation clock, real time
 ## times the speed setting, so shell bursts, SAM blasts and floating text play at the pace of the 10 ticks/s sim.
 func _tick_fx(dt: float, adt := -1.0) -> void:
@@ -197,9 +205,7 @@ func _tick_fx(dt: float, adt := -1.0) -> void:
 	for s2 in shells.duplicate():
 		s2.t += adt
 		if s2.t > 0.5: shells.erase(s2)
-	for fl in floats.duplicate():
-		fl.t += adt
-		if fl.t > 1.4: floats.erase(fl)
+	_tick_floats(adt)
 	fallout_tick_t += dt
 	if fallout_tick_t >= 2.0:
 		var step := fallout_tick_t

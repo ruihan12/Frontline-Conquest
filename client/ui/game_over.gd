@@ -357,7 +357,11 @@ func open(kind: String, winner: int, killer: int, stats: Dictionary, reason: int
 	var running: bool = s != null and s.phase == Defs.PHASE_PLAYING
 	var sess = ctx.session
 	set_award(sess.get("last_award") if sess != null else null)
-	_again.visible = solo
+	# a match on a server or a host's PC (the port's session reports solo for it too): no PLAY AGAIN, as
+	# upstream (MODE_MULTI); Return to title leaves the match
+	var gm = sess.get("g") if sess != null else null
+	var online: bool = gm != null and (bool(gm.net_remote) or gm.net_host != null)
+	_again.visible = solo and not online
 	_spec.visible = kind == "eliminated" and running
 	_spec.text = "Keep watching"
 	_home.text = "Return to title"
