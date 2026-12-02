@@ -8,11 +8,11 @@ Sim: this run used the Luau sim. The live cases (test_live, test_bots_live) play
 
 | Status | Count |
 | --- | ---: |
-| pass | 475 |
+| pass | 476 |
 | fail (unexpected mismatch) | 0 |
 | missing (pending / no API yet) | 0 |
 | intentional deviation (not a bug) | 9 |
-| **total cases** | **484** |
+| **total cases** | **485** |
 
 ## Intentional deviations
 
@@ -333,25 +333,26 @@ _None this run._
 | `growth_rules.luau` | defense post tile cost ×3 | pass | 3.0 |
 | `growth_rules.luau` | WIN_SHARE 0.95 (owner custom, upstream 0.8; see test_win_share) | pass | 0.95 |
 | `growth_rules.luau` | no 0.9–1.1 organic speed factor (upstream has none) | pass |  |
-| `Sim.luau:_check_victory / UICtx.win_share` | win goal 95% (upstream 0.8) with fallout counted toward the share (upstream: left out of the denominator); owner custom | intentional | checked below |
+| `Sim.luau:_check_victory / UICtx.win_share` | win goal 95% (upstream 0.8); owner custom | intentional | checked below |
 | `Sim.luau:_check_victory / UICtx.win_share` | WIN_SHARE 0.95 (upstream 0.8) | pass | 0.95 |
 | `Sim.luau:_check_victory / UICtx.win_share` | land_share 95/100 = 0.95 | pass | got 0.95 (want 0.95) |
 | `Sim.luau:_check_victory / UICtx.win_share` | win_share 95/100 with 0 fallout = 0.95 | pass | got 0.95 (want 0.95) |
 | `Sim.luau:_check_victory / UICtx.win_share` | 95 tiles dominate 100 contestable, 0 fallout | pass |  |
 | `Sim.luau:_check_victory / UICtx.win_share` | 94 tiles do not dominate 100 contestable | pass |  |
 | `Sim.luau:_check_victory / UICtx.win_share` | 80 tiles (upstream's goal) no longer win | pass |  |
-| `Sim.luau:_check_victory / UICtx.win_share` | land_share ignores fallout (75/100) | pass | got 0.75 (want 0.75) |
-| `Sim.luau:_check_victory / UICtx.win_share` | win_share (75+20)/100 = 0.95 | pass | got 0.95 (want 0.95) |
-| `Sim.luau:_check_victory / UICtx.win_share` | 75 tiles + 20 fallout dominate 100 land | pass |  |
-| `Sim.luau:_check_victory / UICtx.win_share` | 74 tiles + 20 fallout do not | pass |  |
-| `Sim.luau:_check_victory / UICtx.win_share` | 75 tiles without fallout do not | pass |  |
-| `Sim.luau:_check_victory / UICtx.win_share` | fallout helps more than upstream's denominator | pass |  |
-| `Sim.luau:_check_victory / UICtx.win_share` | win_share rises as fallout spreads (40/200=0.200 -> 90/200=0.450) | pass |  |
-| `Sim.luau:_check_victory / UICtx.win_share` | (40 + 50) / 200 exact | pass | got 0.45 (want 0.45) |
+| `Sim.luau:_check_victory / UICtx.win_share` | land_share ignores fallout (76/100) | pass | got 0.76 (want 0.76) |
+| `Sim.luau:_check_victory / UICtx.win_share` | win_share 76/(100-20) = 0.95 | pass | got 0.95 (want 0.95) |
+| `Sim.luau:_check_victory / UICtx.win_share` | 76 tiles dominate once 20 fallout tiles drop out of the denom | pass |  |
+| `Sim.luau:_check_victory / UICtx.win_share` | 75 of 80 clean tiles (0.9375) do not | pass |  |
+| `Sim.luau:_check_victory / UICtx.win_share` | 76 tiles do not dominate all 100 land | pass |  |
+| `Sim.luau:_check_victory / UICtx.win_share` | 50.2% held, 44.9% fallout: 91.1% of clean land, no win | pass |  |
+| `Sim.luau:_check_victory / UICtx.win_share` | win_share 502/551 | pass | got 0.91107078039927 (want 0.91107078039927) |
+| `Sim.luau:_check_victory / UICtx.win_share` | win_share rises as fallout spreads (40/200=0.200 -> 40/150=0.267) | pass |  |
+| `Sim.luau:_check_victory / UICtx.win_share` | 40 / (200 - 50) exact | pass | got 0.26666666666667 (want 0.26666666666667) |
 | `Sim.luau:_check_victory / UICtx.win_share` | no land -> 0 | pass | got 0.0 (want 0.0) |
-| `Sim.luau:_check_victory / UICtx.win_share` | all land irradiated: everyone's share is the fallout (10/10) | pass | got 1.0 (want 1.0) |
-| `Sim.luau:_check_victory / UICtx.win_share` | tiles + fallout >= 0.95 * 100 | pass |  |
+| `Sim.luau:_check_victory / UICtx.win_share` | all land irradiated -> 0/1 | pass | got 0.0 (want 0.0) |
 | `Sim.luau:_check_victory / UICtx.win_share` | integer tiles vs 0.95 * contestable | pass |  |
+| `Sim.luau:_check_victory / UICtx.win_share` | integer tiles vs 0.95 * (contestable - fallout) | pass |  |
 | `sim_conquest.luau` | killer takes a nation's gold (100%) | pass | 5000.0 |
 | `sim_conquest.luau` | killer takes a tribe's gold (100%) | pass | 1234.0 |
 | `sim_conquest.luau` | killer takes half of a human's gold | pass | 500.0 |
@@ -434,7 +435,7 @@ _None this run._
 | `simsys_nukes.luau` | atom costs 825K with ICBM on (+10%) | pass | got 825000.0 (want 825000.0) |
 | `simsys_nukes.luau` | first MIRV is 27.5M with ICBM on (+10%) | pass | got 27500000.0 (want 27500000.0) |
 | `simsys_nukes.luau` | second MIRV is 44M with ICBM on (+10%) | pass | got 44000000.0 (want 44000000.0) |
-| `simsys_nukes.luau` | launch atom | pass | aim=553130 owner=34 allied=false gold=489797200 silo=true |
+| `simsys_nukes.luau` | launch atom | pass | aim=553130 owner=34 allied=false gold=489787200 silo=true |
 | `simsys_nukes.luau` | live atom charged 825K with ICBM on | pass | got 825000.0 (want 825000.0) |
 | `simsys_nukes.luau` | atom is in flight on the sim clock (launch tick + flight ticks) | pass |  |
 | `simsys_nukes.luau` | silo spent its missile and is reloading | pass |  |
@@ -446,7 +447,7 @@ _None this run._
 | `simsys_nukes.luau` | fresh fallout carries the glow clock (60 s, heat only; fallout itself stays until recaptured) | pass | stamped=20990 |
 | `simsys_nukes.luau` | bomb troop loss follows ((T-n)/T)^5 (plus income during flight) | pass | before=19146 after=0 expect<=959 |
 | `simsys_nukes.luau` | found a foe nation | pass | foe=60 land=10826 |
-| `simsys_nukes.luau` | MIRV launch | pass | foe=60 land=10826 gold=455227500 silo=true |
+| `simsys_nukes.luau` | MIRV launch | pass | foe=60 land=10826 gold=455217500 silo=true |
 | `simsys_nukes.luau` | live first MIRV charged 27.5M with ICBM on | pass | got 27500000.0 (want 27500000.0) |
 | `simsys_nukes.luau` | mirvs_launched increments | pass |  |
 | `simsys_nukes.luau` | MIRV bus flies toward the aim, then branches | pass |  |
@@ -455,31 +456,31 @@ _None this run._
 | `arsenal.luau` | artillery battery ticks (shells=6, may be 0 if no enemy in range) | pass |  |
 | `arsenal.luau` | air strike launched; airfield then rearming | pass |  |
 | `arsenal.luau` | airfield rearmed after 30 s | pass |  |
-| `arsenal.luau` | railgun slug fired at any range | pass | tgt=1019122 owner=60 ready=0 bt=0.0 notes=[{ "text": "Railgun slug on its way to Angola", "col": (0.35, 0.8, 1.0, 1.0), "kind": "info", "t": 0.0 }, { "text": "Venezuela has been eliminated", "col": (0.35, 0.8, 1.0, 1.0), "kind": "info", "t": 0.0 }, { "text": "Bangladesh has been eliminated", "col": (0.35, 0.8, 1.0, 1.0), "kind": "info", "t": 0.0 }, { "text": "The Pinemenders has been eliminated", "col": (0.35, 0.8, 1.0, 1.0), "kind": "info", "t": 0.0 }, { "text": "Italy has been eliminated", "col": (0.35, 0.8, 1.0, 1.0), "kind": "info", "t": 0.0 }] |
+| `arsenal.luau` | railgun slug fired at any range | pass | tgt=1019122 owner=60 ready=0 bt=0.0 notes=[{ "text": "Railgun slug on its way to Angola", "col": (0.35, 0.8, 1.0, 1.0), "kind": "info", "t": 0.0 }, { "text": "Venezuela has been eliminated", "col": (0.35, 0.8, 1.0, 1.0), "kind": "info", "t": 0.0 }, { "text": "Heatherbreakers has been eliminated", "col": (0.35, 0.8, 1.0, 1.0), "kind": "info", "t": 0.0 }, { "text": "Bangladesh has been eliminated", "col": (0.35, 0.8, 1.0, 1.0), "kind": "info", "t": 0.0 }, { "text": "Italy has been eliminated", "col": (0.35, 0.8, 1.0, 1.0), "kind": "info", "t": 0.0 }] |
 | `arsenal.luau` | structure HP: 0 HP drops a level, then destroys at level 1 | pass |  |
 | `arsenal.luau` | Rapid Reload stays off unless unlocked | pass | unlocked=false mult=1.00 |
-| `simsys_naval.luau` | shared land border: launch_boat does not convert to launch_attack | pass | ok=true atk 38->38 |
+| `simsys_naval.luau` | shared land border: launch_boat does not convert to launch_attack | pass | ok=true atk 34->34 |
 | `simsys_naval.luau` | boat can land on a bordered nation's coast (upstream) | pass | boats 1->2 |
 | `simsys_naval.luau` | launch_boat to an overseas coast | pass | dest=186064 foe=2 |
 | `simsys_naval.luau` | a transport is at sea | pass |  |
 | `simsys_naval.luau` | own land / coast rejected | pass |  |
 | `simsys_naval.luau` | player boat cap is MAX_BOATS_PLAYER (10) | pass |  |
 | `simsys_naval.luau` | AI boat cap is 3 | pass |  |
-| `simsys_warships.luau` | build / spawn a warship | pass | ok=true n=2 water=596993 port=true |
-| `simsys_warships.luau` | warships fire / sink / retreat at 75% HP | pass | shots=5 sunk=1 en_hp=200.0 state=1 rival=2 alive=true |
+| `simsys_warships.luau` | build / spawn a warship | pass | ok=true n=1 water=596993 port=true |
+| `simsys_warships.luau` | warships fire / sink / retreat at 75% HP | pass | shots=10 sunk=1 en_hp=150.0 state=1 rival=2 alive=true |
 | `simsys_warships.luau` | order_warship accepts reachable water | pass |  |
-| `simsys_warships.luau` | ordered warship sails toward the target | pass | d0=36.3 d1=28.5 |
-| `simsys_warships.luau` | warship speed respects warship_speed (0.35x) | pass | moved=10.26 cap=21.01 |
+| `simsys_warships.luau` | ordered warship sails toward the target | pass | d0=28.1 d1=25.0 |
+| `simsys_warships.luau` | warship speed respects warship_speed (0.35x) | pass | moved=9.39 cap=21.01 |
 | `simsys_warships.luau` | rails connect stations 15..110 tiles apart (SimStructures._link_nearby) | pass | fac=759018 a=789009 b=788992 |
 | `simsys_warships.luau` | launch_plane is a no-op (no custom cargo/transport planes) | pass |  |
 | `simsys_warships.luau` | atom flight ticks = ceil(arc length x k_lin / 10) (upstream speed) | pass | ft=36 arc=353.8 |
 | `simsys_warships.luau` | warship has max HP | pass |  |
-| `sim_units.luau` | player attack starts (25% HUD share) | pass | ok=true attacks=38 tgt_o=55 |
-| `sim_units.luau` | expansion does not shrink the player (land 18706 -> 23885) | pass |  |
+| `sim_units.luau` | player attack starts (25% HUD share) | pass | ok=true attacks=45 tgt_o=55 |
+| `sim_units.luau` | expansion does not shrink the player (land 17946 -> 18577) | pass |  |
 | `sim_units.luau` | live Rules.conquer_gold still half of a human's gold | pass | 500.0 |
 | `simsys_ai.luau` | AI driver is attached | pass |  |
 | `simsys_ai.luau` | grace constants still 5/3/2 min | pass |  |
-| `simsys_ai.luau` | AI + economy soak 200 ticks, player still in the match | pass | alive 149 -> 138 |
+| `simsys_ai.luau` | AI + economy soak 200 ticks, player still in the match | pass | alive 142 -> 130 |
 | `simsys_ai.luau` | sim_nav: water bodies were computed | pass | nonzero samples=13521 |
 | `growth_rules.luau` | World is the native 2000x1000 grid | pass | 2000x1000 |
 | `growth_rules.luau` | World row 0 is water and the bottom row is land | pass | top=0 bottom=2000 |
@@ -497,7 +498,7 @@ _None this run._
 | `bot_skill.luau` | bot players count as people (kind HUMAN) and build like nations | pass |  |
 | `bot_skill.luau` | which bots are smart is deterministic | pass |  |
 | `bot_skill.luau` | a novice waits twice the Easy grace before attacking a player | pass |  |
-| `bot_skill.luau` | and may attack after it | pass | base=3142 |
+| `bot_skill.luau` | and may attack after it | pass | base=3571 |
 | `bot_skill.luau` | a smart bot waits the Easy grace (no doubling) | pass |  |
 | `sim_bots.luau spawn_shield` | a match with bot players is not solo | pass |  |
 | `sim_bots.luau spawn_shield` | every person gets a spawn shield when play starts | pass |  |

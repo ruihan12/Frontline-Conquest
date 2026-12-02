@@ -8,6 +8,8 @@ extends RefCounted
 class_name SimRails
 
 var g
+const WEB := -1  # the key of the one rail web in game._rail_mst
+var web_builds := 0  # tests / perf: how many times the web was built (GDScript path)
 
 
 func _init(main) -> void:
@@ -154,8 +156,9 @@ func _rail_curve(tile_a: int, tile_b: int) -> Array:
 
 func _rail_neighbors(st) -> Array:
 	if not (st.k in g.RAIL_KINDS) or st.get("bt", 0.0) > 0.0: return []
-	# per-owner cache: one nation building something no longer invalidates everyone's rail web
-	var ver := "%d|%d|%d|%d" % [st.o, g._own_sv.get(st.o, 0), g.allies.size(), g.embargoes.size()]
+	# one web for every owner (stations link across borders, as upstream): only adding or removing a city, port
+	# or factory anywhere (game._rail_sv) changes it
+	var ver := nb_ver(g._rail_sv, g.allies.size(), g.embargoes.size())
 	var ce = g._rail_nb_cache.get(st.tile)
 	if ce != null and ce[0] == ver and g.elapsed - float(ce[1]) < 6.0: return ce[2]
 	if g._rail_calc_left <= 0 and ce != null: return ce[2]  # over this tick's budget: reuse the stale list
@@ -169,18 +172,25 @@ func _rail_warm() -> void:
 	for st in g.structs:
 		if st.k in g.RAIL_KINDS and st.get("bt", 0.0) <= 0.0: _rail_neighbors(st)
 
+## the _rail_nb_cache version of a station's links (also built by _apply_out from what Luau returns)
+static func nb_ver(rail_sv: int, allies_n: int, emb_n: int) -> String:
+	return "%d|%d|%d" % [rail_sv, allies_n, emb_n]
+
 func _rail_neighbors_calc(st) -> Array:
-	var ver := "%d|%d|%d" % [st.o, g._own_sv.get(st.o, 0), int(g.elapsed / 6.0)]
+	# Upstream links stations of any owner (SimStructures._stations_near); this port kept one web per owner until
+	# 2026-12-02 (owner ask "roads should be able to go intercity", "Across borders"), now one web for all.
+	var ver := "%d|%d" % [g._rail_sv, int(g.elapsed / 6.0)]
 	# an unfinished web (route searches ran out of this frame's budget) is kept for the rest of the frame only,
 	# so the next frame carries on, instead of every station rebuilding the whole web again and again
 	var pver := ver + "|f%d" % g._rail_frame
-	var ce = g._rail_mst.get(st.o)
+	var ce = g._rail_mst.get(WEB)
 	if ce == null or (ce[0] != ver and ce[0] != pver):
-		var adj := _build_rail_mst(st.o)
+		var adj := _build_rail_web()
 		if adj.is_empty() and g._rail_pending and ce != null:
 			adj = ce[1]
 		ce = [pver if g._rail_pending else ver, adj]
-		g._rail_mst[st.o] = ce
+		g._rail_mst[WEB] = ce
+		web_builds += 1
 	return ce[1].get(st.tile, [])
 
 func _rail_hops(from, to, max_d: int, adj: Dictionary) -> int:
@@ -202,31 +212,68 @@ func _rail_hops(from, to, max_d: int, adj: Dictionary) -> int:
 # Port of SimStructures._link_nearby (Rules.luau trainStationMin/MaxRange, RAIL_LINK_HOPS):
 # link stations 15..110 full-size tiles apart, nearest first, when they are not already within
 # 4 hops and a 4-neighbour land path shorter than railroadMaxSize exists. No Kruskal MST.
-func _build_rail_mst(o: int) -> Dictionary:
+# Stations of every owner make one web (upstream _stations_near: cities, ports and factories of any owner; a
+# city or port is a station when any factory, anyone's, is in range), so roads cross borders and stay when land or
+# a station changes hands. Pairs are found through a grid of cells wider than the range; the edge list is the
+# same as the plain double loop (i in list order, then j > i ascending), so the links are too.
+func _build_rail_web() -> Dictionary:
 	var W: int = g.W
 	var nodes := []; var facs := []
 	var rmax: float = g.sim_rules.road_max_tiles()
 	var rmin: float = g.sim_rules.road_min_tiles()
 	for c in g.structs:
-		if c.o != o or c.get("bt", 0.0) > 0.0: continue
-		if c.k == 2: facs.append(Vector2(c.tile % W + 0.5, c.tile / W + 0.5))
+		if c.get("bt", 0.0) > 0.0: continue
+		if c.k == 2: facs.append(c.tile)
 		if c.k in g.RAIL_KINDS: nodes.append(c)
 	var adj := {}
 	if facs.is_empty() or nodes.size() < 2: return adj
+	var cs := int(ceil(rmax)) + 1
+	var cols := (W + cs - 1) / cs
+	var fgrid := {}  # cell -> factory tiles
+	for ft in facs:
+		var fk: int = (ft / W / cs) * cols + (ft % W) / cs
+		if not fgrid.has(fk): fgrid[fk] = PackedInt32Array()
+		var fl: PackedInt32Array = fgrid[fk]; fl.append(ft); fgrid[fk] = fl
 	var R2 := rmax * rmax
-	var cov := []
-	for nd in nodes:
-		var p := Vector2(nd.tile % W + 0.5, nd.tile / W + 0.5); var l := []
-		for fi in facs.size():
-			if facs[fi].distance_squared_to(p) <= R2: l.append(fi)
-		if nd.k == 2: l.append(-1)
-		cov.append(l)
+	var cov := PackedByteArray(); cov.resize(nodes.size())
+	var ngrid := {}  # cell -> indices of covered nodes, ascending
+	var ncell := PackedInt32Array(); ncell.resize(nodes.size())
+	for i in nodes.size():
+		var nd = nodes[i]
+		var nx: int = nd.tile % W; var ny: int = nd.tile / W
+		var cx := nx / cs; var cy := ny / cs
+		var p := Vector2(nx + 0.5, ny + 0.5)
+		var any: bool = nd.k == 2
+		if not any:
+			for yy in range(cy - 1, cy + 2):
+				for xx in range(cx - 1, cx + 2):
+					if xx < 0 or yy < 0 or xx >= cols: continue
+					var fl = fgrid.get(yy * cols + xx)
+					if fl == null: continue
+					for ft in fl:
+						if Vector2(ft % W + 0.5, ft / W + 0.5).distance_squared_to(p) <= R2: any = true; break
+					if any: break
+				if any: break
+		cov[i] = 1 if any else 0
+		ncell[i] = cy * cols + cx
+		if any:
+			if not ngrid.has(ncell[i]): ngrid[ncell[i]] = PackedInt32Array()
+			var nl: PackedInt32Array = ngrid[ncell[i]]; nl.append(i); ngrid[ncell[i]] = nl
 	var edges := []
 	for i in nodes.size():
-		if cov[i].is_empty(): continue
+		if cov[i] == 0: continue
 		var pi := Vector2(nodes[i].tile % W + 0.5, nodes[i].tile / W + 0.5)
-		for j in range(i + 1, nodes.size()):
-			if cov[j].is_empty(): continue
+		var cx: int = ncell[i] % cols; var cy: int = ncell[i] / cols
+		var cand := PackedInt32Array()
+		for yy in range(cy - 1, cy + 2):
+			for xx in range(cx - 1, cx + 2):
+				if xx < 0 or yy < 0 or xx >= cols: continue
+				var nl = ngrid.get(yy * cols + xx)
+				if nl == null: continue
+				for j in nl:
+					if j > i: cand.append(j)
+		cand.sort()
+		for j in cand:
 			var pj := Vector2(nodes[j].tile % W + 0.5, nodes[j].tile / W + 0.5)
 			var d: float = pi.distance_to(pj)
 			if d <= rmin or d > rmax: continue
@@ -546,12 +593,10 @@ func _lrun(lu: LuauLink, op: String, a: Array, ex: Array) -> Variant:
 	var trn := _recon_trains()
 	var hdr := PackedFloat64Array([g.sim_atk.tick, g.elapsed, g.allies.size(), g.embargoes.size(), g._rail_bfs_left,
 		g._rail_calc_left, g._rail_frame, 1.0 if g._rail_pending else 0.0, g.PLAYER,
-		1.0 if g.rail_cache.size() < _rc_n else 0.0, 1.0 if g._rail_nb_cache.size() < _nb_n else 0.0])
+		1.0 if g.rail_cache.size() < _rc_n else 0.0, 1.0 if g._rail_nb_cache.size() < _nb_n else 0.0, g._rail_sv])
 	var rf := PackedFloat64Array()
 	for k in SimAttacks.RULE_FIELDS: rf.append(float(g.sim_rules.get(k)))
-	var osv := PackedInt32Array()
-	for o in g._own_sv:
-		osv.append(int(o)); osv.append(int(g._own_sv[o]))
+	var osv := PackedInt32Array()  # was _own_sv (per-owner webs, before 2026-12-02); unused now
 	var rg := LuauLink.rng_args(g)
 	var out = lu.vm.call_fn(LMOD, "call", [op, rg[0], rg[1], hdr.to_byte_array(), rf.to_byte_array(),
 		f.to_byte_array(), gone.to_byte_array(), trn.to_byte_array(), osv.to_byte_array(),
@@ -602,7 +647,7 @@ func _apply_out(out: Dictionary) -> void:
 		var l: Array = []
 		for m in n: l.append(_by_id[nb[q + m]])
 		q += n
-		g._rail_nb_cache[tile] = ["%d|%d|%d|%d" % [o, g._own_sv.get(o, 0), g.allies.size(), g.embargoes.size()], g.elapsed, l]
+		g._rail_nb_cache[tile] = [nb_ver(g._rail_sv, g.allies.size(), g.embargoes.size()), g.elapsed, l]
 	_nb_n = g._rail_nb_cache.size()
 	# trucks / last_spawn
 	var sw: PackedFloat64Array = (out.sw as PackedByteArray).to_float64_array()

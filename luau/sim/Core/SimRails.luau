@@ -4,7 +4,7 @@
 -- RoWorld SimStructures.rail_path / _link_nearby / factories_tick / _spawn_truck / _truck_tick (AGPL-3.0,
 -- lukechatton/roworld).
 --
--- Luau owns the rail caches (geometry per station pair, links per station, the link web per owner) and the trains.
+-- Luau owns the rail caches (geometry per station pair, links per station, the one link web) and the trains.
 -- GDScript keeps mirrors the renderer reads (game.rail_cache, game._rail_nb_cache, game.trains with the same keys in
 -- the same order) and builds them from what each call returns. The structures stay GDScript's (game.structs): every
 -- call gets a snapshot in list order (SNAP f64 each: id, k, tile, o, level, bt, trucks, last_spawn; NaN = no key),
@@ -70,7 +70,7 @@ local S = {
 	rail_n = 0,
 	nb = {} :: { [number]: any }, -- tile -> { ver, elapsed, list }
 	nb_n = 0,
-	mst = {} :: { [number]: any }, -- owner -> { ver, adj (tile -> list) }
+	mst = {} :: { [number]: any }, -- WEB (-1) -> { ver, adj (tile -> list) }: one web for every owner (2026-12-02)
 	trains = {} :: { any },
 	by_tid = {} :: { [number]: any },
 	next_tid = 1,
@@ -91,7 +91,7 @@ local C = {
 	pending = false,
 	player = 1,
 	hq = false, -- hostile() was asked (sim/naval.gd builds its per-tick cache on the first ask)
-	own_sv = {} :: { [number]: number },
+	rail_sv = 0, -- game._rail_sv: bumps when a city, port or factory is added or removed anywhere
 	hp = {} :: { [number]: boolean },
 	structs = {} :: { any }, -- game.structs order
 	at = {} :: { [number]: any }, -- tile -> live record (game.struct_at)
@@ -129,9 +129,8 @@ local function allied(a: number, b: number): boolean
 	return SimState.allied(SimState.cur, a, b)
 end
 
-local function own_sv(o: number): number
-	return C.own_sv[o] or 0
-end
+local WEB = -1 -- sim/rails.gd WEB: the key of the one rail web
+M.web_builds = 0 -- tests / perf
 
 local function trucks_of(r: any): number
 	return r.trucks or 0
@@ -425,8 +424,9 @@ local function rail_neighbors(st: any): { any }
 	if not is_rail_kind(st.k) or st.bt > 0.0 then
 		return {}
 	end
-	-- per-owner cache: one nation building something no longer invalidates everyone's rail web
-	local ver = string.format("%d|%d|%d|%d", st.o, own_sv(st.o), C.allies_n, C.emb_n)
+	-- one web for every owner (stations link across borders, as upstream): only adding or removing a city, port
+	-- or factory anywhere (game._rail_sv) changes it
+	local ver = string.format("%d|%d|%d", C.rail_sv, C.allies_n, C.emb_n)
 	local ce = S.nb[st.tile]
 	if ce ~= nil and ce[1] == ver and C.elapsed - ce[2] < 6.0 then
 		return ce[3]
@@ -489,14 +489,18 @@ end
 -- Port of SimStructures._link_nearby (Rules.luau trainStationMin/MaxRange, RAIL_LINK_HOPS):
 -- link stations 15..110 full-size tiles apart, nearest first, when they are not already within
 -- 4 hops and a 4-neighbour land path shorter than railroadMaxSize exists. No Kruskal MST.
-local function build_rail_mst(o: number): { [number]: { any } }
+-- Stations of every owner make one web (upstream _stations_near: cities, ports and factories of any owner; a
+-- city or port is a station when any factory, anyone's, is in range), so roads cross borders and stay when land or
+-- a station changes hands. Pairs are found through a grid of cells wider than the range; the edge list is the
+-- same as the plain double loop (i in list order, then j > i ascending), so the links are too.
+local function build_rail_web(): { [number]: { any } }
 	local W = C.W
 	local nodes: { any } = {}
 	local facs: { number } = {} -- factory tiles (their centres)
 	local rmax = Rules.road_max_tiles(R)
 	local rmin = Rules.road_min_tiles(R)
 	for _, c in C.structs do
-		if c.o ~= o or c.bt > 0.0 then
+		if c.bt > 0.0 then
 			continue
 		end
 		if c.k == 2 then
@@ -510,24 +514,64 @@ local function build_rail_mst(o: number): { [number]: { any } }
 	if #facs == 0 or #nodes < 2 then
 		return adj
 	end
+	local cs = ceil(rmax) + 1
+	local cols = idiv(W + cs - 1, cs)
+	local fgrid: { [number]: { number } } = {} -- cell -> factory tiles
+	for _, ft in facs do
+		local fk = idiv(idiv(ft, W), cs) * cols + idiv(ft % W, cs)
+		local fl = fgrid[fk]
+		if fl == nil then
+			fl = {}
+			fgrid[fk] = fl
+		end
+		fl[#fl + 1] = ft
+	end
 	local R2 = rmax * rmax
-	local cov: { boolean } = {} -- the coverage list is only ever tested for emptiness
+	local cov: { boolean } = {}
+	local ngrid: { [number]: { number } } = {} -- cell -> indices of covered nodes, ascending
+	local ncell: { number } = {}
 	for i, nd in nodes do
 		local px, py = nd.tile % W, idiv(nd.tile, W)
-		local any = false
-		for _, ft in facs do
-			-- Vector2.distance_squared_to in float
-			local dx = (ft % W) - px
-			local dy = idiv(ft, W) - py
-			if f32(f32(dx * dx) + f32(dy * dy)) <= R2 then
-				any = true
-				break
+		local cx, cy = idiv(px, cs), idiv(py, cs)
+		local any = nd.k == 2
+		if not any then
+			for yy = cy - 1, cy + 1 do
+				for xx = cx - 1, cx + 1 do
+					if xx < 0 or yy < 0 or xx >= cols then
+						continue
+					end
+					local fl = fgrid[yy * cols + xx]
+					if fl == nil then
+						continue
+					end
+					for _, ft in fl do
+						-- Vector2.distance_squared_to in float
+						local dx = (ft % W) - px
+						local dy = idiv(ft, W) - py
+						if f32(f32(dx * dx) + f32(dy * dy)) <= R2 then
+							any = true
+							break
+						end
+					end
+					if any then
+						break
+					end
+				end
+				if any then
+					break
+				end
 			end
 		end
-		if nd.k == 2 then
-			any = true
-		end
 		cov[i] = any
+		ncell[i] = cy * cols + cx
+		if any then
+			local nl = ngrid[ncell[i]]
+			if nl == nil then
+				nl = {}
+				ngrid[ncell[i]] = nl
+			end
+			nl[#nl + 1] = i
+		end
 	end
 	local edges: { [number]: any } = {}
 	local ne = 0
@@ -535,10 +579,26 @@ local function build_rail_mst(o: number): { [number]: { any } }
 		if not cov[i] then
 			continue
 		end
-		for j = i + 1, #nodes do
-			if not cov[j] then
-				continue
+		local cx, cy = ncell[i] % cols, idiv(ncell[i], cols)
+		local cand: { number } = {}
+		for yy = cy - 1, cy + 1 do
+			for xx = cx - 1, cx + 1 do
+				if xx < 0 or yy < 0 or xx >= cols then
+					continue
+				end
+				local nl = ngrid[yy * cols + xx]
+				if nl == nil then
+					continue
+				end
+				for _, j in nl do
+					if j > i then
+						cand[#cand + 1] = j
+					end
+				end
 			end
+		end
+		table.sort(cand)
+		for _, j in cand do
 			local d = tdist(nodes[i].tile, nodes[j].tile)
 			if d <= rmin or d > rmax then
 				continue
@@ -576,18 +636,21 @@ local function adj_empty(adj: { [number]: any }): boolean
 end
 
 rail_neighbors_calc = function(st: any): { any }
-	local ver = string.format("%d|%d|%d", st.o, own_sv(st.o), floor(C.elapsed / 6.0))
+	-- Upstream links stations of any owner (SimStructures._stations_near); this port kept one web per owner until
+	-- 2026-12-02 (owner ask "roads should be able to go intercity", "Across borders"), now one web for all.
+	local ver = string.format("%d|%d", C.rail_sv, floor(C.elapsed / 6.0))
 	-- an unfinished web (route searches ran out of this frame's budget) is kept for the rest of the frame only,
 	-- so the next frame carries on, instead of every station rebuilding the whole web again and again
 	local pver = ver .. string.format("|f%d", C.frame)
-	local ce = S.mst[st.o]
+	local ce = S.mst[WEB]
 	if ce == nil or (ce[1] ~= ver and ce[1] ~= pver) then
-		local adj = build_rail_mst(st.o)
+		local adj = build_rail_web()
 		if adj_empty(adj) and C.pending and ce ~= nil then
 			adj = ce[2]
 		end
 		ce = { if C.pending then pver else ver, adj }
-		S.mst[st.o] = ce
+		S.mst[WEB] = ce
+		M.web_builds += 1
 	end
 	local l = ce[2][st.tile]
 	return if l == nil then {} else l
@@ -848,6 +911,7 @@ local function begin_call(rhi: number, rlo: number, hdr: buffer, rf: buffer, sna
 	C.frame = readf64(hdr, 48)
 	C.pending = readf64(hdr, 56) ~= 0
 	C.player = readf64(hdr, 64)
+	C.rail_sv = readf64(hdr, 88)
 	C.hq = false
 	if readf64(hdr, 72) ~= 0 then -- GDScript emptied game.rail_cache
 		S.rail = {}
@@ -867,10 +931,6 @@ local function begin_call(rhi: number, rlo: number, hdr: buffer, rf: buffer, sna
 	table.clear(C.new_tr)
 	table.clear(C.pays)
 	table.clear(C.wrote)
-	table.clear(C.own_sv)
-	for k = 0, buffer.len(osv) - 8, 8 do
-		C.own_sv[readi32(osv, k)] = readi32(osv, k + 4)
-	end
 	table.clear(C.hp)
 	for k = 0, buffer.len(hpb) - 4, 4 do
 		C.hp[readi32(hpb, k)] = true
@@ -978,9 +1038,9 @@ end
 
 -- One entry for every call from sim/rails.gd: op, the sim rng (two uint32 halves), hdr (f64: tick, elapsed,
 -- allies.size(), embargoes.size(), the route / link budgets left, the rail frame, rail pending, PLAYER, rail
--- cache emptied, link cache emptied), the rules fields (SimAttacks.RULE_FIELDS order), the structure snapshot,
+-- cache emptied, link cache emptied, game._rail_sv), the rules fields (SimAttacks.RULE_FIELDS order), the structure snapshot,
 -- the last fields of structures GDScript dropped since the last call, the trains still in game.trains,
--- _own_sv (i32 pairs), the hostile pairs (i32 a * 65536 + b), then the op's arguments (structure ids / tiles).
+-- an unused i32 buffer (was _own_sv before 2026-12-02), the hostile pairs (i32 a * 65536 + b), then the op's arguments (structure ids / tiles).
 function M.call(op: string, rhi: number, rlo: number, hdr: buffer, rf: buffer, snap: buffer, gone: buffer,
 	trn: buffer, osv: buffer, hpb: buffer, a1: any, a2: any): any
 	begin_call(rhi, rlo, hdr, rf, snap, gone, trn, osv, hpb)

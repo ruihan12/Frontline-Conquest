@@ -527,6 +527,7 @@ var _rail_edges_t := -1.0
 var _rail_edges_sv := -1
 var _rail_nb_cache := {}
 var _own_sv := {}
+var _rail_sv := 0  # bumps when a city, port or factory is added or removed anywhere: the one rail web's version (sim/rails.gd)
 var _rail_calc_left := 40
 var _rail_frame := 0
 var _rail_bfs_left := 40  # route searches allowed per sim tick (A* on a minimap, ~0.25 ms each)
@@ -536,7 +537,7 @@ var _rail_nb_ver := ""
 const FACTORY_RANGE := 110.0  # trainStationMaxRange at k_lin 1 (Rules.ROAD_MAX_TILES)
 # Minimum spanning tree (Manhattan weight) per owner: each structure joins the road network once.
 # An edge is allowed only if both ends sit inside the same factory's range.
-var _rail_mst := {}  # owner -> [ver, {tile: [structs]}]
+var _rail_mst := {}  # SimRails.WEB (-1) -> [ver, {tile: [structs]}]: one web for every owner (2026-12-02)
 var fx_freeze := false
 const WARSHIP_RETALIATE_P := [0.0, 0.15, 0.5]  # SimAIEconomy.luau 112, by difficulty
 const WARSHIP_FLEET_CAP := 10
@@ -1169,7 +1170,7 @@ func land_share(id: int) -> float:
 		return 0.0
 	return SimRules.land_share(int(nations[id].land), land_total)
 
-## Progress toward the WIN_SHARE goal (95%, owner custom; fallout counts toward it): owned tiles / (contestable land minus fallout).
+## Progress toward the WIN_SHARE goal (95%, owner custom): owned tiles / (contestable land minus fallout).
 ## UICtx.luau:1324-1337; the bar rises as fallout spreads because the denominator shrinks.
 func win_share(id: int) -> float:
 	if id <= 0 or id >= nations.size():
@@ -1178,7 +1179,7 @@ func win_share(id: int) -> float:
 
 ## Tile threshold for domination. Sim.luau:1699  bt >= WIN_SHARE * (contestable_count - fallout_count).
 func win_threshold_tiles() -> float:
-	return SimRules.WIN_SHARE * float(land_total) - float(fallout_count)  # CUSTOM: fallout counts toward the share
+	return SimRules.WIN_SHARE * float(land_total - fallout_count)
 
 func dominates(id: int) -> bool:
 	if id <= 0 or id >= nations.size() or not nations[id].alive:

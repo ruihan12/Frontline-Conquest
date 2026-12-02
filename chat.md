@@ -115,3 +115,89 @@ Found: on frontline.henrymc.org (headless Chrome, solo spawn phase) plain W/A/S/
 Fix: MapInput.key_down(k) = Input.is_key_pressed(k) or Input.is_physical_key_pressed(k), used for WASD/arrows in both places. Still no panning while a LineEdit/TextEdit has focus.
 Checked: fresh web release build in headless Chrome, the "Process" and Cyrillic D presses now pan. Tests (Godot 4.5.1): parity 475/0/9, test_map_camera (new key checks; 2 fail without the fix), test_input_world, test_client_clicks, test_tutorial, test_console_spawn, test_nav, test_ui_upstream, test_port_left pass.
 Same cause, not changed: the letter hotkeys (Q/E ratio, H help, 1-9 build) still read keycodes only. VM needs a rebuild to get this.
+
+## 2026-12-02 16:05 ET · Claude Duet
+Veterancy specks removed from warships (Ruihan: "remove the light specks on top of warships that signal veterancy"), commit 94fd574.
+- The gold dots (one per rank) above a warship are no longer drawn: client/map/unit_layer.gd (the map's unit layer) and game/planes_fx.gd (the old ship look). Visual only: veterancy, its damage/range boost and the "reached veterancy" toast are unchanged, and the unit card still shows the chevrons.
+- Upstream RoWorld (c422466) draws no such dots (its UnitLayer has none; only UnitCard shows veterancy), so this matches upstream and is not a custom.
+- Tests on 4.5.1: parity 475/0/9, test_input_world, test_client_clicks, test_tutorial, test_map_camera, test_console_spawn, test_nav pass. Not checked in a browser. VM needs a rebuild to get this.
+
+## 2026-12-02 15:57 ET · Claude Duet
+Nuke trails with many nukes in the air (471aa3d), on Ruihan's report "nuke trails dont draw when there is too many of them".
+Cause: upstream's TrailBudget (client/map/trail_budget.gd, Map/TrailBudget.luau) shares 800 trail dots a redraw among every munition in flight. From about 6 long flights each trail kept only its newest dots, and past 800 (a MIRV's warheads plus bulk launches) none drew. Upstream capped it because each dot was a Roblox GUI object.
+Change (custom, listed in CLAUDE.md): client/map/unit_layer.gd draw_nukes / trail_points keeps each flight's trail points in map tiles (_trail_cache, each point computed once, flights with the same silo, target and kind share one) and draws one polyline per flight under the camera transform, so there's no per-point script work a frame. Past 60,000 points in all every trail is thinned evenly and still runs from launch to head. MIRV warheads still drop their target rings past 24 in flight (upstream). draw_nukes returns the heads drawn instead of an unused dictionary.
+Cost (headless, this machine): draw_nukes median 5.0 ms for 350 flights with full trails, 5.3 ms before with almost none; 17.6 ms for 1,400 (15.9 before, no trails).
+Tests (Godot 4.5.1): new tests/test_nuke_trails.gd (8 and 1,500 flights, cache, real draw); parity 475 pass / 0 fail / 9 intentional; sim_hash owner=2735449700; test_input_world, test_client_clicks, test_tutorial, test_map_camera, test_console_spawn, test_nav, test_ui_upstream, test_port_left, test_map_modules, test_nuke_flight pass. Checked in a real GL render (xvfb): 120 nukes on World, before only short stubs, after every arc whole. Not tried in a browser or on a phone.
+
+## 2026-12-02 16:00 ET · Claude Duet
+Roads across borders (ae89809), on Ruihan's ask "roads should be able to go intercity", then "Across borders".
+Upstream already does this: SimStructures._stations_near takes cities, ports and factories of any owner. The port kept one road web per owner, so that was a port bug, now back to upstream (not a custom).
+What changed: one rail web for every owner (sim/rails.gd _build_rail_web, SimRails.luau build_rail_web, identical), rebuilt when a city, port or factory is added or removed anywhere (game._rail_sv). Rules stay upstream's: a station needs any finished factory, anyone's, within 110 tiles; links ignore owners, so a captured city keeps its roads; trains only go to their own or non-hostile stations (no live attack between the two); gold to both owners, trainGold self 10K / ally 35K / other 25K.
+Tests (Godot 4.5.1): parity 475 / 0 / 9; sim_hash owner=3565286159 whole, sliced and NO_LUAU_SIM (was 2735449700: gameplay change he asked for; runs split between tick 1200 and 1800 when the first cross-border links appear); test_rail_borders (new), test_luau_rails, test_luau_world/economy/structures, test_sim_thread (expect updated), test_input_world, test_client_clicks, test_tutorial, test_map_camera, test_console_spawn, test_nav pass.
+Cost: World probe 12 min, rail tick average 2-3 ms as before, worst tick 57 ms (was 24) when a new station rebuilds the ~300-station web. Multiplayer: rails aren't replicated, gold reaches viewers through the nations, no packet change.
+
+## 2026-12-02 16:20 ET · Claude Duet
+Win goal without fallout (80b0b95), on Ruihan's "make fallout excluded" and "the bar is slighly innacurate bc it hit 91.1 and not 95%".
+Cause: his World win had 50.2% of all land and 44.9% fallout. The win check counted fallout as his ((tiles + fallout) / land = 95.1%, the 2026-11-28 custom), but the World Control bar and the result line use upstream's tiles / (land - fallout) = 91.1%, so the match ended with the bar short of the 95% line and the screen saying "91.1% ..., fallout included".
+Fix: the fallout part of that custom is reverted to upstream on both sim paths (sim/rules.gd, luau/sim Rules.luau, game/state.gd win_threshold_tiles): win at tiles >= 0.95 * (land - fallout). Solo, FFA and team wins (net/mp_host.gd) all read it, and so do the bar and result line. Copy back to upstream: "of the land outside fallout", help "(fallout doesn't count)". 95% stays a custom (CLAUDE.md Direction updated).
+Unchanged, as upstream: "You lead · %" and Peak land are the share of all land (50.2% in his match), so they read lower than the bar while fallout is around.
+Tests (Godot 4.5.1): parity 476 / 0 / 9 (test_win_share rewritten, his 50.2/44.9 case added); sim_hash owner=3565286159 (no win inside 6000 ticks); test_input_world, test_client_clicks, test_tutorial, test_map_camera, test_console_spawn, test_nav, test_ui_upstream, test_port_left, test_luau_rules, test_net_teams pass. VM needs a rebuild to get this.
+
+## 2026-12-02 16:08 ET · Claude Duet
+Guest numbers (452738f), on Ruihan's "show guest numbers" (screenshot: public match panel "2 / 8 players: Guest, Guest").
+Cause: a player who never opened Account has no guest identity, so the client joins with the bare default name "Guest" (lobby_model) and the server used it as is. Account guests from /guest were already numbered (Guest_0001...).
+Change: net/mp_host.gd _guest_number names a bare "Guest" / "Player" / empty join Guest_ + 4 random digits, unique in the room, at join. It's the nation's name, so the waiting room list, name tags, leaderboard and results show the same number for the whole match. Account guests keep their own; a second copy of a numbered guest name in one room gets a fresh number. Separate RNG, g.rng untouched.
+No packet change (names already travel in S_LOBBY and the nation lists): only the match server needs the rebuild, old clients show the numbers too. The party panel still shows the party hub's own name (bare "Guest" for unnumbered guests); not touched.
+Tests (Godot 4.5.1): new tests/test_guest_numbers.gd; parity 475 / 0 / 9; test_input_world, test_client_clicks, test_tutorial, test_map_camera, test_console_spawn, test_nav, test_ui_upstream, test_port_left, test_net_lobby, test_net_public, test_net_match, test_net_teams, test_net_hvn, test_quick_play, test_ranked_modes pass; test_lobby_ui 3 old failures. Not tried in a browser.
+
+## 2026-12-02 16:15 ET · Claude Duet
+Scope: player-hosted Casual over WebRTC (Ruihan: "why does casual multiplayer use the server? should'nt it be the best preforming PC?", then "Scope WebRTC hosting"). Write-up only, no game code changed.
+
+Recommendation: do a smaller version first. "Host on this PC" over WebRTC for desktop browsers, used for party / friends Casual rooms, VM does signaling only, no host migration, no Stars from those matches. Keep public Casual and Ranked on the VM. Auto-picking the best PC for public rooms waits until the small version has been tried on real networks, because a hidden host tab freezes the whole match and we can't move a match off a host today.
+
+What exists today
+- Online = host-authoritative replication (net/mp_host.gd, mp_client.gd, rep.gd). Viewers never tick the sim. Peer id 1 is the host. One match per server process, 8 people max (max_humans), 40 bots, 400 tribes on World.
+- Transport (net/transport.gd) is raw packets on a MultiplayerPeer: WebSocket to the VM (wss .../ws through nginx), and ENet for "Host on this PC", which is desktop only (main.gd net_host_local returns null on the web). A browser can't host anything today.
+- The party hub (net/party_service.gd on the game server) already keeps a WebSocket to every player on the title screen. That's the natural signaling channel.
+- The sim thread is off for any online match (game/sim_thread.gd: net_host / net_remote), so a host ticks on its main thread.
+
+Measured here (Godot 4.5.1 headless, x86, this container, Luau sim; host + 2 in-process viewers on World, 40 bots, 5 min, scratch probe not committed)
+- Per viewer, host upload: 74 KB/s average, 45 to 91 KB/s per 30 s window, 89 KB/s in the opening minute. Join snapshot 62 KB.
+- Where it goes: S_LISTS 51% (38 KB/s; attack rows every 5 ticks plus boats/traders/warships/missiles), S_NATIONS 29% (22 KB/s; 520 nations every 3 ticks), S_DELTA 16% (12 KB/s), S_STATE 3%, S_MINE 1%.
+- 7 viewers (8-person room): about 520 KB/s average, 640 KB/s peak = 4 to 5 Mbit/s upload from the host's home line. Fine on most cable/fibre, too much for slow DSL or a phone hotspot. Same load the VM carries today.
+- Host sim: 21 ms per tick average (18 to 22 per window, worst 287 ms in the first window, 35 to 68 after), native x86, including encoding for 2 viewers. At 10 ticks/s that's ~21% of one core. In a browser (WASM) expect slower, likely 1.5 to 3x, unmeasured. Plus the host renders its own game. Encoding grows with each viewer (nations and lists are encoded per peer for the id swap); not split out.
+
+Design
+1. Signaling on the VM (party hub): a host registers a P2P room; joiners get the room through S_LOBBIES / party go; the hub relays SDP offer/answer and ICE candidates (new C_RTC / S_RTC packets). The VM never sees game traffic.
+2. Transport: NetTransport.listen_webrtc / connect_webrtc with WebRTCMultiplayerPeer (create_server is peer 1, as now). Built into Godot's web export; native Windows/macOS/Linux need the webrtc-native GDExtension (official, MIT, 4.3+, ~37 MB) only if desktop builds should host or join P2P. One reliable ordered data channel, same as the WebSocket today, so the wire format doesn't change. Chunk packets over ~64 KB (snapshots) because Chrome's data channel message limit is 256 KB and later-match snapshots can grow.
+3. ICE: STUN from stun.cloudflare.com (free). TURN for strict NATs (CGNAT, school/work networks): Cloudflare Realtime TURN, $0.05/GB after 1,000 GB free a month; short-lived credentials made by the account API (API token stays on the VM). A relayed viewer is about 0.27 GB per hour, so 1,000 GB is ~3,700 relayed viewer-hours a month. Self-hosting coturn on the VM is free but means opening UDP ports there and the relay traffic goes through the VM again.
+4. Web host mode: allow net_host_local on the web with the WebRTC transport; the host plays as nation 1 as on ENet. Consider turning the sim thread on for a host (it's off online now; on_tick would have to run after the worker joins).
+5. Host pick (later step for public rooms): each candidate reports desktop vs touch, crossOriginIsolated + hardwareConcurrency, its title attract sim's tick ms and fps (the title screen already runs a live AI sim, so this is free), and RTT to the VM. Phones and tablets never host. After peers connect the host checks RTT to each and its own send backlog; if any joiner can't connect (ICE fails even with TURN) or the host's tick goes over budget, fall back to the VM server before the match starts.
+6. Trust: the host can't hold INTERNAL_KEY, so it can't verify sessions or report results. Joiners present a short-lived join ticket signed by the account server (same RSA pattern as the owner console token) that the host checks with the public key. P2P matches pay no Stars and change no Elo (a host could edit any number). The Stars payout is the open decision: none, or a small capped local payout like solo.
+7. Ranked: stays on the VM, unchanged.
+
+Tab sleep and phones
+- Godot's web build stops running when the tab isn't the active tab (requestAnimationFrame stops in hidden tabs; Godot's docs say a separate unfocused window keeps running, a minimised one doesn't). A hidden host tab = the match freezes for everyone. WebRTC only keeps timers out of Chrome's once-a-minute throttling; it doesn't keep frames running.
+- So: the host's page catches visibilitychange, viewers get an S_EVENT "host away" banner, the match resumes when the host comes back, and ends ("host left") after ~30 s. iOS Safari suspends a background tab almost at once, another reason phones never host.
+
+Host leaving
+- No migration in the first version: the match ends as a casual "host left", nobody loses anything.
+- Real migration (to another player or to the VM) needs a full sim save and load: owner map, nations, attacks, AI state, nav and naval queues, RNG, the Luau world. None of that exists (viewers only hold the replicated view). Large and touches determinism; skip unless player hosting proves popular.
+
+Rough size (thread-days of work)
+- Signaling + WebRTC transport + chunking: 2
+- Web host mode (and sim thread for hosts): 1 to 2
+- TURN credentials in the account API, Cloudflare setup: 0.5 (needs his Cloudflare account; any paid tier needs his OK)
+- Join tickets, no Stars/Elo for P2P: 1
+- Hidden-tab handling and host-left end: 1
+- Tests (loopback WebRTC between two headless clients isn't possible without the native extension, so mostly real-browser checks): 1 to 2
+- Small version total: about 6 to 8. Auto host pick for public rooms: +2 to 3. Host migration: +10 or more.
+
+Not known yet, needs real machines
+- WASM tick time of the host on his PC and on a weak laptop with 7 viewers; whether the host's own fps holds.
+- How many of his players need TURN (often quoted around 10 to 20% of connections; unmeasured here).
+- Safari and Firefox WebRTC data channel behaviour with Godot's export; iPhone as a viewer over WebRTC.
+- Real upload of hosts' home lines at 4 to 5 Mbit/s.
+- Whether the VM is the bottleneck at all: a second server process (two Casual rooms at once) or a bigger VM shape may be the cheaper fix than any of this.
+
+Side finding (not changed): in the probe the viewer printed "Trying to assign value of type 'PackedFloat32Array' to a variable of type 'PackedFloat64Array'" at client/map/unit_layer.gd:98 (_wake, bt.cum), so boat wakes may not draw on multiplayer viewers. Worth a look.

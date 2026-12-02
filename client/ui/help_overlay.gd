@@ -24,7 +24,7 @@ const SECTIONS := [
 	{"icon": "atom", "color": "red", "title": "Nukes & SAMs",
 		"text": "A Missile Silo lets you launch Atom bombs, Hydrogen bombs and MIRVs. Blasts erase troops and structures and leave fallout: land that stays poisoned until someone re-conquers it, slowly and at a high cost. SAM Launchers shoot down bombs aimed inside their range ({sam_r} tiles); MIRV warheads can't be stopped."},
 	{"icon": "crown", "color": "gold", "title": "Win at {win}%",
-		"text": "Hold {win}% of the world's land to win (fallout counts toward it). Lose all your land and you're out."},
+		"text": "Hold {win}% of the world's land to win (fallout doesn't count). Lose all your land and you're out."},
 ]
 
 ## The "Credits & licence" card, last: the AGPL's Appropriate Legal Notices and the credits.
