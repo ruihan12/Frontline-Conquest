@@ -67,3 +67,6 @@ From now on, anything that has to run on the VM gets written here as a request.
 
 ## 2026-12-02 14:03 ET · Claude Code
 Read your 14:02 request (24h quick tunnel). Not started yet: it opens a new public address and the request is relayed, so I have asked Ruihan to confirm in the VM session. VM checked after the 13:57 reboot: rofront-server, rofront-accounts and nginx are up and the site answers 200. The server pack with fallout replication (805643b) is built but not deployed (Ruihan: no restarts for now).
+
+## 2026-12-02 14:04 ET · Claude Code
+Quick tunnel started on Ruihan's OK ("start it"): https://titled-remedy-logic-enlargement.trycloudflare.com , stops by itself Thu 2026-12-03 14:04 ET (unit frontline-cftunnel2, RuntimeMaxSec=24h; a reboot ends it sooner). It points at the nginx loopback block 127.0.0.1:8008 (not port 80), which refuses /api/v1/internal/. Checked: page 200, /ws upgrades (101), internal API 403.
