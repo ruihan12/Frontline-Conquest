@@ -37,6 +37,8 @@ var hold_ring: HoldRing
 var busy: BusyChip
 var spectate_pill: GlassPanel
 var _spec_sub: Label
+var _spec_again: Button
+var _spec_leave: Button
 var coach: Coach
 var advisor: UIAdvisor
 var tutorial: Tutorial
@@ -458,16 +460,45 @@ func show_over(win: bool, eliminated: bool, leader: int, earned: int) -> void:
 	var lines: Array = g.star_lines
 	ctx.session.last_award = {"total": earned, "balance": int(g.save.stars), "lines": lines}
 	var kind := "victory" if win else ("eliminated" if eliminated else "defeat")
+	# upstream UIAdvisor.on_game_over: ELIMINATED is solo's ending; online the match ended after we fell, so a
+	# fallen player gets the match's result ("result", MATCH OVER), shown in place of the ELIMINATED screen
+	if eliminated and not win and _online():
+		kind = "result"
 	var killer := int(g.nations[me].get("last_by", 0)) if eliminated else 0
 	var winner := me if win else leader
 	var reason := Defs.OVER_DOMINATION if (winner > 0 and ctx.win_share(winner) >= SimRules.WIN_SHARE - 0.0005) else -1
+	var fell_s := float(g.get("net_elim_s")) if g.get("net_elim_s") != null else -1.0
+	g.spectating = false
 	over.open(kind, winner, killer, {
 		"peak_share": float(st.get("peak", 0.0)) / 100.0,
 		"max_troops": float(st.get("maxtroops", 0.0)),
 		"kills": int(st.get("elims", 0)),
-		"duration_s": float(g.elapsed),
+		"duration_s": fell_s if fell_s >= 0.0 else float(g.elapsed),
 		"match_s": float(g.elapsed),
 	}, reason)
+	over.move_to_front()
+
+
+## A match on a server or a host's PC (upstream UICtx.MODE_MULTI; the port's session reports solo for both).
+func _online() -> bool:
+	return bool(g.net_remote) or g.net_host != null
+
+
+## upstream UIAdvisor.on_elim_timeout, online (main.gd _online_elim_tick): our nation fell while the match
+## goes on. ELIMINATED with Keep watching / Return to title; no Stars yet (the result pays at the end).
+func show_eliminated(killer: int, fell_s: float) -> void:
+	coach.clear()
+	alert.clear()
+	interact.cancel_aim(false)
+	radial.close(false)
+	var st: Dictionary = g.stats
+	ctx.session.last_award = null
+	over.open("eliminated", 0, killer, {
+		"peak_share": float(st.get("peak", 0.0)) / 100.0,
+		"max_troops": float(st.get("maxtroops", 0.0)),
+		"kills": int(st.get("elims", 0)),
+		"duration_s": fell_s,
+	})
 	over.move_to_front()
 
 
@@ -625,6 +656,7 @@ func _build_spectate_pill() -> GlassPanel:
 	v.add_child(_spec_sub)
 	h.add_child(v)
 	var again := UITheme.button("Play again", "PrimaryButton", "play", 44.0)
+	_spec_again = again
 	again.add_theme_font_size_override("font_size", 13)
 	again.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	again.pressed.connect(func() -> void:
@@ -632,6 +664,7 @@ func _build_spectate_pill() -> GlassPanel:
 		g._start_game_ui())
 	h.add_child(again)
 	var b := UITheme.button("Title", "GlassButton", "exit", 44.0)
+	_spec_leave = b
 	b.add_theme_font_size_override("font_size", 13)
 	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	b.pressed.connect(func() -> void:
@@ -670,6 +703,10 @@ func _update_spectate_pill() -> void:
 		spectate_pill.visible = show
 	if not show:
 		return
+	var online := _online()
+	if _spec_again.visible == online:
+		_spec_again.visible = not online
+	_spec_leave.text = "Leave" if online else "Title"
 	var killer := int(g.nations[g.PLAYER].get("last_by", 0)) if g.nations.size() > g.PLAYER else 0
 	_spec_sub.text = ("Conquered by %s · the war goes on without you" % ctx.state.owner_name(killer)) if killer > 0 else "Your nation fell · the war goes on without you"
 	var sp := spectate_pill
@@ -1028,6 +1065,14 @@ func process(dt: float) -> void:
 			bar.reset_rate()
 			on_share_changed()
 			bar.refresh(false)
+			layout()
+	# upstream UIRoot._apply: the bottom bar only while our nation lives (a fallen player watching has no army)
+	if play:
+		var bar_on: bool = g.nations.size() <= g.PLAYER or bool(g.nations[g.PLAYER].get("alive", true))
+		if bar.visible != bar_on:
+			bar.visible = bar_on
+			if bar_on:
+				bar.refresh(false)
 			layout()
 	if g.names != null:
 		g.names.visible = g.state != "menu"

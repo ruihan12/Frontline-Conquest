@@ -95,15 +95,20 @@ static func apply_tiles(main, packet: PackedByteArray) -> int:
 	return n
 
 
-## Nation scalars for the client whose nation is `my`: [{id, troops, gold, alive, bonus_rate, reinf_cd, don_cd, don_gcd}] (bonus_rate: the
+## Nation scalars for the client whose nation is `my`: [{id, troops, gold, alive, bonus_rate, reinf_cd, don_cd, don_gcd, killer}] (bonus_rate: the
 ## averaged trade ship and train gold the gold rate label adds, which only the host's sim counts; reinf_cd: seconds
 ## until Reinforcements are ready again, which the HUD button counts down; don_cd / don_gcd: seconds until the next
-## troop / gold donation, which the radial menu shows).
+## troop / gold donation, which the radial menu shows; killer: a fallen nation's last_by, 0 while alive, added
+## 2026-12-02 for the online ELIMINATED screen; an older peer ignores it / sends none).
 static func encode_nations(main, my := 1, only := -1) -> PackedByteArray:
 	var out := []
 	for id in (range(1, main.nations.size()) if only < 0 else [only]):
 		var nn: Dictionary = main.nations[id]
-		out.append([swap_id(id, my), float(nn.get("troops", 0.0)), float(nn.get("gold", 0.0)), bool(nn.get("alive", true)), float(main.bonus_rate.get(id, 0.0)), float(nn.get("reinf_cd", 0.0)), float(nn.get("don_cd", 0.0)), float(nn.get("don_gcd", 0.0))])
+		var alive := bool(nn.get("alive", true))
+		# a fallen nation's army reads 0, as upstream Sim._eliminate (o_troops = 0); the port's sim keeps the number
+		var troops := float(nn.get("troops", 0.0)) if alive or int(nn.get("land", 0)) > 0 else 0.0
+		out.append([swap_id(id, my), troops, float(nn.get("gold", 0.0)), alive, float(main.bonus_rate.get(id, 0.0)), float(nn.get("reinf_cd", 0.0)), float(nn.get("don_cd", 0.0)), float(nn.get("don_gcd", 0.0)),
+			0 if alive else swap_id(int(nn.get("last_by", 0)), my)])
 	return var_to_bytes(out).compress(FileAccess.COMPRESSION_DEFLATE)
 
 
@@ -125,6 +130,8 @@ static func apply_nations(main, packet: PackedByteArray) -> void:
 			if e.size() > 7:
 				nn["don_cd"] = float(e[6])
 				nn["don_gcd"] = float(e[7])
+			if e.size() > 8 and int(e[8]) > 0:
+				nn["last_by"] = int(e[8])  # who took the last tile (the ELIMINATED screen's "Conquered by")
 
 
 # ---- entity lists (structures, boats, trade ships, warships, missiles) ----
