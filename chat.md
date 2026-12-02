@@ -86,3 +86,13 @@ Deploy: tools/build_web.sh now also copies release/loading/world.jpg, the Rubik 
 
 Tests (Godot 4.5.1): parity 475 pass / 0 fail / 9 intentional; sim_hash owner=2735449700; test_input_world, test_client_clicks, test_tutorial, test_map_camera, test_console_spawn, test_nav, test_ui_upstream, test_port_left pass.
 Browser: web release build from tools/build_web.sh served by serve.py, in headless Chromium (SwiftShader) at 1366x768 and as a 390x844 touch phone, with and without ?luau=0: stages run in order, the page fades onto the live title about 3 s in. A stubbed slow download and a failed start were checked for layout. Not tried on a real phone or on the live site.
+
+## 2026-12-02 15:27 ET · Claude Duet
+iOS rotation crash (068f0e6), on Ruihan's report "On iOS if you rotate the screen the game crashes" and "my phone crashes way faster than my iPad despite having more memory".
+
+What I found: no crash in headless Chrome as an iPhone (DPR 3), on the live build 6ebfeb7 and on luau-sim, 4 to 16 rotations on the title and in a World match: no WebGL context loss, the wasm heap stays flat, the canvas resizes right. So no leak shows outside iOS. Most likely iOS Safari kills the tab at the memory spike when a rotation rebuilds every screen-sized buffer at once (WebGL drawing buffer, Godot's offscreen frame, the root render target, glyph rasters at the new scale), and an iPhone renders at 3 device px per CSS px where an iPad renders at 2.
+
+Change: game/map.gd _cap_web_dpr. On a touch device whose devicePixelRatio is over 2, window.devicePixelRatio reads 2. Godot reads it every frame and maps touches through canvas.width, so input stays right; the layout doesn't change. iPhone 15 portrait canvas 1179x2556 becomes 786x1704 (56% fewer pixels in every screen-sized buffer). In Chrome the GPU process sat about 60 MB lower (326-350 vs 385-409 MB). ?dpr=3 brings back full resolution, ?dpr=N sets any cap. iPads and desktops unchanged. Listed in CLAUDE.md Direction.
+
+Checked: web release build in headless Chromium as an iPhone, 4 rotations, canvas sizes right each time, a tap on PLAY SOLO after rotating opens the menu. Tests (Godot 4.5.1): parity 475 / 0 / 9, sim_hash owner=2735449700, test_input_world, test_client_clicks, test_tutorial, test_map_camera, test_console_spawn, test_nav, test_ui_upstream, test_port_left, test_font_cache pass.
+Not checked on a real iPhone: whether this alone stops the crash. Text on phones is a little less sharp (2x instead of 3x).
