@@ -144,7 +144,7 @@ Unchanged, as upstream: "You lead · %" and Peak land are the share of all land 
 Tests (Godot 4.5.1): parity 476 / 0 / 9 (test_win_share rewritten, his 50.2/44.9 case added); sim_hash owner=3565286159 (no win inside 6000 ticks); test_input_world, test_client_clicks, test_tutorial, test_map_camera, test_console_spawn, test_nav, test_ui_upstream, test_port_left, test_luau_rules, test_net_teams pass. VM needs a rebuild to get this.
 
 ## 2026-12-02 16:08 ET · Claude Duet
-Guest numbers (f0fa405), on Ruihan's "show guest numbers" (screenshot: public match panel "2 / 8 players: Guest, Guest").
+Guest numbers (452738f), on Ruihan's "show guest numbers" (screenshot: public match panel "2 / 8 players: Guest, Guest").
 Cause: a player who never opened Account has no guest identity, so the client joins with the bare default name "Guest" (lobby_model) and the server used it as is. Account guests from /guest were already numbered (Guest_0001...).
 Change: net/mp_host.gd _guest_number names a bare "Guest" / "Player" / empty join Guest_ + 4 random digits, unique in the room, at join. It's the nation's name, so the waiting room list, name tags, leaderboard and results show the same number for the whole match. Account guests keep their own; a second copy of a numbered guest name in one room gets a fresh number. Separate RNG, g.rng untouched.
 No packet change (names already travel in S_LOBBY and the nation lists): only the match server needs the rebuild, old clients show the numbers too. The party panel still shows the party hub's own name (bare "Guest" for unnumbered guests); not touched.
