@@ -150,6 +150,115 @@ Change: net/mp_host.gd _guest_number names a bare "Guest" / "Player" / empty joi
 No packet change (names already travel in S_LOBBY and the nation lists): only the match server needs the rebuild, old clients show the numbers too. The party panel still shows the party hub's own name (bare "Guest" for unnumbered guests); not touched.
 Tests (Godot 4.5.1): new tests/test_guest_numbers.gd; parity 475 / 0 / 9; test_input_world, test_client_clicks, test_tutorial, test_map_camera, test_console_spawn, test_nav, test_ui_upstream, test_port_left, test_net_lobby, test_net_public, test_net_match, test_net_teams, test_net_hvn, test_quick_play, test_ranked_modes pass; test_lobby_ui 3 old failures. Not tried in a browser.
 
+## 2026-12-02 16:15 ET · Claude Duet
+Scope: player-hosted Casual over WebRTC (Ruihan: "why does casual multiplayer use the server? should'nt it be the best preforming PC?", then "Scope WebRTC hosting"). Write-up only, no game code changed.
+
+Recommendation: do a smaller version first. "Host on this PC" over WebRTC for desktop browsers, used for party / friends Casual rooms, VM does signaling only, no host migration, no Stars from those matches. Keep public Casual and Ranked on the VM. Auto-picking the best PC for public rooms waits until the small version has been tried on real networks, because a hidden host tab freezes the whole match and we can't move a match off a host today.
+
+What exists today
+- Online = host-authoritative replication (net/mp_host.gd, mp_client.gd, rep.gd). Viewers never tick the sim. Peer id 1 is the host. One match per server process, 8 people max (max_humans), 40 bots, 400 tribes on World.
+- Transport (net/transport.gd) is raw packets on a MultiplayerPeer: WebSocket to the VM (wss .../ws through nginx), and ENet for "Host on this PC", which is desktop only (main.gd net_host_local returns null on the web). A browser can't host anything today.
+- The party hub (net/party_service.gd on the game server) already keeps a WebSocket to every player on the title screen. That's the natural signaling channel.
+- The sim thread is off for any online match (game/sim_thread.gd: net_host / net_remote), so a host ticks on its main thread.
+
+Measured here (Godot 4.5.1 headless, x86, this container, Luau sim; host + 2 in-process viewers on World, 40 bots, 5 min, scratch probe not committed)
+- Per viewer, host upload: 74 KB/s average, 45 to 91 KB/s per 30 s window, 89 KB/s in the opening minute. Join snapshot 62 KB.
+- Where it goes: S_LISTS 51% (38 KB/s; attack rows every 5 ticks plus boats/traders/warships/missiles), S_NATIONS 29% (22 KB/s; 520 nations every 3 ticks), S_DELTA 16% (12 KB/s), S_STATE 3%, S_MINE 1%.
+- 7 viewers (8-person room): about 520 KB/s average, 640 KB/s peak = 4 to 5 Mbit/s upload from the host's home line. Fine on most cable/fibre, too much for slow DSL or a phone hotspot. Same load the VM carries today.
+- Host sim: 21 ms per tick average (18 to 22 per window, worst 287 ms in the first window, 35 to 68 after), native x86, including encoding for 2 viewers. At 10 ticks/s that's ~21% of one core. In a browser (WASM) expect slower, likely 1.5 to 3x, unmeasured. Plus the host renders its own game. Encoding grows with each viewer (nations and lists are encoded per peer for the id swap); not split out.
+
+Design
+1. Signaling on the VM (party hub): a host registers a P2P room; joiners get the room through S_LOBBIES / party go; the hub relays SDP offer/answer and ICE candidates (new C_RTC / S_RTC packets). The VM never sees game traffic.
+2. Transport: NetTransport.listen_webrtc / connect_webrtc with WebRTCMultiplayerPeer (create_server is peer 1, as now). Built into Godot's web export; native Windows/macOS/Linux need the webrtc-native GDExtension (official, MIT, 4.3+, ~37 MB) only if desktop builds should host or join P2P. One reliable ordered data channel, same as the WebSocket today, so the wire format doesn't change. Chunk packets over ~64 KB (snapshots) because Chrome's data channel message limit is 256 KB and later-match snapshots can grow.
+3. ICE: STUN from stun.cloudflare.com (free). TURN for strict NATs (CGNAT, school/work networks): Cloudflare Realtime TURN, $0.05/GB after 1,000 GB free a month; short-lived credentials made by the account API (API token stays on the VM). A relayed viewer is about 0.27 GB per hour, so 1,000 GB is ~3,700 relayed viewer-hours a month. Self-hosting coturn on the VM is free but means opening UDP ports there and the relay traffic goes through the VM again.
+4. Web host mode: allow net_host_local on the web with the WebRTC transport; the host plays as nation 1 as on ENet. Consider turning the sim thread on for a host (it's off online now; on_tick would have to run after the worker joins).
+5. Host pick (later step for public rooms): each candidate reports desktop vs touch, crossOriginIsolated + hardwareConcurrency, its title attract sim's tick ms and fps (the title screen already runs a live AI sim, so this is free), and RTT to the VM. Phones and tablets never host. After peers connect the host checks RTT to each and its own send backlog; if any joiner can't connect (ICE fails even with TURN) or the host's tick goes over budget, fall back to the VM server before the match starts.
+6. Trust: the host can't hold INTERNAL_KEY, so it can't verify sessions or report results. Joiners present a short-lived join ticket signed by the account server (same RSA pattern as the owner console token) that the host checks with the public key. P2P matches pay no Stars and change no Elo (a host could edit any number). The Stars payout is the open decision: none, or a small capped local payout like solo.
+7. Ranked: stays on the VM, unchanged.
+
+Tab sleep and phones
+- Godot's web build stops running when the tab isn't the active tab (requestAnimationFrame stops in hidden tabs; Godot's docs say a separate unfocused window keeps running, a minimised one doesn't). A hidden host tab = the match freezes for everyone. WebRTC only keeps timers out of Chrome's once-a-minute throttling; it doesn't keep frames running.
+- So: the host's page catches visibilitychange, viewers get an S_EVENT "host away" banner, the match resumes when the host comes back, and ends ("host left") after ~30 s. iOS Safari suspends a background tab almost at once, another reason phones never host.
+
+Host leaving
+- No migration in the first version: the match ends as a casual "host left", nobody loses anything.
+- Real migration (to another player or to the VM) needs a full sim save and load: owner map, nations, attacks, AI state, nav and naval queues, RNG, the Luau world. None of that exists (viewers only hold the replicated view). Large and touches determinism; skip unless player hosting proves popular.
+
+Rough size (thread-days of work)
+- Signaling + WebRTC transport + chunking: 2
+- Web host mode (and sim thread for hosts): 1 to 2
+- TURN credentials in the account API, Cloudflare setup: 0.5 (needs his Cloudflare account; any paid tier needs his OK)
+- Join tickets, no Stars/Elo for P2P: 1
+- Hidden-tab handling and host-left end: 1
+- Tests (loopback WebRTC between two headless clients isn't possible without the native extension, so mostly real-browser checks): 1 to 2
+- Small version total: about 6 to 8. Auto host pick for public rooms: +2 to 3. Host migration: +10 or more.
+
+Not known yet, needs real machines
+- WASM tick time of the host on his PC and on a weak laptop with 7 viewers; whether the host's own fps holds.
+- How many of his players need TURN (often quoted around 10 to 20% of connections; unmeasured here).
+- Safari and Firefox WebRTC data channel behaviour with Godot's export; iPhone as a viewer over WebRTC.
+- Real upload of hosts' home lines at 4 to 5 Mbit/s.
+- Whether the VM is the bottleneck at all: a second server process (two Casual rooms at once) or a bigger VM shape may be the cheaper fix than any of this.
+
+Side finding (not changed): in the probe the viewer printed "Trying to assign value of type 'PackedFloat32Array' to a variable of type 'PackedFloat64Array'" at client/map/unit_layer.gd:98 (_wake, bt.cum), so boat wakes may not draw on multiplayer viewers. Worth a look.
+
+## 2026-12-02 16:45 ET · Claude Duet
+Ruihan: "multiplayer death screens don't exist". Done in 3b4f3ee (merged as cb0241d).
+- Cause: online, the viewer never ran main.gd's end check (that only runs where the sim runs), and the match only ends for everyone at S_END, so a fallen player sat on the map with the HUD at 0%. The screenshot's "Guest 0.0%, 1.03K / 0" was a dead nation: 0 tiles (max 0); the port's sim keeps a fallen nation's troops, upstream Sim._eliminate zeroes them.
+- Fix, as upstream UIAdvisor.on_owner_eliminated / on_elim_timeout: 0.8 s after the host marks your nation dead, ELIMINATED ("Conquered by X at m:ss.", Keep watching, Return to title, no PLAY AGAIN, no Stars yet). The bottom bar hides while dead, the spectate pill says Leave and has no Play again online. At S_END a fallen player's screen becomes the result in place (MATCH OVER; a team win is still VICTORY). Works for the player on a host's PC too. Viewers now track their own peak land and max troops for the result (they were never counted).
+- Wire: S_NATIONS entries get a 9th field (killer, swapped ids, 0 while alive) and a fallen nation's troops go out as 0. Backward compatible both ways, but update server and client together to get "Conquered by" (an old server gives "Your last territory fell at m:ss.").
+- Tests (4.5.1): new test_net_elim pass; parity 476/0/9; sim_hash 3565286159 unchanged; test_input_world, test_client_clicks, test_tutorial, test_map_camera, test_console_spawn, test_nav, test_ui_upstream, test_port_left, test_net_rep, test_net_match, test_net_public, test_net_teams, test_net_hvn, test_net_lobby, test_quick_play, test_ranked_modes, test_team_ui, test_team_end_copy, test_gold_rate, test_guest_numbers pass; test_lobby_ui 3 old failures.
+- Not browser-tested.
+## 2026-12-02 16:17 ET · Claude Duet
+Boats to a land neighbour's island (Ruihan: "sometimes the same-country-island-send-transport thing works sometime it doesn't", "not own islands", case 1: an island of a country he borders by land). Fixed in 11c4175 (merged as 0587004).
+Cause: the 2026-11-29 custom (ui_rules.gd _primary) offers the boat only when region_touches_me(tile) == 0. That flood fill gives up after 3000 tiles and returns -1, and -1 kept the land attack. So an island where the neighbour holds more than 3000 tiles always got a land attack along the frontier; small islands worked. Seeded World probe (seed 5516, 2500 ticks, the player handed each neighbour's land): Peru's 3,332-tile and Saudi Arabia's 3,293-tile islands went to land attack, every smaller one got the boat.
+Fix (client only, no sim change): RWBorders.nation_region_touches_me (client/borders.gd) answers the same question without the 3000 cap: a best-first search from the tile toward their nearest frontier tile, a step in turn with a breadth-first one from all their tiles along our frontier, 200k-step budget, answers kept 0.5 s for every tile reached. Probe: same answer as the old check wherever the old one answered (174 tiles), worst 5 ms on their mainland and 10 ms on a 4,194-tile island (native). Betray-and-attack on the ally card uses it too. Upstream c422466 never boats to a land neighbour (the custom ports his newer Roblox fix), so there is nothing upstream to match beyond that.
+Not changed (same as upstream SimAttacks.start_attack): a boat that lands on a country attacking us spends its troops cancelling that attack first, so against a neighbour pushing on us the landing can vanish. Say if you want that changed.
+Tests (Godot 4.5.1, on 0587004): test_boat_island (new 21k-tile island case; fails without the fix), parity 476 / 0 / 9, sim_hash owner=3565286159, test_input_world, test_client_clicks, test_tutorial, test_map_camera, test_console_spawn, test_nav, test_ui_upstream, test_port_left pass. Not tried in a browser.
+
+
+## 2026-12-02 16:17 ET · Claude Duet
+Capture labels (bfe20c9), on Ruihan's "multiplayers, capture letters stay / and it should be called captured" (screenshot: dozens of green "Capture" labels over his land in an online match).
+Cause: an online viewer never runs _tick_fx (only the host's sim does), but the viewer's own _set_owner, fed by S_DELTA, still adds a float each time it takes a structure. Nothing aged those floats, so they stayed for the whole match (up to the 24-float cap). The text was "Captured <structure>!" drawn in a 60 px box, which trimmed it to "Capture" (solo too).
+Fix: main.gd ages a viewer's floats with the new rails.gd _tick_floats (same 1.4 s fade, same clock); the float now reads "Captured"; float text draws in a 120 px box on the same centre, so the other floats ("+12K", "Lv2!") look the same. Upstream has no capture float, so this is listed in CLAUDE.md Direction.
+No packet change, client only: the web build needs the rebuild, the match server doesn't.
+From the code, not tested or changed: a viewer likely gets the capture toast and ka-ching twice (its own _set_owner plus the host's note and sound), so the toast would show x2.
+Tests (Godot 4.5.1): test_net_rep (new viewer float case; fails without the fix); parity 476 / 0 / 9; test_input_world, test_client_clicks, test_tutorial, test_map_camera, test_console_spawn, test_nav, test_net_match, test_net_teams pass. Not tried in a browser.
+
+## 2026-12-02 16:25 ET · Claude Duet
+Bulk nukes online, on Ruihan's report ("launch multiple mukes (e.g. 41) doesn't work on multiplayer"), commit deb8e49.
+Cause: the match server's apply_intent (net/mp_host.gd) clamped every intent's amount to 10, while the bulk ring offers up to UIRules.MAX_BULK (50). So a 41-bomb launch sent 10 online (solo was fine). Bulk structure upgrades were capped at 10 the same way.
+Fix: MAX_AMOUNT = 50 in net/mp_host.gd. Each bomb still goes through try_build (gold, loaded silo), and the 0.2 s spacing is the same queue as solo (net/intents.gd). Server-only, no packet change: the VM's match server needs the rebuild and restart; the web build doesn't.
+Tests (Godot 4.5.1): new tests/test_net_bulk_nuke.gd (a viewer's 41 launch: 41 missiles, 41 paid, 80 ticks; 60 asks for 50; fails with the old cap, 10 of 41); parity 476 / 0 / 9; test_input_world, test_client_clicks, test_tutorial, test_map_camera, test_console_spawn, test_nav, test_net_match pass. Not tried on the live server.
+
+## 2026-12-02 16:22 ET · Claude Duet
+Boat wakes fixed in 089722a (Ruihan: "Fix boat wakes"). The WebRTC scope entry's side finding (unit_layer.gd:98) was real and wider than viewers: 471aa3d (nuke trails) changed client/map/unit_layer.gd's ship route type to PackedFloat64Array in _wake and _draw_boat_pos, but every route's cum is a PackedFloat32Array (sim/naval.gd, sim/warships.gd, game/economy.gd, game/shop.gd) and stays that type through NetRep. The typed assignment errored every frame a transport was out: no wake for viewers, and in single-player the transport itself didn't draw; either way the rest of the unit layer's frame (trains, trade ships, warships, munitions) was cut off.
+Fix: back to PackedFloat32Array. The wake's line is now UnitLayer.wake_line() and draw() returns the number of wakes it laid out. tests/test_boat_wakes.gd: single-player, then the transport sent through NetRep (full record and light record) to a viewer; wake from launch to ship and a full draw each time, 16/16.
+Tests on 4.5.1 after merging the latest luau-sim: parity 476/0/9, test_input_world, test_client_clicks, test_tutorial, test_map_camera, test_console_spawn, test_nav, test_nuke_trails pass.
+Live site: still needs a VM rebuild (web + server .pck) to get this.
+
+## 2026-12-02 16:35 ET · Claude Duet
+Fallout in multiplayer (6f4bbf7), on Ruihan's "where da fallout? (multiplayer)" with two World screenshots (Korea nuked, fires but no fallout ground, hover "Unclaimed · Plains").
+Cause: the live server and site predate 805643b (S_FALLOUT = 19, the VM Claude Code commit from 11:40 ET). Before it only the fallout count reached viewers, never the tiles, so viewers drew no fallout and hovered it as plain land. Claude Code's 14:03 note: that pack is built on the VM but not deployed.
+Checked on current luau-sim: a real nuke on the host (Luau sim and NO_LUAU_SIM) puts the same fallout tiles on both viewers, unowned, with the same count (win goal), so the map layer, the "Fallout zone" hover and "Expand into fallout" work there.
+Fix added: a full snapshot (join, resume) first drops the viewer's own fallout (net/rep.gd clear_fallout, net/mp_client.gd), since snapshot_fallout lists only set tiles and a resumed viewer kept tiles the host had cleared. test_net_match: the hand-set fallout tile now sits 12+ tiles from any owner (a bot capturing it failed the check about half the runs), plus a real-nuke check and a resume check. Client-only, no wire change.
+VM: rebuild and deploy server and web together (S_FALLOUT is new in both; an old client ignores it, an old server never sends it). Ruihan said no restarts for now, so his call when.
+Tests (Godot 4.5.1): parity 476 / 0 / 9; test_net_match (Luau and NO_LUAU_SIM), test_net_elim, test_net_rep, test_input_world, test_client_clicks, test_tutorial, test_map_camera, test_console_spawn, test_nav, test_net_lobby, test_net_teams, test_fallout_reach pass.
+
+## 2026-12-02 16:23 ET · Claude Duet
+Upgrades for defense posts, artillery, airfields and railguns, level cap 9999 (75eaafb), on Ruihan's "also add to customs: Defense post upgrading / railgun upgrading / airfield upgrading / Artillery upgrading / Level cap should be 9999".
+How: the four kinds join SimRules.UPGRADABLE_K (Rules.luau too), so a build click on your own one upgrades it at the next build price, like city/port/factory/SAM/silo (bulk ring included).
+What a level gives: every structure one more full HP bar (upstream's rule); airfield and railgun one more loaded shot per level, the new one reloading (like SAM/silo); artillery fires every (level-1 gap / level) ticks, rounded up (Lv9999 = a shell a tick); defense post protection radius grows on the SAM range curve, 30 x (150 - 480 / (level + 5)) / 70 tiles (Lv2 34.9, Lv5 43.7, max 64.3), range rings follow it.
+Cap: LEVEL_CAP 9999 for upgrades, console spawn and city levels ("Already at the top level (9999)"). Port trade-ship and factory train rolls go one by one up to 1000 levels, then the rest in one draw with the same chance, so a Lv9999 structure costs what a Lv1000 one did (100 ticks with Lv9999 port, factory, artillery, post, railgun: 1.4 s).
+Bots still upgrade upstream's kinds only, so the seeded match doesn't move: sim_hash owner=3565286159 (the roads change's hash) on both paths.
+Tests (Godot 4.5.1, rebased on 75070b4): new test_upgrade_customs (same UPG_HASH with and without Luau), parity 476 / 0 / 9, test_luau_rules, test_luau_rails; before the rebase also test_input_world, test_client_clicks, test_tutorial, test_map_camera, test_console_spawn, test_nav, test_ui_upstream, test_port_left, test_luau_structures/arsenal/attacks/naval. Not tried in a browser; the match server needs the new build for online.
+
+## 2026-12-02 16:24 ET · Claude Duet
+Capture note and sound, server only (4a424b3), on Ruihan's "Server only" (asked: should the server be the only one that plays the capture message and sound?).
+Confirmed first in a host + two viewers run: when Alice took Bob's Defense Post, Alice got "Captured Defense Post from Bob!" twice and ka-ching twice, Bob got "Alice captured your Defense Post!" twice. Cause: the viewer's own _set_owner (replaying S_DELTA) ran the same notes and sound the host already sends with notify_to / sfx_to.
+Fix: game/map.gd _set_owner skips the capture notes and ka-ching when net_remote; the viewer keeps its "Captured" float. Host side and solo unchanged. Client only, no packet change: the web build needs the rebuild, the match server doesn't.
+Tests (Godot 4.5.1): new tests/test_net_capture.gd (fails without the fix: notes x2); parity 476 / 0 / 9; test_input_world, test_client_clicks, test_tutorial, test_map_camera, test_console_spawn, test_nav, test_net_rep, test_net_match, test_net_teams, test_net_elim pass. Not tried in a browser.
+
 ## 2026-12-02 16:26 ET · Claude Duet
 Donation notifications (22b2199), on Ruihan's "gold donos dont show up as notifications".
 Cause: game/diplomacy.gd donate / donate_gold only ever told the sender ("Donated ..."); the receiver got nothing, for troops and gold alike. Upstream c422466 Sim.donate tells the receiver "<name> sent you N troops" (MSG_GOOD) and gives the sender only the green float. Also: the gold lines used fmt_troops, so they showed a tenth of the gold (10,000 read as 1.00K), and a Gold tap under 4,000 gold did nothing at all (the sim's 1,000 floor while the ring said ok from 4 gold).

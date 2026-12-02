@@ -53,6 +53,25 @@ func _init() -> void:
 	_ok(cm.boats.size() == hm.boats.size() and cm.warships.size() == hm.warships.size() and cm.missiles.size() == hm.missiles.size(), "boats/warships/missiles counts match")
 	NetRep.apply_lists(cm, NetRep.encode_lists(hm, 3))
 	_ok(int(cm.struct_at[7 * cm.W + 7].o) == 2, "id 2 unchanged by swap(1,3)")
+	# a viewer that takes a structure shows a "Captured" float, and its frame loop fades it out (it never runs
+	# _tick_fx: those floats stayed on the map for the whole match, owner report 2026-12-02)
+	var ct: int = 7 * hm.W + 7
+	hm.net_dirty = PackedInt32Array()
+	hm._set_owner(ct, 1)
+	cm.floats.clear()
+	NetRep.apply_tiles(cm, NetRep.encode_changes(hm, 1))
+	var capf: Array = cm.floats.filter(func(f): return str(f.text) == "Captured")
+	_ok(capf.size() == 1, "viewer's capture float reads \"Captured\"")
+	var was_remote: bool = cm.net_remote
+	var was_state: String = cm.state
+	cm.net_remote = true
+	cm.state = "play"
+	var t0 := Time.get_ticks_msec()
+	while not cm.floats.is_empty() and Time.get_ticks_msec() - t0 < 6000:
+		await process_frame
+	_ok(cm.floats.is_empty(), "viewer's capture float fades (%d ms)" % (Time.get_ticks_msec() - t0))
+	cm.net_remote = was_remote
+	cm.state = was_state
 	# Render samples lag one packet and leave the incoming gameplay values intact.
 	var motion := Motion.new()
 	var original_boats: Array = hm.boats
