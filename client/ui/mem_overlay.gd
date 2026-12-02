@@ -51,7 +51,9 @@ func line() -> String:
 	var nodes := int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT))
 	var tick: int = int(g.sim_atk.tick) if g.sim_atk != null else 0
 	var gv: String = (" " + g.gov.label()) if g.gov != null else ""
-	return "mem %s/%s MB (peak) tex %s vid %s obj %d nodes %d t%d:%02d%s" % [_mb(used), _mb(peak), _mb(tex), _mb(vid), objs, nodes, tick / 600, (tick / 10) % 60, gv]
+	var fp: Dictionary = g._fp
+	var fr := " fps %d proc %.1fms sim %.1f paint %.1f draw %.1f" % [Engine.get_frames_per_second(), float(fp.get("process", 0)) / 1000.0, float(fp.get("sim", 0)) / 1000.0, float(fp.get("paint", 0)) / 1000.0, float(fp.get("draw", 0)) / 1000.0]
+	return "mem %s/%s MB (peak) tex %s vid %s obj %d nodes %d t%d:%02d%s%s" % [_mb(used), _mb(peak), _mb(tex), _mb(vid), objs, nodes, tick / 600, (tick / 10) % 60, gv, fr]
 
 func _refresh() -> void:
 	var cur := line()

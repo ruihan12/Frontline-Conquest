@@ -44,6 +44,7 @@ func _run():
 			var d: int = ts[k + 1] - ts[k]
 			acc[keys[k]] += d; worst[keys[k]] = maxi(worst[keys[k]], d)
 		tot_worst = maxi(tot_worst, ts[-1] - ts[0])
+		if ts[-1] - ts[0] > 150000: print("  SLOW tick %d: %.0f ms (atk %.0f ai %.0f rest %.0f)" % [i, (ts[-1] - ts[0]) / 1000.0, (ts[1] - ts[0]) / 1000.0, (ts[2] - ts[1]) / 1000.0, (ts[3] - ts[2]) / 1000.0])
 		grand += ts[-1] - ts[0]
 		if (i + 1) % blk == 0:
 			var s := "t=%dmin ms/tick:" % ((i + 1) / 600)
