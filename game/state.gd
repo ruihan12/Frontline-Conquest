@@ -589,6 +589,7 @@ var embargoes := {}    # "a:b" -> expiry (elapsed)
 var embargo_all := false
 const DONATE_CD := 50.0  # port custom: game seconds (at 1x) between one person's troop (or gold) donations. Same length as
 # the old 10 "visual" seconds, which counted down at SPEED_BASE x game time while the notes showed 10 s.
+const GOLD_DONATE_MIN := 1000.0  # port-only gold donation: the smallest gift (a quarter of 4,000 gold); the radial greys it out below
 var diplo_panel: Panel
 ## Seconds until `o` may donate troops (gold=false) or gold again; nations[o].don_cd / don_gcd (replicated in S_NATIONS).
 func donate_cd(o: int, gold := false) -> float:

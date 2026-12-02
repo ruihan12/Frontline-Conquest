@@ -272,6 +272,13 @@ Known limit: owned items are still written by the client (crates roll client sid
 VM: rebuild the game server and client together, and restart the account service so verify-session sends cosmetics (back up configs first, tell players). Until the account service restarts, accounts fall back to what their client sends.
 Tests (Godot 4.5.1): parity 476/0/9, test_input_world, test_client_clicks, test_tutorial, test_map_camera, test_console_spawn, test_nav, test_mp_skins (new), test_name_flags, test_gpu_map, test_net_match, test_net_rep, test_net_teams, test_ranked_modes, test_crates, test_sim_thread pass; account service pytest passes (new verify test).
 
+## 2026-12-02 16:26 ET · Claude Duet
+Donation notifications (22b2199), on Ruihan's "gold donos dont show up as notifications".
+Cause: game/diplomacy.gd donate / donate_gold only ever told the sender ("Donated ..."); the receiver got nothing, for troops and gold alike. Upstream c422466 Sim.donate tells the receiver "<name> sent you N troops" (MSG_GOOD) and gives the sender only the green float. Also: the gold lines used fmt_troops, so they showed a tenth of the gold (10,000 read as 1.00K), and a Gold tap under 4,000 gold did nothing at all (the sim's 1,000 floor while the ring said ok from 4 gold).
+Fix: receiver lines "<name> sent you N troops" (upstream wording) and "<name> sent you N gold" (gold gifts are port-only, same wording), sent with notify_to, so in a hosted match the host sends them to that person's client as an S_EVENT note. Gold amounts via fmt_num. Gold ring item greyed out ("No gold to spare") under 4,000 gold, and a gift under the floor now says "Not enough gold to donate (4.0K needed)". Troop floor 100 -> upstream's 1 (small gifts were dropped silently after the float said sent). Sender lines kept as they were.
+No packet change. The match server must be rebuilt for multiplayer receivers to get the line; old clients show it as soon as the server has it.
+Tests (Godot 4.5.1): new tests/test_donate_notes.gd (solo and two clients over the pipe; Luau and NO_LUAU_SIM) 0 fail; parity 476 / 0 / 9; sim_hash owner=3565286159; test_input_world, test_client_clicks, test_tutorial, test_map_camera, test_console_spawn, test_nav, test_ui_upstream, test_port_left pass. Not checked in a browser.
+
 ## 2026-12-02 16:55 ET · Claude Duet
 Ruihan: "when you spam armies sometimes it say troops not availiable then gives you troops (spam refunds ig)". Fixed in 3b4acf6 (merged as 9184811).
 - Not a real refund: the server spends each order once and gives nothing back beyond upstream (an attack that can't start returns its troops at once, as upstream). Solo was never affected.
