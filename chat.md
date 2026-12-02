@@ -389,3 +389,10 @@ Tests (Godot 4.5.1, after merging luau-sim 7b5988e): new tests/test_team_allies.
 
 ## 2026-12-02 16:56 ET · Claude Duet
 Ruihan answered "Keep it": upstream's team rule "A teammate's building is too close" (atom / hydrogen with a teammate's structure in the outer radius) stays. No change.
+
+## 2026-12-02 17:40 ET · Claude Duet
+Ally SAMs / warships online (76a1579), on Ruihan's "warships can hit ally transports / ally SAMs can shoot down ally missles" and "ally SAMs don't have animations".
+Targeting: the server already skips allies and teammates like upstream c422466 (warship find_target / target_valid, SAM candidates; checked on the Luau and GDScript paths with an alliance, Duos and Humans Vs Nations). The likely cause was online alliances running out after 5 min with no renew card and the AI answering for people, which 30aa27b already fixed. No targeting change.
+Animations: upstream sends SAM_LAUNCH and the intercept BOOM to every client. The host sent SAM shots to nobody and the burst only to the SAM's and the bomb's owners. Now net/rep.gd "samshots" ({o, from, to = intercept point, t0, t1, hit}) goes to every viewer; the unit layer draws the SAM missile and each viewer plays the burst once per hit. The "sam" event now only plays the two owners' sound.
+New list in S_LISTS: an old client errors on it, so the match server and the web build must be rebuilt together.
+Tests (Godot 4.5.1): new tests/test_sam_viewer.gd (A nukes B next to B's SAM, C is B's ally and only watches; Luau and NO_LUAU_SIM) 0 fail, fails on the old code; parity 476 / 0 / 9; sim_hash owner=3565286159; test_input_world, test_client_clicks, test_tutorial, test_map_camera, test_console_spawn, test_nav, test_net_rep, test_strike_viewer, test_net_renew, test_net_match, test_net_teams, test_team_allies, test_luau_arsenal pass. Not tried in a browser.
