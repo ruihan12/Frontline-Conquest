@@ -436,6 +436,7 @@ func _process_inner(dt: float) -> void:
 		# a viewer never runs _tick_fx (the host's sim owns it), but its "Captured" floats are its own: age them
 		# on the same animation clock (sim_speed is the host's 1x here, set_speed_x)
 		_tick_floats((0.0 if sim_paused else rdt) * sim_speed / SPEED_BASE)
+		_tick_beams((0.0 if sim_paused else rdt) * sim_speed / SPEED_BASE)  # railgun flashes (net/rep.gd adds them)
 	if (net_remote or net_host != null) and client != null:
 		_online_elim_tick(rdt)
 	dt = rdt

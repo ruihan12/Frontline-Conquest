@@ -134,13 +134,17 @@ func _draw_port_munitions(z: float) -> void:
 		overlay.draw_line(q0, q1, Color(1, 1, 1, 0.35), 1.4, true)
 		overlay.draw_circle(q1, 2.6, Color(0.75, 0.95, 1.0))
 
+## Ages the railgun flashes (0.6 s each). Online viewers call it too (main.gd): they never run _tick_meta.
+func _tick_beams(adt: float) -> void:
+	for bm in beams.duplicate():
+		bm.t += adt
+		if bm.t > 0.6: beams.erase(bm)
+
 func _tick_meta(dt: float, adt := -1.0) -> void:
 	if adt < 0.0: adt = dt
 	_tick_air(adt)
 	rail_cd = maxf(0.0, rail_cd - dt)
-	for bm in beams.duplicate():
-		bm.t += adt
-		if bm.t > 0.6: beams.erase(bm)
+	_tick_beams(adt)
 
 	var pl = nations[PLAYER]
 	stats.peak = maxf(stats.peak, 100.0 * pl.land / maxf(1, land_total))
