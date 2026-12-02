@@ -10,7 +10,7 @@
 #   S_STATE    var dict {tick, elapsed, state, deploy_t, peace, shields:{id:until}, tiles?}
 #   S_EVENT    var dict {text, kind}                        S_END    var dict {winner, ranks:[[id,land,alive],...]}
 # Client to server:
-#   C_JOIN     var dict {name, flag, token, party, mode, ranked, build, unlocked}                        C_INTENT var dict (validated here, applied as the sender's nation)
+#   C_JOIN     var dict {name, flag, token, party, mode, ranked, build, unlocked}                        C_INTENT var dict (validated here, applied as the sender's nation; optional int seq, echoed as S_MINE's ack)
 class_name MPHost
 extends RefCounted
 
@@ -548,7 +548,7 @@ func on_tick() -> void:
 		if tiles.size() > 0:
 			send.call(peer, _pack_raw(S_DELTA, NetRepC.encode_tiles(g, tiles, my)))
 		if g.state != "pick":
-			send.call(peer, _pack_raw(S_MINE, NetRepC.encode_mine(g, my)))
+			send.call(peer, _pack_raw(S_MINE, NetRepC.encode_mine(g, my, int(peers[peer].get("ack", -1)))))
 		if _ntick % 3 == 0:
 			send.call(peer, _pack_raw(S_NATIONS, NetRepC.encode_nations(g, my)))
 		var names := ["boats", "traders", "warships", "missiles", "planes"]
@@ -678,6 +678,10 @@ func on_message(peer: int, pkt: PackedByteArray) -> void:
 		return
 	if t != C_INTENT or not peers.has(peer) or peers[peer].has("disconnected_until") or not (d is Dictionary):
 		return
+	# the viewer's order number: whatever happens to the order below (applied, refused, rate limited), the next S_MINE
+	# already shows it, so the viewer drops its prediction of it there (MPClient._reconcile)
+	if d.get("seq") is int:
+		peers[peer]["ack"] = maxi(int(peers[peer].get("ack", -1)), int(d.seq))
 	if pkt.size() > (1024 if str(d.get("type", "")) == "console" else MAX_INTENT_BYTES):
 		return
 	var p: Dictionary = peers[peer]

@@ -40,7 +40,10 @@ func resume() -> void:
 
 
 func send_intent(intent: Dictionary) -> void:
-	send.call(HostC._pack(HostC.C_INTENT, intent))
+	_seq += 1
+	var it := intent.duplicate()
+	it["seq"] = _seq  # (an older server ignores it)
+	send.call(HostC._pack(HostC.C_INTENT, it))
 	if String(intent.get("type", "")) == "attack":
 		_predict_attack(intent)
 
@@ -48,12 +51,20 @@ func send_intent(intent: Dictionary) -> void:
 # ---- prediction (owner request 2026-12-02: "send per tick with prediction") ----
 # An attack takes its troops from the player's nation and starts a row at once; the server's own-state packet (S_MINE,
 # every tick) confirms it about one round trip later. Until then the shown troops are the server's minus the costs not
-# yet confirmed, and the row is a provisional one (aid < 0) that rep.gd keeps. A pending attack is confirmed when an
-# own attack row with a new aid shows up, and dropped after PRED_TIMEOUT_MS whatever happens (refused, merged, lost).
+# yet confirmed, and the row is a provisional one (aid < 0) that rep.gd keeps.
+# Every order carries a number (seq); S_MINE names the last number the server took (applied, refused or dropped), and
+# its troops already include that order, so a prediction ends exactly there (fix 2026-12-02, owner report "when you
+# spam armies sometimes it say troops not availiable then gives you troops": an order that merged into a running
+# attack was only dropped after PRED_TIMEOUT_MS, so for 1.5 s its cost came off the server's troops a second time,
+# the HUD fell to 0 and refused the next attack with "No troops available", then the troops came back).
+# An older server sends no number: then a provisional row ends when an own attack row with a new aid shows up, and
+# every prediction after PRED_TIMEOUT_MS whatever happens (refused, merged, lost).
 const PRED_TIMEOUT_MS := 1500
-var _pend: Array = []   # [{cost, at_ms, aid (provisional row aid)}]
+var _pend: Array = []   # [{cost, at_ms, aid (provisional row aid, 0 for a merge), seq}]
 var _known_aids := {}   # own attack ids already seen from the server
 var _pred_aid := 0
+var _seq := 0           # number of the last order sent
+var _ack := -1          # number of the last order the server took (S_MINE); -1: none yet or an older server
 var _snap_done := false  # false from a snapshot until its first delta: the fallout that comes with it starts cool
 
 
@@ -80,13 +91,13 @@ func _predict_attack(intent: Dictionary) -> void:
 			existing = a
 	if existing != null:
 		existing.troops = float(existing.troops) + cost
-		_pend.append({"cost": cost, "at": Time.get_ticks_msec(), "aid": 0})
+		_pend.append({"cost": cost, "at": Time.get_ticks_msec(), "aid": 0, "seq": _seq})
 		return
 	var tgt: Vector2 = (Vector2(tile % int(g.W), tile / int(g.W)) + Vector2(0.5, 0.5)) * g.TS
 	g.attacks.append({"a": me, "t": o, "troops": cost, "aid": _pred_aid, "started": g.sim_atk.tick, "sent": int(cost), "last": -1,
 		"retreat_at": 0, "tgt": tgt, "disp": tgt, "front": {}, "hk": PackedInt64Array(), "ht": PackedInt32Array(), "head": -1,
 		"chew": 0.0, "frozen_from": 0, "counter": false, "vel": Vector2.ZERO, "pend": 0.0, "shown": cost})
-	_pend.append({"cost": cost, "at": Time.get_ticks_msec(), "aid": _pred_aid})
+	_pend.append({"cost": cost, "at": Time.get_ticks_msec(), "aid": _pred_aid, "seq": _seq})
 
 
 ## After a server packet: confirm or expire pending predictions, then show server troops minus what is still pending.
@@ -105,7 +116,11 @@ func _reconcile() -> void:
 	var now := Time.get_ticks_msec()
 	var keep: Array = []
 	for p in _pend:
-		var done: bool = now - int(p.at) > PRED_TIMEOUT_MS or (int(p.aid) < 0 and fresh > 0)
+		var done: bool = now - int(p.at) > PRED_TIMEOUT_MS
+		if _ack >= 0:
+			done = done or int(p.seq) <= _ack
+		else:
+			done = done or (int(p.aid) < 0 and fresh > 0)
 		if done:
 			if int(p.aid) < 0:
 				_drop_row(int(p.aid))
@@ -192,7 +207,9 @@ func on_message(pkt: PackedByteArray) -> void:
 			NetRepC.apply_nations(g, body)
 			_reconcile()
 		HostC.S_MINE:
-			NetRepC.apply_mine(g, body, _motion.update)
+			var ack := NetRepC.apply_mine(g, body, _motion.update)
+			if ack >= 0:
+				_ack = maxi(_ack, ack)
 			_reconcile()
 		HostC.S_LISTS:
 			NetRepC.apply_lists(g, body, _motion.update)
