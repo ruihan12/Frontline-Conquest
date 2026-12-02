@@ -601,6 +601,7 @@ var embargoes := {}    # "a:b" -> expiry (elapsed)
 var embargo_all := false
 const DONATE_CD := 50.0  # port custom: game seconds (at 1x) between one person's troop (or gold) donations. Same length as
 # the old 10 "visual" seconds, which counted down at SPEED_BASE x game time while the notes showed 10 s.
+const GOLD_DONATE_MIN := 1000.0  # port-only gold donation: the smallest gift (a quarter of 4,000 gold); the radial greys it out below
 var diplo_panel: Panel
 ## Seconds until `o` may donate troops (gold=false) or gold again; nations[o].don_cd / don_gcd (replicated in S_NATIONS).
 func donate_cd(o: int, gold := false) -> float:
@@ -999,15 +1000,24 @@ func flag_of(o: int) -> String:
 		fid = str(save.get("cosmetics", {}).get("flag", ""))
 	return fid if CosmeticsRules.is_flag(fid) else ""
 
-## The skin (a RWCosmetics.SKINS entry) equipped on nation `o`'s territory, or null. Local player only.
+## The skin item id nation `o` wears over its territory, or "" (upstream: the match's cosmetics map,
+## state.cosmetics[o].skin, MapSurface loads every owner's). Like flag_of: a person's came with their join
+## (net/mp_host.gd: an account's from the account server), a bot player's from CosmeticsRules.bot_skin, and the
+## local player's is the Locker's until the match server says otherwise.
+func skin_id_of(o: int) -> String:
+	if o <= 0 or o >= nations.size():
+		return ""
+	var sid := ""
+	if nations[o].has("cskin"):  # set by a join (net/mp_host.gd), the host's hello, or bot dressing
+		sid = str(nations[o].cskin)
+	elif o == PLAYER:
+		sid = str(save.get("cosmetics", {}).get("skin", ""))
+	return sid if CosmeticsRules.is_skin(sid) else ""
+
+## The skin (a RWCosmetics.SKINS entry) equipped on nation `o`'s territory, or null.
 func skin_of(o: int):
-	if o != PLAYER:
-		return null
-	var sid := str(save.get("cosmetics", {}).get("skin", ""))
-	if sid == "":
-		return null
-	var it = CosmeticsRules.item(sid)
-	return it if it != null and it.kind == "skin" else null
+	var sid := skin_id_of(o)
+	return CosmeticsRules.item(sid) if sid != "" else null
 
 func _close_x(_b: Button) -> void:
 	pass  # forward declaration; implemented in game/ui_build.gd

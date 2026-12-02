@@ -86,6 +86,10 @@ Account API contract (VM side): /home/opc/frontline-server/API.md and schema.sql
   (mp_host.gd clean_unlocked) in nations[id].unlocked, build_req refuses locked kinds, Rapid Reload works per seat
   (ui_build.gd unlocked_for, rapid_reload; SimArsenal.luau hdr offset 32). For an account the list comes from the
   account server's wallet (/internal/verify-session "unlocked"); only a guest's is still their own claim.
+- Skins and flags per seat (upstream MatchServer.cosmetics_map): the viewer sends its equipped skin and flag on join
+  (C_JOIN "skin", "flag"); for an account the match server takes them from /internal/verify-session "cosmetics" (the
+  account's saved Locker, only items it owns). Known ids only (mp_host.gd join) in nations[id].cskin / cflag, sent in
+  S_HELLO nations (index 7 flag, 8 skin) and S_NATION_INFO (index 5 flag, 6 skin); every viewer draws every skin.
 - Online Stars: the match server works out each account's payout (game/strikes.gd online_stars: place, minutes
   lasted, peak land from mp_host.gd peak_land, conquests in nations[id].conq, 2x from its unlocks) and sends it with
   /internal/match-result; S_HELLO "awards" tells viewers not to ask for solo Stars; S_RESULT "stars" makes them
@@ -144,6 +148,7 @@ Account API contract (VM side): /home/opc/frontline-server/API.md and schema.sql
 ## Status 2026-12-02: per-tick own state and prediction (luau-sim)
 - Owner: ranked desync was large ("send per tick with prediction"). The host sends S_MINE (18) every tick: the receiver's own nation numbers plus the attacks they are in (NetRep.encode_mine, a few hundred bytes); the 3-tick nations and 5-tick lists packets stay for everyone else.
 - MPClient predicts "attack" intents: troops drop at once, a provisional row (aid < 0) appears, shown troops = server's minus unconfirmed costs; confirmed by a new own aid, dropped after 1.5 s (net/mp_client.gd _predict_attack / _reconcile). Boats, builds, nukes and retreats are not predicted yet.
+- Fix (owner report: "when you spam armies sometimes it say troops not availiable then gives you troops"): a display bug, not a refund; the server spends each order once. An order that merged into a running attack (same target) was only dropped after the 1.5 s timeout, so its cost came off the server's troops a second time: the HUD fell to 0, the next attack was refused with "No troops available", then the troops came back. Now every C_INTENT carries `seq` (the viewer's order number), the host keeps the highest one it took per peer (applied, refused or rate limited) and S_MINE adds it as a third entry (`[nations, attacks, ack]`); the viewer drops each prediction at its ack, so the shown troops are the server's from the first S_MINE after the order. Backward compatible: an old server sends no ack (the viewer keeps the old aid/timeout rule) and an old viewer ignores the third entry; update both to get the fix. tests/test_net_predict.gd.
 - Fallout (owner: "in multiplayer fallout doesnt exist"): only the count travelled, never the tiles, so viewers had no fallout layer. S_FALLOUT (19) now carries tiles whose flag changed (g.net_fdirty, set in sim/arsenal.gd and sim/luau_link.gd) and the snapshot sends every fallout tile; viewers set fallout / fallout_list, start the glow for fresh ones and repaint (NetRep.encode_fallout / apply_fallout). Captures clear it on both sides through _set_owner. A full snapshot (join, resume) first drops the viewer's own fallout (NetRep.clear_fallout), so tiles the host cleared while a viewer was away don't stay drawn.
 
 ## Status 2026-12-02: elimination screen online (luau-sim)

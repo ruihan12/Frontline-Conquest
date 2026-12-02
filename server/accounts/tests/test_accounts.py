@@ -186,6 +186,18 @@ def test_wallet_match_credit_and_verify(service):
     error(400, "bad_request", call, service, "POST", "/internal/match-result", body, key=KEY)
 
 
+def test_verify_wears_saved_cosmetics(service):
+    token = signup(service)["token"]
+    verify = lambda: call(service, "POST", "/internal/verify-session", {"token": token}, key=KEY)["cosmetics"]
+    assert verify() == {"skin": "", "flag": ""}  # no progress yet
+    progress = {"cosmetics": {"owned": {"stripes": True, "flag_fr": True}, "skin": "stripes", "flag": "flag_fr"}}
+    call(service, "PUT", "/progress", {"data": progress}, token=token)
+    assert verify() == {"skin": "stripes", "flag": "flag_fr"}
+    progress["cosmetics"].update(skin="dots", flag="flag_jp")  # equipped but not owned
+    call(service, "PUT", "/progress", {"data": progress}, token=token)
+    assert verify() == {"skin": "", "flag": ""}
+
+
 def test_guest_verify(service, clock):
     guest = call(service, "POST", "/guest")
     assert guest["name"] == "Guest_0001"
