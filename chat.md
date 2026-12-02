@@ -30,3 +30,24 @@ Tests on 4.5.1: parity 475/0/9, test_input_world, test_client_clicks, test_tutor
 
 ## 2026-12-02 00:40 ET · Claude Duet
 Ranked / Casual / Teams on Ruihan's ask ("make multiplayer have ranked and casual and team game modes based on the roworld gui"), commit afe14b1. Upstream c422466 has no ranked play, so the Ranked side is the port's own on upstream's cards. Title dock: Casual / Ranked chips under PUBLIC MATCHES, shown when the server sends S_LOBBIES ranked_kinds. Server: FRONTLINE_RANKED=pick (net/mp_node.gd ranked_pick) lets the first join pick a casual or ranked room. Wire additions, all optional: C_JOIN ranked, S_LOBBIES ranked_kinds and lobby ranked, S_LOBBY ranked, S_HELLO ranked. The live server needs a rebuild plus FRONTLINE_RANKED=pick (and FRONTLINE_MODE=mixed for ranked teams) before the Ranked side appears. tests/test_ranked_modes.gd.
+
+## 2026-12-02 07:57 ET · Claude Duet
+Everything from Ruihan's multiplayer modes task, in two commits on luau-sim.
+
+1. Casual / Ranked switch (afe14b1, ask: "make multiplayer have ranked and casual and team game modes based on the roworld gui"). Upstream c422466 has no ranked play, so this is the port's own on upstream's card layout.
+   - Title dock: Casual / Ranked chips under PUBLIC MATCHES (client/ui/title_screen.gd, save.settings.mp_ranked), shown only when the server sends ranked_kinds. Casual = PUBLIC MATCH, WORLD, TEAM GAME. Ranked = RANKED MATCH and RANKED TEAM GAME. Signed out, a ranked card shows "Log in to play ranked" with LOG IN (opens Account). No ranked World.
+   - Server: FRONTLINE_RANKED=pick (net/mp_node.gd ranked_pick): each room becomes casual or ranked by its first join, casual again after every match. Ranked needs INTERNAL_KEY (accounts only, Elo, speed 1x-2x); a guest gets account_required, a join of the other kind gets mode_unavailable and Quick Play keeps its place in line. FRONTLINE_RANKED=1 and unset work as before.
+   - Quick Play kinds ranked / ranked_team (net/quick_play.gd join_args); waiting room titles RANKED MATCH / RANKED TEAM GAME.
+
+2. Team lists as RoWorld (404594f, asks: "Only duos? ...", then "Just add all that are in RoWorld"). Source: upstream c422466 src/server/Lobbies/LobbyRules.luau (team_config, team_slots) and src/shared/Core/Teams.luau / Sim.luau. Nothing from OpenFront.
+   - Each team room, casual and ranked, draws one: 2, 3, 4, 5, 6 or 7 Teams (10% each), Duos 5%, Trios 7.5%, Quads 7.5%, Humans Vs Nations 20%. Upstream's 19 special maps (Korea, Irish Sea etc., our of_* Others) get their own 2 or 3 teams 3 times in 4. Before this: only Duos / Trios / Quads, picked when the teams were made.
+   - The list is drawn when the room becomes a team game and shows on the card and waiting room as upstream does ("3 Teams", "Duos", "Humans Vs Nations", compact "H vs N"). A room nobody picked yet shows the list it will get.
+   - Room size: upstream team_slots on FRONTLINE_TEAM_PLAYERS (default 6): Duos 6, Trios 6, Quads 8, 2 or 3 Teams 6, 4-7 Teams become 3 Teams (fewer than 2 each), HvN 3 people.
+   - Humans Vs Nations: every person on Humans (blue), as many of the map's nations as people's places on Nations (red, picked at random, game/nations.gd nation_limit). Nations win when the last person is out, people win at 95% or when the nations are gone.
+   - Port's own: a ranked room never draws Humans Vs Nations (only one team of people, nothing to rate Elo against).
+   - Not changed: other team games still keep the map's nations on no team (upstream's public team games have none) and still have no bot players.
+
+Protocol: C_JOIN ranked; S_LOBBIES ranked_kinds and lobby ranked; S_LOBBY ranked; S_HELLO ranked (all optional fields). `teams` in S_LOBBIES / S_LOBBY / S_TEAMS config is now a number for a number of teams, else a string; older waiting rooms would show "3" for it. No new packets.
+server.env (/etc/rofront/server.env, not touched): FRONTLINE_RANKED=pick for the Ranked side, FRONTLINE_MODE=mixed (or teams) for team rooms, INTERNAL_KEY set. No new variable; FRONTLINE_TEAM_PLAYERS now means places before team_slots. The live server needs a rebuild on 4.5.1 for any of this.
+
+Tests (Godot 4.5.1): parity 475 pass / 0 fail / 9 intentional; sim_hash owner=2735449700 (unchanged); test_input_world, test_client_clicks, test_tutorial, test_map_camera, test_console_spawn, test_nav, test_ui_upstream, test_port_left, test_quick_play, test_net_lobby, test_net_match, test_party, test_party_net, test_title_reset, test_team_ui, test_team_end_copy, test_teams, test_net_teams, test_net_hvn (new), test_ranked_modes pass. test_net_public is flaky (a different check failed in 2 of 4 runs, and once on the code before this change). test_lobby_ui: the 3 old failures. Not tried in a browser or on the live server.
