@@ -160,3 +160,10 @@ Account API contract (VM side): /home/opc/frontline-server/API.md and schema.sql
   clients ignore the field; with an older server the screen still opens, as "Your last territory fell at m:ss."
   Server and client should be updated together to get "Conquered by".
 - Test: tests/test_net_elim.gd.
+
+## Status 2026-12-02: transports at sea per person (luau-sim)
+- Owner: "there is now a hidden transport cap". sim/naval.gd max_boats gave MAX_BOATS_PLAYER (10) only to PLAYER, the
+  first seat; every person who joined after got the AI's MAX_BOATS_PER_OWNER (3). Their UI (ui_rules.gd) still offered
+  a boat up to 10, so from the 4th the host refused it ("Too many transports at sea" note, budgeted).
+- Now as upstream SimNaval.launch_boat: a "human" nation that is not a bot player gets 10, the AI and bot players 3.
+  Server only (host sim), no packet change. tests/test_net_boat_cap.gd. Solo was already 10.

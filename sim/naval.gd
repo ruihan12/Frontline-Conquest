@@ -99,8 +99,13 @@ func boats_of(id: int) -> int:
 		if bt.a == id: c += 1
 	return c
 
+## Transports an owner may have at sea at once. Upstream SimNaval.launch_boat: a person (kind human, not a bot player)
+## gets MAX_BOATS_PLAYER, everyone else the AI's MAX_BOATS_PER_OWNER. Online every person is a "human" nation on the
+## host, not only PLAYER (the first seat): before 2026-12-02 the others got the AI's 3 while their UI offered 10.
 func max_boats(id: int) -> int:
-	return SimRules.MAX_BOATS_PLAYER if id == g.PLAYER else SimRules.MAX_BOATS_PER_OWNER
+	if id == g.PLAYER or (id > 0 and id < g.nations.size() and bool(g.nations[id].get("human", false)) and not bool(g.nations[id].get("bot", false))):
+		return SimRules.MAX_BOATS_PLAYER
+	return SimRules.MAX_BOATS_PER_OWNER
 
 func landable(id: int, t: int) -> bool:
 	var o: int = g.owner_map[t]
