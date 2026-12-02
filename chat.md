@@ -253,6 +253,12 @@ Cap: LEVEL_CAP 9999 for upgrades, console spawn and city levels ("Already at the
 Bots still upgrade upstream's kinds only, so the seeded match doesn't move: sim_hash owner=3565286159 (the roads change's hash) on both paths.
 Tests (Godot 4.5.1, rebased on 75070b4): new test_upgrade_customs (same UPG_HASH with and without Luau), parity 476 / 0 / 9, test_luau_rules, test_luau_rails; before the rebase also test_input_world, test_client_clicks, test_tutorial, test_map_camera, test_console_spawn, test_nav, test_ui_upstream, test_port_left, test_luau_structures/arsenal/attacks/naval. Not tried in a browser; the match server needs the new build for online.
 
+## 2026-12-02 16:24 ET · Claude Duet
+Capture note and sound, server only (4a424b3), on Ruihan's "Server only" (asked: should the server be the only one that plays the capture message and sound?).
+Confirmed first in a host + two viewers run: when Alice took Bob's Defense Post, Alice got "Captured Defense Post from Bob!" twice and ka-ching twice, Bob got "Alice captured your Defense Post!" twice. Cause: the viewer's own _set_owner (replaying S_DELTA) ran the same notes and sound the host already sends with notify_to / sfx_to.
+Fix: game/map.gd _set_owner skips the capture notes and ka-ching when net_remote; the viewer keeps its "Captured" float. Host side and solo unchanged. Client only, no packet change: the web build needs the rebuild, the match server doesn't.
+Tests (Godot 4.5.1): new tests/test_net_capture.gd (fails without the fix: notes x2); parity 476 / 0 / 9; test_input_world, test_client_clicks, test_tutorial, test_map_camera, test_console_spawn, test_nav, test_net_rep, test_net_match, test_net_teams, test_net_elim pass. Not tried in a browser.
+
 ## 2026-12-02 16:55 ET · Claude Duet
 Skins in multiplayer (4a0f1b9), on Ruihan's "multiplayer doesn't show cosmetics".
 Cause: the map drew only the local player's skin (game/state.gd skin_of was PLAYER-only), skins never went over the wire (flags did), and the GPU map had a single skin slot. Upstream c422466 sends every person's skin and flag to every viewer (MatchServer.cosmetics_map, OP.COSMETICS) and draws every owner's skin.

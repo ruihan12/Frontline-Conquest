@@ -976,14 +976,19 @@ func _set_owner(i: int, o: int) -> void:
 			var lvl := int(st.get("level", 1))
 			var ltxt := (" Lv%d" % lvl) if lvl > 1 else ""
 			var nm: String = build_data[st.k][1] + ltxt
-			if o != PLAYER: sfx_to(o, "ka_ching")  # a person in a hosted match (the player's own below)
+			# an online viewer replays the host's tiles here: the host already sends its capture notes and
+			# ka-ching (notify_to / sfx_to), so the viewer only shows the float (owner 2026-12-02, "Server only";
+			# each viewer got both messages and the sound twice)
+			var says := not net_remote
+			if o != PLAYER and says: sfx_to(o, "ka_ching")  # a person in a hosted match (the player's own below)
 			if o == PLAYER:
-				notify("Captured %s from %s!" % [nm, _nname(old)], "good")
-				sfx("ka_ching")
+				if says:
+					notify("Captured %s from %s!" % [nm, _nname(old)], "good")
+					sfx("ka_ching")
 				add_float(Vector2(i % W + 0.5, i / W + 0.5) * TS, "Captured", GREEN)  # (owner 2026-12-02: "it should be called captured"; was "Captured <name>!", cut to "Capture" by the 60 px box)
-			else:
+			elif says:
 				notify_to(o, "Captured %s from %s!" % [nm, _nname_to(old, o)], "good")
-			if old > 0:
+			if old > 0 and says:
 				notify_to(old, "%s captured your %s!" % [_nname_to(o, old), nm], "bad")
 		elif o <= 0:
 			_struct_remove(st)
