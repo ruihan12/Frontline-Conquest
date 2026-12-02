@@ -286,7 +286,7 @@ func lobby_list() -> Dictionary:
 		return {"lobbies": out, "kinds": kinds}
 	var players: int = host.human_count()
 	var mx: int = mini(host.max_humans, host.team_expected) if host.team_game and host.team_expected > 0 else host.max_humans
-	var waiting := players < host.vote_min
+	var waiting: bool = players < host.vote_min
 	var left := float(host.lobby_left)
 	var joinable: bool = host.lobby and not host.ended and players < mx and (players == 0 or left >= HostC.JOIN_CLOSE_SECS)
 	var up_id: String = g.UpstreamMaps.id_at(int(g.map_i))
