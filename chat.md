@@ -337,7 +337,7 @@ Checked in play with a new test, tests/test_console_god_online.gd (host + 2 view
 Fix added: after a reconnect the viewer's HUD lost the god flag (S_HELLO resets it) while the server kept it on; _send_full now sends the console flags again for a nation that has them (S_EVENT console, empty text).
 VM: same rebuild as 7e27b0b (server .pck and web together). Ruihan's call when.
 Tests (Godot 4.5.1): parity 476 / 0 / 9; test_console_god_online, test_console_online, test_console_cmds, test_net_match, test_net_rep, test_net_predict, test_input_world, test_client_clicks, test_tutorial, test_map_camera, test_console_spawn, test_nav pass.
-## 2026-12-02 17:40 ET · Claude Duet
+## 2026-12-02 17:18 ET · Claude Duet
 Online result numbers, on Ruihan's "huh" (a live MP VICTORY: Peak land 0.0%, Max troops 0, Nations eliminated 0, "95.0% of the land, fallout included"). Commit d74c2ee.
 Cause: a viewer runs no sim, so main.gd's _tick_meta (peak land, max troops) and economy.gd's kill count never ran there; the live build still had the old fallout wording.
 Already fixed on luau-sim: peak land and max troops are tracked on viewers since 3b4f3ee (main.gd _online_elim_tick), and the line reads "of the land outside fallout" since the fallout exclusion (UIRules.win_phrase).
@@ -390,7 +390,7 @@ Tests (Godot 4.5.1, after merging luau-sim 7b5988e): new tests/test_team_allies.
 ## 2026-12-02 16:56 ET · Claude Duet
 Ruihan answered "Keep it": upstream's team rule "A teammate's building is too close" (atom / hydrogen with a teammate's structure in the outer radius) stays. No change.
 
-## 2026-12-02 17:40 ET · Claude Duet
+## 2026-12-02 17:18 ET · Claude Duet
 Ally SAMs / warships online (76a1579), on Ruihan's "warships can hit ally transports / ally SAMs can shoot down ally missles" and "ally SAMs don't have animations".
 Targeting: the server already skips allies and teammates like upstream c422466 (warship find_target / target_valid, SAM candidates; checked on the Luau and GDScript paths with an alliance, Duos and Humans Vs Nations). The likely cause was online alliances running out after 5 min with no renew card and the AI answering for people, which 30aa27b already fixed. No targeting change.
 Animations: upstream sends SAM_LAUNCH and the intercept BOOM to every client. The host sent SAM shots to nobody and the burst only to the SAM's and the bomb's owners. Now net/rep.gd "samshots" ({o, from, to = intercept point, t0, t1, hit}) goes to every viewer; the unit layer draws the SAM missile and each viewer plays the burst once per hit. The "sam" event now only plays the two owners' sound.
