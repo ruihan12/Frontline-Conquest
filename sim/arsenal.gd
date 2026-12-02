@@ -252,7 +252,7 @@ func launch_strike(o: int, nk: int, tile: int) -> bool:
 	var best = null
 	var bd := 0.0
 	var out_of_reach := false
-	var free: bool = o == g.PLAYER and (g.god_mode or g.no_cd)
+	var free: bool = g.con_on(o, "god") or g.con_on(o, "no_cd")
 	for st in g.structs:
 		if st.o != o or st.k != lk or float(st.get("bt", 0.0)) > 0.0: continue
 		if not free and ready_missiles(st) <= 0: continue

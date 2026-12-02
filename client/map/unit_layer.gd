@@ -95,7 +95,7 @@ func _on_screen(p: Vector2, margin: float, vp: Vector2) -> bool:
 ## The wake: the route sailed so far, `w` px thick.
 func _wake(ci: CanvasItem, bt: Dictionary, cur: Vector2, w: float, col: Color, vp: Vector2) -> void:
 	var pts: PackedVector2Array = bt.pts
-	var cum: PackedFloat64Array = bt.cum
+	var cum = bt.cum  # PackedFloat32Array from the GDScript sim, PackedFloat64Array from Luau's trade ships
 	var d: float = bt.d
 	var line := PackedVector2Array()
 	line.append(g._screen_of(pts[0]))
@@ -124,7 +124,7 @@ func _draw_boat_pos(boat: Dictionary) -> Array:
 	if not g.net_remote:
 		# transports and trade ships move once per sim tick (tick-deterministic sim): draw them part way
 		# into the next tick's move so they glide instead of stepping 10 times a second
-		var cum: PackedFloat64Array = boat.cum
+		var cum = boat.cum  # PackedFloat32Array from the GDScript sim, PackedFloat64Array from Luau's trade ships
 		var step: float = 0.1 * g.sim_rules.ship_tiles_per_s() * g.boat_speed * g.TS
 		var vd := minf(float(boat.d) + g.sub_tick() * step, cum[cum.size() - 1])
 		if vd == float(boat.d):

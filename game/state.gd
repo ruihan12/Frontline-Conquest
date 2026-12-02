@@ -74,6 +74,18 @@ func _viewer_event(data: Dictionary, recipients := []) -> void:
 		net_host.emit_event(data, recipients)
 
 
+## CUSTOM (owner console): whether nation `o` has the console toggle `f` ("god", "inf_gold" or "no_cd") on. The local
+## player's are god_mode / inf_gold / no_cd; online the server keeps the owner's own on their nation (nations[o].con,
+## set by net/mp_host.gd _admin_console through game/shop.gd console_sim), since nation 1 there is someone else.
+func con_on(o: int, f: String) -> bool:
+	if o == PLAYER and (god_mode if f == "god" else (inf_gold if f == "inf_gold" else no_cd)):
+		return true
+	if o <= 0 or o >= nations.size():
+		return false
+	var c = nations[o].get("con")
+	return c is Dictionary and bool(c.get(f, false))
+
+
 ## A person playing a hosted online match (net/mp_host.gd join): builds like the player, not on the AI's budget,
 ## and hears their own sounds (sfx_to).
 func is_net_human(id: int) -> bool:
@@ -761,6 +773,7 @@ const CONSOLE_PASS := "5516"
 var console_log: RichTextLabel
 var console_in: LineEdit
 var console_hist := []
+var console_tile := -1  # tests: the tile console commands aim at instead of the mouse's (game/shop.gd _cons_tile)
 var console_hist_i := -1
 
 # ---------------- sound (OpenFront CC BY-SA 4.0 assets, see sounds/LICENSE.txt) ----------------
