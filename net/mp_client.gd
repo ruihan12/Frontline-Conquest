@@ -217,6 +217,9 @@ func on_message(pkt: PackedByteArray) -> void:
 				g.allies.clear()
 				for k in s.allies:
 					g.allies[int(k)] = int(s.allies[k])
+				g.ally_ext.clear()
+				for k in s.get("ext", {}):  # renewal asks (an older server sends none)
+					g.ally_ext[int(k)] = int(s.ext[k])
 				g.traitor.clear()
 				for k in s.traitor:
 					g.traitor[int(k)] = int(s.traitor[k])

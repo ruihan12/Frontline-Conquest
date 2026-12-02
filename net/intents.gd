@@ -55,16 +55,17 @@ static func apply(g, me: int, intent: Dictionary) -> void:
 		"ally_reply":
 			var who := int(intent.get("target", 0))
 			if not g.ally_reply(me, who, bool(intent.get("accept", false))) and bool(intent.get("accept", false)):
-				g.notify("That alliance request has expired", "info")
+				g.notify_to(me, "That alliance request has expired", "info")
 		"ally_extend":
 			var other := int(intent.get("target", 0))
 			if g.allied(me, other):
 				var r: String = g.extend_alliance(me, other)
 				if r == "asked":
-					g.ally_extensions.append([g.sim_atk.tick + (1 if g.kind_of(other) == SimRules.KIND_TRIBE else g.rng.randi_range(20, 45)), me, other])
-					g.notify("Asked %s to renew the alliance" % g._nname(other), "info")
+					if g.ai_answers(other):  # (Sim.ally_extend: only an AI ally answers on its own; a person gets the card)
+						g.ally_extensions.append([g.sim_atk.tick + (1 if g.kind_of(other) == SimRules.KIND_TRIBE else g.rng.randi_range(20, 45)), me, other])
+					g.notify_to(me, "Asked %s to renew the alliance" % g._nname_to(other, me), "info")
 				elif r == "":
-					g.notify("The alliance can't be renewed now", "info")
+					g.notify_to(me, "The alliance can't be renewed now", "info")
 		_:
 			pass
 

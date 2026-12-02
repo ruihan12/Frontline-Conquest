@@ -814,8 +814,14 @@ func show_ally_card(mode: String, who: int) -> void:
 	if mode == "expire":
 		var expires := float(int(g.allies.get(g._akey(g.PLAYER, who), ctx.state.tick)))
 		feed.alliance_renewal(who, expires, bool(g.asked_to_extend(who, g.PLAYER)))
+		ctx.sfx("ally_request")  # (UIAdvisor.check_renewals)
 	else:
 		feed.alliance_request(who)
+
+
+func close_ally_renewal(who: int) -> void:
+	if feed.has_renewal_card(who):
+		feed.close_renewal(who)
 
 
 func close_ally_request(who: int) -> void:

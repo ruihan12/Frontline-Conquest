@@ -26,7 +26,6 @@ func form_alliance(a: int, b: int) -> void:
 	var k := _akey(a, b)
 	allies[k] = sim_atk.tick + SimRules.ALLIANCE_TICKS
 	ally_ext[k] = 0
-	ally_warned.erase(k)
 	_close_request(a, b); _close_request(b, a)
 	if surface != null: surface.repaint_between(a, b)
 	for at in attacks.duplicate():
@@ -38,7 +37,7 @@ func form_alliance(a: int, b: int) -> void:
 func end_alliance(a: int, b: int, traitor_id: int, expired := false) -> void:
 	var k := _akey(a, b)
 	if not allies.has(k): return
-	allies.erase(k); ally_ext.erase(k); ally_warned.erase(k)
+	allies.erase(k); ally_ext.erase(k)
 	if surface != null: surface.repaint_between(a, b)
 	if expired:
 		notify_to(a, "Your alliance with %s has expired" % _nname_to(b, a), "info"); notify_to(b, "Your alliance with %s has expired" % _nname_to(a, b), "info")
@@ -72,7 +71,6 @@ func extend_alliance(id: int, other: int) -> String:
 	if bits == 3:
 		ally_ext[k] = 0
 		allies[k] = sim_atk.tick + SimRules.ALLIANCE_TICKS
-		ally_warned.erase(k)
 		notify_to(id, "Your alliance with %s was renewed" % _nname_to(other, id), "good"); notify_to(other, "Your alliance with %s was renewed" % _nname_to(id, other), "good")
 		return "renewed"
 	ally_ext[k] = bits
@@ -84,9 +82,14 @@ func extend_alliance(id: int, other: int) -> String:
 func ally_extend(id: int, target: int) -> bool:
 	if target <= 0 or target >= nations.size(): return false
 	var r := extend_alliance(id, target)
-	if r == "asked" and target != PLAYER:
+	if r == "asked" and ai_answers(target):
 		ally_extensions.append([sim_atk.tick + (1 if kind_of(target) == SimRules.KIND_TRIBE else rng.randi_range(20, 45)), id, target])
 	return r != ""
+
+## Upstream's o_ai: an AI answers this nation's alliance requests and renewals. Not the player, and not a person
+## who joined a hosted match: they answer on their own card (net/intents.gd ally_reply / ally_extend).
+func ai_answers(id: int) -> bool:
+	return id != PLAYER and id > 0 and id < nations.size() and not bool(nations[id].get("human", false))
 
 func _ai_accept_extension(me: int, other: int) -> bool:
 	if kind_of(me) == SimRules.KIND_TRIBE: return true
@@ -102,7 +105,7 @@ func _process_extensions() -> void:
 	for r in ally_extensions:
 		if int(r[0]) > t: keep.append(r); continue
 		var from: int = r[1]; var to: int = r[2]
-		if to == PLAYER or not nations[to].alive or not allied(from, to) or not asked_to_extend(from, to) or asked_to_extend(to, from): continue
+		if not ai_answers(to) or not nations[to].alive or not allied(from, to) or not asked_to_extend(from, to) or asked_to_extend(to, from): continue
 		if kind_of(to) == SimRules.KIND_TRIBE and not sim_ai.tribe_answers(to):
 			keep.append(r); continue
 		if _ai_accept_extension(to, from):
@@ -198,7 +201,7 @@ func _requests_tick() -> void:
 		for r in ally_replies:
 			if int(r[0]) > t: keep.append(r); continue
 			var from: int = r[1]; var to: int = r[2]
-			if not has_request(from, to) or not nations[to].alive or to == PLAYER: continue
+			if not has_request(from, to) or not nations[to].alive or not ai_answers(to): continue
 			if kind_of(to) == SimRules.KIND_TRIBE:
 				# a tribe accepts every request, on its next attack tick (SimAI._tribe_answers)
 				if sim_ai.tribe_answers(to): ally_reply(to, from, true)
@@ -250,16 +253,35 @@ func donate_gold(a: int, b: int, frac := 0.25) -> void:
 	nations[a]["don_gcd"] = DONATE_CD
 	notify_to(a, "Donated %s gold to %s" % [UITheme.fmt_troops(amt), _nname_to(b, a)], "good")
 
-# The player's renewal card: once per window (the last ALLIANCE_EXTEND_WINDOW_TICKS). Expiry, renewals
-# and AI diplomacy run per sim tick (_requests_tick, SimAI._consider_diplomacy).
+# The player's renewal card (UIAdvisor.check_renewals): when an alliance of ours enters its renewal window (the last
+# ALLIANCE_EXTEND_WINDOW_TICKS), a Renew / Ignore card, once per window; it closes once we asked, the alliance was
+# renewed or it ended. UI only: solo, hosts and online viewers (net/mp_client.gd replicates allies and ally_ext).
+# Expiry, renewals and AI diplomacy run per sim tick (_requests_tick, SimAI._consider_diplomacy).
 func _tick_alliances() -> void:
+	if state != "play": return
+	var live := {}
 	for key in allies.keys():
 		var a: int = key / 4096; var b: int = key % 4096
 		if a != PLAYER and b != PLAYER: continue
 		var other := b if a == PLAYER else a
-		if in_extension_window(a, b) and not ally_warned.has(key) and not asked_to_extend(PLAYER, other):
-			ally_warned[key] = true
-			_show_ally_card("expire", other)
+		live[other] = true
+		var exp_t := int(allies[key])
+		if in_extension_window(a, b) and not asked_to_extend(PLAYER, other):
+			if int(ally_warned.get(other, -1)) != exp_t:
+				ally_warned[other] = exp_t
+				_show_ally_card("expire", other)
+		elif ally_warned.has(other):
+			_close_renewal_card(other)
+	for other in ally_warned.keys():
+		if not live.has(other):
+			ally_warned.erase(other)
+			_close_renewal_card(other)
+
+func _close_renewal_card(other: int) -> void:
+	if client != null:
+		client.close_ally_renewal(other)
+	elif ally_card != null and ally_card.visible and ally_card_mode == "expire" and ally_card_who == other:
+		_fade_out(ally_card)
 
 func _build_ally_card() -> void:
 	# EventFeed alliance card (violet glass, Primary Accept/Renew + Glass Ignore, expiry bar)
