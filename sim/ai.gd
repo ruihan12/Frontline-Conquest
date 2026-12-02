@@ -798,7 +798,8 @@ func _spawn_structure(id: int, kind: int, cities: int, threat: int) -> bool:
 	if kind != K_DEFENSE and cities >= CITIES_BEFORE_SAVING and gold < _save_up():
 		perceived = cost * (1.0 + float(PERCEIVED_COST_STEP.get(kind, 1.0)) * g.owned(id, kind))
 	if gold < perceived: return false
-	if kind in g.UPGRADABLE and g.owned_count(id, kind) > 0:
+	# (the AI upgrades upstream's kinds only: the posts and the Arsenal's structures leveling up is a player custom)
+	if kind in SimRules.UPGRADABLE_UPSTREAM and g.owned_count(id, kind) > 0:
 		var total := 0
 		for k in STRUCT_KINDS: total += g.owned_count(id, k)
 		if total * UPGRADE_DENSITY_FULL_TILES > g.nations[id].land * R.k_area:

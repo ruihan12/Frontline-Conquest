@@ -337,14 +337,18 @@ static func _apply_attacks(main, incoming: Array, partial := false) -> void:
 
 
 ## Per-tick packet for one player: their own nation's numbers and the attacks they are in (a few hundred bytes).
-static func encode_mine(main, my: int) -> PackedByteArray:
-	return var_to_bytes([encode_nations(main, my, my), encode_lists(main, my, ["attacks"], {}, my)])
+## `ack`: the number (C_INTENT "seq") of the last order the server took from this player, applied or refused, so the
+## numbers in this packet already include it (-1: none yet). An older viewer reads only the first two entries.
+static func encode_mine(main, my: int, ack := -1) -> PackedByteArray:
+	return var_to_bytes([encode_nations(main, my, my), encode_lists(main, my, ["attacks"], {}, my), ack])
 
 
-static func apply_mine(main, packet: PackedByteArray, draw_sample := Callable()) -> void:
+## Returns the packet's acknowledged order number, -1 when it has none (an older server).
+static func apply_mine(main, packet: PackedByteArray, draw_sample := Callable()) -> int:
 	var p: Array = bytes_to_var(packet)
 	apply_nations(main, p[0])
 	apply_lists(main, p[1], draw_sample, true)
+	return int(p[2]) if p.size() > 2 and (p[2] is int) else -1
 
 
 ## Fallout (the host's sim sets it; viewers never run the sim): tiles + flag, so viewers draw and price it like the host.
