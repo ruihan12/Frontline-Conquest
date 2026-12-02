@@ -1056,6 +1056,29 @@ as written in c422466 (the newer live wording, "conquered the world with" and "B
 upstream's push). Plumbing: the viewer stores S_END's winner_team on g (net/mp_client.gd), RWGameState.winner_team
 reads it, and _start_game clears it. tests/test_team_end_copy.gd (new, in VERIFY). Hash unchanged (UI only).
 
+### Roads across borders, as upstream (new hash 3565286159)
+
+Owner ask Dec 2 2026, "roads should be able to go intercity", then "Across borders". Upstream c422466
+SimStructures._stations_near and _factory_near take stations and factories of any owner, so its roads already link
+cities across borders; the port kept one link web per owner (game._rail_mst[owner], keyed by _own_sv[owner]), so a
+road never left its owner's cities. Now one web for everybody (sim/rails.gd `_build_rail_web`, SimRails.luau
+`build_rail_web`, same edges in the same order as the old double loop, with a 111-tile grid so 300+ stations stay
+cheap). Rules are upstream's: a city, port or factory is a station when any finished factory, anyone's, is within
+110 tiles; links ignore relations and owners, so a captured city keeps its roads; trains only head for their own or
+non-hostile stations (no live attack between the two), and gold goes to both owners (trainGold self 10K, ally 35K,
+other 25K, floored after 9 stops), all unchanged. The web is rebuilt when a city, port or factory is added or
+removed anywhere (game._rail_sv, bumped in _struct_add / _struct_remove; it replaces _own_sv in the per-station cache's
+version, "rail_sv|allies|embargoes"). _own_sv no longer goes to Luau (osv sent
+empty); hdr carries rail_sv at offset 88. A new round clears game._rail_mst (nations.gd _clear_round_state).
+Gameplay change (the owner's ask): the seeded match now links across borders and pays its trains differently, so
+sim_hash moves from 2735449700 to 3565286159 on both paths, whole and sliced; parity still 475 / 0 / 9 (no parity case builds rails across borders); the two runs first differ
+between tick 1200 and 1800, when the first cross-border links appear. Multiplayer: remote
+viewers never ticked rails (rails and trains are not replicated), gold reaches them through the nations, so no packet
+change. Cost (tests/perf_sim-like probe, World seed 12345, Luau, 12 min): rail tick average 2-3 ms as before;
+worst tick 57 ms (was 24) when a new city or factory rebuilds the web of about 300 stations. tests/test_rail_borders.gd
+(new): a neighbour's city is linked across the border over both lands, trains there pay it 25K, none go there at
+war, the road stays after a capture; Luau and GDScript give the same results.
+
 ## Results
 
 | step | commit | parity | hash (seed 5516, 6000 ticks) | perf AVG ms/tick (seed 12345) | tests |

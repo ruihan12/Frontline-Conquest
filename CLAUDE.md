@@ -66,6 +66,7 @@ As of Nov 21 2026 the game is "100% vanilla" (matches upstream RoWorld) except f
 Everything else follows upstream: native 2000x1000 World (k_lin 1.0, 400 tribes, 10 maps), troops display /10,
 upstream max-troops formula, boat 0.35 / warship 0.7, upstream nuke speeds and radii, silos reach whole map,
 SAM range 150 - 480/(level+5), reload 90 ticks, fallout until recaptured, tribe color #d1cdc7,
+roads link cities, ports and factories of every owner across borders (upstream SimStructures._stations_near; the port kept one road web per owner until 2026-12-02, when the owner asked for "Across borders": back to upstream, not a custom; tests/test_rail_borders.gd),
 World Control bar = tiles / (contestable - fallout), win at 95% with fallout counted toward your share (owner custom; upstream 80% of the land outside fallout). See docs/VANILLA.md and docs/PARITY.md.
 
 ## Branches
@@ -160,5 +161,5 @@ Owner ask: "Hyperthreading", "GPU based and CPU for others". No gameplay change 
 - Map text (names, troop lines, gold pops, structure levels) is drawn at UITheme.raster_px sizes and scaled with draw_set_transform, never at a size that follows zoom or land directly: every font size keeps its own glyph textures, and continuous sizes ran an iPad 10 out of memory (2026-11-29). tests/test_font_cache.gd checks it.
 - Sim changes on luau-sim: change the Luau module and its GDScript fallback the same way (sim/*.gd facade, luau/sim/Core).
   tests/test_luau_* play the seeded match on both paths and must stay identical tick for tick; tests/sim_hash.gd
-  (whole and `-- --sliced`) must stay owner=2735449700 (since the map fixes with Hawaii x1.25, 2026-11-29; 311663041 with Hawaii x2.25, 3683567526 before) unless the owner approves a gameplay change. Mark customs
+  (whole and `-- --sliced`) must stay owner=3565286159 (since the cross-border roads, 2026-12-02; 2735449700 after the map fixes with Hawaii x1.25, 2026-11-29; 311663041 with Hawaii x2.25, 3683567526 before) unless the owner approves a gameplay change. Mark customs
   `-- CUSTOM:` / `# CUSTOM:` and list them in docs/LUAU_PORT.md.

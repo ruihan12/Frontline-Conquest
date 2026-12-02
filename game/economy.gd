@@ -891,6 +891,7 @@ func _struct_add(k: int, tile: int, o: int) -> void:
 	var st := {"k": k, "tile": tile, "o": o, "level": 1, "hits": 0, "cd": init_cd, "cmax": maxf(1.0, init_cd), "shots": [], "bt": dur, "bmax": maxf(0.1, dur), "trucks": 0, "last_spawn": -1000}
 	st["hp"] = sim_ars.struct_hp_full(st) if sim_ars else 1000
 	structs.append(st); struct_at[tile] = st; _sv += 1; _own_sv[o] = _own_sv.get(o, 0) + 1
+	if k in RAIL_KINDS: _rail_sv += 1
 
 func _upgrade_struct(st) -> void:
 	st.level = mini(int(st.get("level", 1)) + 1, 1000); _sv += 1
@@ -920,6 +921,7 @@ func _on_conquest(victim: int, by: int, gold: float) -> void:
 func _struct_remove(st) -> void:
 	if fx_layer != null: fx_layer.on_structure_removed(RWGameState.S_OF.get(int(st.k), -1), int(st.tile))
 	structs.erase(st); struct_at.erase(st.tile); _sv += 1; _own_sv[st.o] = _own_sv.get(st.o, 0) + 1
+	if st.k in RAIL_KINDS: _rail_sv += 1
 
 func add_float(world_pos: Vector2, text: String, col: Color = GOLD_C) -> void:
 	floats.append({"pos": world_pos, "text": text, "col": col, "t": 0.0})
