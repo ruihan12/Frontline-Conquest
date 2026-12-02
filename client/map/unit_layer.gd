@@ -202,10 +202,8 @@ func draw(ci: CanvasItem) -> void:
 				ci.draw_circle(tp, 2.0, Color(1, 1, 1, 0.8))
 		if not _on_screen(p, px, vp):
 			continue
+		# no veterancy dots over the hull (owner request 2026-12-02; upstream UnitLayer draws none, the unit card shows it)
 		sprite(ci, COL_WARSHIP, col, p, px, true)
-		if int(ws.vet) > 0:
-			for v in int(ws.vet):
-				ci.draw_circle(p + Vector2(-8 + v * 4, -px * 0.5 - 3), 1.6, g.GOLD_C)
 	_draw_munitions(ci, px, vp)
 
 

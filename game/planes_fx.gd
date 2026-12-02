@@ -233,18 +233,13 @@ func _draw_world_fx(z: float) -> void:
 				overlay.draw_circle(tp, 2.0, Color(1, 1, 1, 0.8))
 		var hd := _sdir(ws, mv if mv.length() > 0.02 else Vector2.ZERO)
 		var hn := Vector2(-hd.y, hd.x)
-		if _ship_sprite(p, 2, col):  # old look: no wake on warships
-			if ws.vet > 0:
-				var hs := _ship_px() * 0.5
-				for v in ws.vet: overlay.draw_circle(p + Vector2(-8 + v * 4, -hs - 3), 1.6, GOLD_C)
+		if _ship_sprite(p, 2, col):  # old look: no wake on warships; no veterancy dots (owner request 2026-12-02)
 			continue
 		if mv.length() > 0.02: _wake(p, hd, 7.0)
 		var hull := PackedVector2Array([p + hd * 11 + hn * 0, p + hd * 6 + hn * 4, p - hd * 9 + hn * 4, p - hd * 10, p - hd * 9 - hn * 4, p + hd * 6 - hn * 4])
 		overlay.draw_colored_polygon(hull, col.darkened(0.2))
 		overlay.draw_colored_polygon(PackedVector2Array([p + hd * 3 + hn * 2.5, p - hd * 4 + hn * 2.5, p - hd * 4 - hn * 2.5, p + hd * 3 - hn * 2.5]), col.lightened(0.3))
 		overlay.draw_polyline(hull + PackedVector2Array([hull[0]]), col.darkened(0.6), 1.5)
-		if ws.vet > 0:
-			for v in ws.vet: overlay.draw_circle(p + Vector2(-8 + v * 4, -12), 1.6, GOLD_C)
 	# nukes: upstream UnitLayer (trail, sprite, target ring), client/map/unit_layer.gd draw_nukes
 	if unit_layer == null: unit_layer = UnitLayer.new(self)
 	unit_layer.draw_nukes(overlay)
