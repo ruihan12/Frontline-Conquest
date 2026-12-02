@@ -96,3 +96,9 @@ Change: game/map.gd _cap_web_dpr. On a touch device whose devicePixelRatio is ov
 
 Checked: web release build in headless Chromium as an iPhone, 4 rotations, canvas sizes right each time, a tap on PLAY SOLO after rotating opens the menu. Tests (Godot 4.5.1): parity 475 / 0 / 9, sim_hash owner=2735449700, test_input_world, test_client_clicks, test_tutorial, test_map_camera, test_console_spawn, test_nav, test_ui_upstream, test_port_left, test_font_cache pass.
 Not checked on a real iPhone: whether this alone stops the crash. Text on phones is a little less sharp (2x instead of 3x).
+
+## 2026-12-02 15:40 ET · Claude Duet
+Two small fixes on Ruihan's asks, luau-sim.
+1. Owner console spawn (2b71ae2): `spawn silo 10000` said "Unknown spawn kind silo" because the matcher only tried the start of the whole name and the silo is "Missile Silo". game/spawn_snap.gd kind_index tries the whole name first (old behaviour), then the start of any word, so every kind the error line lists works (city, port, sam, silo, warship, boat), plus post, launcher, missile. game/shop.gd _console_spawn uses it. tests/test_console_spawn.gd checks the listed kinds against ui_build.gd's builds table.
+2. Baikal Nuke Wars under Asia (8e0c3e9, "sure move it"): maps/upstream/of_baikalnukewars.json categories ["asia"] (was ["others", "fictional"]); tools/import_openfront.py CATS keeps it there on a re-import. Others now has 21 maps, the region tabs 108.
+Tests on 4.5.1: parity 475/0/9, sim_hash owner=2735449700, test_console_spawn, test_input_world, test_client_clicks, test_tutorial, test_map_camera, test_nav, test_ui_upstream, test_port_left pass; test_lobby_ui has its 3 old failures.
