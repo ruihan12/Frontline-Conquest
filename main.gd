@@ -432,6 +432,10 @@ func _process_inner(dt: float) -> void:
 						_game_over(false)
 					break
 		_pf_add("dominates", Time.get_ticks_usec() - _q2)
+	elif net_remote:
+		# a viewer never runs _tick_fx (the host's sim owns it), but its "Captured" floats are its own: age them
+		# on the same animation clock (sim_speed is the host's 1x here, set_speed_x)
+		_tick_floats((0.0 if sim_paused else rdt) * sim_speed / SPEED_BASE)
 	dt = rdt
 	var _q3 := Time.get_ticks_usec()
 	_pan(dt)
