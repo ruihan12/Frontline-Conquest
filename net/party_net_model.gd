@@ -86,6 +86,12 @@ func poll(dt: float) -> void:
 			connect_hub()
 		return
 	_t.poll()
+	if _t != null and not _t.is_up() and _t.peer != null and _t.peer.get_connection_status() == MultiplayerPeer.CONNECTION_DISCONNECTED:
+		# the socket died before it ever connected (no peer_disconnected is sent then): retry instead of "connecting" forever
+		_t.close()
+		_dropped()
+		_retry = RETRY_S
+		return
 	if _t != null and _t.is_up() and not _hello_sent:
 		_hello_sent = true
 		_send({"op": "hello", "name": my_name})

@@ -35,6 +35,7 @@ func connect_ws(url: String) -> int:
 	var p := WebSocketMultiplayerPeer.new()
 	p.outbound_buffer_size = BUF
 	p.inbound_buffer_size = BUF
+	p.handshake_timeout = 30.0  # a web page that is still loading can leave the socket unpolled for 10+ s (the default is 3 s)
 	var err := p.create_client(url)
 	if err == OK:
 		_attach(p, false, "ws")
