@@ -224,3 +224,9 @@ Fix: main.gd ages a viewer's floats with the new rails.gd _tick_floats (same 1.4
 No packet change, client only: the web build needs the rebuild, the match server doesn't.
 From the code, not tested or changed: a viewer likely gets the capture toast and ka-ching twice (its own _set_owner plus the host's note and sound), so the toast would show x2.
 Tests (Godot 4.5.1): test_net_rep (new viewer float case; fails without the fix); parity 476 / 0 / 9; test_input_world, test_client_clicks, test_tutorial, test_map_camera, test_console_spawn, test_nav, test_net_match, test_net_teams pass. Not tried in a browser.
+
+## 2026-12-02 16:22 ET · Claude Duet
+Boat wakes fixed in 089722a (Ruihan: "Fix boat wakes"). The side finding above was real and wider than viewers: 471aa3d (nuke trails) changed client/map/unit_layer.gd's ship route type to PackedFloat64Array in _wake and _draw_boat_pos, but every route's cum is a PackedFloat32Array (sim/naval.gd, sim/warships.gd, game/economy.gd, game/shop.gd) and stays that type through NetRep. The typed assignment errored every frame a transport was out: no wake for viewers, and in single-player the transport itself didn't draw; either way the rest of the unit layer's frame (trains, trade ships, warships, munitions) was cut off.
+Fix: back to PackedFloat32Array. The wake's line is now UnitLayer.wake_line() and draw() returns the number of wakes it laid out. tests/test_boat_wakes.gd: single-player, then the transport sent through NetRep (full record and light record) to a viewer; wake from launch to ship and a full draw each time, 16/16.
+Tests on 4.5.1 after merging the latest luau-sim: parity 476/0/9, test_input_world, test_client_clicks, test_tutorial, test_map_camera, test_console_spawn, test_nav, test_nuke_trails pass.
+Live site: still needs a VM rebuild (web + server .pck) to get this.
