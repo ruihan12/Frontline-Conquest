@@ -85,6 +85,7 @@ func _run() -> void:
 	m.nations[int(ids[0])]["cskin"] = s2
 	_check(m.skin_id_of(int(ids[0])) == s2 and m.skin_of(int(ids[0])).id == s2, "a bot player's skin is drawn (skin_of is no longer the player's only)")
 	m.nations[int(ids[1])]["cskin"] = "flag_fr"
+	m.nations[int(ids[2])]["cskin"] = s3  # (three skins at least, whatever the bot dressing dealt)
 	_check(m.skin_id_of(int(ids[1])) == "" and m.skin_of(int(ids[1])) == null, "a flag id in the skin slot wears none")
 
 	# the GPU map: every skinned owner in the palette's PAL_SKIN row and the atlas, same tiles as the CPU path
@@ -112,7 +113,7 @@ func _run() -> void:
 	_check(gm.skin_rows.size() >= 3 and checked >= 1200 and wrong == 0, "GPU atlas: %d skins, %d tiles looked up as the CPU path does (%d differ)" % [gm.skin_rows.size(), checked, wrong])
 	_check(unskinned_ok, "owners without a skin have none in the palette")
 	_check(not gm._pal_changed(), "the palette signature holds while nobody changes skin")
-	m.nations[int(ids[2])]["cskin"] = s3
+	m.nations[int(ids[3])]["cskin"] = s1 if m.skin_id_of(int(ids[3])) != s1 else s2
 	_check(gm._pal_changed(), "a nation putting a skin on rebuilds the palette")
 
 	# multiplayer: each person's skin goes with their join and reaches every viewer
