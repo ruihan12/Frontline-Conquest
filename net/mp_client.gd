@@ -207,6 +207,8 @@ func on_message(pkt: PackedByteArray) -> void:
 			_snap_done = true
 		HostC.S_FALLOUT:
 			NetRepC.apply_fallout(g, body, started and _snap_done)
+		HostC.S_STIMERS:
+			NetRepC.apply_struct_timers(g, body)
 		HostC.S_NATIONS:
 			NetRepC.apply_nations(g, body)
 			_reconcile()
