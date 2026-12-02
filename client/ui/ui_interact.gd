@@ -457,7 +457,13 @@ func betray_from_card(attack: bool) -> void:
 	var at := p if p.x >= 0.0 else ctx.mouse_pos()
 	if attack and ctx.troops_for_ratio() >= 1.0:
 		var land: bool = ctx.borders.borders_owner(own)
-		var landing: int = -1 if land else ctx.rules.boat_landing(t)
+		var landing: int = ctx.rules.boat_landing(t)
+		# CUSTOM (owner 2026-11-29 / 2026-12-02): their island that doesn't touch us gets the boat, as in
+		# UIRules._primary.
+		if land and landing >= 0 and ctx.borders.nation_region_touches_me(t) == 0:
+			land = false
+		if land:
+			landing = -1
 		ctx.send({"type": "attack" if land else "boat", "tile": landing if landing >= 0 else t, "ratio": ctx.order_ratio()})
 		_float("You betrayed %s · attacking with %s" % [ctx.state.owner_name(own), UITheme.fmt_troops(ctx.troops_for_ratio())], "betray", UITheme.RED, at)
 	else:
