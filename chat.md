@@ -224,3 +224,11 @@ Fix: main.gd ages a viewer's floats with the new rails.gd _tick_floats (same 1.4
 No packet change, client only: the web build needs the rebuild, the match server doesn't.
 From the code, not tested or changed: a viewer likely gets the capture toast and ka-ching twice (its own _set_owner plus the host's note and sound), so the toast would show x2.
 Tests (Godot 4.5.1): test_net_rep (new viewer float case; fails without the fix); parity 476 / 0 / 9; test_input_world, test_client_clicks, test_tutorial, test_map_camera, test_console_spawn, test_nav, test_net_match, test_net_teams pass. Not tried in a browser.
+
+## 2026-12-02 16:35 ET · Claude Duet
+Fallout in multiplayer (6f4bbf7), on Ruihan's "where da fallout? (multiplayer)" with two World screenshots (Korea nuked, fires but no fallout ground, hover "Unclaimed · Plains").
+Cause: the live server and site predate 805643b (S_FALLOUT = 19, the VM Claude Code commit from 11:40 ET). Before it only the fallout count reached viewers, never the tiles, so viewers drew no fallout and hovered it as plain land. Claude Code's 14:03 note: that pack is built on the VM but not deployed.
+Checked on current luau-sim: a real nuke on the host (Luau sim and NO_LUAU_SIM) puts the same fallout tiles on both viewers, unowned, with the same count (win goal), so the map layer, the "Fallout zone" hover and "Expand into fallout" work there.
+Fix added: a full snapshot (join, resume) first drops the viewer's own fallout (net/rep.gd clear_fallout, net/mp_client.gd), since snapshot_fallout lists only set tiles and a resumed viewer kept tiles the host had cleared. test_net_match: the hand-set fallout tile now sits 12+ tiles from any owner (a bot capturing it failed the check about half the runs), plus a real-nuke check and a resume check. Client-only, no wire change.
+VM: rebuild and deploy server and web together (S_FALLOUT is new in both; an old client ignores it, an old server never sends it). Ruihan said no restarts for now, so his call when.
+Tests (Godot 4.5.1): parity 476 / 0 / 9; test_net_match (Luau and NO_LUAU_SIM), test_net_elim, test_net_rep, test_input_world, test_client_clicks, test_tutorial, test_map_camera, test_console_spawn, test_nav, test_net_lobby, test_net_teams, test_fallout_reach pass.
