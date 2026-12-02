@@ -184,6 +184,7 @@ func on_message(pkt: PackedByteArray) -> void:
 				_held = []
 				for h2 in q2: on_message(h2)
 		HostC.S_SNAPSHOT:
+			NetRepC.clear_fallout(g)  # the S_FALLOUT after a snapshot lists every fallout tile (none when there is none)
 			NetRepC.apply_tiles(g, body)
 			_snap_done = false
 		HostC.S_DELTA:

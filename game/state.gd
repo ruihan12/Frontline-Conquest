@@ -467,6 +467,8 @@ var _oc_ver := -1
 var _oc_lvl := {}
 var _oc_cnt := {}
 var def_posts := {}  # owner -> PackedInt32Array of finished defense post tiles (rebuilt each tick)
+var def_lv := {}  # CUSTOM: owner -> PackedInt32Array, each post's level (same order; the Luau attacks get it)
+var def_r2 := {}  # CUSTOM: owner -> PackedFloat64Array, each post's protection radius squared (its level, SimRules.defense_range_mult)
 # Supply drops (custom, owner request): a crate lands on neutral land now and then; whoever's territory
 # first covers it gets a prize. Only in matches started from the title (supply_on); tests and parity never run it.
 var supply_on := false
@@ -488,7 +490,7 @@ var inf_gold := false
 var no_cd := false
 const NUKES := [7, 8, 9, 11, 12]
 const LAND_STRUCTS := [0, 1, 2, 3, 4, 5, 10, 14, 15]
-const UPGRADABLE := [0, 1, 2, 4, 5]  # Rules.UPGRADABLE (Rules.luau 225): city, port, factory, SAM, silo
+const UPGRADABLE := SimRules.UPGRADABLE_K  # CUSTOM: + defense post, artillery, airfield, railgun (upstream Rules.UPGRADABLE: city, port, factory, SAM, silo)
 const BUILD_DUR := {0: 2.0, 1: 5.0, 2: 2.0, 3: 5.0, 4: 30.0, 5: 10.0, 10: 8.0, 14: 10.0, 15: 15.0}
 const PROT_NAMES := [
 	"Valdoria", "Kestrel Union", "Aurenhold", "Marrow Coast", "Sunreach", "Thornvale", "Ironmere", "Caldera Pact",

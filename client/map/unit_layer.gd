@@ -92,20 +92,29 @@ func _on_screen(p: Vector2, margin: float, vp: Vector2) -> bool:
 	return p.x >= -margin and p.y >= -margin and p.x <= vp.x + margin and p.y <= vp.y + margin
 
 
-## The wake: the route sailed so far, `w` px thick.
-func _wake(ci: CanvasItem, bt: Dictionary, cur: Vector2, w: float, col: Color, vp: Vector2) -> void:
+## The wake's line in screen px: the route's points sailed past so far, then the ship at `cur`.
+## (route `cum` is a PackedFloat32Array everywhere: sim, economy, shop and the net records keep that type)
+func wake_line(bt: Dictionary, cur: Vector2) -> PackedVector2Array:
 	var pts: PackedVector2Array = bt.pts
-	var cum = bt.cum  # PackedFloat32Array from the GDScript sim, PackedFloat64Array from Luau's trade ships
+	var cum: PackedFloat32Array = bt.cum
 	var d: float = bt.d
 	var line := PackedVector2Array()
+	if pts.is_empty():
+		return line
 	line.append(g._screen_of(pts[0]))
 	var m := 1
-	while m < pts.size() and cum[m] < d:
+	while m < pts.size() and m < cum.size() and cum[m] < d:
 		line.append(g._screen_of(pts[m]))
 		m += 1
 	line.append(cur)
+	return line
+
+
+## The wake: the route sailed so far, `w` px thick. True if it has a line (on screen or not).
+func _wake(ci: CanvasItem, bt: Dictionary, cur: Vector2, w: float, col: Color, vp: Vector2) -> bool:
+	var line := wake_line(bt, cur)
 	if line.size() < 2:
-		return
+		return false
 	# (off screen altogether: nothing to draw)
 	var lo := line[0]
 	var hi := line[0]
@@ -113,8 +122,9 @@ func _wake(ci: CanvasItem, bt: Dictionary, cur: Vector2, w: float, col: Color, v
 		lo = Vector2(minf(lo.x, p.x), minf(lo.y, p.y))
 		hi = Vector2(maxf(hi.x, p.x), maxf(hi.y, p.y))
 	if hi.x < -w or hi.y < -w or lo.x > vp.x + w or lo.y > vp.y + w:
-		return
+		return true
 	ci.draw_polyline(line, Color(col.r, col.g, col.b, TRAIL_ALPHA), w, false)
+	return true
 
 
 const ViewerMotion := preload("res://client/map/viewer_motion.gd")
@@ -124,7 +134,7 @@ func _draw_boat_pos(boat: Dictionary) -> Array:
 	if not g.net_remote:
 		# transports and trade ships move once per sim tick (tick-deterministic sim): draw them part way
 		# into the next tick's move so they glide instead of stepping 10 times a second
-		var cum = boat.cum  # PackedFloat32Array from the GDScript sim, PackedFloat64Array from Luau's trade ships
+		var cum: PackedFloat32Array = boat.cum
 		var step: float = 0.1 * g.sim_rules.ship_tiles_per_s() * g.boat_speed * g.TS
 		var vd := minf(float(boat.d) + g.sub_tick() * step, cum[cum.size() - 1])
 		if vd == float(boat.d):
@@ -139,12 +149,14 @@ func _draw_boat_pos(boat: Dictionary) -> Array:
 	return g._boat_pos(visual)
 
 
-func draw(ci: CanvasItem) -> void:
+## Returns the number of transport wakes it laid out (tests/test_boat_wakes.gd).
+func draw(ci: CanvasItem) -> int:
 	var vp: Vector2 = g.get_viewport_rect().size
 	var px: float = sprite_px()
 	var k: float = maxf(0.01, float(g.sim_rules.k_lin))
 	var ppt: float = g.cam.zoom.x * g.TS / k
 	var wake_w := maxf(TRAIL_MIN_PX, ppt)
+	var wakes := 0
 	# transports: wake under the sprite
 	for bt in g.boats:
 		var bp: Array = _draw_boat_pos(bt)
@@ -153,7 +165,8 @@ func draw(ci: CanvasItem) -> void:
 		if bt.get("air", false):
 			g._plane_glyph(p0, g._sdir(bt, bp[1]), col, 1.0, false)
 			continue
-		_wake(ci, bt, p0, wake_w, col, vp)
+		if _wake(ci, bt, p0, wake_w, col, vp):
+			wakes += 1
 		if _on_screen(p0, px, vp):
 			sprite(ci, COL_TRANSPORT, col, p0, px, true)
 	# trains: cars back to front, the engine on top
@@ -210,6 +223,7 @@ func draw(ci: CanvasItem) -> void:
 		# no veterancy dots over the hull (owner request 2026-12-02; upstream UnitLayer draws none, the unit card shows it)
 		sprite(ci, COL_WARSHIP, col, p, px, true)
 	_draw_munitions(ci, px, vp)
+	return wakes
 
 
 

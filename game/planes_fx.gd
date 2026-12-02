@@ -319,8 +319,9 @@ func _draw_world_fx(z: float) -> void:
 	for fl in floats:
 		var a: float = clampf(1.0 - fl.t / 1.4, 0.0, 1.0)
 		var sp := _screen_of(fl.pos) - Vector2(0, fl.t * 22.0)
-		f_bold.draw_string_outline(overlay.get_canvas_item(), sp + Vector2(-30, 0), fl.text, HORIZONTAL_ALIGNMENT_CENTER, 60, 13, 3, Color(0, 0, 0, 0.85 * a))
-		f_bold.draw_string(overlay.get_canvas_item(), sp + Vector2(-30, 0), fl.text, HORIZONTAL_ALIGNMENT_CENTER, 60, 13, Color(fl.col.r, fl.col.g, fl.col.b, a))
+		# (a 120 px box centred on the same point: the old 60 px one trimmed "Captured" (62 px) to "Capture")
+		f_bold.draw_string_outline(overlay.get_canvas_item(), sp + Vector2(-60, 0), fl.text, HORIZONTAL_ALIGNMENT_CENTER, 120, 13, 3, Color(0, 0, 0, 0.85 * a))
+		f_bold.draw_string(overlay.get_canvas_item(), sp + Vector2(-60, 0), fl.text, HORIZONTAL_ALIGNMENT_CENTER, 120, 13, Color(fl.col.r, fl.col.g, fl.col.b, a))
 
 func _rw_frame(tex: Texture2D, kind: String, fr: int, center: Vector2, px: float, mod := Color.WHITE) -> void:
 	var d: Array = RW_FX[kind]

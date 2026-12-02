@@ -406,7 +406,7 @@ func _console_spawn(o: int, parts: PackedStringArray, t: int) -> String:
 		q += " " + parts[2].to_lower()  # a two-word name: "missile silo 3"
 		lvl_i = 3
 	var lv_arg := parts[lvl_i] if parts.size() > lvl_i and parts[lvl_i].is_valid_int() else ""
-	var lvl := clampi(int(lv_arg) if lv_arg != "" else 1, 1, 1000)  # (a huge level froze the per-level spawn loops)
+	var lvl := clampi(int(lv_arg) if lv_arg != "" else 1, 1, SimRules.LEVEL_CAP)  # CUSTOM: level cap 9999 (per-level rolls past SimRules.LEVEL_ROLLS are one draw)
 	var ship_kind := ""
 	if q in ["warship", "wars", "ws", "6"]:
 		ship_kind = "warship"
