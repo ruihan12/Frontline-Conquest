@@ -111,6 +111,12 @@ func _world() -> Array:
 	for o in g.def_posts:
 		var arr: PackedInt32Array = g.def_posts[o]
 		defs.append(int(o)); defs.append(arr.size()); defs.append_array(arr)
+		# CUSTOM: then each post's level (1 when the levels are missing), SimState.defended's radii
+		var lvs: PackedInt32Array = g.def_lv.get(o, PackedInt32Array())
+		if lvs.size() == arr.size(): defs.append_array(lvs)
+		else:
+			var ones := PackedInt32Array(); ones.resize(arr.size()); ones.fill(1)
+			defs.append_array(ones)
 	return [nn, tr.to_byte_array(), gl.to_byte_array(), al, kc.to_byte_array(), bool(g.team_mode),
 		tm.to_byte_array(), lf, PackedInt32Array(g.allies.keys()).to_byte_array(), trt.to_byte_array(),
 		defs.to_byte_array(), int(g.fallout_count), int(g.land_total)]

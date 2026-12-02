@@ -36,16 +36,16 @@ const BLURBS := {
 	"city": "Raises your troop cap by {city}. Joins the road network.",
 	"port": "Coastal. Sends trade ships for gold and builds warships.",
 	"factory": "Road hub. Trucks pay gold at every stop they pass.",
-	"defense": "Land within {def_r} tiles costs attackers {def_mag}x the troops and {def_cost}x the time.",
+	"defense": "Land within {def_r} tiles costs attackers {def_mag}x the troops and {def_cost}x the time. Each level widens it.",
 	"sam": "Shoots down bombs aimed within {sam_r} tiles. MIRV warheads can't be stopped.",
 	"silo": "Required to launch nuclear weapons.",
 	"warship": "Patrols where you send it: sinks transports, then warships, and captures trade ships. Heals at your ports.",
 	"atom": "Small blast that wipes troops and structures, leaving fallout.",
 	"hydrogen": "Massive blast. Anything inside is erased.",
 	"mirv": "Splits into up to {mirv_n} warheads that rain over one nation.",
-	"artillery": "Shells every enemy within {art_r} tiles on its own: their troops, and the structures it reaches.",
-	"airfield": "Flies Air Strikes on any spot within {air_r} tiles. Rearms in {air_s} s.",
-	"railgun": "Fires at any spot on the map. Reloads in {rail_s} s.",
+	"artillery": "Shells every enemy within {art_r} tiles on its own: their troops, and the structures it reaches. Each level fires faster.",
+	"airfield": "Flies Air Strikes on any spot within {air_r} tiles. Rearms in {air_s} s. Each level holds one more.",
+	"railgun": "Fires at any spot on the map. Reloads in {rail_s} s. Each level holds one more shot.",
 	"mega": "Twice an Atom Bomb's radius: four times the ground, gone.",
 	"scatter": "An Atom Bomb with {scat_lo} to {scat_hi} warheads that come down around it.",
 	"airstrike": "Bombs a {air_blast}-tile circle: kills troops and wrecks structures. No SAM can stop it.",
@@ -54,9 +54,9 @@ const BLURBS := {
 }
 ## Rules.NUKE_LAUNCHER: the structure a munition leaves from.
 const NUKE_LAUNCHER := {Defs.N_AIRSTRIKE: Defs.S_AIRFIELD, Defs.N_SLUG: Defs.S_RAILGUN}
-## Structure kinds an own structure of the same kind upgrades instead of a new build (defense posts
-## are not upgradable).
-const UPGRADABLE: Array[String] = ["city", "port", "factory", "sam", "silo"]
+## Structure kinds an own structure of the same kind upgrades instead of a new build (upstream: city,
+## port, factory, SAM, silo; CUSTOM 2026-12-02: defense posts and the Arsenal's structures too).
+const UPGRADABLE: Array[String] = ["city", "port", "factory", "defense", "sam", "silo", "artillery", "airfield", "railgun"]
 ## Bulk menus (four fixed slots: x1, two steps, then the most the player can do right now).
 const STRUCTURE_BULK_STEPS: Array[int] = [5, 10]
 const NUKE_BULK_STEPS: Array[int] = [2, 5]

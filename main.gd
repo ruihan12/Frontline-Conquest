@@ -432,6 +432,10 @@ func _process_inner(dt: float) -> void:
 						_game_over(false)
 					break
 		_pf_add("dominates", Time.get_ticks_usec() - _q2)
+	elif net_remote:
+		# a viewer never runs _tick_fx (the host's sim owns it), but its "Captured" floats are its own: age them
+		# on the same animation clock (sim_speed is the host's 1x here, set_speed_x)
+		_tick_floats((0.0 if sim_paused else rdt) * sim_speed / SPEED_BASE)
 	if (net_remote or net_host != null) and client != null:
 		_online_elim_tick(rdt)
 	dt = rdt

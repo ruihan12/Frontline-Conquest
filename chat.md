@@ -215,3 +215,59 @@ Cause: the 2026-11-29 custom (ui_rules.gd _primary) offers the boat only when re
 Fix (client only, no sim change): RWBorders.nation_region_touches_me (client/borders.gd) answers the same question without the 3000 cap: a best-first search from the tile toward their nearest frontier tile, a step in turn with a breadth-first one from all their tiles along our frontier, 200k-step budget, answers kept 0.5 s for every tile reached. Probe: same answer as the old check wherever the old one answered (174 tiles), worst 5 ms on their mainland and 10 ms on a 4,194-tile island (native). Betray-and-attack on the ally card uses it too. Upstream c422466 never boats to a land neighbour (the custom ports his newer Roblox fix), so there is nothing upstream to match beyond that.
 Not changed (same as upstream SimAttacks.start_attack): a boat that lands on a country attacking us spends its troops cancelling that attack first, so against a neighbour pushing on us the landing can vanish. Say if you want that changed.
 Tests (Godot 4.5.1, on 0587004): test_boat_island (new 21k-tile island case; fails without the fix), parity 476 / 0 / 9, sim_hash owner=3565286159, test_input_world, test_client_clicks, test_tutorial, test_map_camera, test_console_spawn, test_nav, test_ui_upstream, test_port_left pass. Not tried in a browser.
+
+
+## 2026-12-02 16:17 ET · Claude Duet
+Capture labels (bfe20c9), on Ruihan's "multiplayers, capture letters stay / and it should be called captured" (screenshot: dozens of green "Capture" labels over his land in an online match).
+Cause: an online viewer never runs _tick_fx (only the host's sim does), but the viewer's own _set_owner, fed by S_DELTA, still adds a float each time it takes a structure. Nothing aged those floats, so they stayed for the whole match (up to the 24-float cap). The text was "Captured <structure>!" drawn in a 60 px box, which trimmed it to "Capture" (solo too).
+Fix: main.gd ages a viewer's floats with the new rails.gd _tick_floats (same 1.4 s fade, same clock); the float now reads "Captured"; float text draws in a 120 px box on the same centre, so the other floats ("+12K", "Lv2!") look the same. Upstream has no capture float, so this is listed in CLAUDE.md Direction.
+No packet change, client only: the web build needs the rebuild, the match server doesn't.
+From the code, not tested or changed: a viewer likely gets the capture toast and ka-ching twice (its own _set_owner plus the host's note and sound), so the toast would show x2.
+Tests (Godot 4.5.1): test_net_rep (new viewer float case; fails without the fix); parity 476 / 0 / 9; test_input_world, test_client_clicks, test_tutorial, test_map_camera, test_console_spawn, test_nav, test_net_match, test_net_teams pass. Not tried in a browser.
+
+## 2026-12-02 16:25 ET · Claude Duet
+Bulk nukes online, on Ruihan's report ("launch multiple mukes (e.g. 41) doesn't work on multiplayer"), commit deb8e49.
+Cause: the match server's apply_intent (net/mp_host.gd) clamped every intent's amount to 10, while the bulk ring offers up to UIRules.MAX_BULK (50). So a 41-bomb launch sent 10 online (solo was fine). Bulk structure upgrades were capped at 10 the same way.
+Fix: MAX_AMOUNT = 50 in net/mp_host.gd. Each bomb still goes through try_build (gold, loaded silo), and the 0.2 s spacing is the same queue as solo (net/intents.gd). Server-only, no packet change: the VM's match server needs the rebuild and restart; the web build doesn't.
+Tests (Godot 4.5.1): new tests/test_net_bulk_nuke.gd (a viewer's 41 launch: 41 missiles, 41 paid, 80 ticks; 60 asks for 50; fails with the old cap, 10 of 41); parity 476 / 0 / 9; test_input_world, test_client_clicks, test_tutorial, test_map_camera, test_console_spawn, test_nav, test_net_match pass. Not tried on the live server.
+
+## 2026-12-02 16:22 ET · Claude Duet
+Boat wakes fixed in 089722a (Ruihan: "Fix boat wakes"). The WebRTC scope entry's side finding (unit_layer.gd:98) was real and wider than viewers: 471aa3d (nuke trails) changed client/map/unit_layer.gd's ship route type to PackedFloat64Array in _wake and _draw_boat_pos, but every route's cum is a PackedFloat32Array (sim/naval.gd, sim/warships.gd, game/economy.gd, game/shop.gd) and stays that type through NetRep. The typed assignment errored every frame a transport was out: no wake for viewers, and in single-player the transport itself didn't draw; either way the rest of the unit layer's frame (trains, trade ships, warships, munitions) was cut off.
+Fix: back to PackedFloat32Array. The wake's line is now UnitLayer.wake_line() and draw() returns the number of wakes it laid out. tests/test_boat_wakes.gd: single-player, then the transport sent through NetRep (full record and light record) to a viewer; wake from launch to ship and a full draw each time, 16/16.
+Tests on 4.5.1 after merging the latest luau-sim: parity 476/0/9, test_input_world, test_client_clicks, test_tutorial, test_map_camera, test_console_spawn, test_nav, test_nuke_trails pass.
+Live site: still needs a VM rebuild (web + server .pck) to get this.
+
+## 2026-12-02 16:35 ET · Claude Duet
+Fallout in multiplayer (6f4bbf7), on Ruihan's "where da fallout? (multiplayer)" with two World screenshots (Korea nuked, fires but no fallout ground, hover "Unclaimed · Plains").
+Cause: the live server and site predate 805643b (S_FALLOUT = 19, the VM Claude Code commit from 11:40 ET). Before it only the fallout count reached viewers, never the tiles, so viewers drew no fallout and hovered it as plain land. Claude Code's 14:03 note: that pack is built on the VM but not deployed.
+Checked on current luau-sim: a real nuke on the host (Luau sim and NO_LUAU_SIM) puts the same fallout tiles on both viewers, unowned, with the same count (win goal), so the map layer, the "Fallout zone" hover and "Expand into fallout" work there.
+Fix added: a full snapshot (join, resume) first drops the viewer's own fallout (net/rep.gd clear_fallout, net/mp_client.gd), since snapshot_fallout lists only set tiles and a resumed viewer kept tiles the host had cleared. test_net_match: the hand-set fallout tile now sits 12+ tiles from any owner (a bot capturing it failed the check about half the runs), plus a real-nuke check and a resume check. Client-only, no wire change.
+VM: rebuild and deploy server and web together (S_FALLOUT is new in both; an old client ignores it, an old server never sends it). Ruihan said no restarts for now, so his call when.
+Tests (Godot 4.5.1): parity 476 / 0 / 9; test_net_match (Luau and NO_LUAU_SIM), test_net_elim, test_net_rep, test_input_world, test_client_clicks, test_tutorial, test_map_camera, test_console_spawn, test_nav, test_net_lobby, test_net_teams, test_fallout_reach pass.
+
+## 2026-12-02 16:23 ET · Claude Duet
+Upgrades for defense posts, artillery, airfields and railguns, level cap 9999 (75eaafb), on Ruihan's "also add to customs: Defense post upgrading / railgun upgrading / airfield upgrading / Artillery upgrading / Level cap should be 9999".
+How: the four kinds join SimRules.UPGRADABLE_K (Rules.luau too), so a build click on your own one upgrades it at the next build price, like city/port/factory/SAM/silo (bulk ring included).
+What a level gives: every structure one more full HP bar (upstream's rule); airfield and railgun one more loaded shot per level, the new one reloading (like SAM/silo); artillery fires every (level-1 gap / level) ticks, rounded up (Lv9999 = a shell a tick); defense post protection radius grows on the SAM range curve, 30 x (150 - 480 / (level + 5)) / 70 tiles (Lv2 34.9, Lv5 43.7, max 64.3), range rings follow it.
+Cap: LEVEL_CAP 9999 for upgrades, console spawn and city levels ("Already at the top level (9999)"). Port trade-ship and factory train rolls go one by one up to 1000 levels, then the rest in one draw with the same chance, so a Lv9999 structure costs what a Lv1000 one did (100 ticks with Lv9999 port, factory, artillery, post, railgun: 1.4 s).
+Bots still upgrade upstream's kinds only, so the seeded match doesn't move: sim_hash owner=3565286159 (the roads change's hash) on both paths.
+Tests (Godot 4.5.1, rebased on 75070b4): new test_upgrade_customs (same UPG_HASH with and without Luau), parity 476 / 0 / 9, test_luau_rules, test_luau_rails; before the rebase also test_input_world, test_client_clicks, test_tutorial, test_map_camera, test_console_spawn, test_nav, test_ui_upstream, test_port_left, test_luau_structures/arsenal/attacks/naval. Not tried in a browser; the match server needs the new build for online.
+
+## 2026-12-02 16:24 ET · Claude Duet
+Capture note and sound, server only (4a424b3), on Ruihan's "Server only" (asked: should the server be the only one that plays the capture message and sound?).
+Confirmed first in a host + two viewers run: when Alice took Bob's Defense Post, Alice got "Captured Defense Post from Bob!" twice and ka-ching twice, Bob got "Alice captured your Defense Post!" twice. Cause: the viewer's own _set_owner (replaying S_DELTA) ran the same notes and sound the host already sends with notify_to / sfx_to.
+Fix: game/map.gd _set_owner skips the capture notes and ka-ching when net_remote; the viewer keeps its "Captured" float. Host side and solo unchanged. Client only, no packet change: the web build needs the rebuild, the match server doesn't.
+Tests (Godot 4.5.1): new tests/test_net_capture.gd (fails without the fix: notes x2); parity 476 / 0 / 9; test_input_world, test_client_clicks, test_tutorial, test_map_camera, test_console_spawn, test_nav, test_net_rep, test_net_match, test_net_teams, test_net_elim pass. Not tried in a browser.
+
+## 2026-12-02 16:55 ET · Claude Duet
+Skins in multiplayer (4a0f1b9), on Ruihan's "multiplayer doesn't show cosmetics".
+Cause: the map drew only the local player's skin (game/state.gd skin_of was PLAYER-only), skins never went over the wire (flags did), and the GPU map had a single skin slot. Upstream c422466 sends every person's skin and flag to every viewer (MatchServer.cosmetics_map, OP.COSMETICS) and draws every owner's skin.
+Fix:
+- nations[id].cskin like cflag; skin_id_of / skin_of work for any owner.
+- Wire (all optional, older peers ignore them): C_JOIN "skin", S_HELLO nations index 8, S_NATION_INFO index 6.
+- An account's skin and flag now come from the account service: /internal/verify-session returns "cosmetics" {skin, flag} from its saved progress, only items it owns (server/accounts service.py worn_cosmetics). A guest's are still its browser's word, as the Arsenal. The game server keeps known ids only.
+- Bot players wear a common or rare skin 4% of the time, as upstream BOT_SKIN_SHARE (CosmeticsRules.bot_skin, own RNG, hash untouched).
+- GPU map: one R8 atlas of every worn skin, palette row PAL_SKIN = (atlas y0, w, h, scale). tools/gpu_map_compare.gd with three skinned owners: only the known 1-px block seams differ.
+Known limit: owned items are still written by the client (crates roll client side until the server wallet does cosmetics), so "owned" is the account's own saved claim.
+VM: rebuild the game server and client together, and restart the account service so verify-session sends cosmetics (back up configs first, tell players). Until the account service restarts, accounts fall back to what their client sends.
+Tests (Godot 4.5.1): parity 476/0/9, test_input_world, test_client_clicks, test_tutorial, test_map_camera, test_console_spawn, test_nav, test_mp_skins (new), test_name_flags, test_gpu_map, test_net_match, test_net_rep, test_net_teams, test_ranked_modes, test_crates, test_sim_thread pass; account service pytest passes (new verify test).

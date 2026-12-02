@@ -319,6 +319,22 @@ static func snapshot_fallout(main) -> PackedByteArray:
 	return encode_fallout(main, all)
 
 
+## Before a full snapshot: drop the viewer's own fallout (after a resume it may hold tiles the host has cleared since,
+## which snapshot_fallout does not list), so the snapshot's S_FALLOUT is the whole picture.
+static func clear_fallout(main) -> void:
+	if main.fallout_list.is_empty():
+		return
+	var ts: Array = main.fallout_list.keys()
+	main.fallout_list.clear()
+	for t in ts:
+		var i: int = int(t)
+		if i >= 0 and i < main.fallout.size():
+			main.fallout[i] = 0
+			main.fallout_hot.erase(i)
+			if i < main.fallout_t.size(): main.fallout_t[i] = 0.0
+			main._repaint(i)
+
+
 static func apply_fallout(main, packet: PackedByteArray, fresh := true) -> void:
 	if packet.is_empty():
 		return

@@ -117,7 +117,41 @@ Rules.SAM_RADIUS_MULT = 1.0
 Rules.SAM_RELOAD_MULT = 1.0
 
 -- naval + placement
-Rules.UPGRADABLE_K = { [0] = 0, 1, 2, 4, 5 } -- city, port, factory, SAM, silo (our build ids)
+-- CUSTOM: (owner request 2026-12-02) defense post, artillery, airfield and railgun level up too (sim/rules.gd)
+Rules.UPGRADABLE_K = { [0] = 0, 1, 2, 3, 4, 5, 10, 14, 15 } -- + post, artillery, airfield, railgun (our build ids)
+-- CUSTOM: highest structure level (sim/rules.gd LEVEL_CAP) and the per-level rolls made one by one (LEVEL_ROLLS)
+Rules.LEVEL_CAP = 9999
+Rules.LEVEL_ROLLS = 1000
+-- CUSTOM: the AI upgrades upstream's kinds only (sim/ai.gd); kinds whose level is a loaded shot (SAM, silo, airfield, railgun)
+Rules.UPGRADABLE_UPSTREAM = { [0] = 0, 1, 2, 4, 5 }
+Rules.SLOT_KINDS = { [0] = 4, 5, 14, 15 }
+
+-- CUSTOM: sim/rules.gd defense_range_mult
+function Rules.defense_range_mult(level: number): number
+	if level <= 1 then
+		return 1.0
+	end
+	return (150.0 - 480.0 / (level + 5)) / 70.0
+end
+
+-- CUSTOM: sim/rules.gd artillery_gap
+function Rules.artillery_gap(gap: number, level: number): number
+	if level <= 1 then
+		return gap
+	end
+	return math.max(1, math.ceil(gap / level))
+end
+
+-- sim/rules.gd roll_tail_p
+function Rules.roll_tail_p(rate: number, extra: number): number
+	if extra <= 0 then
+		return 0.0
+	end
+	if rate <= 1 then
+		return 1.0
+	end
+	return 1.0 - (1.0 - 1.0 / rate) ^ extra
+end
 Rules.TRADE_SHORT_RANGE_FULL = 300.0
 Rules.BOAT_SEARCHES_PER_S = 2
 

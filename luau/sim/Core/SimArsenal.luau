@@ -328,7 +328,8 @@ local function ready_missiles(i: number): number
 		SHW[i] = true
 		WM[i] = bit32.bor(WM[i], W_SH)
 	end
-	local lvl = if K[i] == 4 or K[i] == 5 then L[i] else 1
+	local k = K[i]
+	local lvl = if k == 4 or k == 5 or k == 14 or k == 15 then L[i] else 1 -- CUSTOM: + airfield, railgun
 	return lvl - #shots
 end
 
@@ -382,7 +383,7 @@ local function damage_struct(i: number, dmg: number, by: number)
 	L[i] -= 1
 	HP[i] = full
 	WM[i] = bit32.bor(WM[i], W_LV)
-	if K[i] == 4 or K[i] == 5 then
+	if K[i] == 4 or K[i] == 5 or K[i] == 14 or K[i] == 15 then
 		local shots = SH[i]
 		if shots then
 			while #shots > L[i] do
@@ -401,7 +402,7 @@ local function battery_gap(i: number): number
 	if rapid(O[i]) then
 		gap = math.max(1, ceil(gap * Rules.RAPID_RELOAD_MULT))
 	end
-	return gap
+	return Rules.artillery_gap(gap, L[i]) -- CUSTOM: each level fires that much faster
 end
 
 local function activate(i: number)

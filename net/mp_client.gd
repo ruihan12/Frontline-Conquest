@@ -32,7 +32,7 @@ func join(pname: String, token := "", party := "", mode := "", ranked := false) 
 	for id in g.save.get("unlocked", []):
 		unl.append(str(id))
 	send.call(HostC._pack(HostC.C_JOIN, {"name": pname, "token": token, "party": party, "mode": mode, "ranked": ranked, "build": BuildInfoC.ID, "flag": str(g.save.get("cosmetics", {}).get("flag", "")),
-		"unlocked": unl}))
+		"skin": str(g.save.get("cosmetics", {}).get("skin", "")), "unlocked": unl}))
 
 
 func resume() -> void:
@@ -196,6 +196,7 @@ func on_message(pkt: PackedByteArray) -> void:
 				_held = []
 				for h2 in q2: on_message(h2)
 		HostC.S_SNAPSHOT:
+			NetRepC.clear_fallout(g)  # the S_FALLOUT after a snapshot lists every fallout tile (none when there is none)
 			NetRepC.apply_tiles(g, body)
 			_snap_done = false
 		HostC.S_DELTA:
@@ -254,6 +255,9 @@ func on_message(pkt: PackedByteArray) -> void:
 					g.nations[id].alive = bool(e[3])
 					if bool(e[4]): g.nations[id]["human"] = true
 					if e.size() > 5: g.nations[id]["cflag"] = str(e[5])
+					if e.size() > 6 and str(g.nations[id].get("cskin", "")) != str(e[6]):
+						g.nations[id]["cskin"] = str(e[6])
+						if g.surface != null: g.surface._sweep(id, true)  # (its land repaints in the new skin)
 			g._rebuild_kind_cache()
 		HostC.S_EVENT:
 			var event = bytes_to_var(body)

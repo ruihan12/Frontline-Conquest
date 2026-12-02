@@ -41,6 +41,11 @@ func _initialize() -> void:
 	m.allies[m._akey(a1, a2)] = 1 << 30
 	m.allies[m._akey(m.PLAYER, a1)] = 1 << 30
 	var small: int = big[big.size() / 2]
+	# skins on several owners at once (the GPU atlas): the player's from the Locker, two others' as a join gives them
+	var skins: Array = CosmeticsRules.all().filter(func(it) -> bool: return it.kind == "skin")
+	m.save.cosmetics.skin = str(skins[0].id)
+	m.nations[a1]["cskin"] = str(skins[1].id)
+	m.nations[small]["cskin"] = str(skins[skins.size() - 1].id)
 	for c in m.get_children():
 		if c is CanvasLayer: c.visible = false
 	var shots := [[m.PLAYER, 3.0], [m.PLAYER, 2.37], [m.PLAYER, 1.0], [m.PLAYER, 0.45], [a1, 1.6], [small, 4.0], [-1, 5.0]]
