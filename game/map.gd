@@ -296,6 +296,7 @@ func _rebuild_kind_cache() -> void:
 	var kc := PackedInt32Array(); kc.resize(nations.size())
 	for id in nations.size(): kc[id] = kind_of(id)
 	_kind_cache = kc
+	nations_ver += 1
 
 # Upstream Sim.intent_attack / intent_attack_troops (Sim.luau:1288-1337): a LAND attack on the
 # owner of `tile` with `ratio` of home troops, along the whole shared frontier. It never turns into

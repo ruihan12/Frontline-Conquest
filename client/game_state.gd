@@ -22,6 +22,7 @@ var g  # main.gd
 var map: RWMapInfo
 var local_owner := 1
 var _own_tick := -1
+var _own_ver := -1  # g.nations_ver the owner list was built at
 var _owners: Array = []
 var _by_id := {}
 var _st_ver := -1
@@ -37,7 +38,7 @@ var _attacks: Array = []
 ## Drops every tick-keyed cache (the title screen and every attract sim start through main's
 ## _clear_world_view): a new sim restarts its tick count, so a key from the last match could match again.
 func reset_caches() -> void:
-	_own_tick = -1; _owners.clear(); _by_id.clear()
+	_own_tick = -1; _own_ver = -1; _owners.clear(); _by_id.clear()
 	_st_ver = -1; _st_tick = -1; _structs.clear()
 	_un_tick = -1; _units.clear()
 	_atk_tick = -1; _attacks.clear()
@@ -192,13 +193,15 @@ static func _kind(sim_kind: int) -> int:
 
 func _refresh_owners() -> void:
 	var t := tick
-	if t == _own_tick and _owners.size() == maxi(g.nations.size() - 1, 0):
+	var ver := int(g.nations_ver)
+	if t == _own_tick and ver == _own_ver and _owners.size() == maxi(g.nations.size() - 1, 0):
 		# (troops and gold move within a tick's frames only for display; refresh the local owner)
 		var mine = _by_id.get(local_owner)
 		if mine != null:
 			_fill(mine, local_owner)
 		return
 	_own_tick = t
+	_own_ver = ver
 	_owners.clear()
 	_by_id.clear()
 	for id in range(1, g.nations.size()):

@@ -235,6 +235,10 @@ func _aim_spec(tile: int) -> Dictionary:
 	if upgrade:
 		spec["title"] = "Upgrade %s -> Lv %d" % [title, int(pl.get("level", 2))]
 	var rows := [["Cost", Th.fmt_cost(av.cost) + " gold", Th.GOLD]]
+	# port-only: the ICBM toggle's bonuses under the cost (owner 2026-12-02, moved off the floating map line)
+	if nuke and RWGameState.BUILD_ID.get(k, -1) in [7, 8, 9, 11, 12] and ctx.state != null and bool(ctx.state.g.icbm_mode):
+		rows.append(["ICBM", "+10% cost, 20% evade", Th.AMBER])
+		rows.append(["", "+20% speed, -20% cooldown", Th.AMBER])
 	if nuke:
 		rows.append(["Blast radius", ctx.rules.blast_text(k), Th.TEXT])
 		if tile >= 0 and ctx.state.tile_owner(tile) != 0:
