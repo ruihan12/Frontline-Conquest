@@ -299,6 +299,8 @@ static func render_scale() -> float:
 		if cs.x > 0 and cs.y > 0 and w.size.x > 0 and w.size.y > 0:
 			s = minf(float(w.size.x) / cs.x, float(w.size.y) / cs.y)
 		s *= w.content_scale_factor
+		if w.content_scale_mode == Window.CONTENT_SCALE_MODE_VIEWPORT:
+			s = 1.0  # stretch mode viewport (auto quality floor): the canvas renders at its logical size
 		if not _smooth_hooked:
 			_smooth_hooked = true
 			w.size_changed.connect(on_resize)

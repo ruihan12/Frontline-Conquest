@@ -86,7 +86,6 @@ func net_host_local(port := 8070, bots := 40, max_humans := 8) -> Node:
 # Slow frames step the cheap knobs down (name plate cadence, effect detail, then a smaller render size and an
 # optional 30 fps cap); fast frames step them back. Off in headless; turn it off with the Auto quality switch
 # (save.settings.quality_auto), ?autoq=0 on the web or --noautoq. The player's own quality setting is never changed.
-const GOV_RES_H := 720
 
 func _gov_wanted() -> bool:
 	return gov_auto_saved() and not gov_auto_forced_off()
@@ -121,6 +120,7 @@ func _gov_tick(dt: float, work_us: int) -> void:
 	if gov == null:
 		gov = QualityGovernor.new()
 		gov.enabled = _gov_wanted()
+	gov.set_frozen(_gov_in_match())
 	if gov.feed(dt, work_us):
 		_gov_apply(gov.level)
 
@@ -137,16 +137,12 @@ func _gov_apply(level: int) -> void:
 	if overlay:
 		overlay.queue_redraw()
 
-## A fresh match starts at full quality: a slow lobby or menu must not carry its floor into the next match. A machine
-## that really is slow gets back to the floor within a few seconds (crawl rule), so this costs nothing.
-func gov_reset() -> void:
-	if gov == null:
-		return
-	var was := gov.level
-	gov.reset()
-	if was != 0 or gov.hold_floor:
-		gov.hold_floor = false
-		_gov_apply(0)
+## No level change while a match is played (owner, 2026-12-02: "auto quality shouldn't change during matches"):
+## from the spawn phase (state pick) through play the governor holds, so a match keeps the level the title screen,
+## menus or the last end screen measured (a slow machine already shows it on the title's attract sim). It moves
+## again on the end screen and the title. The Auto quality switch still acts at once when the player flips it.
+func _gov_in_match() -> bool:
+	return state == "pick" or state == "play"
 
 ## The Auto quality switch (client/ui/pause_menu.gd, wired in client_hud.gd) and tests. Saves the switch; the
 ## governor follows it unless ?autoq=0 / --noautoq forces it off for this run.
@@ -155,22 +151,32 @@ func gov_set_auto(on: bool) -> void:
 	if gov != null and gov.set_enabled(on and not gov_auto_forced_off()):
 		_gov_apply(gov.level)
 
-## A smaller render size at the floor: the root window renders at 1280x720 and is scaled up (stretch mode viewport)
-## instead of at the full canvas size. Not on touch devices (map.gd _fit_scale already keeps those at 400-600 logical
-## px) and not on windows under 800 px high, where there is nothing to save.
+## A smaller render size at the floor: the root window switches to stretch mode viewport with the same base size and
+## factor, so the game renders at its logical size (1600x900 base, wider or taller with the aspect) and is scaled up
+## to the window, instead of rendering every window pixel. The logical size is the same in both modes, so the GUI keeps
+## its size and layout (owner, 2026-12-02: "auto quality changes GUI size"; it was 1280x720, which made every Control
+## 1.25x bigger). Only where the window has at least GOV_RES_MIN_GAIN window px per logical px (1920x1080 and up at the
+## 1600x900 base; a 2x-DPR laptop on the web); not on touch devices (map.gd _fit_scale already keeps those at 400-600
+## logical px).
+const GOV_RES_MIN_GAIN := 1.15
 var _gov_res_saved := []
+
+## Window px per logical px under the canvas_items stretch (what the floor's render size saves, per axis).
+func _gov_res_gain(w: Window) -> float:
+	var cs := w.content_scale_size
+	if cs.x <= 0 or cs.y <= 0 or w.content_scale_factor <= 0.0:
+		return 1.0
+	return minf(float(w.size.x) / cs.x, float(w.size.y) / cs.y) * w.content_scale_factor
 
 func _gov_res(on: bool, force := false) -> void:
 	var w := get_window()
 	if w == null or on == _gov_res_on or (DisplayServer.get_name() == "headless" and not force):
 		return
 	if on:
-		if not force and (_touch_short_css() > 0.0 or w.size.y < 800):
+		if not force and (_touch_short_css() > 0.0 or _gov_res_gain(w) < GOV_RES_MIN_GAIN):
 			return
 		_gov_res_saved = [w.content_scale_mode, w.content_scale_size, w.content_scale_factor]
-		w.content_scale_mode = Window.CONTENT_SCALE_MODE_VIEWPORT
-		w.content_scale_size = Vector2i(GOV_RES_H * 16 / 9, GOV_RES_H)
-		w.content_scale_factor = 1.0
+		w.content_scale_mode = Window.CONTENT_SCALE_MODE_VIEWPORT  # same size and factor: same logical size
 	else:
 		if _gov_res_saved.size() == 3:
 			w.content_scale_mode = _gov_res_saved[0]
@@ -178,6 +184,7 @@ func _gov_res(on: bool, force := false) -> void:
 			w.content_scale_factor = _gov_res_saved[2]
 		_fit_scale()
 	_gov_res_on = on
+	UITheme.on_resize()  # render px per logical px changed (AA feather, glyph raster sizes)
 	if client != null and client.has_method("layout"):
 		client.layout()
 
