@@ -41,6 +41,7 @@ var _list_scroll: ScrollContainer
 var _list_rows: VBoxContainer
 var _list_top := 60.0
 var _sent := {}  ## uid -> msec of the invite
+var _list_sig := ""  ## the rows on show (uid, name, SENT) when last built
 
 
 func _init(c: UICtx) -> void:
@@ -325,15 +326,35 @@ func close_list() -> void:
 
 ## The players on this server who could be invited (not already in the party).
 func _refresh_list() -> void:
-	var T := UITheme
 	var c := model.code()
 	_code_box.visible = c != ""
 	_code_label.text = c
-	_clear(_list_rows)
 	var now := Time.get_ticks_msec()
-	var shown := 0
-	for p: Dictionary in model.online_players():
-		shown += 1
+	var players: Array = model.online_players()
+	# rows are rebuilt only when the list or a SENT mark changed: the hub's answer to each ping refreshes the
+	# list every few seconds, and a rebuild would drop a press in flight
+	var sig := ""
+	for p: Dictionary in players:
+		var sent_now := _sent.has(p.uid) and now - int(_sent[p.uid]) < int(SENT_S * 1000.0)
+		sig += "%d|%s|%s;" % [int(p.uid), str(p.name), sent_now]
+	if sig != _list_sig or _list_rows.get_child_count() != players.size():
+		_list_sig = sig
+		_build_rows(players, now)
+	var shown := players.size()
+	_list_empty.visible = shown == 0
+	_list_caption.visible = shown > 0
+	# as tall as the rows, never past the screen
+	var rows_h := shown * ROW_H + maxi(shown - 1, 0) * ROW_GAP
+	var room := ctx.clear_rect().end.y - _list_top - 8.0 - (LIST_CHROME_COMPACT if ctx.compact else LIST_CHROME) - (124.0 if c != "" else 0.0)
+	_list_scroll.visible = shown > 0
+	_list_scroll.custom_minimum_size = Vector2(0, maxf(ROW_H, minf(rows_h, room)))
+	_list.reset_size()
+
+
+func _build_rows(players: Array, now: int) -> void:
+	var T := UITheme
+	_clear(_list_rows)
+	for p: Dictionary in players:
 		var uid: int = p.uid
 		var row := T.hbox(8)
 		row.custom_minimum_size = Vector2(0, ROW_H)
@@ -357,14 +378,6 @@ func _refresh_list() -> void:
 					_refresh_list()))
 		row.add_child(b)
 		_list_rows.add_child(row)
-	_list_empty.visible = shown == 0
-	_list_caption.visible = shown > 0
-	# as tall as the rows, never past the screen
-	var rows_h := shown * ROW_H + maxi(shown - 1, 0) * ROW_GAP
-	var room := ctx.clear_rect().end.y - _list_top - 8.0 - (LIST_CHROME_COMPACT if ctx.compact else LIST_CHROME) - (124.0 if c != "" else 0.0)
-	_list_scroll.visible = shown > 0
-	_list_scroll.custom_minimum_size = Vector2(0, maxf(ROW_H, minf(rows_h, room)))
-	_list.reset_size()
 
 
 func apply_layout() -> void:

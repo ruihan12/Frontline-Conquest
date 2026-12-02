@@ -30,13 +30,14 @@ static func apply(g, me: int, intent: Dictionary) -> void:
 		"reinforce":
 			g.try_build(13, -1, me)
 		"retreat":
-			var a = intent.get("attack")
-			if a == null and intent.has("attack_id"):
-				for at in g.attacks:
-					if int(at.get("aid", -1)) == int(intent.attack_id):
-						a = at
-			if a != null:
-				g.retreat(a.get("raw", a))
+			# upstream Sim.retreat(id, aid): the order names the attack by its id and only its attacker may recall it.
+			# (Until 2026-12-02 the attacks panel sent the whole row as "attack", which a server refused for want of
+			# attack_id, so its Retreat button did nothing online; owner report "retreat button doesn't work".)
+			var aid := int(intent.get("attack_id", 0))
+			for at in g.attacks:
+				if int(at.get("aid", 0)) == aid and aid > 0 and int(at.a) == me:
+					g.retreat(at)
+					break
 		"ally_request":
 			g.propose_alliance(me, int(intent.get("target", 0)))
 		"ally_break":
@@ -55,16 +56,17 @@ static func apply(g, me: int, intent: Dictionary) -> void:
 		"ally_reply":
 			var who := int(intent.get("target", 0))
 			if not g.ally_reply(me, who, bool(intent.get("accept", false))) and bool(intent.get("accept", false)):
-				g.notify("That alliance request has expired", "info")
+				g.notify_to(me, "That alliance request has expired", "info")
 		"ally_extend":
 			var other := int(intent.get("target", 0))
 			if g.allied(me, other):
 				var r: String = g.extend_alliance(me, other)
 				if r == "asked":
-					g.ally_extensions.append([g.sim_atk.tick + (1 if g.kind_of(other) == SimRules.KIND_TRIBE else g.rng.randi_range(20, 45)), me, other])
-					g.notify("Asked %s to renew the alliance" % g._nname(other), "info")
+					if g.ai_answers(other):  # (Sim.ally_extend: only an AI ally answers on its own; a person gets the card)
+						g.ally_extensions.append([g.sim_atk.tick + (1 if g.kind_of(other) == SimRules.KIND_TRIBE else g.rng.randi_range(20, 45)), me, other])
+					g.notify_to(me, "Asked %s to renew the alliance" % g._nname_to(other, me), "info")
 				elif r == "":
-					g.notify("The alliance can't be renewed now", "info")
+					g.notify_to(me, "The alliance can't be renewed now", "info")
 		_:
 			pass
 

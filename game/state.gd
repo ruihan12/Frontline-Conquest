@@ -438,6 +438,9 @@ const SNOW_COL := Color8(0xF4, 0xF7, 0xFA)
 var tile_bytes := PackedByteArray()
 
 var _kind_cache := PackedInt32Array()
+## Bumped whenever a nation's kind, name or seat can change (_rebuild_kind_cache): the client GameState rebuilds
+## its owner list on it as well as on the tick, which stands still before the match (waiting room, spawn phase).
+var nations_ver := 0
 var _gt_t := 0
 var _gen_cache := {}
 var _async_gen := false
@@ -618,7 +621,7 @@ var ally_card_btn_a: Button
 var ally_card_btn_b: Button
 var ally_card_mode := ""
 var ally_card_who := -1
-var ally_warned := {}
+var ally_warned := {}  # UI: ally -> the expiry whose renewal window got its card (UIAdvisor._renew_prompted)
 
 const EXTEND_RETRY := [[65, 100], [55, 70], [45, 60]]
 # ---- alliance requests (Sim.ally_request / ally_reply 1371-1410, SimState requests 991-1035, SimAI replies 1013-1085)
