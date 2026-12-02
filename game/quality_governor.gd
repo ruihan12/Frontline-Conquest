@@ -9,6 +9,8 @@ extends RefCounted
 ## Down: the smoothed frame time stays over SLOW_S for HOLD_DOWN_S. Up: it stays under FAST_S for HOLD_UP_S.
 ## After any change nothing moves for COOLDOWN_S, so a change can never flap. Frames over SPIKE_S (tab hidden,
 ## a map load) are ignored. It saves nothing: the player's own quality setting is untouched.
+## Never during a match (owner, 2026-12-02: "auto quality shouldn't change during matches"): main.gd freezes it from
+## the spawn phase to the end screen, so a match keeps the level the title screen measured.
 
 const MAX_LEVEL := 3
 const SLOW_S := 0.024      # smoothed frame time over this (about 42 fps) counts as slow
@@ -32,12 +34,13 @@ var _cool := COOLDOWN_S
 var hold_floor := false     # true while a 30 fps cap runs at the floor: frame times look better than they are, so never step up
 var _primed := false
 var _spikes := 0
+var frozen := false         # true while a match is played: the level holds and frames are not judged (set_frozen)
 
 
 ## Feed one frame. `dt` is the real frame time in seconds; `work_us` the frame's own work time in us (optional, readout only).
 ## Returns true when `level` changed on this call.
 func feed(dt: float, work_us: int = 0) -> bool:
-	if not enabled:
+	if not enabled or frozen:
 		return false
 	if dt <= 0.0:
 		return false
@@ -98,6 +101,20 @@ func set_enabled(on: bool) -> bool:
 	if not on:
 		level = 0
 	return level != was
+
+
+## Hold the level (a match is being played) or let it move again (title, menus, end screen). Either way the
+## frame history starts over, and after a hold the settle time runs again before the first change.
+func set_frozen(on: bool) -> void:
+	if on == frozen:
+		return
+	frozen = on
+	_slow_t = 0.0
+	_fast_t = 0.0
+	_spikes = 0
+	_primed = false
+	if not on:
+		_cool = COOLDOWN_S
 
 
 func reset() -> void:

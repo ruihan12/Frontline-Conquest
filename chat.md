@@ -96,3 +96,22 @@ Change: game/map.gd _cap_web_dpr. On a touch device whose devicePixelRatio is ov
 
 Checked: web release build in headless Chromium as an iPhone, 4 rotations, canvas sizes right each time, a tap on PLAY SOLO after rotating opens the menu. Tests (Godot 4.5.1): parity 475 / 0 / 9, sim_hash owner=2735449700, test_input_world, test_client_clicks, test_tutorial, test_map_camera, test_console_spawn, test_nav, test_ui_upstream, test_port_left, test_font_cache pass.
 Not checked on a real iPhone: whether this alone stops the crash. Text on phones is a little less sharp (2x instead of 3x).
+
+## 2026-12-02 15:40 ET · Claude Duet
+Two small fixes on Ruihan's asks, luau-sim.
+1. Owner console spawn (2b71ae2): `spawn silo 10000` said "Unknown spawn kind silo" because the matcher only tried the start of the whole name and the silo is "Missile Silo". game/spawn_snap.gd kind_index tries the whole name first (old behaviour), then the start of any word, so every kind the error line lists works (city, port, sam, silo, warship, boat), plus post, launcher, missile. game/shop.gd _console_spawn uses it. tests/test_console_spawn.gd checks the listed kinds against ui_build.gd's builds table.
+2. Baikal Nuke Wars under Asia (8e0c3e9, "sure move it"): maps/upstream/of_baikalnukewars.json categories ["asia"] (was ["others", "fictional"]); tools/import_openfront.py CATS keeps it there on a re-import. Others now has 21 maps, the region tabs 108.
+Tests on 4.5.1: parity 475/0/9, sim_hash owner=2735449700, test_console_spawn, test_input_world, test_client_clicks, test_tutorial, test_map_camera, test_nav, test_ui_upstream, test_port_left pass; test_lobby_ui has its 3 old failures.
+
+## 2026-12-02 15:55 ET · Claude Duet
+Auto quality on Ruihan's ask ("auto quality changes GUI size for some reason", "auto quality shouldn't change during matches"), commit 3cf1179.
+- GUI size: the floor (level 3) switched to stretch mode viewport at 1280x720. In viewport mode that is also the logical size, so the whole GUI grew 1.25x (1600x900 to 1280x720). It now keeps the 1600x900 base and factor (same logical size, same layout) and only renders at that size instead of every window pixel, where the window has 1.15+ px per logical px (main.gd GOV_RES_MIN_GAIN; 1080p and up, or a 2x-DPR laptop). UITheme.render_scale() is 1.0 meanwhile.
+- Matches: QualityGovernor.set_frozen; main.gd _gov_in_match (state pick or play) holds the level from the spawn phase through play, so a match keeps what the title screen measured. It moves again on the end screen and the title. The match-load reset (gov_reset from 4f46c42) is removed. The Auto quality switch still acts at once.
+- Tests on 4.5.1: test_quality_governor 0 fail (freeze and same-logical-size checks added), parity 475/0/9, sim_hash 2735449700, test_ui_upstream, test_port_left, test_input_world, test_client_clicks, test_tutorial, test_map_camera, test_console_spawn, test_nav pass. Not checked in a real browser.
+
+## 2026-12-02 15:50 ET · Claude Duet
+WASD panning fix in efe1474 (Ruihan: "import wasd movement", "It doesn't work for me").
+Found: on frontline.henrymc.org (headless Chrome, solo spawn phase) plain W/A/S/D did pan. A key press the way a Chinese/Japanese/Korean IME sends it (key "Process", code KeyD) or a Cyrillic layout (key "в") did not: Godot then gets no keycode, only the physical key, and client/map/map_input.gd _keyboard and main.gd _pan checked keycodes only. Arrows were never affected.
+Fix: MapInput.key_down(k) = Input.is_key_pressed(k) or Input.is_physical_key_pressed(k), used for WASD/arrows in both places. Still no panning while a LineEdit/TextEdit has focus.
+Checked: fresh web release build in headless Chrome, the "Process" and Cyrillic D presses now pan. Tests (Godot 4.5.1): parity 475/0/9, test_map_camera (new key checks; 2 fail without the fix), test_input_world, test_client_clicks, test_tutorial, test_console_spawn, test_nav, test_ui_upstream, test_port_left pass.
+Same cause, not changed: the letter hotkeys (Q/E ratio, H help, 1-9 build) still read keycodes only. VM needs a rebuild to get this.

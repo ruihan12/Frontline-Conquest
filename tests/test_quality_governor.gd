@@ -130,16 +130,44 @@ func _run() -> void:
 	m._gov_apply(0)
 	_check(m.qual_cap == 3 and m._q() == 3, "_gov_apply(0) restores it")
 	_check(int(m.save.settings["qual_i"]) == 3, "the saved quality is untouched")
-	# a new match starts at full quality (a slow lobby's floor is not carried over)
+	# no change while a match is played (owner, 2026-12-02): frozen holds the level, unfrozen moves again
+	g = QualityGovernor.new()
+	_run_frames(g, 0.040, 30.0)
+	var held: int = g.level
+	_check(held >= 1, "slow on the title: below full quality before the match (%d)" % held)
+	g.set_frozen(true)
+	_check(_run_frames(g, 0.040, 120.0) == 0 and g.level == held, "frozen: slow frames change nothing")
+	_check(_run_frames(g, 1.0 / 144.0, 120.0) == 0 and g.level == held, "frozen: fast frames change nothing")
+	for i in 20:
+		g.feed(2.0)
+	_check(g.level == held, "frozen: even 2 s frames change nothing")
+	g.set_frozen(false)
+	_check(g.level == held, "unfrozen: the level is kept")
+	_run_frames(g, 1.0 / 60.0, 3.0)
+	_check(g.level == held, "unfrozen: the settle time runs again before a change")
+	_run_frames(g, 1.0 / 60.0, 60.0)
+	_check(g.level < held, "unfrozen on the end screen / title: fast again steps up (%d)" % g.level)
+	# main.gd: frozen in the spawn phase and in play, free on the title and the end screen; the match load no
+	# longer resets the level (a match keeps what the title measured)
 	m.gov = QualityGovernor.new()
-	m.gov.level = 3
-	m.gov.hold_floor = true
-	m._gov_apply(3)
-	_check(m.qual_cap == 0, "floor cap before the reset (%d)" % m.qual_cap)
-	m.gov_reset()
-	_check(m.gov.level == 0 and not m.gov.hold_floor and m.qual_cap == 3, "gov_reset() returns to level 0 and full cap")
-	m.gov.feed(0.5); m.gov.feed(0.5)
-	_check(m.gov.level == 0, "the first frames after a reset are not judged on stale state")
+	m.gov.enabled = true
+	m._gov_forced = 0
+	m.gov.level = 2
+	m._gov_apply(2)
+	for st in ["menu", "pick", "play", "over"]:
+		m.state = st
+		m.gov.set_frozen(m._gov_in_match())
+		_check(m.gov.frozen == (st == "pick" or st == "play"), "state %s: %s" % [st, "frozen" if m.gov.frozen else "free"])
+	m.state = "play"
+	m.gov.set_frozen(m._gov_in_match())
+	_run_frames(m.gov, 1.0 / 144.0, 120.0)
+	_check(m.gov.level == 2 and m.qual_cap == 1, "a match keeps the level it started with (%d)" % m.gov.level)
+	_check(not m.has_method("gov_reset"), "no level reset at match load")
+	m.state = "menu"
+	m.gov.set_frozen(false)
+	m._gov_apply(0)
+	m.gov = null
+	m._gov_forced = -1
 	_check(bool(m.save.settings.get("quality_auto", false)), "quality_auto defaults on")
 	# the Auto quality switch (main.gd gov_set_auto, client/ui/pause_menu.gd): off drops to level 0 and saves
 	m._gov_forced = 0
@@ -177,7 +205,8 @@ func _run() -> void:
 		_check(not pm._auto_sw.is_visible_in_tree(), "game menu page: the switch is on the settings page only")
 		pm.close()
 	m._gov_forced = -1
-	# render size round trip: viewport stretch mode, same click mapping, then back
+	# render size round trip: viewport stretch mode at the same logical size (the GUI keeps its size, owner
+	# 2026-12-02), rendered at that size instead of every window pixel, then back
 	var w: Window = root
 	var mode0 := w.content_scale_mode
 	var size0 := w.content_scale_size
@@ -185,11 +214,17 @@ func _run() -> void:
 	w.size = Vector2i(1920, 1080)
 	await process_frame
 	var vr0 := w.get_visible_rect().size
+	var gain: float = m._gov_res_gain(w)
+	_check(gain >= m.GOV_RES_MIN_GAIN, "1920x1080 at the 1600x900 base is worth a smaller render (gain %.2f)" % gain)
+	var rs0 := UITheme.render_scale()
 	m._gov_res(true, true)
 	await process_frame
 	var vr1 := w.get_visible_rect().size
 	_check(w.content_scale_mode == Window.CONTENT_SCALE_MODE_VIEWPORT, "floor: stretch mode viewport")
-	_check(vr1.x < vr0.x and absf(vr1.x / vr1.y - vr0.x / vr0.y) < 0.02, "render size smaller, same aspect (%s -> %s)" % [vr0, vr1])
+	_check(vr1.distance_to(vr0) < 1.0, "floor: same logical size, so the GUI keeps its size (%s -> %s)" % [vr0, vr1])
+	_check(vr1.x < float(w.size.x) and vr1.y < float(w.size.y), "floor: renders fewer pixels than the window (%s < %s)" % [vr1, w.size])
+	_check(w.content_scale_size == size0 and is_equal_approx(w.content_scale_factor, fac0), "floor: base size and factor untouched")
+	_check(rs0 > 1.1 and is_equal_approx(UITheme.render_scale(), 1.0), "floor: one render px per logical px (%.2f -> %.2f)" % [rs0, UITheme.render_scale()])
 	var k := Vector2(w.size) / vr1
 	_check(absf(k.x - k.y) < 0.01, "uniform scale to the window, so a click maps with one factor (%s)" % k)
 	var tr := w.get_final_transform()
@@ -199,5 +234,10 @@ func _run() -> void:
 	await process_frame
 	_check(w.content_scale_mode == mode0 and w.content_scale_size == size0 and is_equal_approx(w.content_scale_factor, fac0), "reverted: mode, size and factor as before")
 	_check(w.get_visible_rect().size.distance_to(vr0) < 1.0, "reverted: logical size as before (%s)" % w.get_visible_rect().size)
+	_check(is_equal_approx(UITheme.render_scale(), rs0), "reverted: render scale as before")
+	# a window with no pixels to spare (1600x900 at the 1600x900 base) keeps rendering every pixel
+	w.size = Vector2i(1600, 900)
+	await process_frame
+	_check(m._gov_res_gain(w) < m.GOV_RES_MIN_GAIN, "1600x900: nothing to save (gain %.2f)" % m._gov_res_gain(w))
 	print("QUALITY_GOVERNOR fails=", fails)
 	quit(0 if fails == 0 else 1)
