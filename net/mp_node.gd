@@ -381,16 +381,16 @@ func offered_kinds() -> Array:
 
 
 ## The kinds of ranked match a FRONTLINE_RANKED=pick server offers (the title's RANKED cards): its free-for-all
-## and, on a mixed or team server, team games. World has no ranked card. Empty: a fixed server, or no account
+## and, on a mixed or team server, team games, and World (a ranked free-for-all on World). Empty: a fixed server, or no account
 ## service to rate the match.
 func ranked_kinds() -> Array:
 	if not ranked_pick or internal_key == "":
 		return []
 	if mixed_modes:
-		return ["ffa", "team"]
+		return ["ffa", "world", "team"]
 	if host != null and host.team_game:
 		return ["team"]
-	return ["ffa"]
+	return ["ffa", "world"]
 
 
 ## Is this C_JOIN asking for a ranked room? (A fixed server answers for itself: FRONTLINE_RANKED=1 is always ranked.)
@@ -560,7 +560,8 @@ func _join_match(peer: int, data: Dictionary, display_name: String, account := 0
 	if ranked_pick:
 		# casual or ranked: the room's first join picks that too (ranked only in the kinds it offers ranked)
 		var want_r := bool(data.get("ranked", false))
-		var rk := "team" if (want if want != "" else room_kind()) == "team" else "ffa"
+		var wk := want if want != "" else room_kind()
+		var rk := wk if wk in ["team", "world"] else "ffa"
 		if want_r and not rk in ranked_kinds():
 			host.reject(peer, "mode_unavailable")
 			return
@@ -569,8 +570,6 @@ func _join_match(peer: int, data: Dictionary, display_name: String, account := 0
 				host.reject(peer, "mode_unavailable")
 				return
 			_set_ranked(want_r)
-			if want_r and want == "world":
-				want = "ffa"  # (no ranked World: a ranked free-for-all on the server's own map)
 			if want_r and host.team_game and _kind_fits(want if want != "" else "team") and host.team_config == TeamsC.HVN:
 				# a ranked room has no Humans Vs Nations: the team room starts over with the ranked card's team list
 				host.team_force = _upcoming_team(true)

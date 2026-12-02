@@ -339,7 +339,6 @@ func _build_dock() -> void:
 		chip.toggle_mode = true
 		chip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		chip.set_pressed_no_signal((i == 1) == ranked_view)
-		chip.tooltip_text = "Rated matches for accounts: Elo, 1x speed" if i == 1 else "Unrated matches, guests welcome"
 		chip.pressed.connect(func() -> void: set_ranked_view(i == 1))
 		_mode_chips.append(chip)
 		_mode_row.add_child(chip)
@@ -595,7 +594,7 @@ func _refresh_lobby_cards() -> void:
 	var rkinds: Array = hub.get("ranked_kinds") if hub.get("ranked_kinds") is Array else []
 	_mode_row.visible = not rkinds.is_empty()
 	if ranked_view and not rkinds.is_empty():
-		kinds = rkinds.map(func(k) -> String: return "ranked_team" if str(k) == "team" else "ranked")
+		kinds = rkinds.map(func(k) -> String: return "ranked_team" if str(k) == "team" else ("ranked_world" if str(k) == "world" else "ranked"))
 	_tight = ctx.compact and kinds.size() >= 3
 	for i in _cards.size():
 		var card: Dictionary = _cards[i]
@@ -629,7 +628,7 @@ func _refresh_kind_card(card: Dictionary, kind: String, l, elapsed: float) -> vo
 	if going:
 		map = str(pub.info.get("map", ""))
 		map_name = str(pub.info.get("map_name", ""))
-	elif kind == "world":
+	elif kind == "world" or kind == "ranked_world":
 		map = WORLD_MAP  # (World's card always shows World)
 		map_name = "World"
 	elif mine and pstate == "line":
@@ -637,7 +636,7 @@ func _refresh_kind_card(card: Dictionary, kind: String, l, elapsed: float) -> vo
 	elif l != null:
 		map = str(l.get("map", ""))
 		map_name = str(l.get("map_name", l.get("map", "")))
-	if kind == "world" and map_name == null:
+	if (kind == "world" or kind == "ranked_world") and map_name == null:
 		map_name = "World"
 	# a free-for-all is any map: its card isn't titled with the next one; the status line names it
 	var next_map = null
@@ -725,6 +724,7 @@ static func _kind_title(kind: String) -> String:
 		"team": return "TEAM GAME"
 		"world": return "WORLD"
 		"ranked": return "RANKED MATCH"
+		"ranked_world": return "RANKED WORLD"
 		"ranked_team": return "RANKED TEAM GAME"
 	return "PUBLIC MATCH"
 

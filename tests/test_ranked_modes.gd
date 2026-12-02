@@ -83,13 +83,15 @@ func _run() -> void:
 	_ok(not ll.has("ranked_kinds") and ll.lobbies.size() == 2, "pick without the account service: casual rooms only")
 	node.internal_key = "test"
 	ll = node.lobby_list()
-	_ok(ll.kinds == ["ffa", "world"] and ll.get("ranked_kinds") == ["ffa"], "pick: casual kinds plus ranked free-for-all (%s)" % str(ll.get("ranked_kinds")))
+	_ok(ll.kinds == ["ffa", "world"] and ll.get("ranked_kinds") == ["ffa", "world"], "pick: casual kinds plus ranked free-for-all and World (%s)" % str(ll.get("ranked_kinds")))
 	var rk_rows: Array = (ll.lobbies as Array).filter(func(e) -> bool: return bool(e.get("ranked", false)))
-	_ok(rk_rows.size() == 1 and str(rk_rows[0].mode) == "ffa" and str(rk_rows[0].map) == "europe", "the open room is listed once as ranked (ffa on Europe)")
+	_ok(rk_rows.size() == 2 and str(rk_rows[0].mode) == "ffa" and str(rk_rows[0].map) == "europe", "the open room is listed as ranked ffa on Europe ...")
+	_ok(str(rk_rows[1].mode) == "world" and str(rk_rows[1].map) == "world" and bool(rk_rows[1].get("ranked", false)), "... and as ranked World (World's map)")
+	_ok(QuickPlay.mode_of(rk_rows[1]) == "ranked_world" and QuickPlay.join_args("ranked_world") == ["world", true], "Quick Play kind ranked_world joins a ranked World room")
 	node.mixed_modes = true
 	ll = node.lobby_list()
 	rk_rows = (ll.lobbies as Array).filter(func(e) -> bool: return bool(e.get("ranked", false)))
-	_ok(ll.get("ranked_kinds") == ["ffa", "team"] and rk_rows.size() == 2, "mixed: ranked free-for-all and ranked teams")
+	_ok(ll.get("ranked_kinds") == ["ffa", "world", "team"] and rk_rows.size() == 3, "mixed: ranked free-for-all, World and teams")
 	node.mixed_modes = false
 	# a guest asking for ranked: refused before the room is touched
 	node._gate_join(5, {"name": "Guest", "token": "", "ranked": true})
@@ -122,6 +124,18 @@ func _run() -> void:
 	rejects.clear()
 	node._join_match(8, {"mode": "ffa", "ranked": true, "name": "Bo"}, "Bo", 13)
 	_ok(rejects == [[8, "mode_unavailable"]], "a ranked join into the casual room: mode_unavailable")
+	node.free()
+	# ranked World: the first join asking for World and ranked makes a ranked room on World's map
+	host = Host.new(hs.m, func(_peer: int, _pkt: PackedByteArray) -> void: pass)
+	host.start_match(0, 1, 8, 1)
+	node = Node_.new()
+	node.g = hs.m
+	node.host = host
+	node._last_args = [0, 1, 8]
+	node.ranked_pick = true
+	node.internal_key = "test"
+	node._join_match(7, {"mode": "world", "ranked": true, "name": "Ann"}, "Ann", 11)
+	_ok(node.ranked and host.ranked and host.human_count() == 1 and node.room_kind() == "world", "a ranked World join makes a ranked room on World")
 	node.free()
 	host = Host.new(hs.m, func(_peer: int, _pkt: PackedByteArray) -> void: pass)
 	host.start_match(0, 1, 8, 1)

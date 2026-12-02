@@ -137,7 +137,7 @@ func _on_packet(_id: int, data: PackedByteArray) -> void:
 			lobbies = (ls as Array).slice(0, 8).filter(func(e) -> bool: return e is Dictionary) if ls is Array else []
 			kinds = (ks as Array).filter(func(k) -> bool: return k in ["ffa", "team", "world"]) if ks is Array else null
 			var rk = d.get("ranked_kinds", [])
-			ranked_kinds = (rk as Array).filter(func(k) -> bool: return k in ["ffa", "team"]) if rk is Array else []
+			ranked_kinds = (rk as Array).filter(func(k) -> bool: return k in ["ffa", "world", "team"]) if rk is Array else []
 			lobbies_msec = Time.get_ticks_msec()
 			lobbies_changed.emit()
 

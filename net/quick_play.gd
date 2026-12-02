@@ -1,5 +1,5 @@
 # Quick Play (upstream Session.join_public / leave_line / public, TitleScreen's public-match cards): a seat in the
-# soonest public match of a kind ("ffa" | "world" | "team"; port's own: "ranked" | "ranked_team", a rated room). The server has one match at a time, listed by the party hub
+# soonest public match of a kind ("ffa" | "world" | "team"; port's own: "ranked" | "ranked_world" | "ranked_team", a rated room). The server has one match at a time, listed by the party hub
 # (S_LOBBIES, net/party_net_model.gd lobbies). JOIN with a room of that kind open connects at once ("going"); with
 # none open (a match under way, the room full or another mode picked) the player waits in line ("line") and joins
 # as soon as the hub lists the next room. A refused join that only means "not now" puts the player back in line.
@@ -31,7 +31,7 @@ func _init(h = null, join_cb := Callable()) -> void:
 static func mode_of(lb: Dictionary) -> String:
 	var m := str(lb.get("mode", "ffa"))
 	if bool(lb.get("ranked", false)):
-		return "ranked_team" if m == "team" else "ranked"
+		return "ranked_team" if m == "team" else ("ranked_world" if m == "world" else "ranked")
 	return m if m in ["team", "world"] else "ffa"
 
 
@@ -41,6 +41,7 @@ static func join_args(kind: String) -> Array:
 		"team": return ["teams", false]
 		"world": return ["world", false]
 		"ranked": return ["ffa", true]
+		"ranked_world": return ["world", true]
 		"ranked_team": return ["teams", true]
 	return ["ffa", false]
 
