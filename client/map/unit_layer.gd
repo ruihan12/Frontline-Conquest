@@ -57,6 +57,9 @@ var _one: Texture2D
 ## its from, to and kind
 var _trail_cache := {}
 var _trail_frame := 0
+## The last frame's slug trails and warship / defense post shell sprites drawn (tests/test_strike_viewer.gd)
+var slugs_drawn := 0
+var shells_drawn := 0
 
 
 func _init(main) -> void:
@@ -90,6 +93,37 @@ func _owner_col(o: int) -> Color:
 
 func _on_screen(p: Vector2, margin: float, vp: Vector2) -> bool:
 	return p.x >= -margin and p.y >= -margin and p.x <= vp.x + margin and p.y <= vp.y + margin
+
+
+## An online viewer's warship and defense post shells (main.wshells, from net/rep.gd "wshells"): from the shooter to
+## the target ship where the viewer draws it now (upstream UnitLayer.luau 650-667: the target unit; where it was when
+## the host sent the shell if this viewer doesn't hold it), as the shell sprite at SHELL_SCALE.
+func _draw_viewer_shells(ci: CanvasItem, px: float, vp: Vector2) -> void:
+	var shells: Array = g.wshells
+	if shells.is_empty():
+		return
+	var boats := {}
+	var ships := {}
+	for bt in g.boats:
+		if bt.has("uid"): boats[int(bt.uid)] = bt
+	for ws in g.warships:
+		if ws.has("uid"): ships[int(ws.uid)] = ws
+	for sh in shells:
+		var span: float = maxf(1.0, float(sh.t1) - float(sh.t0))
+		var f: float = clampf(float(ViewerMotion.sample(sh, "t")) / span, 0.0, 1.0)
+		var tp: Vector2 = sh.get("tp", sh.from)
+		if int(sh.get("tk", 0)) == 0:
+			var bt = boats.get(int(sh.get("tid", -1)))
+			if bt != null and bt.has("pts") and bt.has("cum"):
+				tp = (_draw_boat_pos(bt)[0] as Vector2) / g.TS
+		else:
+			var ws = ships.get(int(sh.get("tid", -1)))
+			if ws != null and ws.has("pos"):
+				tp = ViewerMotion.sample(ws, "pos")
+		var q: Vector2 = g._screen_of((sh.from as Vector2).lerp(tp, f) * g.TS)
+		if _on_screen(q, px, vp):
+			sprite(ci, COL_SHELL, _owner_col(int(sh.o)), q, px * SHELL_SCALE)
+			shells_drawn += 1
 
 
 ## The wake's line in screen px: the route's points sailed past so far, then the ship at `cur`.
@@ -388,13 +422,28 @@ func trail_points(missiles: Array, fracs: PackedFloat64Array, heads := PackedVec
 	return out
 
 
-## Shells, air strikes, slugs and SAM missiles: sprites flying straight to their target.
+## Shells, air strikes, slugs and SAM missiles: sprites flying straight to their target. A slug is drawn as
+## upstream's nukes that aren't NUKE_PLAIN (UnitLayer.luau 566-643): the straight way flown so far as a solid trail
+## (the owner's colour at TRAIL_ALPHA, TRAIL_WIDTH full-size tiles, at least 2 px), the shell sprite at
+## SLUG_SCALE on its head and the blast ring on its target, pulsing (red when it falls on the local player).
+## Online viewers get the munitions from the host (net/rep.gd "munitions") and move them by ViewerMotion.
 func _draw_munitions(ci: CanvasItem, px: float, vp: Vector2) -> void:
 	if g.sim_ars == null:
 		return
 	var tf: float = float(g.sim_atk.tick) + g.sub_tick_counted()
+	var remote: bool = g.net_remote
+	var ppt: float = g.cam.zoom.x * g.TS
+	var thick := maxf(2.0, roundf(ppt / maxf(0.01, float(g.sim_rules.k_lin)) * TRAIL_WIDTH))
+	var pulse := 0.2 + 0.3 * (0.5 + 0.5 * sin(FrameClock.now() * 6.0))
+	slugs_drawn = 0
+	shells_drawn = 0
 	for m in g.sim_ars.munitions:
-		var f: float = clampf((tf - float(m.t0)) / maxf(1.0, float(m.t1 - m.t0)), 0.0, 1.0)
+		var span: float = maxf(1.0, float(m.t1 - m.t0))
+		var f: float
+		if remote and m.has("t"):
+			f = clampf(float(ViewerMotion.sample(m, "t")) / span, 0.0, 1.0)
+		else:
+			f = clampf((tf - float(m.t0)) / span, 0.0, 1.0)
 		var a: Vector2 = m.from
 		var b: Vector2 = m.to
 		var p: Vector2 = g._screen_of(a.lerp(b, f) * g.TS)
@@ -408,8 +457,20 @@ func _draw_munitions(ci: CanvasItem, px: float, vp: Vector2) -> void:
 				if _on_screen(p, px, vp):
 					sprite(ci, COL_SAM, col, p, px)
 			SimRules.N_SLUG:
+				var p0: Vector2 = g._screen_of(a * g.TS)
+				if _on_screen((p0 + p) * 0.5, (p0 - p).length() * 0.5 + thick, vp):
+					ci.draw_line(p0, p, Color(col.r, col.g, col.b, TRAIL_ALPHA), thick)
+					slugs_drawn += 1
 				if _on_screen(p, px, vp):
 					sprite(ci, COL_SHELL, col, p, px * SLUG_SCALE)
+				var tgt: Vector2 = g._screen_of(b * g.TS)
+				var rad := maxf(4.0, g.sim_rules.strike_radius(SimRules.N_SLUG) * ppt)
+				if _on_screen(tgt, rad, vp):
+					var tile: int = int(m.get("tile", int(b.y) * g.W + int(b.x)))
+					var mine: bool = g.PLAYER > 0 and tile >= 0 and tile < g.owner_map.size() and g.owner_map[tile] == g.PLAYER
+					var rc := Color(1, 0.16, 0.12) if mine else col
+					ci.draw_circle(tgt, rad, Color(rc.r, rc.g, rc.b, 0.15))
+					ci.draw_arc(tgt, rad, 0.0, TAU, 64, Color(rc.r, rc.g, rc.b, 1.0 - pulse), 2.0, true)
 	for sm in g.sim_ars.sam_shots:
 		var ms = sm.ms
 		var f2: float = clampf((tf - float(sm.t0)) / maxf(1.0, float(sm.t1 - sm.t0)), 0.0, 1.0)
@@ -419,7 +480,9 @@ func _draw_munitions(ci: CanvasItem, px: float, vp: Vector2) -> void:
 		if _on_screen(q1, px, vp):
 			sprite(ci, COL_SAM, _owner_col(int(sm.o)), q1, px)
 	# warship (and defense post) shells in flight: from the shooter to where the target is now
-	if g.sim_ws != null:
+	if remote:
+		_draw_viewer_shells(ci, px, vp)
+	elif g.sim_ws != null:
 		for sh in g.sim_ws.shells:
 			if not (sh.has("from") and sh.has("target")):
 				continue
@@ -430,3 +493,4 @@ func _draw_munitions(ci: CanvasItem, px: float, vp: Vector2) -> void:
 			if _on_screen(q2, px, vp):
 				var c3: Color = _owner_col(int(sh.o)) if int(sh.o) > 0 and int(sh.o) < g.nations.size() else Color(1, 0.6, 0.3)
 				sprite(ci, COL_SHELL, c3, q2, px * SHELL_SCALE)
+				shells_drawn += 1
