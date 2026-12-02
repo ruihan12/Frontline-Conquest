@@ -329,3 +329,11 @@ Fix, server (net/party_service.gd): a bare name ("", Player, Guest, Commander) b
 Upstream c422466 PartyPanel lists Players:GetPlayers() by DisplayName, refreshed on PlayerAdded/PlayerRemoving; this matches that. A tab in the background for over 15 s drops off others' lists until it comes back (its frames stop); Roblox would keep it.
 VM: both. Server .pck rebuild for names and pruning (old clients then show as Guest_NNNN instead of Commander, but are never pruned); web build for usernames and pings. No packet layout change, old and new mix safely.
 Tests (Godot 4.5.1): new tests/test_party_names.gd (service on a fake clock + two clients over real sockets: guest numbers, username after login, logout, ping, quiet player leaves and returns); parity 476 / 0 / 9; test_input_world, test_client_clicks, test_tutorial, test_map_camera, test_console_spawn, test_nav, test_ui_upstream, test_port_left, test_party_net, test_party, test_quick_play, test_guest_numbers pass. Not tried on the live server.
+
+## 2026-12-02 16:44 ET · Claude Duet
+God mode online, on Ruihan's "god mode doesn't work in multiplayer" (1baec78, on top of 7e27b0b).
+Cause: the live match server predates 7e27b0b. There god only ran for the host's PLAYER nation (nation 1), so on an online seat it topped gold and troops up once and then did nothing; the viewer's HUD never knew it was on. 7e27b0b already moved god, inf_gold and no_cd to the owner's own nation on the server (State.con_on).
+Checked in play with a new test, tests/test_console_god_online.gd (host + 2 viewers, throwaway key): troops back to the cap and gold full every tick, a Railgun the owner never unlocked builds, one silo fires 3 atom bombs back to back, Bob (the host's PLAYER) gets none of it, god off stops the refill.
+Fix added: after a reconnect the viewer's HUD lost the god flag (S_HELLO resets it) while the server kept it on; _send_full now sends the console flags again for a nation that has them (S_EVENT console, empty text).
+VM: same rebuild as 7e27b0b (server .pck and web together). Ruihan's call when.
+Tests (Godot 4.5.1): parity 476 / 0 / 9; test_console_god_online, test_console_online, test_console_cmds, test_net_match, test_net_rep, test_net_predict, test_input_world, test_client_clicks, test_tutorial, test_map_camera, test_console_spawn, test_nav pass.
