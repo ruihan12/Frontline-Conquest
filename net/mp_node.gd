@@ -527,6 +527,21 @@ func _api(path: String, body: Dictionary, done: Callable) -> void:
 ## party joins together and isn't checked. A joiner outside the band is told skill_range and kept in line.
 const ELO_BAND := 250
 var elo_of := {}  # account id -> rating, as the account service reported it at join (verify-session)
+## The band only applies while more than ELO_MIN_ONLINE players are connected to the server (hub connections: everyone
+## on the site, in a match or not), so a quiet server lets anyone play ranked (owner request 2026-12-02; a room holds
+## at most 8, so the count is of players online, not of the room). FRONTLINE_ELO_MIN_ONLINE overrides.
+const ELO_MIN_ONLINE := 8
+var online_override := -1  # tests
+
+
+func _elo_min_online() -> int:
+	return maxi(0, int(OS.get_environment("FRONTLINE_ELO_MIN_ONLINE"))) if OS.has_environment("FRONTLINE_ELO_MIN_ONLINE") else ELO_MIN_ONLINE
+
+
+func _online() -> int:
+	if online_override >= 0:
+		return online_override
+	return party_service.peers.size() if party_service != null else 0
 
 
 func _elo_band() -> int:
@@ -536,7 +551,7 @@ func _elo_band() -> int:
 ## True when `elo` is close enough to the ranked players already in this room (always true for the first one).
 func _elo_fits(elo: int) -> bool:
 	var band := _elo_band()
-	if band <= 0 or not ranked:
+	if band <= 0 or not ranked or _online() <= _elo_min_online():
 		return true
 	var sum := 0
 	var n := 0

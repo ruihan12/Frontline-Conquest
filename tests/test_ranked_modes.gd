@@ -100,7 +100,12 @@ func _run() -> void:
 	node._join_match(7, {"mode": "ffa", "ranked": true, "name": "Ann"}, "Ann", 11)
 	_ok(node.ranked and host.ranked and host.human_count() == 1, "the first ranked join makes the room ranked")
 	node.elo_of[11] = 400
+	node.online_override = 12
 	_ok(node._elo_fits(450) and node._elo_fits(650) and not node._elo_fits(700), "ranked rooms match similar players: within 250 of the room's rating")
+	node.online_override = 8
+	_ok(node._elo_fits(2000), "no band while 8 or fewer players are online")
+	node.online_override = 9
+	_ok(not node._elo_fits(2000), "the band applies from 9 players online")
 	node.elo_of[12] = 600
 	_ok(node._elo_fits(500), "(the mean of the ranked players in the room is the centre)")
 	ll = node.lobby_list()
