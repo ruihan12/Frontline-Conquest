@@ -200,12 +200,12 @@ func blast_text(kind: String) -> String:
 	return "%d tiles" % Defs.round_i(r.y)
 
 
-## The victory metric as result-screen copy: `win` = share of the land with fallout counted as yours (owner custom), `land` =
+## The victory metric as result-screen copy: `win` = share of the land outside fallout, `land` =
 ## share of all land.
 static func win_phrase(win: float, land: float, fallout: int, all_land: String) -> String:
 	var pct := UITheme.fmt_pct(win)
 	if fallout > 0 and UITheme.fmt_pct(land) != pct:
-		return pct + " of the land, fallout included"  # CUSTOM: fallout counts toward the win share
+		return pct + " of the land outside fallout"
 	return pct + all_land
 
 
