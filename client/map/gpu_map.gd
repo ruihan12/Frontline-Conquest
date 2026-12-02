@@ -8,7 +8,9 @@
 #   terrain  g.base_col as RGBA8 (static per map).
 # A changed tile only marks its block (and a neighbour block when it is inside the neighbour's apron); a frame
 # uploads dirty blocks round robin (main.gd). Shared textures: the palette (RGBAF, x = owner, y = PAL_*), the
-# alliance matrix (R8, N x N), the equipped skin's mask (R8) and sin/cos tables for the fallout ground's noise.
+# alliance matrix (R8, N x N), the skins' masks (R8 atlas: every skin worn, stacked; the palette's PAL_SKIN row
+# says where each owner's is, as upstream MapSurface loads every owner's skin) and sin/cos tables for the fallout
+# ground's noise.
 # The CPU path (MapSurface.tile_color + chunk images) stays for quality < 2 and the --cpumap user arg.
 class_name GpuMap
 extends RefCounted
@@ -20,6 +22,8 @@ const APRON := 2
 const OFF_MAP := -3
 ## palette rows (MapSurface._palette keys)
 const PAL_KEYS := ["fill", "fill_hi", "border", "border_hi", "border_ally", "border_ally_hi", "fill2", "fill2_hi"]
+## the palette row after PAL_KEYS: an owner's skin as (atlas row y0, mask w, mask h, scale); w = 0: none
+const PAL_SKIN := 8
 const NOISE_W := 1024
 
 const SHADER := """
@@ -36,8 +40,6 @@ uniform ivec2 origin = ivec2(0);
 uniform ivec2 map_size = ivec2(1);
 uniform int hover = 0;
 uniform bool hover_fill = false;
-uniform int skin_owner = -100;
-uniform ivec3 skin_dim = ivec3(1, 1, 0);
 uniform int pal_n = 0;
 uniform int ally_n = 0;
 uniform float sec_alpha = 0.745098;
@@ -83,8 +85,9 @@ vec3 tile_col(ivec2 c) {
 		return q8(pal(o, al ? (hl ? 5 : 4) : (hl ? 3 : 2)));
 	}
 	bool hf = hl && hover_fill;
-	if (o == skin_owner) {
-		ivec2 m = ivec2((a.x >> skin_dim.z) % skin_dim.x, (a.y >> skin_dim.z) % skin_dim.y);
+	ivec4 sk = ivec4(round(texelFetch(pal_tex, ivec2(o, 8), 0)));
+	if (sk.y > 0) {
+		ivec2 m = ivec2((a.x >> sk.w) % sk.y, sk.x + (a.y >> sk.w) % sk.z);
 		if (texelFetch(skin_tex, m, 0).r > 0.002) return q8(mix(tc, pal(o, hf ? 7 : 6), sec_alpha));
 	}
 	return q8(mix(tc, pal(o, hf ? 1 : 0), 150.0 / 255.0));
@@ -134,9 +137,9 @@ var _ally_sig := -1
 var pal_dirty := true
 var _skin_tex: ImageTexture
 var _fn_tex: ImageTexture
-var _skin_owner := -100
-var _skin_dim := Vector3i(1, 1, 0)
-var _skin_id := ""
+var _skin_sig := ""  # "owner:skin," of every owner wearing one, as built
+## atlas row of each skin in the atlas (tests)
+var skin_rows := {}
 var _hover := 0
 var _hover_fill := false
 var _check_t := 0.0
@@ -168,7 +171,7 @@ func build(parent: Node) -> void:
 	cols = ceili(float(W) / BW)
 	rows = ceili(float(H) / BH)
 	_make_noise_tables(maxi(W, H))
-	if _pal_tex == null: _pal_tex = ImageTexture.create_from_image(Image.create(1, PAL_KEYS.size(), false, Image.FORMAT_RGBAF))
+	if _pal_tex == null: _pal_tex = ImageTexture.create_from_image(Image.create(1, PAL_SKIN + 1, false, Image.FORMAT_RGBAF))
 	if _ally_tex == null: _ally_tex = ImageTexture.create_from_image(Image.create(1, 1, false, Image.FORMAT_R8))
 	if _skin_tex == null: _skin_tex = ImageTexture.create_from_image(Image.create(1, 1, false, Image.FORMAT_R8))
 	for by in rows:
@@ -393,19 +396,29 @@ func _pal_changed() -> bool:
 		var k := o * 3
 		if k + 2 >= _pal_sig.size() or _pal_sig[k] != c.r or _pal_sig[k + 1] != c.g or _pal_sig[k + 2] != c.b:
 			return true
-	var sk = g.skin_of(g.PLAYER)
-	var want: int = int(g.PLAYER) if sk != null else -100
-	return want != _skin_owner or (sk != null and str(sk.id) != _skin_id)
+	return _skins_signature() != _skin_sig
+
+
+## Who wears which skin ("owner:skin," for each owner wearing one).
+func _skins_signature() -> String:
+	var s := ""
+	for o in range(1, g.nations.size()):
+		var sid: String = g.skin_id_of(o)
+		if sid != "":
+			s += "%d:%s," % [o, sid]
+	return s
 
 
 func _build_palette() -> void:
 	var nats: Array = g.nations
 	var n := maxi(nats.size(), 1)
 	var surf = g.surface
-	_pal_img = Image.create(n, PAL_KEYS.size(), false, Image.FORMAT_RGBAF)
+	_pal_img = Image.create(n, PAL_SKIN + 1, false, Image.FORMAT_RGBAF)
 	_pal_sig.resize(n * 3)
-	_skin_owner = -100
-	_skin_id = ""
+	skin_rows = {}
+	var masks: Array = []  # [w, h, bits] per skin in the atlas, in row order
+	var atlas_w := 1
+	var atlas_h := 0
 	for o in range(1, nats.size()):
 		var c: Color = nats[o].color
 		_pal_sig[o * 3] = c.r; _pal_sig[o * 3 + 1] = c.g; _pal_sig[o * 3 + 2] = c.b
@@ -415,11 +428,25 @@ func _build_palette() -> void:
 			if p.has(key):
 				_pal_img.set_pixel(o, k, p[key])
 		if p.has("bits"):
-			_skin_owner = o
-			_skin_id = str(p.sid)
-			_skin_dim = Vector3i(int(p.mw), int(p.mh), int(p.sc))
-			var bits: PackedByteArray = p.bits
-			_skin_tex = ImageTexture.create_from_image(Image.create_from_data(int(p.mw), int(p.mh), false, Image.FORMAT_R8, bits))
+			var sid := str(p.sid)
+			if not skin_rows.has(sid):
+				skin_rows[sid] = atlas_h
+				masks.append([int(p.mw), int(p.mh), p.bits])
+				atlas_w = maxi(atlas_w, int(p.mw))
+				atlas_h += int(p.mh)
+			_pal_img.set_pixel(o, PAL_SKIN, Color(float(skin_rows[sid]), float(p.mw), float(p.mh), float(p.sc)))
+	var atlas := PackedByteArray()
+	atlas.resize(atlas_w * maxi(atlas_h, 1))
+	var y0 := 0
+	for mk: Array in masks:
+		var mw: int = mk[0]
+		var bits: PackedByteArray = mk[2]
+		for y in int(mk[1]):
+			for x in mw:
+				atlas[(y0 + y) * atlas_w + x] = bits[y * mw + x]
+		y0 += int(mk[1])
+	_skin_tex = ImageTexture.create_from_image(Image.create_from_data(atlas_w, maxi(atlas_h, 1), false, Image.FORMAT_R8, atlas))
+	_skin_sig = _skins_signature()
 	_pal_n = nats.size()
 	_pal_tex = ImageTexture.create_from_image(_pal_img)
 	_apply_shared()
@@ -472,8 +499,6 @@ func _apply_shared() -> void:
 		mt.set_shader_parameter("ally_tex", _ally_tex)
 		mt.set_shader_parameter("ally_n", _ally_n)
 		mt.set_shader_parameter("skin_tex", _skin_tex)
-		mt.set_shader_parameter("skin_owner", _skin_owner)
-		mt.set_shader_parameter("skin_dim", _skin_dim)
 		mt.set_shader_parameter("fn_tex", _fn_tex)
 		mt.set_shader_parameter("hover", _hover)
 		mt.set_shader_parameter("hover_fill", _hover_fill)

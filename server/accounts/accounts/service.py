@@ -81,6 +81,25 @@ def progress_json(value):
     return encoded
 
 
+def worn_cosmetics(data):
+    """The skin and flag an account wears in a match (its saved Locker): an equipped id counts only when the
+    account owns it. The game server checks the ids against its catalog (game/cosmetics.gd)."""
+    try:
+        blob = json.loads(data) if isinstance(data, (str, bytes)) else data
+    except ValueError:
+        blob = None
+    co = blob.get("cosmetics") if isinstance(blob, dict) else None
+    out = {"skin": "", "flag": ""}
+    if not isinstance(co, dict):
+        return out
+    owned = co.get("owned")
+    for slot in out:
+        v = co.get(slot)
+        if isinstance(v, str) and 0 < len(v) <= 64 and isinstance(owned, (dict, list)) and v in owned:
+            out[slot] = v
+    return out
+
+
 def token_hash(token):
     return hashlib.sha256(token.encode("ascii")).hexdigest()
 
@@ -534,7 +553,8 @@ class Service:
         with self.store.transaction() as db:
             account = self._account(db, token)
             wallet = self.wallets.get(db, account["account_id"])
-            return {**account, "guest": False, "unlocked": wallet["unlocked"]}
+            row = db.one("SELECT data FROM progress WHERE account_id=%s", account["account_id"])
+            return {**account, "guest": False, "unlocked": wallet["unlocked"], "cosmetics": worn_cosmetics(row["data"] if row else None)}
 
     def mc_confirm(self, body, query, token, ip):
         code = body.get("code")

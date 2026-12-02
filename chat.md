@@ -259,6 +259,19 @@ Confirmed first in a host + two viewers run: when Alice took Bob's Defense Post,
 Fix: game/map.gd _set_owner skips the capture notes and ka-ching when net_remote; the viewer keeps its "Captured" float. Host side and solo unchanged. Client only, no packet change: the web build needs the rebuild, the match server doesn't.
 Tests (Godot 4.5.1): new tests/test_net_capture.gd (fails without the fix: notes x2); parity 476 / 0 / 9; test_input_world, test_client_clicks, test_tutorial, test_map_camera, test_console_spawn, test_nav, test_net_rep, test_net_match, test_net_teams, test_net_elim pass. Not tried in a browser.
 
+## 2026-12-02 16:55 ET · Claude Duet
+Skins in multiplayer (4a0f1b9), on Ruihan's "multiplayer doesn't show cosmetics".
+Cause: the map drew only the local player's skin (game/state.gd skin_of was PLAYER-only), skins never went over the wire (flags did), and the GPU map had a single skin slot. Upstream c422466 sends every person's skin and flag to every viewer (MatchServer.cosmetics_map, OP.COSMETICS) and draws every owner's skin.
+Fix:
+- nations[id].cskin like cflag; skin_id_of / skin_of work for any owner.
+- Wire (all optional, older peers ignore them): C_JOIN "skin", S_HELLO nations index 8, S_NATION_INFO index 6.
+- An account's skin and flag now come from the account service: /internal/verify-session returns "cosmetics" {skin, flag} from its saved progress, only items it owns (server/accounts service.py worn_cosmetics). A guest's are still its browser's word, as the Arsenal. The game server keeps known ids only.
+- Bot players wear a common or rare skin 4% of the time, as upstream BOT_SKIN_SHARE (CosmeticsRules.bot_skin, own RNG, hash untouched).
+- GPU map: one R8 atlas of every worn skin, palette row PAL_SKIN = (atlas y0, w, h, scale). tools/gpu_map_compare.gd with three skinned owners: only the known 1-px block seams differ.
+Known limit: owned items are still written by the client (crates roll client side until the server wallet does cosmetics), so "owned" is the account's own saved claim.
+VM: rebuild the game server and client together, and restart the account service so verify-session sends cosmetics (back up configs first, tell players). Until the account service restarts, accounts fall back to what their client sends.
+Tests (Godot 4.5.1): parity 476/0/9, test_input_world, test_client_clicks, test_tutorial, test_map_camera, test_console_spawn, test_nav, test_mp_skins (new), test_name_flags, test_gpu_map, test_net_match, test_net_rep, test_net_teams, test_ranked_modes, test_crates, test_sim_thread pass; account service pytest passes (new verify test).
+
 ## 2026-12-02 16:26 ET · Claude Duet
 Donation notifications (22b2199), on Ruihan's "gold donos dont show up as notifications".
 Cause: game/diplomacy.gd donate / donate_gold only ever told the sender ("Donated ..."); the receiver got nothing, for troops and gold alike. Upstream c422466 Sim.donate tells the receiver "<name> sent you N troops" (MSG_GOOD) and gives the sender only the green float. Also: the gold lines used fmt_troops, so they showed a tenth of the gold (10,000 read as 1.00K), and a Gold tap under 4,000 gold did nothing at all (the sim's 1,000 floor while the ring said ok from 4 gold).
