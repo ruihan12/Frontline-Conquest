@@ -96,3 +96,10 @@ Change: game/map.gd _cap_web_dpr. On a touch device whose devicePixelRatio is ov
 
 Checked: web release build in headless Chromium as an iPhone, 4 rotations, canvas sizes right each time, a tap on PLAY SOLO after rotating opens the menu. Tests (Godot 4.5.1): parity 475 / 0 / 9, sim_hash owner=2735449700, test_input_world, test_client_clicks, test_tutorial, test_map_camera, test_console_spawn, test_nav, test_ui_upstream, test_port_left, test_font_cache pass.
 Not checked on a real iPhone: whether this alone stops the crash. Text on phones is a little less sharp (2x instead of 3x).
+
+## 2026-12-02 15:50 ET · Claude Duet
+WASD panning fix in efe1474 (Ruihan: "import wasd movement", "It doesn't work for me").
+Found: on frontline.henrymc.org (headless Chrome, solo spawn phase) plain W/A/S/D did pan. A key press the way a Chinese/Japanese/Korean IME sends it (key "Process", code KeyD) or a Cyrillic layout (key "в") did not: Godot then gets no keycode, only the physical key, and client/map/map_input.gd _keyboard and main.gd _pan checked keycodes only. Arrows were never affected.
+Fix: MapInput.key_down(k) = Input.is_key_pressed(k) or Input.is_physical_key_pressed(k), used for WASD/arrows in both places. Still no panning while a LineEdit/TextEdit has focus.
+Checked: fresh web release build in headless Chrome, the "Process" and Cyrillic D presses now pan. Tests (Godot 4.5.1): parity 475/0/9, test_map_camera (new key checks; 2 fail without the fix), test_input_world, test_client_clicks, test_tutorial, test_console_spawn, test_nav, test_ui_upstream, test_port_left pass.
+Same cause, not changed: the letter hotkeys (Q/E ratio, H help, 1-9 build) still read keycodes only. VM needs a rebuild to get this.
