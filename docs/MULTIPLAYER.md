@@ -86,6 +86,10 @@ Account API contract (VM side): /home/opc/frontline-server/API.md and schema.sql
   (mp_host.gd clean_unlocked) in nations[id].unlocked, build_req refuses locked kinds, Rapid Reload works per seat
   (ui_build.gd unlocked_for, rapid_reload; SimArsenal.luau hdr offset 32). For an account the list comes from the
   account server's wallet (/internal/verify-session "unlocked"); only a guest's is still their own claim.
+- Skins and flags per seat (upstream MatchServer.cosmetics_map): the viewer sends its equipped skin and flag on join
+  (C_JOIN "skin", "flag"); for an account the match server takes them from /internal/verify-session "cosmetics" (the
+  account's saved Locker, only items it owns). Known ids only (mp_host.gd join) in nations[id].cskin / cflag, sent in
+  S_HELLO nations (index 7 flag, 8 skin) and S_NATION_INFO (index 5 flag, 6 skin); every viewer draws every skin.
 - Online Stars: the match server works out each account's payout (game/strikes.gd online_stars: place, minutes
   lasted, peak land from mp_host.gd peak_land, conquests in nations[id].conq, 2x from its unlocks) and sends it with
   /internal/match-result; S_HELLO "awards" tells viewers not to ask for solo Stars; S_RESULT "stars" makes them

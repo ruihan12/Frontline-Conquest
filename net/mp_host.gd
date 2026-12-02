@@ -3,14 +3,14 @@
 # Callable(peer: int, packet: PackedByteArray); feed incoming packets to on_message(peer, packet).
 #
 # Server to client: first byte = type, rest = payload.
-#   S_HELLO    var dict {map_tab, map_i, nations:[[name,#color,ai,bot,human,prot,alive],...] (client id order), my, diff,
+#   S_HELLO    var dict {map_tab, map_i, nations:[[name,#color,ai,bot,human,prot,alive,flag,skin],...] (client id order), my, diff,
 #              team_game, team_expected, awards, ranked}
 #   S_SNAPSHOT NetRep tiles packet (every owned tile)      S_DELTA  NetRep tiles packet (changes this tick)
 #   S_NATIONS  NetRep nations packet                        S_LISTS  NetRep lists packet
 #   S_STATE    var dict {tick, elapsed, state, deploy_t, peace, shields:{id:until}, tiles?}
 #   S_EVENT    var dict {text, kind}                        S_END    var dict {winner, ranks:[[id,land,alive],...]}
 # Client to server:
-#   C_JOIN     var dict {name, flag, token, party, mode, ranked, build, unlocked}                        C_INTENT var dict (validated here, applied as the sender's nation)
+#   C_JOIN     var dict {name, flag, skin, token, party, mode, ranked, build, unlocked}                        C_INTENT var dict (validated here, applied as the sender's nation)
 class_name MPHost
 extends RefCounted
 
@@ -32,7 +32,7 @@ const S_MINE := 18  # NetRep.encode_mine: the receiver's own nation numbers and 
 const S_TEAMS := 12  # var {names, config, me_team, teams: {id: team}} (ids in the receiver's space), once the teams are made
 const S_RESULT := 11  # var {placement, elo_before, elo_after, ranked}: this person's result, after the account service rated the match
 const S_REJECT := 10  # var {reason}: the join was refused (full, ranked match needs an account, bad session)
-const S_NATION_INFO := 9  # var [[id, name, #color, alive, human, flag], ...] in the receiver's id space
+const S_NATION_INFO := 9  # var [[id, name, #color, alive, human, flag, skin], ...] in the receiver's id space
 const TeamsC = preload("res://net/teams.gd")
 const C_JOIN := 1
 const C_PARTY := 3   # var {op, ...}: the party hub (net/party_service.gd)
@@ -225,7 +225,7 @@ func clean_unlocked(v) -> Array:
 	return out
 
 
-func join(peer: int, pname: String, account = 0, flag := "") -> int:
+func join(peer: int, pname: String, account = 0, flag := "", skin := "") -> int:
 	if ended or peers.size() >= max_humans or peers.has(peer) or (team_game and teams_ready):
 		return -1
 	if uses_lobby() and (not lobby or (lobby_left < JOIN_CLOSE_SECS and not peers.is_empty())):
@@ -254,6 +254,7 @@ func join(peer: int, pname: String, account = 0, flag := "") -> int:
 		g.nations[nid].color = Color.from_hsv(g.rng.randf(), g.rng.randf_range(0.6, 0.85), g.rng.randf_range(0.85, 0.97))
 	g.nations[nid]["human"] = true
 	g.nations[nid]["cflag"] = flag if CosmeticsRules.is_flag(flag) else ""
+	g.nations[nid]["cskin"] = skin if CosmeticsRules.is_skin(skin) else ""  # (upstream: the match's cosmetics map)
 	g.nations[nid]["unlocked"] = pending_unlocked.get(peer, clean_unlocked(null))  # this person's Arsenal (game/ui_build.gd unlocked_for)
 	pending_unlocked.erase(peer)
 	g.nations[nid].ai = false
@@ -282,7 +283,7 @@ func _broadcast_nation_info(new_peer: int) -> void:
 		if peer == new_peer:
 			continue
 		var my: int = peers[peer].nid
-		send.call(peer, _pack(S_NATION_INFO, [[NetRepC.swap_id(nid, my), str(n.name), "#" + Color(n.color).to_html(false), bool(n.alive), true, g.flag_of(nid)]]))
+		send.call(peer, _pack(S_NATION_INFO, [[NetRepC.swap_id(nid, my), str(n.name), "#" + Color(n.color).to_html(false), bool(n.alive), true, g.flag_of(nid), g.skin_id_of(nid)]]))
 
 
 ## Events are small, server-originated and capped independently per recipient.
@@ -435,7 +436,7 @@ func _client_nations(my: int) -> Array:
 	for k in range(1, g.nations.size()):
 		var sid: int = NetRepC.swap_id(k, my)
 		var n: Dictionary = g.nations[sid]
-		out.append([str(n.name), "#" + Color(n.color).to_html(false), bool(n.get("ai", false)), bool(n.get("bot", false)), bool(n.get("human", false)), bool(n.get("prot", false)), bool(n.alive), g.flag_of(sid)])
+		out.append([str(n.name), "#" + Color(n.color).to_html(false), bool(n.get("ai", false)), bool(n.get("bot", false)), bool(n.get("human", false)), bool(n.get("prot", false)), bool(n.alive), g.flag_of(sid), g.skin_id_of(sid)])
 	return out
 
 
@@ -640,7 +641,7 @@ func on_message(peer: int, pkt: PackedByteArray) -> void:
 			if join_gate.is_valid():
 				join_gate.call(peer, d)
 			else:
-				join(peer, str(d.get("name", "")), 0, str(d.get("flag", "")))
+				join(peer, str(d.get("name", "")), 0, str(d.get("flag", "")), str(d.get("skin", "")))
 		return
 	if t == C_VOTE:
 		if lobby and peers.has(peer) and d is Dictionary:
@@ -915,7 +916,7 @@ func make_teams() -> void:
 		var info := []
 		for q in peers:
 			var nq: Dictionary = g.nations[peers[q].nid]
-			info.append([NetRepC.swap_id(int(peers[q].nid), my), str(nq.name), "#" + Color(nq.color).to_html(false), bool(nq.alive), true, g.flag_of(int(peers[q].nid))])
+			info.append([NetRepC.swap_id(int(peers[q].nid), my), str(nq.name), "#" + Color(nq.color).to_html(false), bool(nq.alive), true, g.flag_of(int(peers[q].nid)), g.skin_id_of(int(peers[q].nid))])
 		for id in nats:
 			var nn: Dictionary = g.nations[id]
 			info.append([NetRepC.swap_id(int(id), my), str(nn.name), "#" + Color(nn.color).to_html(false), bool(nn.alive), false])
