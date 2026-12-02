@@ -7,6 +7,14 @@ extends "res://net/party_model.gd"
 const HostC := preload("res://net/mp_host.gd")
 const TransportC := preload("res://net/transport.gd")
 const RETRY_S := 6.0
+## a ping to the hub this often while connected (answered with S_PARTY: keeps this player in others' invite lists,
+## see net/party_service.gd AWAY_MS, and refreshes the list here)
+const PING_S := 5.0
+## no packet from the hub for this long while connected (it sends the public matches each second and answers each
+## ping): the link is dead, reconnect
+const SILENT_S := 20.0
+## how often the hub name is checked against name_source
+const NAME_CHECK_S := 1.0
 
 signal go(key: String, ranked: bool)
 var go_mode := "ffa"
@@ -25,6 +33,11 @@ var lobbies_msec := 0
 var main
 var url := ""
 var my_name := "Player"
+## () -> String: the name to be listed under (net/api.gd hub_name: account username, else guest name, else "" and the
+## hub numbers the guest); checked each NAME_CHECK_S, a change is sent as rename
+var name_source := Callable()
+## the name the hub lists this player under (S_PARTY name)
+var hub_name := ""
 var online := false
 var _t = null
 var _state := {"members": [], "leader": true, "invites": [], "max": 8}
@@ -33,6 +46,9 @@ var _code := ""
 var _retry := 0.0
 var _hello_sent := false
 var _waiting := false
+var _ping_t := 0.0
+var _name_t := 0.0
+var _heard_msec := 0
 
 
 func _init(m, hub_url: String, pname: String) -> void:
@@ -71,6 +87,7 @@ func _dropped() -> void:
 		_state = {"members": [], "leader": true, "invites": [], "max": 8}
 		_players = []
 		_code = ""
+		hub_name = ""
 		_retry = RETRY_S
 		lobbies = null
 		kinds = null
@@ -92,13 +109,29 @@ func poll(dt: float) -> void:
 		_dropped()
 		_retry = RETRY_S
 		return
-	if _t != null and _t.is_up() and not _hello_sent:
+	if _t == null:
+		return
+	_name_t -= dt
+	if name_source.is_valid() and _name_t <= 0.0:
+		_name_t = NAME_CHECK_S
+		set_display_name(str(name_source.call()))
+	if _t.is_up() and not _hello_sent:
 		_hello_sent = true
+		_ping_t = PING_S
 		_send({"op": "hello", "name": my_name})
+	if online:
+		# (wall time, not dt: a tab back from the background gets one long frame, but its buffered packets came first)
+		if Time.get_ticks_msec() - _heard_msec > int(SILENT_S * 1000.0):
+			close_hub()  # (a half-open link: the retry makes a fresh one)
+			return
+		_ping_t -= dt
+		if _ping_t <= 0.0:
+			_ping_t = PING_S
+			_send({"op": "ping"})
 
 
 func set_display_name(display_name: String) -> void:
-	if display_name.is_empty() or my_name == display_name:
+	if display_name.is_empty() or my_name == display_name or display_name.to_lower() in ["commander", "player", "guest"]:
 		return
 	my_name = display_name
 	if _hello_sent:
@@ -116,6 +149,7 @@ func _on_packet(_id: int, data: PackedByteArray) -> void:
 	var d = bytes_to_var(data.slice(1))
 	if not (d is Dictionary):
 		return
+	_heard_msec = Time.get_ticks_msec()
 	match int(data[0]):
 		HostC.S_PARTY:
 			if d.get("state") is Dictionary:
@@ -123,6 +157,7 @@ func _on_packet(_id: int, data: PackedByteArray) -> void:
 				_state = d.state
 				_players = d.get("players", []) if d.get("players") is Array else []
 				_code = str(d.get("code", ""))
+				hub_name = str(d.get("name", ""))
 				online = true
 				_waiting = false
 				changed.emit()

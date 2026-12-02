@@ -237,6 +237,9 @@ func on_message(pkt: PackedByteArray) -> void:
 				g.allies.clear()
 				for k in s.allies:
 					g.allies[int(k)] = int(s.allies[k])
+				g.ally_ext.clear()
+				for k in s.get("ext", {}):  # renewal asks (an older server sends none)
+					g.ally_ext[int(k)] = int(s.ext[k])
 				g.traitor.clear()
 				for k in s.traitor:
 					g.traitor[int(k)] = int(s.traitor[k])
@@ -337,7 +340,10 @@ func _play_event(event: Dictionary) -> void:
 				g.inf_gold = bool(fl.get("inf_gold", false))
 				g.no_cd = bool(fl.get("no_cd", false))
 				g.mirv_enabled = bool(fl.get("mirv", true))
-			if g.console_log != null and g.console_panel != null and g.console_panel.visible:
+			if ct.is_empty():
+				g._refresh_arsenal()  # (flags only: a resumed match)
+				g._update_hud()
+			elif g.console_log != null and g.console_panel != null and g.console_panel.visible:
 				g._clog(ct)
 				g._refresh_arsenal()
 				g._update_hud()

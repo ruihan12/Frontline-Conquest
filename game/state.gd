@@ -621,7 +621,7 @@ var ally_card_btn_a: Button
 var ally_card_btn_b: Button
 var ally_card_mode := ""
 var ally_card_who := -1
-var ally_warned := {}
+var ally_warned := {}  # UI: ally -> the expiry whose renewal window got its card (UIAdvisor._renew_prompted)
 
 const EXTEND_RETRY := [[65, 100], [55, 70], [45, 60]]
 # ---- alliance requests (Sim.ally_request / ally_reply 1371-1410, SimState requests 991-1035, SimAI replies 1013-1085)

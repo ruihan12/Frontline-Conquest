@@ -476,6 +476,8 @@ func _send_hello(peer: int) -> void:
 func _send_full(peer: int) -> void:
 	var my: int = peers[peer].nid
 	send.call(peer, _pack_raw(S_SNAPSHOT, NetRepC.encode_snapshot(g, my)))
+	if g.nations[my].has("con"):  # a resumed owner: the console toggles still on for this nation, so the HUD mirrors them
+		send.call(peer, _pack(S_EVENT, {"type": "console", "text": "", "kind": "info", "flags": _console_flags(my)}))
 	if not g.fallout_list.is_empty():
 		send.call(peer, _pack_raw(S_FALLOUT, NetRepC.snapshot_fallout(g)))  # (a fresh viewer's glow starts at the next delta)
 	send.call(peer, _pack_raw(S_NATIONS, NetRepC.encode_nations(g, my)))
@@ -494,13 +496,25 @@ func _state_dict(my: int) -> Dictionary:
 	for k in g.allies:
 		var a := swap_pair(int(k) / 4096, int(k) % 4096, my)
 		al[a] = int(g.allies[k])
+	# renewal asks (game/state.gd ally_ext): bit 1 the lower id asked, bit 2 the higher, so a pair whose order flips
+	# in this viewer's id space swaps its bits
+	var ex := {}
+	for k in g.ally_ext:
+		var bits := int(g.ally_ext[k])
+		if bits == 0:
+			continue
+		var lo := int(k) / 4096
+		var hi := int(k) % 4096
+		if NetRepC.swap_id(lo, my) > NetRepC.swap_id(hi, my):
+			bits = ((bits & 1) << 1) | ((bits & 2) >> 1)
+		ex[swap_pair(lo, hi, my)] = bits
 	var rq := {}
 	for k in g.ally_requests:
 		rq[NetRepC.swap_id(int(k) / 1024, my) * 1024 + NetRepC.swap_id(int(k) % 1024, my)] = int(g.ally_requests[k])
 	var tr := {}
 	for id in g.traitor:
 		tr[NetRepC.swap_id(int(id), my)] = int(g.traitor[id])
-	return {"tick": g.sim_atk.tick, "elapsed": g.elapsed, "state": g.state, "deploy_t": g.deploy_t, "peace": g.peace, "shields": sh, "land_total": g.land_total, "fallout": g.fallout_count, "allies": al, "reqs": rq, "traitor": tr}
+	return {"tick": g.sim_atk.tick, "elapsed": g.elapsed, "state": g.state, "deploy_t": g.deploy_t, "peace": g.peace, "shields": sh, "land_total": g.land_total, "fallout": g.fallout_count, "allies": al, "ext": ex, "reqs": rq, "traitor": tr}
 
 
 static func swap_pair(a: int, b: int, my: int) -> int:
@@ -728,9 +742,12 @@ func _admin_console(peer: int, p: Dictionary, d: Dictionary) -> void:
 		if text == "":
 			text = "%s doesn't work in an online match. Type help." % words[0]
 	print("MPSERVER console %s nation=%d: %s" % [who, nid, cmd.c_escape()])
-	var flags := {"god": g.con_on(nid, "god"), "inf_gold": g.con_on(nid, "inf_gold"), "no_cd": g.con_on(nid, "no_cd"),
+	send.call(peer, _pack(S_EVENT, {"type": "console", "text": text.substr(0, 200), "kind": "info", "flags": _console_flags(nid)}))
+
+
+func _console_flags(nid: int) -> Dictionary:
+	return {"god": g.con_on(nid, "god"), "inf_gold": g.con_on(nid, "inf_gold"), "no_cd": g.con_on(nid, "no_cd"),
 		"mirv": bool(g.mirv_enabled)}
-	send.call(peer, _pack(S_EVENT, {"type": "console", "text": text.substr(0, 200), "kind": "info", "flags": flags}))
 
 
 ## Validates and applies one intent from the person who owns nation `nid`. Returns true when it was applied.

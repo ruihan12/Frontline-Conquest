@@ -26,6 +26,7 @@ func signed_in() -> bool:
 func clear_session() -> void:
 	settings().erase("admin_token")
 	settings().erase("session_token")
+	settings().erase("account_name")
 	settings().erase("guest_session")
 	_persist.call()
 
@@ -67,7 +68,18 @@ func _store_token(data: Dictionary, guest_session: bool) -> bool:
 		return false
 	settings().session_token = token
 	settings().guest_session = guest_session
+	if not guest_session and data.get("username") is String:
+		settings().account_name = data.username
 	return true
+
+
+## The name the party hub lists this player under (net/party_net_model.gd name_source): the account's username when
+## signed in, else the account service's guest name (Guest_NNNN), else "" (the hub numbers bare guests itself).
+static func hub_name(s: Dictionary) -> String:
+	var signed := not str(s.get("session_token", "")).is_empty() and not bool(s.get("guest_session", false))
+	if signed:
+		return str(s.get("account_name", ""))
+	return str(s.get("guest_name", ""))
 
 
 func logout() -> Dictionary:
@@ -80,6 +92,8 @@ func logout() -> Dictionary:
 func me() -> Dictionary:
 	var r := await _request(HTTPClient.METHOD_GET, "/me", true)
 	if r.get("ok", false):
+		if r.get("data") is Dictionary and r.data.get("username") is String and signed_in():
+			settings().account_name = r.data.username
 		refresh_admin()
 	return r
 

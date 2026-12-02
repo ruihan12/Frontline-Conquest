@@ -437,6 +437,8 @@ func _process_inner(dt: float) -> void:
 		# on the same animation clock (sim_speed is the host's 1x here, set_speed_x)
 		_tick_floats((0.0 if sim_paused else rdt) * sim_speed / SPEED_BASE)
 		_tick_beams((0.0 if sim_paused else rdt) * sim_speed / SPEED_BASE)  # railgun flashes (net/rep.gd adds them)
+		# the alliance-renewal card is UI: a viewer raises its own from the host's allies / ally_ext (S_STATE)
+		if Engine.get_process_frames() % 5 == 0: _tick_alliances()
 	if (net_remote or net_host != null) and client != null:
 		_online_elim_tick(rdt)
 	dt = rdt
