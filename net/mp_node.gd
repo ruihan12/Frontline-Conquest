@@ -450,6 +450,7 @@ func _process(dt: float) -> void:
 			_lobbies_t -= dt
 			if _lobbies_t <= 0.0:
 				_lobbies_t = LOBBIES_EVERY
+				party_service.tick()  # (quiet hub sockets leave the invite lists)
 				party_service.push_lobbies()
 	if role == "server" and host != null and host.ended and not local_player:
 		_end_wait += dt
