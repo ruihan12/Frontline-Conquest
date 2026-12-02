@@ -51,7 +51,7 @@ const S_LOBBIES := 17  # var {lobbies: [{id, map, map_name, max, players, starts
 const LOBBY_SECS := 60.0
 const VOTE_SHARE := 2.0 / 3.0
 const VOTE_START_SECS := 10.0
-const VOTE_MIN := 2
+const VOTE_MIN := 2  # default; FRONTLINE_VOTE_MIN=1 (net/mp_node.gd) lets one player start a match (host.vote_min)
 const JOIN_CLOSE_SECS := 6.0
 const SPAWN_SECS := 20.0
 
@@ -80,6 +80,7 @@ var team_game := false
 var lobby_enabled := true    # a dedicated server waits for people first; a PC that hosts for friends does not
 var lobby := false           # true while the waiting room is open
 var lobby_secs := LOBBY_SECS  # FRONTLINE_LOBBY_SECS
+var vote_min := VOTE_MIN  # FRONTLINE_VOTE_MIN (1 or 2)
 var lobby_left := LOBBY_SECS
 var _votes := {}             # peer -> true
 var _vote_locked := false
@@ -950,14 +951,14 @@ func _check_votes() -> void:
 	if _vote_locked or not lobby:
 		return
 	var c := _vote_counts()
-	if int(c[2]) >= VOTE_MIN and int(c[0]) >= int(c[1]):
+	if int(c[2]) >= vote_min and int(c[0]) >= int(c[1]):
 		_vote_locked = true  # later joiners or changed votes don't cancel it
 		lobby_left = minf(lobby_left, VOTE_START_SECS)
 
 
 func _lobby_frame(dt: float) -> void:
 	var c := _vote_counts()
-	if int(c[2]) < VOTE_MIN:
+	if int(c[2]) < vote_min:
 		# CUSTOM: the countdown starts when the second player is in (upstream: the first) and starts over if they leave
 		lobby_left = lobby_secs
 		_vote_locked = false
@@ -1002,7 +1003,7 @@ func _lobby_dict(peer: int) -> Dictionary:
 			names.append(str(p.name))
 	return {"on": lobby, "left": maxf(0.0, lobby_left), "players": int(c[2]), "max": max_humans, "votes": int(c[0]), "need": int(c[1]),
 		"voted": _votes.has(peer), "names": names, "team": team_game, "teams": TeamsC.wire(team_config),
-		"ranked": ranked, "total": lobby_secs, "vote_min": VOTE_MIN, "waiting": int(c[2]) < VOTE_MIN, "spawn": SPAWN_SECS, "vote_started": _vote_locked}
+		"ranked": ranked, "total": lobby_secs, "vote_min": vote_min, "waiting": int(c[2]) < vote_min, "spawn": SPAWN_SECS, "vote_started": _vote_locked}
 
 
 func _send_lobby(peer: int) -> void:

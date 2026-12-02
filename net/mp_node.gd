@@ -87,6 +87,8 @@ func start_server(main, port: int, bots: int, map_tab: int, map_i: int, max_huma
 	host.peer_open = func(p: int) -> bool: return transport.can_send(p)
 	if OS.has_environment("FRONTLINE_TELEMETRY_SECS"):
 		tele_secs = maxf(0.0, float(OS.get_environment("FRONTLINE_TELEMETRY_SECS")))
+	if OS.has_environment("FRONTLINE_VOTE_MIN"):
+		host.vote_min = clampi(int(OS.get_environment("FRONTLINE_VOTE_MIN")), 1, HostC.VOTE_MIN)
 	if OS.has_environment("FRONTLINE_LOBBY_SECS"):
 		host.lobby_secs = clampf(float(OS.get_environment("FRONTLINE_LOBBY_SECS")), 5.0, 600.0)
 	if not use_enet or DisplayServer.get_name() == "headless":
@@ -284,7 +286,7 @@ func lobby_list() -> Dictionary:
 		return {"lobbies": out, "kinds": kinds}
 	var players: int = host.human_count()
 	var mx: int = mini(host.max_humans, host.team_expected) if host.team_game and host.team_expected > 0 else host.max_humans
-	var waiting := players < HostC.VOTE_MIN
+	var waiting := players < host.vote_min
 	var left := float(host.lobby_left)
 	var joinable: bool = host.lobby and not host.ended and players < mx and (players == 0 or left >= HostC.JOIN_CLOSE_SECS)
 	var up_id: String = g.UpstreamMaps.id_at(int(g.map_i))
