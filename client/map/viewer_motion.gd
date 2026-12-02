@@ -1,7 +1,7 @@
 extends RefCounted
 ## Renderer-only samples stored on the receiver's copies of entity records.
 
-const FIELDS := {"boats": "d", "traders": "d", "warships": "pos", "missiles": "t", "planes": "t"}
+const FIELDS := {"boats": "d", "traders": "d", "warships": "pos", "missiles": "t", "planes": "t", "munitions": "t", "wshells": "t"}
 var _received := {}
 
 
@@ -47,4 +47,4 @@ static func _key(item: Dictionary, list_name: String):
 		return int(item.uid)
 	if list_name == "traders":
 		return [item.get("o", 0), item.get("pts")]
-	return [item.get("o"), item.get("lt"), item.get("nk"), item.get("from"), item.get("to")]
+	return [item.get("o"), item.get("lt"), item.get("nk"), item.get("from"), item.get("to"), item.get("t0")]
