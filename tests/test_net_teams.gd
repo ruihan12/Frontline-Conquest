@@ -24,6 +24,7 @@ func _init() -> void:
 	host.max_humans = 4
 	host.team_game = true
 	host.team_expected = 4
+	host.team_force = "Duos"  # (people against people; Humans Vs Nations has its own test: test_net_hvn.gd)
 	host.start_match(0, 0, 40, 1)  # 40 bots asked for: a team game must not make them
 	var cl := []
 	for i in 4:

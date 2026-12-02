@@ -417,6 +417,7 @@ var sim_rails: SimRails
 var sim_ws: SimWarships
 var fallout_count := 0
 var real_nations := []
+var nation_limit := -1  # >= 0: only that many of the map's nations, picked at random (online Humans Vs Nations; used once)
 var snow_src := PackedByteArray()  # current map codes; 4 = snow (Antarctica): plains rules, white colour
 const SNOW_COL := Color8(0xF4, 0xF7, 0xFA)
 ## exact upstream WorldMap tile bytes of the current map (bit7 land, bit6 shore, bits0-4 magnitude);

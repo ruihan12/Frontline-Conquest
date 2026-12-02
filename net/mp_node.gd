@@ -9,6 +9,7 @@ const HostC = preload("res://net/mp_host.gd")
 const ClientC = preload("res://net/mp_client.gd")
 const TransportC = preload("res://net/transport.gd")
 const PartyServiceC = preload("res://net/party_service.gd")
+const TeamsC = preload("res://net/teams.gd")
 
 var g
 var transport
@@ -98,11 +99,13 @@ func start_server(main, port: int, bots: int, map_tab: int, map_i: int, max_huma
 	ranked = OS.get_environment("FRONTLINE_RANKED") == "1"
 	ranked_pick = OS.get_environment("FRONTLINE_RANKED") == "pick"
 	host.ranked = ranked
-	# team games: FRONTLINE_MODE=teams, FRONTLINE_TEAM_PLAYERS = how many people the match waits for (4-12)
+	# team games: FRONTLINE_MODE=teams, FRONTLINE_TEAM_PLAYERS = a team room's places (4-12) before the team list
+	# fits them (net/teams.gd team_slots: Humans Vs Nations has half as many people, as many nations join them)
 	mixed_modes = OS.get_environment("FRONTLINE_MODE") == "mixed"
 	if OS.get_environment("FRONTLINE_MODE") == "teams" or mixed_modes:
 		host.team_game = true
-		host.team_expected = clampi(int(OS.get_environment("FRONTLINE_TEAM_PLAYERS")) if OS.has_environment("FRONTLINE_TEAM_PLAYERS") else 6, 4, 12)
+		host.team_players = _team_players()
+		host.team_expected = host.team_players
 	if ranked_pick and internal_key == "":
 		push_warning("FRONTLINE_RANKED=pick without INTERNAL_KEY: only casual rooms are offered")
 	if internal_key != "":
@@ -290,7 +293,7 @@ func lobby_list() -> Dictionary:
 		"max": mx, "players": players, "starts_in": maxf(0.0, left), "joinable": joinable, "mode": kind,
 		"live": not host.lobby, "waiting": waiting}
 	if host.team_game and host.team_config != "":
-		entry["teams"] = host.team_config
+		entry["teams"] = TeamsC.wire(host.team_config)
 	if ranked:
 		entry["ranked"] = true
 	out.append(entry)
@@ -315,7 +318,13 @@ func lobby_list() -> Dictionary:
 					mid = up_id  # (ranked in this very room: its map stays)
 				other["map"] = mid
 				other["map_name"] = _map_name(mid)
-				other["max"] = mini(host.max_humans, _team_players()) if k == "team" else host.max_humans
+				other["max"] = host.max_humans
+				if k == "team":
+					# the team list this room gets if a join picks it (the room's own, unless a ranked room can't have it)
+					var cfg: String = host.team_config if host.team_game and host.team_config != "" and not (want_r and host.team_config == TeamsC.HVN) \
+						else _upcoming_team(want_r)
+					other["teams"] = TeamsC.wire(cfg)
+					other["max"] = mini(host.max_humans, int(TeamsC.team_slots(_team_players(), cfg)[0]))
 				out.append(other)
 	var d := {"lobbies": out, "kinds": kinds}
 	if not rkinds.is_empty():
@@ -329,6 +338,18 @@ const WORLD_ID := "world"
 
 func _map_name(id: String) -> String:
 	return str(g.UpstreamMaps.meta(id).get("name", id))
+
+
+## The team list a team card shows for a room no join has picked yet (casual: false, ranked: true), drawn once
+## and used when a join picks it (net/teams.gd team_config; MPHost.team_force).
+var _next_teams := {}
+
+
+func _upcoming_team(r: bool) -> String:
+	if not _next_teams.has(r):
+		var mid: String = g.UpstreamMaps.id_at(int(_last_args[1]) if _last_args.size() > 1 else int(g.map_i))
+		_next_teams[r] = TeamsC.team_config(mid, randf(), randf(), r)
+	return str(_next_teams[r])
 
 
 func _team_players() -> int:
@@ -443,7 +464,8 @@ func _process(dt: float) -> void:
 				host.ranked = false
 			if mixed_modes:
 				host.team_game = not host.team_game  # default for older clients
-				host.team_expected = clampi(int(OS.get_environment("FRONTLINE_TEAM_PLAYERS")) if OS.has_environment("FRONTLINE_TEAM_PLAYERS") else 6, 4, 12)
+				host.team_players = _team_players()
+			_next_teams.clear()
 			_pending = _last_args.duplicate()  # the next match starts next frame
 	if netlog and _log_t == 0.0 and not has_meta("first"):
 		set_meta("first", true)
@@ -547,12 +569,19 @@ func _join_match(peer: int, data: Dictionary, display_name: String, account := 0
 			_set_ranked(want_r)
 			if want_r and want == "world":
 				want = "ffa"  # (no ranked World: a ranked free-for-all on the server's own map)
+			if want_r and host.team_game and _kind_fits(want if want != "" else "team") and host.team_config == TeamsC.HVN:
+				# a ranked room has no Humans Vs Nations: the team room starts over with the ranked card's team list
+				host.team_force = _upcoming_team(true)
+				_next_teams.erase(true)
+				host.start_match(_last_args[0], int(g.map_i), _last_args[2])
 	if want != "" and not _kind_fits(want):
 		if want in offered_kinds() and _can_switch():
 			# the first join picks the room's kind: the match starts over as it (World's: on World)
 			host.team_game = want == "team"
-			if want == "team" and host.team_expected <= 0:
-				host.team_expected = _team_players()
+			if want == "team":
+				host.team_players = _team_players()
+				host.team_force = _upcoming_team(ranked)  # (the team list its card showed)
+				_next_teams.erase(ranked)
 			var mi: int = g.UpstreamMaps.index_of(WORLD_ID) if want == "world" else int(_last_args[1])
 			host.start_match(_last_args[0], mi, _last_args[2])
 		elif mixed_modes or want == "world":

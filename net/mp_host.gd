@@ -86,7 +86,9 @@ var _vote_locked := false
 var _lobby_sent := 0.0
 var team_expected := 0       # the roster size; the teams are made when this many have joined (or after TEAM_WAIT_SECS)
 var teams_ready := false
-var team_config := ""        # Duos / Trios / Quads, picked at random when the teams are made
+var team_config := ""        # the team list (net/teams.gd): "2".."7" teams, Duos / Trios / Quads, Humans Vs Nations
+var team_players := 0        # FRONTLINE_TEAM_PLAYERS: the places a team room has before team_slots (0: team_expected as set)
+var team_force := ""         # the next team list, when the room's card already showed one (net/mp_node.gd); "" draws one
 var pending_party := {}     # peer -> party key named in its join (checked by party_valid)
 var party_valid := Callable()
 var party_size := Callable()
@@ -115,6 +117,12 @@ func start_match(map_tab: int, map_i: int, bots: int, diff := 1) -> void:
 	g.map_tab = map_tab
 	g.map_i = map_i
 	g.bot_players = 0 if team_game else bots  # no bot players in a team game (tribes still exist)
+	if team_game:
+		pick_team_config()
+	else:
+		team_config = ""
+	# Humans Vs Nations: as many of the map's nations as people (upstream MatchServer nation_limit), picked at random
+	g.nation_limit = team_expected if team_game and team_config == TeamsC.HVN else -1
 	g.team_mode = team_game
 	g.team_names = []
 	g.winner_team = 0
@@ -553,6 +561,12 @@ func check_end() -> void:
 						live[int(g.nations[p.nid].get("team", 0))] = true
 				if host_is_player and g.nations[g.PLAYER].alive and int(g.nations[g.PLAYER].land) > 0:
 					live[int(g.nations[g.PLAYER].get("team", 0))] = true
+				if team_config == TeamsC.HVN:
+					# Humans Vs Nations: the Nations team lives while one of its nations does (all people out: it wins)
+					for id in _nation_ids():
+						if g.nations[id].alive and int(g.nations[id].land) > 0:
+							live[2] = true
+							break
 				if live.size() == 1 and g.ticks_done > 100:
 					winner_team = int(live.keys()[0])
 			if winner_team != 0:
@@ -818,21 +832,60 @@ func frame(dt: float) -> void:
 			make_teams()
 
 
-## Teams are made once, from whoever is in: a random team size (Duos / Trios / Quads), teams filled one by one,
-## a party kept together (upstream Core/Teams); each player gets the team's colour in a shade of their own.
+## The room's team list, drawn when it becomes a team game (upstream LobbyDirectory: LobbyRules.team_config, then
+## team_slots); team_force when the card already showed one. A ranked room never draws Humans Vs Nations.
+func pick_team_config() -> void:
+	var cfg := team_force
+	team_force = ""
+	if cfg == "" or (ranked and cfg == TeamsC.HVN):
+		var rng := RandomNumberGenerator.new()
+		rng.randomize()
+		cfg = TeamsC.team_config(g.UpstreamMaps.id_at(int(g.map_i)), rng.randf(), rng.randf(), ranked)
+	team_config = cfg
+	if team_players > 0:
+		var ts: Array = TeamsC.team_slots(team_players, cfg)
+		team_expected = int(ts[0])
+		team_config = str(ts[1])
+
+
+## The nations on the Nations team of Humans Vs Nations: the map's nations (not people, not tribes, not open places).
+func _nation_ids() -> Array:
+	var out := []
+	for id in range(1, g.nations.size()):
+		var n: Dictionary = g.nations[id]
+		if n.get("prot", false) and not n.get("human", false) and not n.get("tribe", false):
+			out.append(id)
+	return out
+
+
+## Teams are made once, from whoever is in, by the room's team list (upstream Sim.assign_teams): Duos / Trios /
+## Quads fill one by one, a number of teams evenly, a party kept together; Humans Vs Nations puts every person on
+## Humans and the map's nations on Nations. Each member gets the team's colour in a shade of their own.
 func make_teams() -> void:
 	if teams_ready or not team_game:
 		return
+	if team_config == "":
+		pick_team_config()
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
-	team_config = TeamsC.random_config(rng)
 	var players := []
 	if host_is_player:
 		players.append({"id": int(g.PLAYER), "group": ""})
 	for peer in peers:
 		players.append({"id": int(peers[peer].nid), "group": str(team_groups.get(peer, ""))})
-	g.team_names = TeamsC.resolve(team_config, players.size())
-	var out: Dictionary = TeamsC.assign(players, g.team_names.size(), true, rng)
+	var out := {}
+	var nats: Array = []
+	if team_config == TeamsC.HVN:
+		g.team_names = TeamsC.resolve(team_config, 0)
+		for p in players:
+			out[p.id] = 1
+		nats = _nation_ids()
+		for id in nats:
+			out[id] = 2
+			players.append({"id": id})
+	else:
+		g.team_names = TeamsC.resolve(team_config, players.size())
+		out = TeamsC.assign(players, g.team_names.size(), TeamsC.packs(team_config), rng)
 	var counts := {}
 	for p in players:
 		var t: int = out[p.id]
@@ -844,10 +897,16 @@ func make_teams() -> void:
 	g._rebuild_kind_cache()
 	for peer in peers:
 		_send_teams(peer)
+		var my: int = peers[peer].nid
+		var info := []
 		for q in peers:
-			var my: int = peers[peer].nid
 			var nq: Dictionary = g.nations[peers[q].nid]
-			send.call(peer, _pack(S_NATION_INFO, [[NetRepC.swap_id(int(peers[q].nid), my), str(nq.name), "#" + Color(nq.color).to_html(false), bool(nq.alive), true, g.flag_of(int(peers[q].nid))]]))
+			info.append([NetRepC.swap_id(int(peers[q].nid), my), str(nq.name), "#" + Color(nq.color).to_html(false), bool(nq.alive), true, g.flag_of(int(peers[q].nid))])
+		for id in nats:
+			var nn: Dictionary = g.nations[id]
+			info.append([NetRepC.swap_id(int(id), my), str(nn.name), "#" + Color(nn.color).to_html(false), bool(nn.alive), false])
+		for e in info:
+			send.call(peer, _pack(S_NATION_INFO, [e]))
 
 
 func _send_teams(peer: int) -> void:
@@ -857,7 +916,7 @@ func _send_teams(peer: int) -> void:
 		var t: int = int(g.nations[id].get("team", 0))
 		if t != 0:
 			teams[NetRepC.swap_id(id, my)] = t
-	send.call(peer, _pack(S_TEAMS, {"names": g.team_names, "config": team_config, "me_team": int(g.nations[my].get("team", 0)), "teams": teams}))
+	send.call(peer, _pack(S_TEAMS, {"names": g.team_names, "config": TeamsC.wire(team_config), "me_team": int(g.nations[my].get("team", 0)), "teams": teams}))
 
 
 ## Land per team (alive members): index 1..n.
@@ -942,7 +1001,7 @@ func _lobby_dict(peer: int) -> Dictionary:
 		if names.size() < 16:  # (the queue card lists every player, as upstream's)
 			names.append(str(p.name))
 	return {"on": lobby, "left": maxf(0.0, lobby_left), "players": int(c[2]), "max": max_humans, "votes": int(c[0]), "need": int(c[1]),
-		"voted": _votes.has(peer), "names": names, "team": team_game, "teams": team_config,
+		"voted": _votes.has(peer), "names": names, "team": team_game, "teams": TeamsC.wire(team_config),
 		"ranked": ranked, "total": lobby_secs, "vote_min": VOTE_MIN, "waiting": int(c[2]) < VOTE_MIN, "spawn": SPAWN_SECS, "vote_started": _vote_locked}
 
 

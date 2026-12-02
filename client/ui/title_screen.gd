@@ -664,7 +664,9 @@ func _refresh_kind_card(card: Dictionary, kind: String, l, elapsed: float) -> vo
 		(card.title as Label).text = _kind_title(kind)  # (a ranked card always says RANKED; the thumbnail shows the map)
 	var teams = null
 	if l != null and QuickPlay.mode_of(l) in ["team", "ranked_team"] and l.get("teams") != null and str(l.get("teams")) != "":
-		teams = ("%d Teams" % int(l.teams)) if (l.teams is int or l.teams is float) else str(l.teams)
+		# a team game: its teams first ("4 Teams", "Duos", "Humans Vs Nations"; compact "H vs N", as upstream)
+		teams = ("%d Teams" % int(l.teams)) if (l.teams is int or l.teams is float) \
+			else ("H vs N" if str(l.teams) == "Humans Vs Nations" and ctx.compact else str(l.teams))
 	var text := ""
 	if mine and pstate == "line":
 		var wt := UITheme.fmt_time(float(quick.since_s()))

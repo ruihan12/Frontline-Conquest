@@ -132,8 +132,42 @@ func _run() -> void:
 	node.ranked_pick = true
 	node.internal_key = "test"
 	node.mixed_modes = true
+	# the team cards show the team list the room will get (upstream: a team lobby's teams from the start)
+	node._next_teams = {false: "Humans Vs Nations", true: "Trios"}
+	ll = node.lobby_list()
+	var cteam: Dictionary = {}
+	var rtm: Dictionary = {}
+	for e in ll.lobbies:
+		if str(e.mode) == "team":
+			if bool(e.get("ranked", false)): rtm = e
+			else: cteam = e
+	_ok(str(cteam.get("teams", "")) == "Humans Vs Nations" and int(cteam.max) == 3, "casual team card: Humans Vs Nations, 3 people (%s)" % str(cteam))
+	_ok(str(rtm.get("teams", "")) == "Trios" and int(rtm.max) == 6, "ranked team card: Trios, 6 people (%s)" % str(rtm))
 	node._join_match(7, {"mode": "teams", "ranked": true, "name": "Ann"}, "Ann", 11)
 	_ok(node.ranked and host.team_game and node.room_kind() == "team", "mixed: a ranked teams join makes a ranked team game")
+	_ok(host.team_config == "Trios" and host.team_expected == 6, "the ranked room got the card's Trios (%s)" % host.team_config)
+	node.free()
+	# a casual Humans Vs Nations room: a ranked join while it is still open starts it over without it
+	host = Host.new(hs.m, func(_peer: int, _pkt: PackedByteArray) -> void: pass)
+	host.team_game = true
+	host.team_players = 6
+	host.team_force = "Humans Vs Nations"
+	host.start_match(0, 1, 8, 1)
+	node = Node_.new()
+	node.g = hs.m
+	node.host = host
+	node._last_args = [0, 1, 8]
+	node.ranked_pick = true
+	node.internal_key = "test"
+	node.mixed_modes = true
+	node._next_teams = {true: "4"}
+	ll = node.lobby_list()
+	var listed := []
+	for e in ll.lobbies:
+		if str(e.mode) == "team": listed.append([bool(e.get("ranked", false)), e.get("teams")])
+	_ok([false, "Humans Vs Nations"] in listed and [true, 4] in listed, "an HvN room is listed as itself, ranked as 4 Teams (%s)" % str(listed))
+	node._join_match(7, {"mode": "teams", "ranked": true, "name": "Ann"}, "Ann", 11)
+	_ok(node.ranked and host.team_config == "3" and host.human_count() == 1, "ranked: 4 Teams on 6 places is 3 Teams (%s)" % host.team_config)
 	node.free()
 
 	# --- Quick Play kinds ---
@@ -214,6 +248,12 @@ func _run() -> void:
 	m.net_lobby = {"on": true, "players": 2, "max": 8, "names": [], "left": 40.0, "waiting": false, "votes": 0, "need": 2, "vote_min": 2, "voted": false, "ranked": true, "team": true, "teams": "Duos"}
 	wr.refresh()
 	_ok(wr._title.text.begins_with("RANKED TEAM GAME  ·  DUOS  ·  "), "and RANKED TEAM GAME · DUOS (%s)" % wr._title.text)
+	m.net_lobby = {"on": true, "players": 2, "max": 8, "names": [], "left": 40.0, "waiting": false, "votes": 0, "need": 2, "vote_min": 2, "voted": false, "team": true, "teams": 3}
+	wr.refresh()
+	_ok(wr._title.text.begins_with("TEAM GAME  ·  3 TEAMS  ·  "), "a number of teams: TEAM GAME · 3 TEAMS (%s)" % wr._title.text)
+	m.net_lobby = {"on": true, "players": 2, "max": 8, "names": [], "left": 40.0, "waiting": false, "votes": 0, "need": 2, "vote_min": 2, "voted": false, "team": true, "teams": "Humans Vs Nations"}
+	wr.refresh()
+	_ok(wr._title.text.begins_with("TEAM GAME  ·  HUMANS VS NATIONS  ·  "), "TEAM GAME · HUMANS VS NATIONS (%s)" % wr._title.text)
 	m.net_lobby = {}
 
 	print("RANKED_MODES_TEST ", "PASS" if fails == 0 else "FAIL %d" % fails)

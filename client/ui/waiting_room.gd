@@ -10,6 +10,7 @@
 class_name WaitingRoom
 extends Control
 
+const TeamsC = preload("res://net/teams.gd")
 const LOBBY_SECS := 60.0
 ## BedWars' countdown: its tick each second over the last TICK_FROM_S before the match starts.
 const TICK_FROM_S := 10
@@ -102,10 +103,10 @@ func countdown() -> float:
 func refresh() -> void:
 	var lb := _lobby()
 	var T := UITheme
-	# a team game says so: "TEAM GAME · QUADS · FOUR ISLANDS"
+	# a team game says so: "TEAM GAME · QUADS · FOUR ISLANDS", "TEAM GAME · 3 TEAMS · ..."
 	var kind := "PUBLIC MATCH"
 	if bool(lb.get("team", false)):
-		var tm := str(lb.get("teams", ""))
+		var tm := TeamsC.label(lb.get("teams", "")) if lb.get("teams") != null else ""
 		kind = "TEAM GAME" + ("  ·  " + tm.to_upper() if tm != "" else "")
 	# port's own: a rated room says so ("RANKED MATCH", "RANKED TEAM GAME · DUOS")
 	if bool(lb.get("ranked", false)):

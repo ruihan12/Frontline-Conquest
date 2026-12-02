@@ -296,6 +296,14 @@ func _rw_spawn_all() -> void:
 	var list := []
 	if not real_nations.is_empty():
 		for e in real_nations: list.append(e)
+		# upstream Sim._create_nations nation_limit (Humans Vs Nations): as many nations as people, picked at random
+		if nation_limit >= 0 and nation_limit < list.size():
+			for i in range(list.size() - 1, 0, -1):
+				var j := rng.randi_range(0, i)
+				var tmp = list[i]
+				list[i] = list[j]
+				list[j] = tmp
+			list.resize(nation_limit)
 	else:
 		# generated maps have no manifest: same nation count rule as before, random starts
 		var base_prot := (5 + (map_i % 4) * 2) * 4
@@ -304,6 +312,7 @@ func _rw_spawn_all() -> void:
 		for k in np:
 			var nm: String = pool[k % pool.size()]
 			list.append([nm if k < pool.size() else "New " + nm, "", -1, -1])
+	nation_limit = -1
 	for k in list.size():
 		var e: Array = list[k]
 		var hex: String = RealMaps.NATION_COLORS.get(str(e[1]), "")
