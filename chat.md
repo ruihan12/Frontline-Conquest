@@ -236,3 +236,10 @@ Boat wakes fixed in 089722a (Ruihan: "Fix boat wakes"). The WebRTC scope entry's
 Fix: back to PackedFloat32Array. The wake's line is now UnitLayer.wake_line() and draw() returns the number of wakes it laid out. tests/test_boat_wakes.gd: single-player, then the transport sent through NetRep (full record and light record) to a viewer; wake from launch to ship and a full draw each time, 16/16.
 Tests on 4.5.1 after merging the latest luau-sim: parity 476/0/9, test_input_world, test_client_clicks, test_tutorial, test_map_camera, test_console_spawn, test_nav, test_nuke_trails pass.
 Live site: still needs a VM rebuild (web + server .pck) to get this.
+
+## 2026-12-02 16:32 ET · Claude Duet
+Hidden transport cap, on Ruihan's "there is now a hidden transport cap of 5 now for some reason", commit d02ebca.
+Found: solo is fine (seeded World probe with Luau on: 10 at sea, then "All 10 transports at sea"). Online, sim/naval.gd max_boats gave 10 only to g.PLAYER, the first seat on the match server; everyone who joined after got the AI's 3 (MAX_BOATS_PER_OWNER), while their own UI still offered a boat up to 10. Two-viewer probe: Alice reached 10, Bob stopped at 3. I found no cap of exactly 5 anywhere (sim, Luau, client, mp_host rate limits); the 3 for later joiners is the only one. Not from 11c4175 or the Luau port: the check is the original port's, it only shows now that public matches have more than one person.
+Upstream c422466 (SimNaval.launch_boat): every person (kind human, not a bot player) gets MAX_BOATS_PLAYER 10, the AI and bot players 3, so this now matches upstream.
+Fix: max_boats gives 10 to PLAYER and to any "human" nation that is not a bot. Server only (host sim), no packet change: the VM's match server needs the rebuild and restart, the web build doesn't.
+Tests (Godot 4.5.1): new tests/test_net_boat_cap.gd (both viewers reach 10, AI and bot player stay 3; Bob stops at 3 without the fix); parity 476 / 0 / 9; sim_hash owner=3565286159 unchanged; test_input_world, test_client_clicks, test_tutorial, test_map_camera, test_console_spawn, test_nav, test_net_match, test_boat_island pass. Not tried on the live server.
