@@ -386,3 +386,6 @@ Port's own (Ruihan's rule): the aim card now refuses a bomb or strike centred on
 Kept (upstream): in team games an atom or hydrogen bomb with a teammate's building inside its outer radius is refused ("A teammate's building is too close"). Asked Ruihan whether to drop it.
 No packet change. The match server (sim) and the web build (radial, aim card) both need the rebuild to pick it up.
 Tests (Godot 4.5.1, after merging luau-sim 7b5988e): new tests/test_team_allies.gd (host + 4 viewers, Duos; Luau and NO_LUAU_SIM) 0 fail; parity 476 / 0 / 9; test_input_world, test_client_clicks, test_tutorial, test_map_camera, test_console_spawn, test_nav, test_ui_upstream, test_port_left, test_net_teams, test_net_hvn, test_net_bulk_nuke, test_donate_notes pass. Not tried in a browser.
+
+## 2026-12-02 16:56 ET · Claude Duet
+Ruihan answered "Keep it": upstream's team rule "A teammate's building is too close" (atom / hydrogen with a teammate's structure in the outer radius) stays. No change.
