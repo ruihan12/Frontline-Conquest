@@ -68,6 +68,9 @@ var build_id := BuildInfoC.ID   # logged next to each client's build id (net/bui
 var peer_open: Callable = Callable()  # (peer) -> bool; the server sets it so nothing is built for a peer whose socket is closed
 var skipped_closed := 0   # per-tick packets not built because the peer's socket was not open (telemetry)
 var peers := {}  # peer -> {nid, name, tokens, t}
+var _guest_rng := RandomNumberGenerator.new()  # guest numbers (_guest_number); not g.rng, so the sim's draws stay the same
+var _guest_rng_seeded := false
+var _GUEST_RE :=RegEx.create_from_string("^Guest_[0-9]{4,10}$")
 var ended := false
 var max_humans := 8
 var slots: Array = []  # nation ids reserved for people (1 = PLAYER), in join order
@@ -235,7 +238,7 @@ func join(peer: int, pname: String, account = 0, flag := "", skin := "") -> int:
 	if not _admit_party(key):
 		reject(peer, "party_too_big" if not key.is_empty() else "match_full")
 		return -2
-	var nm := _clean_name(pname)
+	var nm := _guest_number(_clean_name(pname))
 	var taken := {}
 	for p in peers.values():
 		taken[int(p.nid)] = true
@@ -429,6 +432,28 @@ func _clean_name(n: String) -> String:
 			out += c
 	out = out.substr(0, 16)
 	return out if out != "" else "Player"
+
+
+## A guest who joins without a numbered identity (no account guest fetched yet: the name is the client's bare
+## default "Guest" / "Player" / empty) gets "Guest_" and four digits here, the account service's guest name format
+## (server/accounts/accounts/service.py), so the waiting room, name tags and leaderboard can tell guests apart (owner
+## request 2026-12-02, "show guest numbers"). The number is the same everywhere for the match (it is the nation's
+## name). A numbered guest name already taken in this room gets a fresh number too.
+func _guest_number(nm: String) -> String:
+	var bare := nm.to_lower() in ["guest", "player", ""]
+	var taken := {}
+	for p in peers.values():
+		taken[str(p.name)] = true
+	if not bare and not (_GUEST_RE.search(nm) != null and taken.has(nm)):
+		return nm
+	if not _guest_rng_seeded:
+		_guest_rng.randomize()
+		_guest_rng_seeded = true
+	for _i in 200:
+		var cand := "Guest_%04d" % _guest_rng.randi_range(1000, 9999)
+		if not taken.has(cand):
+			return cand
+	return "Guest_%d" % (Time.get_ticks_usec() % 100000)
 
 
 func _client_nations(my: int) -> Array:

@@ -980,7 +980,7 @@ func _set_owner(i: int, o: int) -> void:
 			if o == PLAYER:
 				notify("Captured %s from %s!" % [nm, _nname(old)], "good")
 				sfx("ka_ching")
-				add_float(Vector2(i % W + 0.5, i / W + 0.5) * TS, "Captured %s!" % nm, GREEN)
+				add_float(Vector2(i % W + 0.5, i / W + 0.5) * TS, "Captured", GREEN)  # (owner 2026-12-02: "it should be called captured"; was "Captured <name>!", cut to "Capture" by the 60 px box)
 			else:
 				notify_to(o, "Captured %s from %s!" % [nm, _nname_to(old, o)], "good")
 			if old > 0:

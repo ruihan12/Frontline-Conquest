@@ -149,3 +149,18 @@ Account API contract (VM side): /home/opc/frontline-server/API.md and schema.sql
 - Owner: ranked desync was large ("send per tick with prediction"). The host sends S_MINE (18) every tick: the receiver's own nation numbers plus the attacks they are in (NetRep.encode_mine, a few hundred bytes); the 3-tick nations and 5-tick lists packets stay for everyone else.
 - MPClient predicts "attack" intents: troops drop at once, a provisional row (aid < 0) appears, shown troops = server's minus unconfirmed costs; confirmed by a new own aid, dropped after 1.5 s (net/mp_client.gd _predict_attack / _reconcile). Boats, builds, nukes and retreats are not predicted yet.
 - Fallout (owner: "in multiplayer fallout doesnt exist"): only the count travelled, never the tiles, so viewers had no fallout layer. S_FALLOUT (19) now carries tiles whose flag changed (g.net_fdirty, set in sim/arsenal.gd and sim/luau_link.gd) and the snapshot sends every fallout tile; viewers set fallout / fallout_list, start the glow for fresh ones and repaint (NetRep.encode_fallout / apply_fallout). Captures clear it on both sides through _set_owner.
+
+## Status 2026-12-02: elimination screen online (luau-sim)
+- Owner: "multiplayer death screens don't exist". A viewer never ran main.gd's end check (only the host's sim did, and
+  the match only ends for everyone at S_END), so a fallen player stayed on the map with the HUD at 0%.
+- Now, as upstream UIAdvisor.on_owner_eliminated / on_elim_timeout: when the host marks our nation dead (S_NATIONS
+  alive), main.gd _online_elim_tick waits 0.8 s and opens ELIMINATED ("Conquered by X at m:ss.", Keep watching,
+  Return to title, no PLAY AGAIN, no Stars yet); the bottom bar hides while we are dead; the spectate pill says Leave
+  and has no Play again. At S_END a fallen player's screen turns into the result in place as MATCH OVER (upstream
+  on_game_over "result"; a team win is still VICTORY). Also the player on a host's PC. A viewer now tracks its own
+  peak land and max troops for the result (the host's _tick_meta never ran there).
+- Wire: S_NATIONS entries get a 9th field, the fallen nation's killer (last_by, swapped ids, 0 while alive), and a
+  fallen nation's troops go out as 0 (upstream Sim._eliminate zeroes them; the port's sim keeps the number). Older
+  clients ignore the field; with an older server the screen still opens, as "Your last territory fell at m:ss."
+  Server and client should be updated together to get "Conquered by".
+- Test: tests/test_net_elim.gd.
