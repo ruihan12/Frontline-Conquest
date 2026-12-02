@@ -18,6 +18,7 @@
 -- push() replays them here through the same set_owner, in order. Luau modules write with set_owner /
 -- set_fallout / ev(), which append to one ordered output stream; sim/luau_link.gd applies it after the call
 -- (owners through the game's _set_owner, so GDScript's borders end in the same order as these lists).
+local Rules = require("./Rules")
 local SimState = {}
 SimState.__index = SimState
 
@@ -97,6 +98,7 @@ function SimState.new(W: number, H: number, owner: buffer, fallout: buffer, mtn:
 		allies = {},
 		traitor = {},
 		def_posts = {},
+		def_lv = {},
 		fallout_count = 0,
 		land_total = 0,
 		anomalies = 0,
@@ -394,11 +396,19 @@ function SimState.defended(self: State, i: number, o: number, range: number): bo
 	local x = i % W
 	local y = i // W
 	local r2 = range * range
+	-- CUSTOM: each post's radius follows its level (economy.gd _rebuild_def_posts, Rules.defense_range_mult)
+	local lvs = self.def_lv and self.def_lv[o]
 	for k = 1, #arr do
 		local t = arr[k]
 		local dx = t % W - x
 		local dy = t // W - y
-		if dx * dx + dy * dy <= r2 then
+		local rk2 = r2
+		local lv = if lvs then lvs[k] else 1
+		if lv > 1 then
+			local rr = range * Rules.defense_range_mult(lv)
+			rk2 = rr * rr
+		end
+		if dx * dx + dy * dy <= rk2 then
 			return true
 		end
 	end
@@ -537,6 +547,7 @@ function SimState.nat_all(st: State, n: number, troops: buffer, gold: buffer, al
 	end
 	st.traitor = tr
 	local dp = {}
+	local dl = {}
 	local k = 0
 	local nd = buffer.len(defs)
 	while k < nd do
@@ -549,8 +560,16 @@ function SimState.nat_all(st: State, n: number, troops: buffer, gold: buffer, al
 			k += 4
 		end
 		dp[o] = arr
+		-- CUSTOM: then each post's level (attacks.gd world)
+		local lv = table.create(c)
+		for j = 1, c do
+			lv[j] = readi32(defs, k)
+			k += 4
+		end
+		dl[o] = lv
 	end
 	st.def_posts = dp
+	st.def_lv = dl
 	st.fallout_count = fallout_count
 	st.land_total = land_total
 end

@@ -61,6 +61,9 @@ const ALLOWED := ["spawn", "move_warship", "attack", "boat", "build", "nuke", "r
 const MAX_INTENT_BYTES := 512
 const BURST := 60.0
 const RATE := 30.0  # intents per second, refilled continuously
+# The most of one build or bomb a single intent can ask for: the bulk ring's last slot (UIRules.MAX_BULK, client/ui/ui_rules.gd).
+# Was 10, so a bulk launch of 41 nukes sent only 10 online (owner report 2026-12-02). Every bomb is still checked by try_build.
+const MAX_AMOUNT := 50
 
 var g  # main.gd
 var send: Callable
@@ -770,7 +773,7 @@ func apply_intent(nid: int, d: Dictionary) -> bool:
 	if it.has("target"):
 		it["target"] = NetRepC.swap_id(int(it.target), nid)  # the viewer's id space to the host's
 	if it.has("amount"):
-		it["amount"] = clampi(int(it.amount), 1, 10)
+		it["amount"] = clampi(int(it.amount), 1, MAX_AMOUNT)
 	# phases: spawning only in the spawn phase; everything else only in play
 	if ty == "spawn":
 		if g.state != "pick" or lobby:
