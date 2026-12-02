@@ -11,6 +11,8 @@ SKIP = {"world","europe","northamerica","southamerica","asia","africa","oceania"
 # Real-world categories (OpenFront Maps.gen.ts): such a map is grouped under its region tabs; the others (cosmic,
 # fictional, arcade, tournament) stay in the Others tab (owner 2026-12-02, "just group IRL maps").
 REAL = {"world", "continental", "europe", "asia", "north_america", "africa", "south_america", "oceania", "antarctica", "countries"}
+# Owner moves (category lists that replace OpenFront's): Baikal Nuke Wars is Lake Baikal, so Asia (2026-12-02, "sure move it").
+CATS = {"baikalnukewars": ["asia"]}
 TW, TH = 296, 164  # card thumbnail source (nearest sample of the tile bytes; the web build keeps only this in the pack)
 
 
@@ -82,7 +84,8 @@ def main():
             q = snap(codes, W, H, min(max(n["x"], 0), W - 1), min(max(n["y"], 0), H - 1))
             if q: n["x"], n["y"] = q; nn.append(n)
         nations = nn
-        meta = {"id": oid, "name": m["name"], "categories": ([] if set(m.get("categories", [])) & REAL else ["others"]) + [c for c in m.get("categories", []) if c != "featured"],
+        cats = CATS.get(d.lower()) or ([] if set(m.get("categories", [])) & REAL else ["others"]) + [c for c in m.get("categories", []) if c != "featured"]
+        meta = {"id": oid, "name": m["name"], "categories": cats,
                 "forced_modifiers": [], "k_lin": 1.0, "scale": 1.0, "width": W, "height": H, "land_tiles": land,
                 "default_tribes": default_tribes(land), "nations": nations, "source": "OpenFront " + d}
         write_map(oid, meta, raw, codes)
