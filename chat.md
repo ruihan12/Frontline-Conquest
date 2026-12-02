@@ -115,3 +115,9 @@ Found: on frontline.henrymc.org (headless Chrome, solo spawn phase) plain W/A/S/
 Fix: MapInput.key_down(k) = Input.is_key_pressed(k) or Input.is_physical_key_pressed(k), used for WASD/arrows in both places. Still no panning while a LineEdit/TextEdit has focus.
 Checked: fresh web release build in headless Chrome, the "Process" and Cyrillic D presses now pan. Tests (Godot 4.5.1): parity 475/0/9, test_map_camera (new key checks; 2 fail without the fix), test_input_world, test_client_clicks, test_tutorial, test_console_spawn, test_nav, test_ui_upstream, test_port_left pass.
 Same cause, not changed: the letter hotkeys (Q/E ratio, H help, 1-9 build) still read keycodes only. VM needs a rebuild to get this.
+
+## 2026-12-02 16:05 ET · Claude Duet
+Veterancy specks removed from warships (Ruihan: "remove the light specks on top of warships that signal veterancy"), commit 94fd574.
+- The gold dots (one per rank) above a warship are no longer drawn: client/map/unit_layer.gd (the map's unit layer) and game/planes_fx.gd (the old ship look). Visual only: veterancy, its damage/range boost and the "reached veterancy" toast are unchanged, and the unit card still shows the chevrons.
+- Upstream RoWorld (c422466) draws no such dots (its UnitLayer has none; only UnitCard shows veterancy), so this matches upstream and is not a custom.
+- Tests on 4.5.1: parity 475/0/9, test_input_world, test_client_clicks, test_tutorial, test_map_camera, test_console_spawn, test_nav pass. Not checked in a browser. VM needs a rebuild to get this.
