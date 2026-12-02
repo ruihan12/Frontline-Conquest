@@ -1170,7 +1170,7 @@ func land_share(id: int) -> float:
 		return 0.0
 	return SimRules.land_share(int(nations[id].land), land_total)
 
-## Progress toward the WIN_SHARE goal (95%, owner custom; fallout counts toward it): owned tiles / (contestable land minus fallout).
+## Progress toward the WIN_SHARE goal (95%, owner custom): owned tiles / (contestable land minus fallout).
 ## UICtx.luau:1324-1337; the bar rises as fallout spreads because the denominator shrinks.
 func win_share(id: int) -> float:
 	if id <= 0 or id >= nations.size():
@@ -1179,7 +1179,7 @@ func win_share(id: int) -> float:
 
 ## Tile threshold for domination. Sim.luau:1699  bt >= WIN_SHARE * (contestable_count - fallout_count).
 func win_threshold_tiles() -> float:
-	return SimRules.WIN_SHARE * float(land_total) - float(fallout_count)  # CUSTOM: fallout counts toward the share
+	return SimRules.WIN_SHARE * float(land_total - fallout_count)
 
 func dominates(id: int) -> bool:
 	if id <= 0 or id >= nations.size() or not nations[id].alive:

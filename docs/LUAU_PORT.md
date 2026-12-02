@@ -857,6 +857,13 @@ from Rules), the legacy HUD and over panel, the "controls 95% of the land" notic
 checks 0.95 and the fallout counting (one more intentional line), test_attacks expects 0.95, test_net_teams' winning
 team holds 96%. Result copy: "of the land, fallout included"; help: "(fallout counts toward it)".
 
+Dec 2 2026, owner: "make fallout excluded" (his match won at 91.1% of the clean land, 50.2% held and 44.9% fallout,
+while the World Control bar, which ui_ctx.win_share kept on upstream's formula, sat short of the 95% line). The
+fallout part is reverted to upstream: win_share = tiles / (contestable - fallout), dominates = tiles >= 0.95 *
+(contestable - fallout), win_threshold_tiles = 0.95 * (land - fallout), in sim/rules.gd, luau/sim Rules.luau and
+game/state.gd. The bar, the win check, team wins and the result line now read one number. Result copy is upstream's
+"of the land outside fallout"; help "(fallout doesn't count)". "You lead" and Peak land stay land_share, as upstream.
+
 ### Gold rate label, as upstream o_bonus_rate
 
 Owner (Nov 28 2026): "gold number doesnt change / the gold rate*", then "Match upstream". The label only showed the

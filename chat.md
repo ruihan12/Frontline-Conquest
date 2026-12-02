@@ -136,6 +136,13 @@ What changed: one rail web for every owner (sim/rails.gd _build_rail_web, SimRai
 Tests (Godot 4.5.1): parity 475 / 0 / 9; sim_hash owner=3565286159 whole, sliced and NO_LUAU_SIM (was 2735449700: gameplay change he asked for; runs split between tick 1200 and 1800 when the first cross-border links appear); test_rail_borders (new), test_luau_rails, test_luau_world/economy/structures, test_sim_thread (expect updated), test_input_world, test_client_clicks, test_tutorial, test_map_camera, test_console_spawn, test_nav pass.
 Cost: World probe 12 min, rail tick average 2-3 ms as before, worst tick 57 ms (was 24) when a new station rebuilds the ~300-station web. Multiplayer: rails aren't replicated, gold reaches viewers through the nations, no packet change.
 
+## 2026-12-02 16:20 ET · Claude Duet
+Win goal without fallout (80b0b95), on Ruihan's "make fallout excluded" and "the bar is slighly innacurate bc it hit 91.1 and not 95%".
+Cause: his World win had 50.2% of all land and 44.9% fallout. The win check counted fallout as his ((tiles + fallout) / land = 95.1%, the 2026-11-28 custom), but the World Control bar and the result line use upstream's tiles / (land - fallout) = 91.1%, so the match ended with the bar short of the 95% line and the screen saying "91.1% ..., fallout included".
+Fix: the fallout part of that custom is reverted to upstream on both sim paths (sim/rules.gd, luau/sim Rules.luau, game/state.gd win_threshold_tiles): win at tiles >= 0.95 * (land - fallout). Solo, FFA and team wins (net/mp_host.gd) all read it, and so do the bar and result line. Copy back to upstream: "of the land outside fallout", help "(fallout doesn't count)". 95% stays a custom (CLAUDE.md Direction updated).
+Unchanged, as upstream: "You lead · %" and Peak land are the share of all land (50.2% in his match), so they read lower than the bar while fallout is around.
+Tests (Godot 4.5.1): parity 476 / 0 / 9 (test_win_share rewritten, his 50.2/44.9 case added); sim_hash owner=3565286159 (no win inside 6000 ticks); test_input_world, test_client_clicks, test_tutorial, test_map_camera, test_console_spawn, test_nav, test_ui_upstream, test_port_left, test_luau_rules, test_net_teams pass. VM needs a rebuild to get this.
+
 ## 2026-12-02 16:08 ET · Claude Duet
 Guest numbers (f0fa405), on Ruihan's "show guest numbers" (screenshot: public match panel "2 / 8 players: Guest, Guest").
 Cause: a player who never opened Account has no guest identity, so the client joins with the bare default name "Guest" (lobby_model) and the server used it as is. Account guests from /guest were already numbered (Guest_0001...).

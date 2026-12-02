@@ -8,11 +8,11 @@ Sim: this run used the Luau sim. The live cases (test_live, test_bots_live) play
 
 | Status | Count |
 | --- | ---: |
-| pass | 475 |
+| pass | 476 |
 | fail (unexpected mismatch) | 0 |
 | missing (pending / no API yet) | 0 |
 | intentional deviation (not a bug) | 9 |
-| **total cases** | **484** |
+| **total cases** | **485** |
 
 ## Intentional deviations
 
@@ -333,25 +333,26 @@ _None this run._
 | `growth_rules.luau` | defense post tile cost ×3 | pass | 3.0 |
 | `growth_rules.luau` | WIN_SHARE 0.95 (owner custom, upstream 0.8; see test_win_share) | pass | 0.95 |
 | `growth_rules.luau` | no 0.9–1.1 organic speed factor (upstream has none) | pass |  |
-| `Sim.luau:_check_victory / UICtx.win_share` | win goal 95% (upstream 0.8) with fallout counted toward the share (upstream: left out of the denominator); owner custom | intentional | checked below |
+| `Sim.luau:_check_victory / UICtx.win_share` | win goal 95% (upstream 0.8); owner custom | intentional | checked below |
 | `Sim.luau:_check_victory / UICtx.win_share` | WIN_SHARE 0.95 (upstream 0.8) | pass | 0.95 |
 | `Sim.luau:_check_victory / UICtx.win_share` | land_share 95/100 = 0.95 | pass | got 0.95 (want 0.95) |
 | `Sim.luau:_check_victory / UICtx.win_share` | win_share 95/100 with 0 fallout = 0.95 | pass | got 0.95 (want 0.95) |
 | `Sim.luau:_check_victory / UICtx.win_share` | 95 tiles dominate 100 contestable, 0 fallout | pass |  |
 | `Sim.luau:_check_victory / UICtx.win_share` | 94 tiles do not dominate 100 contestable | pass |  |
 | `Sim.luau:_check_victory / UICtx.win_share` | 80 tiles (upstream's goal) no longer win | pass |  |
-| `Sim.luau:_check_victory / UICtx.win_share` | land_share ignores fallout (75/100) | pass | got 0.75 (want 0.75) |
-| `Sim.luau:_check_victory / UICtx.win_share` | win_share (75+20)/100 = 0.95 | pass | got 0.95 (want 0.95) |
-| `Sim.luau:_check_victory / UICtx.win_share` | 75 tiles + 20 fallout dominate 100 land | pass |  |
-| `Sim.luau:_check_victory / UICtx.win_share` | 74 tiles + 20 fallout do not | pass |  |
-| `Sim.luau:_check_victory / UICtx.win_share` | 75 tiles without fallout do not | pass |  |
-| `Sim.luau:_check_victory / UICtx.win_share` | fallout helps more than upstream's denominator | pass |  |
-| `Sim.luau:_check_victory / UICtx.win_share` | win_share rises as fallout spreads (40/200=0.200 -> 90/200=0.450) | pass |  |
-| `Sim.luau:_check_victory / UICtx.win_share` | (40 + 50) / 200 exact | pass | got 0.45 (want 0.45) |
+| `Sim.luau:_check_victory / UICtx.win_share` | land_share ignores fallout (76/100) | pass | got 0.76 (want 0.76) |
+| `Sim.luau:_check_victory / UICtx.win_share` | win_share 76/(100-20) = 0.95 | pass | got 0.95 (want 0.95) |
+| `Sim.luau:_check_victory / UICtx.win_share` | 76 tiles dominate once 20 fallout tiles drop out of the denom | pass |  |
+| `Sim.luau:_check_victory / UICtx.win_share` | 75 of 80 clean tiles (0.9375) do not | pass |  |
+| `Sim.luau:_check_victory / UICtx.win_share` | 76 tiles do not dominate all 100 land | pass |  |
+| `Sim.luau:_check_victory / UICtx.win_share` | 50.2% held, 44.9% fallout: 91.1% of clean land, no win | pass |  |
+| `Sim.luau:_check_victory / UICtx.win_share` | win_share 502/551 | pass | got 0.91107078039927 (want 0.91107078039927) |
+| `Sim.luau:_check_victory / UICtx.win_share` | win_share rises as fallout spreads (40/200=0.200 -> 40/150=0.267) | pass |  |
+| `Sim.luau:_check_victory / UICtx.win_share` | 40 / (200 - 50) exact | pass | got 0.26666666666667 (want 0.26666666666667) |
 | `Sim.luau:_check_victory / UICtx.win_share` | no land -> 0 | pass | got 0.0 (want 0.0) |
-| `Sim.luau:_check_victory / UICtx.win_share` | all land irradiated: everyone's share is the fallout (10/10) | pass | got 1.0 (want 1.0) |
-| `Sim.luau:_check_victory / UICtx.win_share` | tiles + fallout >= 0.95 * 100 | pass |  |
+| `Sim.luau:_check_victory / UICtx.win_share` | all land irradiated -> 0/1 | pass | got 0.0 (want 0.0) |
 | `Sim.luau:_check_victory / UICtx.win_share` | integer tiles vs 0.95 * contestable | pass |  |
+| `Sim.luau:_check_victory / UICtx.win_share` | integer tiles vs 0.95 * (contestable - fallout) | pass |  |
 | `sim_conquest.luau` | killer takes a nation's gold (100%) | pass | 5000.0 |
 | `sim_conquest.luau` | killer takes a tribe's gold (100%) | pass | 1234.0 |
 | `sim_conquest.luau` | killer takes half of a human's gold | pass | 500.0 |
@@ -497,7 +498,7 @@ _None this run._
 | `bot_skill.luau` | bot players count as people (kind HUMAN) and build like nations | pass |  |
 | `bot_skill.luau` | which bots are smart is deterministic | pass |  |
 | `bot_skill.luau` | a novice waits twice the Easy grace before attacking a player | pass |  |
-| `bot_skill.luau` | and may attack after it | pass | base=3337 |
+| `bot_skill.luau` | and may attack after it | pass | base=3571 |
 | `bot_skill.luau` | a smart bot waits the Easy grace (no doubling) | pass |  |
 | `sim_bots.luau spawn_shield` | a match with bot players is not solo | pass |  |
 | `sim_bots.luau spawn_shield` | every person gets a spawn shield when play starts | pass |  |

@@ -313,13 +313,13 @@ function Rules.land_share(tiles: number, contestable: number): number
 	return tiles / maxf(contestable, 1.0)
 end
 
--- CUSTOM (owner, 2026-11-28): fallout counts toward every player's share (sim/rules.gd win_share)
+-- upstream UICtx.win_share / Sim._check_victory: fallout is left out of both sides
 function Rules.win_share(tiles: number, contestable: number, fallout: number): number
-	return (tiles + fallout) / maxf(contestable, 1.0)
+	return tiles / maxf(contestable - fallout, 1.0)
 end
 
 function Rules.dominates(tiles: number, contestable: number, fallout: number): boolean
-	return tiles + fallout >= Rules.WIN_SHARE * contestable
+	return tiles >= Rules.WIN_SHARE * (contestable - fallout)
 end
 
 function Rules.max_troops_pop(
