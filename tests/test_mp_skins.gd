@@ -3,7 +3,7 @@
 #  - every person's equipped skin goes with their join (C_JOIN "skin"), reaches every viewer (S_HELLO nations
 #    [..., flag, skin], S_NATION_INFO [..., flag, skin]) and is drawn on their land; a made-up id wears none
 #  - an account's skin and flag come from the account server (verify-session "cosmetics"), not the client's word;
-#    a guest's are their browser's (as the Arsenal)
+#    a guest (or a join with no session) wears the defaults, whatever its browser sent (owner 2026-12-02 "Defaults for guests")
 #  - bot players wear a skin BOT_SKIN_SHARE of the time, common and rare skins only (MatchServer._dress_bots)
 #  - the GPU map draws every owner's skin (atlas + palette PAL_SKIN row), the same tiles as the CPU path
 #   godot --headless --path . -s res://tests/test_mp_skins.gd
@@ -156,17 +156,21 @@ func _run() -> void:
 	node.server_peers[21] = true
 	node.server_peers[22] = true
 	node.server_peers[23] = true
+	node.server_peers[24] = true
 	node.answers["acc"] = {"guest": false, "account_id": 5, "username": "henry9149", "unlocked": ["mega", "reinf"], "cosmetics": {"skin": s2, "flag": "flag_cn"}}
 	node.answers["guest"] = {"guest": true, "name": "Guest_0001"}
 	node.answers["old"] = {"guest": false, "account_id": 6, "username": "older", "unlocked": ["mega", "reinf"]}
 	node._gate_join(21, {"name": "x", "token": "acc", "skin": s3, "flag": "flag_fr"})
 	node._gate_join(22, {"name": "y", "token": "guest", "skin": s1, "flag": "flag_de"})
 	node._gate_join(23, {"name": "z", "token": "old", "skin": s3, "flag": "flag_jp"})
+	node._gate_join(24, {"name": "w", "skin": s1, "flag": "flag_it"})
 	var n21: int = host2.peers[21].nid if host2.peers.has(21) else -1
 	var n22: int = host2.peers[22].nid if host2.peers.has(22) else -1
 	var n23: int = host2.peers[23].nid if host2.peers.has(23) else -1
+	var n24: int = host2.peers[24].nid if host2.peers.has(24) else -1
 	_check(n21 > 0 and hd.m.skin_id_of(n21) == s2 and hd.m.flag_of(n21) == "flag_cn", "an account wears its saved skin and flag, not what its client sent")
-	_check(n22 > 0 and hd.m.skin_id_of(n22) == s1 and hd.m.flag_of(n22) == "flag_de", "a guest wears what its browser sent")
+	_check(n22 > 0 and hd.m.skin_id_of(n22) == "" and hd.m.flag_of(n22) == "", "a guest wears the defaults, not what its browser sent")
+	_check(n24 > 0 and hd.m.skin_id_of(n24) == "" and hd.m.flag_of(n24) == "", "a join with no session wears the defaults")
 	_check(n23 > 0 and hd.m.skin_id_of(n23) == s3 and hd.m.flag_of(n23) == "flag_jp", "an older account server (no cosmetics): the client's, as before")
 	node.free()
 	print("MP_SKINS_TEST %s fails=%d" % ["PASS" if fails == 0 else "FAIL", fails])
