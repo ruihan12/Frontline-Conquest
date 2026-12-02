@@ -75,3 +75,21 @@ static func water_near(owner_map: PackedInt32Array, W: int, H: int, from_tile: i
 				if owner_map[t] == WATER:
 					return t
 	return -1
+
+
+## Index in build_data of the structure a /spawn query names, or -1.
+## First the whole name's start ("sam" -> SAM Launcher, "def" -> Defense Post), then the start of any
+## word ("silo" -> Missile Silo, "post" -> Defense Post, "launcher" -> SAM Launcher), so every kind the
+## console's error line lists works. build_data rows are [key, name, price, tip].
+static func kind_index(build_data: Array, q: String) -> int:
+	q = q.strip_edges().to_lower()
+	if q == "":
+		return -1
+	for m in build_data.size():
+		if str(build_data[m][1]).to_lower().begins_with(q):
+			return m
+	for m in build_data.size():
+		for word in str(build_data[m][1]).to_lower().split(" ", false):
+			if word.begins_with(q):
+				return m
+	return -1

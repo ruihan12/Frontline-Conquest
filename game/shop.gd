@@ -330,10 +330,7 @@ func _console_spawn(parts: PackedStringArray) -> void:
 		ship_kind = "trade"
 	var k := int(q) if q.is_valid_int() else -1
 	if k < 0 and ship_kind == "":
-		for m in build_data.size():
-			if str(build_data[m][1]).to_lower().begins_with(q):
-				k = m
-				break
+		k = SpawnSnap.kind_index(build_data, q)  # any word of the name: "silo" -> Missile Silo
 	if k == 6:
 		ship_kind = "warship"
 	if ship_kind == "" and k < 0:
