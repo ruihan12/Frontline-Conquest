@@ -759,7 +759,8 @@ local function break_nuked_alliances(o: number, cxf: number, cyf: number, r: num
 	local order: { number } = {}
 	for _, tt in disk_tiles(ct, r) do
 		local ow = readi32(s.owner, tt * 4)
-		if ow <= 0 or ow == o or not s:allied(o, ow) then
+		-- an alliance only (SimState.has_alliance): a teammate has none to break
+		if ow <= 0 or ow == o or not s.allies[math.min(o, ow) * 4096 + math.max(o, ow)] then
 			continue
 		end
 		local dx = tt % W - cx

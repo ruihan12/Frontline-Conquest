@@ -16,6 +16,11 @@ func same_team(a: int, b: int) -> bool:
 	var t: int = int(nations[a].get("team", 0))
 	return t != 0 and t == int(nations[b].get("team", 0))
 
+## An alliance (not a team): what can be renewed, broken or betrayed; upstream SimState.has_alliance.
+func has_alliance(a: int, b: int) -> bool:
+	if a <= 0 or b <= 0 or a == b or allies.is_empty(): return false
+	return allies.has(_akey(a, b))
+
 func is_traitor(id: int) -> bool:
 	return int(traitor.get(id, -1)) > sim_atk.tick
 

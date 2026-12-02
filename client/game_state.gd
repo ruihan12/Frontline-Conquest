@@ -317,7 +317,7 @@ func borders_tile(id: int, tile: int) -> bool:
 ## The alliance between `a` and `b`: {expires_at, ticks_left, in_window, can_extend, me_asked,
 ## other_asked}, or null.
 func alliance_info(a: int, b: int):
-	if not g.allied(a, b):
+	if not g.has_alliance(a, b):
 		return null
 	var exp_t := int(g.allies.get(g._akey(a, b), -1))
 	var me_asked := bool(g.asked_to_extend(a, b))
@@ -327,7 +327,7 @@ func alliance_info(a: int, b: int):
 
 ## An alliance (not a team) joins `a` and `b`.
 func has_alliance(a: int, b: int) -> bool:
-	return bool(g.allied(a, b))
+	return bool(g.has_alliance(a, b))
 
 
 ## `a` has asked `b` for an alliance and the request still stands.

@@ -244,7 +244,7 @@ func launch_strike(o: int, nk: int, tile: int) -> bool:
 		g.notify_to(o, "You can't strike your own land", "info")
 		return false
 	if tg > 0 and g.allied(o, tg):
-		g.notify_to(o, "You can't strike an ally", "info")
+		g.notify_to(o, "You can't strike a teammate" if g.same_team(o, tg) else "You can't strike an ally", "info")
 		return false
 	var lk := 14 if nk == SimRules.N_AIRSTRIKE else 15
 	var reach := R.airfield_range() if nk == SimRules.N_AIRSTRIKE else 0.0
@@ -459,7 +459,7 @@ func break_nuked_alliances(o: int, c: Vector2, r: float, nk: int) -> Array:
 	var w := {}
 	for tt in disk_tiles(ct, r):
 		var ow: int = g.owner_map[tt]
-		if ow <= 0 or ow == o or not g.allied(o, ow): continue
+		if ow <= 0 or ow == o or not g.has_alliance(o, ow): continue  # (a teammate has no alliance to break)
 		var dx := tt % W - cx; var dy := tt / W - cy
 		w[ow] = float(w.get(ow, 0.0)) + (1.0 if float(dx * dx + dy * dy) <= inner2 else 0.5)
 	var broke := []

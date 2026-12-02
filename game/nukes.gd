@@ -173,7 +173,7 @@ func launch_nuke(o: int, k: int, tile: int) -> bool:
 		notify_to(o, "You can't nuke your own land", "info")
 		return false
 	if victim > 0 and allied(o, victim):
-		notify_to(o, "You can't nuke an ally", "info")
+		notify_to(o, "You can't nuke a teammate" if same_team(o, victim) else "You can't nuke an ally", "info")
 		return false
 	if teammate_building_in_blast(o, k, tile):
 		notify_to(o, "A teammate's building is too close", "info")
@@ -217,9 +217,8 @@ func launch_nuke(o: int, k: int, tile: int) -> bool:
 	if victim > 0: notify_to(victim, "%s launched a %s at you!" % [_nname_to(o, victim), nm], "bad")
 	if nk != SimRules.N_ATOM: notify_each(func(r: int) -> String: return "%s launched a %s at %s" % [_nname_to(o, r), nm, _nname_to(victim, r)], "info", [o, victim])
 	if nk != SimRules.N_MIRV:
-		for ow in sim_ars.break_nuked_alliances(o, tp, float(ms.r), nk):
-			for who in [o, ow]:
-				notify_to(who, "The %s launch ended the alliance between %s and %s" % [nm, _nname_to(o, who), _nname_to(ow, who)], "bad")
+		# (SimNukes._break_nuked_alliances: end_alliance sends the betrayal notes; upstream has no launch note)
+		sim_ars.break_nuked_alliances(o, tp, float(ms.r), nk)
 	var lk := "mirv_launch" if k == 9 else ("hydrogen_launch" if k in [8, 11] else "atom_launch")
 	_viewer_event({"type": "nuke_launch", "actor": o, "target": victim, "kind": k}, [o, victim])
 	sfx(lk, 0.0 if o == PLAYER else -8.0, 0.04, o)

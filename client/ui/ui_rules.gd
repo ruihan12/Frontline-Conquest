@@ -624,17 +624,18 @@ func _placement_exact(kind: String, tile: int) -> Dictionary:
 			return out
 		if not map.is_land(tile) and kind != "mirv":
 			out.warn = "Open water: little to hit"
+		# CUSTOM (owner 2026-12-02, "the center shouldn't be on them but the border can and should"): the sim
+		# refuses a bomb or strike aimed at an ally's or a teammate's land (SimNukes.launch_nuke), so the card
+		# says so; upstream's card only warned "Breaks your alliance with ...", even for a teammate.
 		if own != 0 and s.are_allies(mine, own):
-			out.warn = "Breaks your alliance with " + s.owner_name(own)
+			out.reason = "That is your teammate's land" if s.same_team(mine, own) else "That is your ally's land"
+			return out
 		if kind == "mirv" and own == 0:
 			out.reason = "Target a nation"
 			return out
 		if is_strike(kind):
-			# a strike never hits an ally, and an air strike needs a ready airfield within reach
+			# an air strike needs a ready airfield within reach
 			out.warn = ""
-			if own != 0 and s.are_allies(mine, own):
-				out.reason = "That is your ally's land"
-				return out
 			if kind == "airstrike" and not in_reach(Defs.S_AIRFIELD, Defs.N_AIRSTRIKE, tile):
 				out.reason = "Out of your Airfields' reach"
 				return out

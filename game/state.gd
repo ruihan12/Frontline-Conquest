@@ -921,6 +921,12 @@ func shielded(id: int) -> bool:
 func allied(a: int, b: int) -> bool:
 	return false  # forward declaration; implemented in game/diplomacy.gd
 
+func same_team(a: int, b: int) -> bool:
+	return false  # forward declaration; implemented in game/diplomacy.gd
+
+func has_alliance(a: int, b: int) -> bool:
+	return false  # forward declaration; implemented in game/diplomacy.gd
+
 func is_traitor(id: int) -> bool:
 	return false  # forward declaration; implemented in game/diplomacy.gd
 
