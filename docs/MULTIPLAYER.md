@@ -140,3 +140,7 @@ Account API contract (VM side): /home/opc/frontline-server/API.md and schema.sql
 - server.env: no new variable. FRONTLINE_TEAM_PLAYERS is now the places before team_slots (6: Duos 6, Trios 6,
   Quads 8, 2 or 3 Teams 6, 4-7 Teams become 3 Teams, HvN 3 people + 3 nations).
 - Tests: tests/test_teams.gd, tests/test_net_hvn.gd (new), test_net_teams (forces Duos), test_ranked_modes.
+
+## Status 2026-12-02: per-tick own state and prediction (luau-sim)
+- Owner: ranked desync was large ("send per tick with prediction"). The host sends S_MINE (18) every tick: the receiver's own nation numbers plus the attacks they are in (NetRep.encode_mine, a few hundred bytes); the 3-tick nations and 5-tick lists packets stay for everyone else.
+- MPClient predicts "attack" intents: troops drop at once, a provisional row (aid < 0) appears, shown troops = server's minus unconfirmed costs; confirmed by a new own aid, dropped after 1.5 s (net/mp_client.gd _predict_attack / _reconcile). Boats, builds, nukes and retreats are not predicted yet.

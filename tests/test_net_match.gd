@@ -62,8 +62,18 @@ func _init() -> void:
 			edge = t
 			break
 	var a0: int = hs.m.nations[1].land
+	var tr0: float = ha.m.nations[1].troops
 	ca.send_intent({"type": "attack", "tile": edge, "ratio": 0.5})
+	_ok(float(ha.m.nations[1].troops) < tr0 * 0.6, "prediction: troops drop at once (%d -> %d)" % [tr0, ha.m.nations[1].troops])
+	var prov := 0
+	for at in ha.m.attacks:
+		if int(at.aid) < 0: prov += 1
+	_ok(prov == 1, "prediction: a provisional attack row shows at once")
 	hs.step(80)
+	prov = 0
+	for at in ha.m.attacks:
+		if int(at.aid) < 0: prov += 1
+	_ok(prov == 0, "prediction: the provisional row is replaced by the server's")
 	_ok(hs.m.nations[1].land > a0, "Alice's attack grew her territory (%d -> %d)" % [a0, hs.m.nations[1].land])
 	var mine := 0
 	for at in ha.m.attacks:

@@ -41,6 +41,89 @@ func resume() -> void:
 
 func send_intent(intent: Dictionary) -> void:
 	send.call(HostC._pack(HostC.C_INTENT, intent))
+	if String(intent.get("type", "")) == "attack":
+		_predict_attack(intent)
+
+
+# ---- prediction (owner request 2026-12-02: "send per tick with prediction") ----
+# An attack takes its troops from the player's nation and starts a row at once; the server's own-state packet (S_MINE,
+# every tick) confirms it about one round trip later. Until then the shown troops are the server's minus the costs not
+# yet confirmed, and the row is a provisional one (aid < 0) that rep.gd keeps. A pending attack is confirmed when an
+# own attack row with a new aid shows up, and dropped after PRED_TIMEOUT_MS whatever happens (refused, merged, lost).
+const PRED_TIMEOUT_MS := 1500
+var _pend: Array = []   # [{cost, at_ms, aid (provisional row aid)}]
+var _known_aids := {}   # own attack ids already seen from the server
+var _pred_aid := 0
+
+
+func _predict_attack(intent: Dictionary) -> void:
+	var me: int = g.PLAYER
+	var tile := int(intent.get("tile", -1))
+	if tile < 0 or tile >= g.owner_map.size() or me <= 0 or me >= g.nations.size():
+		return
+	var o: int = g.owner_map[tile]
+	var nn: Dictionary = g.nations[me]
+	if o < 0 or o == me or not bool(nn.get("alive", true)) or g.state != "play":
+		return
+	if (o > 0 and (g.allied(me, o) or not g.nations[o].alive)) or g.shielded(o):
+		return
+	var ratio: float = clampf(float(intent.get("ratio", 0.25)), 0.01, 1.0)
+	var cost: float = float(nn.troops) * ratio
+	if cost < 1.0:
+		return
+	nn.troops = float(nn.troops) - cost
+	_pred_aid -= 1
+	var existing = null
+	for a in g.attacks:
+		if int(a.a) == me and int(a.t) == o and int(a.aid) >= 0:
+			existing = a
+	if existing != null:
+		existing.troops = float(existing.troops) + cost
+		_pend.append({"cost": cost, "at": Time.get_ticks_msec(), "aid": 0})
+		return
+	var tgt: Vector2 = (Vector2(tile % int(g.W), tile / int(g.W)) + Vector2(0.5, 0.5)) * g.TS
+	g.attacks.append({"a": me, "t": o, "troops": cost, "aid": _pred_aid, "started": g.sim_atk.tick, "sent": int(cost), "last": -1,
+		"retreat_at": 0, "tgt": tgt, "disp": tgt, "front": {}, "hk": PackedInt64Array(), "ht": PackedInt32Array(), "head": -1,
+		"chew": 0.0, "frozen_from": 0, "counter": false, "vel": Vector2.ZERO, "pend": 0.0, "shown": cost})
+	_pend.append({"cost": cost, "at": Time.get_ticks_msec(), "aid": _pred_aid})
+
+
+## After a server packet: confirm or expire pending predictions, then show server troops minus what is still pending.
+func _reconcile() -> void:
+	if _pend.is_empty():
+		return
+	var me: int = g.PLAYER
+	var fresh := 0
+	var seen := {}
+	for a in g.attacks:
+		if int(a.a) == me and int(a.aid) >= 0:
+			seen[int(a.aid)] = true
+			if not _known_aids.has(int(a.aid)):
+				fresh += 1
+	_known_aids = seen
+	var now := Time.get_ticks_msec()
+	var keep: Array = []
+	for p in _pend:
+		var done: bool = now - int(p.at) > PRED_TIMEOUT_MS or (int(p.aid) < 0 and fresh > 0)
+		if done:
+			if int(p.aid) < 0:
+				_drop_row(int(p.aid))
+		else:
+			keep.append(p)
+	_pend = keep
+	var owed: float = 0.0
+	for p in _pend:
+		owed += float(p.cost)
+	if owed > 0.0 and me < g.nations.size():
+		g.nations[me].troops = maxf(0.0, float(g.nations[me].troops) - owed)
+
+
+
+
+func _drop_row(aid: int) -> void:
+	for i in range(g.attacks.size() - 1, -1, -1):
+		if int(g.attacks[i].aid) == aid:
+			g.attacks.remove_at(i)
 
 
 var _hello_wait := false
@@ -102,8 +185,13 @@ func on_message(pkt: PackedByteArray) -> void:
 			NetRepC.apply_tiles(g, body)
 		HostC.S_NATIONS:
 			NetRepC.apply_nations(g, body)
+			_reconcile()
+		HostC.S_MINE:
+			NetRepC.apply_mine(g, body, _motion.update)
+			_reconcile()
 		HostC.S_LISTS:
 			NetRepC.apply_lists(g, body, _motion.update)
+			_reconcile()
 		HostC.S_LOBBY:
 			var lb = bytes_to_var(body)
 			if lb is Dictionary:

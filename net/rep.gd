@@ -99,9 +99,9 @@ static func apply_tiles(main, packet: PackedByteArray) -> int:
 ## averaged trade ship and train gold the gold rate label adds, which only the host's sim counts; reinf_cd: seconds
 ## until Reinforcements are ready again, which the HUD button counts down; don_cd / don_gcd: seconds until the next
 ## troop / gold donation, which the radial menu shows).
-static func encode_nations(main, my := 1) -> PackedByteArray:
+static func encode_nations(main, my := 1, only := -1) -> PackedByteArray:
 	var out := []
-	for id in range(1, main.nations.size()):
+	for id in (range(1, main.nations.size()) if only < 0 else [only]):
 		var nn: Dictionary = main.nations[id]
 		out.append([swap_id(id, my), float(nn.get("troops", 0.0)), float(nn.get("gold", 0.0)), bool(nn.get("alive", true)), float(main.bonus_rate.get(id, 0.0)), float(nn.get("reinf_cd", 0.0)), float(nn.get("don_cd", 0.0)), float(nn.get("don_gcd", 0.0))])
 	return var_to_bytes(out).compress(FileAccess.COMPRESSION_DEFLATE)
@@ -153,7 +153,7 @@ static var _nuid := 0
 
 ## `sent` (optional, one per receiver, kept by the caller): {list name: {uid: true}} of the routed ships this
 ## receiver already holds; pass {} again (or clear it) to make every route travel again (a fresh snapshot).
-static func encode_lists(main, my := 1, names := [], sent := {}) -> PackedByteArray:
+static func encode_lists(main, my := 1, names := [], sent := {}, mine := -1) -> PackedByteArray:
 	var out := {}
 	for name in LISTS:
 		if not names.is_empty() and not names.has(name):
@@ -164,6 +164,8 @@ static func encode_lists(main, my := 1, names := [], sent := {}) -> PackedByteAr
 		var had: Dictionary = sent.get(name, {}) if routed else {}
 		var now_has := {}
 		for e in main.get(name):
+			if mine >= 0 and name == "attacks" and int(e.a) != mine and int(e.t) != mine:
+				continue  # per-tick own packet: only the attacks this player is in
 			var d: Dictionary
 			if routed:
 				if not e.has("uid") and not e.has("nuid"):
@@ -197,13 +199,13 @@ static func encode_lists(main, my := 1, names := [], sent := {}) -> PackedByteAr
 	return var_to_bytes(out).compress(FileAccess.COMPRESSION_DEFLATE)
 
 
-static func apply_lists(main, packet: PackedByteArray, draw_sample := Callable()) -> void:
+static func apply_lists(main, packet: PackedByteArray, draw_sample := Callable(), partial := false) -> void:
 	var raw := packet.decompress_dynamic(64 * 1024 * 1024, FileAccess.COMPRESSION_DEFLATE)
 	var got: Dictionary = bytes_to_var(raw)
 	for name in got:
 		var dst: Array = main.get(name)
 		if name == "attacks":
-			_apply_attacks(main, got[name])
+			_apply_attacks(main, got[name], partial)
 			continue
 		var incoming: Array = got[name]
 		if ROUTED.has(name):
@@ -244,7 +246,9 @@ static func _merge_routes(old: Array, incoming: Array) -> Array:
 
 
 ## A viewer's attack list: updated in place by attack id so the label springs keep moving smoothly.
-static func _apply_attacks(main, incoming: Array) -> void:
+## partial: `incoming` is only the attacks the viewer (nation 1) is in (the per-tick S_MINE packet); other rows stay.
+## Rows with aid < 0 are the client's own predictions (MPClient), kept until it drops them.
+static func _apply_attacks(main, incoming: Array, partial := false) -> void:
 	var have := {}
 	for a in main.attacks:
 		have[int(a.aid)] = a
@@ -258,5 +262,19 @@ static func _apply_attacks(main, incoming: Array) -> void:
 		for k in e:
 			cur[k] = e[k]
 		out.append(cur)
+	for a in main.attacks:
+		if int(a.aid) < 0 or (partial and int(a.a) != 1 and int(a.t) != 1):
+			out.append(a)
 	main.attacks.clear()
 	main.attacks.append_array(out)
+
+
+## Per-tick packet for one player: their own nation's numbers and the attacks they are in (a few hundred bytes).
+static func encode_mine(main, my: int) -> PackedByteArray:
+	return var_to_bytes([encode_nations(main, my, my), encode_lists(main, my, ["attacks"], {}, my)])
+
+
+static func apply_mine(main, packet: PackedByteArray, draw_sample := Callable()) -> void:
+	var p: Array = bytes_to_var(packet)
+	apply_nations(main, p[0])
+	apply_lists(main, p[1], draw_sample, true)

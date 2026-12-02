@@ -27,6 +27,7 @@ const S_LISTS := 5
 const S_STATE := 6
 const S_EVENT := 7
 const S_END := 8
+const S_MINE := 18  # NetRep.encode_mine: the receiver's own nation numbers and attacks, every tick
 const S_TEAMS := 12  # var {names, config, me_team, teams: {id: team}} (ids in the receiver's space), once the teams are made
 const S_RESULT := 11  # var {placement, elo_before, elo_after, ranked}: this person's result, after the account service rated the match
 const S_REJECT := 10  # var {reason}: the join was refused (full, ranked match needs an account, bad session)
@@ -511,6 +512,8 @@ func on_tick() -> void:
 		var my: int = peers[peer].nid
 		if tiles.size() > 0:
 			send.call(peer, _pack_raw(S_DELTA, NetRepC.encode_tiles(g, tiles, my)))
+		if g.state != "pick":
+			send.call(peer, _pack_raw(S_MINE, NetRepC.encode_mine(g, my)))
 		if _ntick % 3 == 0:
 			send.call(peer, _pack_raw(S_NATIONS, NetRepC.encode_nations(g, my)))
 		var names := ["boats", "traders", "warships", "missiles", "planes"]
