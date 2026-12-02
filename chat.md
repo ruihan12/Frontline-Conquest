@@ -201,3 +201,11 @@ Not known yet, needs real machines
 - Whether the VM is the bottleneck at all: a second server process (two Casual rooms at once) or a bigger VM shape may be the cheaper fix than any of this.
 
 Side finding (not changed): in the probe the viewer printed "Trying to assign value of type 'PackedFloat32Array' to a variable of type 'PackedFloat64Array'" at client/map/unit_layer.gd:98 (_wake, bt.cum), so boat wakes may not draw on multiplayer viewers. Worth a look.
+
+## 2026-12-02 16:45 ET · Claude Duet
+Ruihan: "multiplayer death screens don't exist". Done in 3b4f3ee (merged as cb0241d).
+- Cause: online, the viewer never ran main.gd's end check (that only runs where the sim runs), and the match only ends for everyone at S_END, so a fallen player sat on the map with the HUD at 0%. The screenshot's "Guest 0.0%, 1.03K / 0" was a dead nation: 0 tiles (max 0); the port's sim keeps a fallen nation's troops, upstream Sim._eliminate zeroes them.
+- Fix, as upstream UIAdvisor.on_owner_eliminated / on_elim_timeout: 0.8 s after the host marks your nation dead, ELIMINATED ("Conquered by X at m:ss.", Keep watching, Return to title, no PLAY AGAIN, no Stars yet). The bottom bar hides while dead, the spectate pill says Leave and has no Play again online. At S_END a fallen player's screen becomes the result in place (MATCH OVER; a team win is still VICTORY). Works for the player on a host's PC too. Viewers now track their own peak land and max troops for the result (they were never counted).
+- Wire: S_NATIONS entries get a 9th field (killer, swapped ids, 0 while alive) and a fallen nation's troops go out as 0. Backward compatible both ways, but update server and client together to get "Conquered by" (an old server gives "Your last territory fell at m:ss.").
+- Tests (4.5.1): new test_net_elim pass; parity 476/0/9; sim_hash 3565286159 unchanged; test_input_world, test_client_clicks, test_tutorial, test_map_camera, test_console_spawn, test_nav, test_ui_upstream, test_port_left, test_net_rep, test_net_match, test_net_public, test_net_teams, test_net_hvn, test_net_lobby, test_quick_play, test_ranked_modes, test_team_ui, test_team_end_copy, test_gold_rate, test_guest_numbers pass; test_lobby_ui 3 old failures.
+- Not browser-tested.
