@@ -165,6 +165,11 @@ Account API contract (VM side): /home/opc/frontline-server/API.md and schema.sql
   clients ignore the field; with an older server the screen still opens, as "Your last territory fell at m:ss."
   Server and client should be updated together to get "Conquered by".
 - Test: tests/test_net_elim.gd.
+- Result numbers on a viewer (owner report: an online VICTORY read Peak land 0.0%, Max troops 0, Nations eliminated 0):
+  a viewer runs no sim, so main.gd _online_elim_tick tracks its own peak land and army each frame, and
+  net/rep.gd apply_nations counts a nation as eliminated by us when its alive flag drops with killer 1 (the 9th
+  field above). Needs the server with the killer field; no new packet. The old "fallout included" line is gone since
+  the fallout exclusion (UIRules.win_phrase: "of the land outside fallout").
 
 ## Status 2026-12-02: transports at sea per person (luau-sim)
 - Owner: "there is now a hidden transport cap". sim/naval.gd max_boats gave MAX_BOATS_PLAYER (10) only to PLAYER, the

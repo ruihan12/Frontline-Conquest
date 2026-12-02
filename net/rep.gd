@@ -121,6 +121,11 @@ static func apply_nations(main, packet: PackedByteArray) -> void:
 			var nn: Dictionary = main.nations[id]
 			nn.troops = e[1]
 			nn.gold = e[2]
+			# a nation we took the last tile of falls: count it for the result's "Nations eliminated" (the host's
+			# sim counts it in economy.gd; a viewer runs no sim). upstream UIAdvisor.on_owner_eliminated
+			if bool(nn.get("alive", true)) and not bool(e[3]) and id != 1 and e.size() > 8 and int(e[8]) == 1 \
+					and main.net_remote and main.state == "play":
+				main.stats.elims = int(main.stats.get("elims", 0)) + 1
 			nn.alive = e[3]
 			if e.size() > 4:
 				if float(e[4]) > 0.0: main.bonus_rate[id] = float(e[4])

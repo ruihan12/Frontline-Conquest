@@ -339,7 +339,10 @@ func _play_event(event: Dictionary) -> void:
 				g.inf_gold = bool(fl.get("inf_gold", false))
 				g.no_cd = bool(fl.get("no_cd", false))
 				g.mirv_enabled = bool(fl.get("mirv", true))
-			if g.console_log != null and g.console_panel != null and g.console_panel.visible:
+			if ct.is_empty():
+				g._refresh_arsenal()  # (flags only: a resumed match)
+				g._update_hud()
+			elif g.console_log != null and g.console_panel != null and g.console_panel.visible:
 				g._clog(ct)
 				g._refresh_arsenal()
 				g._update_hud()
