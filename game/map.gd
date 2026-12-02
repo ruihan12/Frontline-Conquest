@@ -9,10 +9,33 @@ const PHONE_SHORT_SIDE_MAX := 600.0
 const PHONE_PORTRAIT_MIN := 540.0
 
 
+## Phones render at most 2 device px per CSS px (2026-12-02): an iPhone reports devicePixelRatio 3, so every
+## screen-sized buffer (WebGL drawing buffer, the offscreen frame, the root render target) and every glyph raster was
+## 2.25x the size of a 2x render, and iOS killed the tab on the rotation spike, when all of them are made again.
+## Godot reads window.devicePixelRatio every frame (GodotDisplayScreen.getPixelRatio), and input maps through
+## canvas.width / its CSS width, so capping the value is enough. ?dpr=3 (any number) sets the cap by hand.
+const TOUCH_DPR_CAP := 2.0
+
+
+func _cap_web_dpr() -> void:
+	if not OS.has_feature("web"):
+		return
+	JavaScriptBridge.eval("""(function(){try{
+		var real = window.__rfRealDpr || window.devicePixelRatio || 1; window.__rfRealDpr = real;
+		var q = parseFloat(new URLSearchParams(window.location.search).get('dpr') || '');
+		var touch = (navigator.maxTouchPoints||0) > 0 && matchMedia('(pointer:coarse)').matches;
+		var cap = q > 0 ? q : (touch ? %s : 0);
+		if (!(cap > 0) || (real <= cap && !(q > 0))) { return real; }
+		Object.defineProperty(window, 'devicePixelRatio', {get: function(){ return cap; }, configurable: true});
+		return cap;
+	}catch(e){ return 0; }})()""" % TOUCH_DPR_CAP, true)
+
+
 func _fit_viewport() -> void:
 	var w := get_window()
 	if w == null:
 		return
+	_cap_web_dpr()
 	w.size_changed.connect(_fit_scale)
 	_fit_scale()
 
