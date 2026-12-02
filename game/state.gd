@@ -438,6 +438,9 @@ const SNOW_COL := Color8(0xF4, 0xF7, 0xFA)
 var tile_bytes := PackedByteArray()
 
 var _kind_cache := PackedInt32Array()
+## Bumped whenever a nation's kind, name or seat can change (_rebuild_kind_cache): the client GameState rebuilds
+## its owner list on it as well as on the tick, which stands still before the match (waiting room, spawn phase).
+var nations_ver := 0
 var _gt_t := 0
 var _gen_cache := {}
 var _async_gen := false
