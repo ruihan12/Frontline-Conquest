@@ -476,6 +476,8 @@ func _send_hello(peer: int) -> void:
 func _send_full(peer: int) -> void:
 	var my: int = peers[peer].nid
 	send.call(peer, _pack_raw(S_SNAPSHOT, NetRepC.encode_snapshot(g, my)))
+	if g.nations[my].has("con"):  # a resumed owner: the console toggles still on for this nation, so the HUD mirrors them
+		send.call(peer, _pack(S_EVENT, {"type": "console", "text": "", "kind": "info", "flags": _console_flags(my)}))
 	if not g.fallout_list.is_empty():
 		send.call(peer, _pack_raw(S_FALLOUT, NetRepC.snapshot_fallout(g)))  # (a fresh viewer's glow starts at the next delta)
 	send.call(peer, _pack_raw(S_NATIONS, NetRepC.encode_nations(g, my)))
@@ -728,9 +730,12 @@ func _admin_console(peer: int, p: Dictionary, d: Dictionary) -> void:
 		if text == "":
 			text = "%s doesn't work in an online match. Type help." % words[0]
 	print("MPSERVER console %s nation=%d: %s" % [who, nid, cmd.c_escape()])
-	var flags := {"god": g.con_on(nid, "god"), "inf_gold": g.con_on(nid, "inf_gold"), "no_cd": g.con_on(nid, "no_cd"),
+	send.call(peer, _pack(S_EVENT, {"type": "console", "text": text.substr(0, 200), "kind": "info", "flags": _console_flags(nid)}))
+
+
+func _console_flags(nid: int) -> Dictionary:
+	return {"god": g.con_on(nid, "god"), "inf_gold": g.con_on(nid, "inf_gold"), "no_cd": g.con_on(nid, "no_cd"),
 		"mirv": bool(g.mirv_enabled)}
-	send.call(peer, _pack(S_EVENT, {"type": "console", "text": text.substr(0, 200), "kind": "info", "flags": flags}))
 
 
 ## Validates and applies one intent from the person who owns nation `nid`. Returns true when it was applied.
