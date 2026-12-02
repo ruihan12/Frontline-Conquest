@@ -380,6 +380,7 @@ func _process_inner(dt: float) -> void:
 	_animate_labels(rdt)
 	_pf_add("labels_anim", Time.get_ticks_usec() - _q0)
 	_attract_tick(rdt)
+	_boot_ready_tick()
 	dt *= sim_speed
 	if sim_paused: dt = 0.0
 	var _at := _attract_active()
@@ -1705,6 +1706,23 @@ func _attract_tick(rdt: float) -> void:
 	_attract_wait += rdt
 	if _attract_wait >= 0.6 and (client == null or not client.arsenal.is_open):
 		_attract_begin()
+
+## (port) The web loading page (release/loading_shell.html) stays up until the title's live map has drawn a few
+## frames: then this tells it once (window.fcBoot('ready')) and it fades out. With the attract map off, or when the
+## game started straight into another state, it goes after a second; the page also gives up waiting on its own.
+var _boot_sent := false
+
+func _boot_ready_tick() -> void:
+	if _boot_sent: return
+	if not OS.has_feature("web"):
+		_boot_sent = true
+		return
+	var up := false
+	if attract_on: up = _attract_t >= 0.3
+	elif state != "menu" or not _attract_allowed(): up = map_t >= 1.0
+	if up or map_t >= 12.0:
+		_boot_sent = true
+		JavaScriptBridge.eval("window.fcBoot && window.fcBoot('ready')", true)
 
 # A fresh AI-only world behind the title: no player nation, nobody to notify or make sounds for.
 func _attract_begin() -> void:

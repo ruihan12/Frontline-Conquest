@@ -2,14 +2,44 @@
 <html lang="en">
 	<head>
 		<meta charset="utf-8">
-		<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0">
+		<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0, viewport-fit=cover">
 		<meta name="apple-mobile-web-app-capable" content="yes">
 		<meta name="mobile-web-app-capable" content="yes">
 		<meta name="apple-mobile-web-app-status-bar-style" content="black">
 		<meta name="apple-mobile-web-app-title" content="Frontline Conquest">
 		<link rel="apple-touch-icon" href="index.apple-touch-icon.png">
+		<link rel="preload" href="loading/Rubik.ttf" as="font" type="font/ttf" crossorigin>
 		<title>$GODOT_PROJECT_NAME</title>
 		<style>
+/* The loading page (port's own; upstream RoWorld has no web page). It wears the title screen's look
+   (client/ui/title_screen.gd, client/ui/ui_theme.gd): the World map behind the INK vignette and shades, the
+   compass emblem, the gradient wordmark and tag line, a glass panel, Rubik. tools/build_web.sh copies
+   release/loading/world.jpg (tools/make_loading_bg.py) and the Rubik font next to index.html; without them the
+   page falls back to the plain night gradient and the system font. */
+@font-face {
+	font-family: 'Rubik';
+	src: url('loading/Rubik.ttf') format('truetype');
+	font-weight: 300 900;
+	font-display: swap;
+}
+
+:root {
+	--ink: #03040d;           /* title_screen.gd INK (0.01, 0.015, 0.05) */
+	--glass: rgba(13, 19, 38, 0.84);
+	--line: rgba(255, 255, 255, 0.10);
+	--line2: rgba(255, 255, 255, 0.18);
+	--fill: rgba(255, 255, 255, 0.06);
+	--text: #f0f4ff;
+	--text2: #adbadb;
+	--text3: #7a87ab;
+	--amber: #ffb547;
+	--amber-hi: #ffcc78;
+	--amber-lo: #cc7d21;
+	--green: #5ee399;
+	--red: #ff5463;
+	--font: 'Rubik', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
+}
+
 html, body, #canvas {
 	margin: 0;
 	padding: 0;
@@ -31,100 +61,372 @@ body {
 	outline: none;
 }
 
-#status, #status-splash, #status-progress {
+#status, #status-splash {
 	position: absolute;
 	left: 0;
 	right: 0;
-}
-
-#status, #status-splash {
 	top: 0;
 	bottom: 0;
 }
 
 #status {
 	background: radial-gradient(ellipse at 50% 40%, #14224a 0%, #070b1c 70%);
-	display: flex;
-	flex-direction: column;
-	justify-content: center;
-	align-items: center;
+	overflow: hidden;
 	visibility: hidden;
+	font-family: var(--font);
+	color: var(--text);
+	-webkit-user-select: none;
+	user-select: none;
+	z-index: 2;
 }
 
 #status-splash {
 	display: none;
 }
 
+/* the world, drifting slowly like the title's live map (transform only: keeps moving while the engine starts) */
+#fc-map {
+	position: absolute;
+	left: 50%;
+	top: 50%;
+	width: max(130vw, 260vh);
+	aspect-ratio: 2 / 1;
+	background: url('loading/world.jpg') center / cover no-repeat;
+	transform: translate(-50%, -50%) scale(1.0);
+	animation: fc-drift 60s ease-in-out infinite alternate;
+	opacity: 0;
+	transition: opacity 1.2s ease;
+	will-change: transform;
+}
+#fc-map.on { opacity: 1; }
+@keyframes fc-drift {
+	from { transform: translate(-54%, -49%) scale(1.0); }
+	to   { transform: translate(-46%, -51%) scale(1.08); }
+}
+
+/* the title's backdrop: vignette, a deeper sky at the top, a readable bottom */
+#fc-shade {
+	position: absolute;
+	inset: 0;
+	background:
+		radial-gradient(ellipse 75% 70% at 50% 45%, rgba(3, 4, 13, 0.25) 0%, rgba(3, 4, 13, 0.78) 100%),
+		linear-gradient(to bottom, rgba(1, 3, 9, 0.92) 0%, rgba(1, 3, 9, 0.55) 27%, rgba(1, 3, 9, 0) 50%),
+		linear-gradient(to bottom, rgba(3, 4, 13, 0) 50%, rgba(3, 4, 13, 0.82) 100%),
+		rgba(1, 2, 8, 0.38);
+}
+
+#fc-ui {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+		max(40px, calc(env(safe-area-inset-bottom) + 28px)) max(16px, env(safe-area-inset-left));
+	box-sizing: border-box;
+}
+
+#fc-head {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	animation: fc-in 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes fc-in {
+	from { opacity: 0; transform: translateY(-14px); }
+	to   { opacity: 1; transform: none; }
+}
+
+#fc-emblem {
+	width: clamp(46px, 7vh, 64px);
+	height: clamp(46px, 7vh, 64px);
+	filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.55));
+}
+
 #fc-title {
-	font-family: 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
+	position: relative;
 	font-weight: 900;
-	font-size: clamp(28px, 7vw, 72px);
-	letter-spacing: 0.12em;
-	text-transform: uppercase;
+	font-size: clamp(26px, 6.6vw, 84px);
+	letter-spacing: 0.11em;
+	margin: 0.18em 0 0 0.11em; /* (the trailing letter space, so the word sits centred) */
 	text-align: center;
-	background: linear-gradient(#fff4c8, #f0b44a);
+	white-space: nowrap;
+	line-height: 1.05;
+	background: linear-gradient(#ffffff 15%, #ffcc85 95%);
 	-webkit-background-clip: text;
 	background-clip: text;
 	color: transparent;
-	filter: drop-shadow(0 4px 0 rgba(0,0,0,0.5));
-	margin: 0 1rem;
+	filter: drop-shadow(0 5px 0 rgba(0, 5, 20, 0.55)) drop-shadow(0 0 18px rgba(0, 5, 20, 0.5));
+}
+/* the wordmark's shine sweep */
+#fc-title::after {
+	content: attr(data-text);
+	position: absolute;
+	inset: 0;
+	background: linear-gradient(105deg, transparent 40%, rgba(255, 255, 255, 0.75) 50%, transparent 60%) no-repeat;
+	background-size: 250% 100%;
+	-webkit-background-clip: text;
+	background-clip: text;
+	color: transparent;
+	animation: fc-shine 4.5s ease-in-out 1s infinite;
+}
+@keyframes fc-shine {
+	0%   { background-position: 160% 0; }
+	45%  { background-position: -60% 0; }
+	100% { background-position: -60% 0; }
 }
 
-#fc-sub {
-	font-family: 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
-	font-size: clamp(12px, 1.6vw, 16px);
+#fc-tag {
+	display: flex;
+	align-items: center;
+	gap: 16px;
+	margin-top: 0.7rem;
+	font-weight: 600;
+	font-size: clamp(11px, 1.3vw, 15px);
 	letter-spacing: 0.4em;
-	color: #8fa0c8;
-	margin-top: 0.8rem;
-	text-transform: uppercase;
+	color: #dbe3f7;
+	white-space: nowrap;
+}
+#fc-tag span { margin-right: -0.4em; }
+#fc-tag i {
+	display: block;
+	width: clamp(36px, 6vw, 72px);
+	height: 2px;
+	background: linear-gradient(90deg, rgba(255, 181, 71, 0), rgba(255, 181, 71, 0.85));
+}
+#fc-tag i:last-child { transform: scaleX(-1); }
+
+/* the glass panel (GlassPanel: GLASS, radius 20, LINE border) */
+#fc-panel {
+	width: min(560px, 100%);
+	margin-top: clamp(22px, 6vh, 56px);
+	padding: 18px 20px 16px;
+	box-sizing: border-box;
+	background: var(--glass);
+	border: 1px solid var(--line);
+	border-radius: 20px;
+	box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+	-webkit-backdrop-filter: blur(10px);
+	backdrop-filter: blur(10px);
+	animation: fc-in 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) 0.15s both;
 }
 
-#fc-pct {
-	font-family: 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
+#fc-row {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 12px;
+}
+#fc-stage {
 	font-weight: 700;
-	font-size: clamp(14px, 2vw, 20px);
-	letter-spacing: 0.15em;
-	color: #f0b44a;
-	margin-top: 0.5rem;
-	font-variant-numeric: tabular-nums;
-	min-height: 1.4em;
-}
-
-#status-progress {
-	appearance: none;
-	-webkit-appearance: none;
-	height: 8px;
-	border: 0;
-	border-radius: 999px;
+	font-size: 15px;
+	letter-spacing: 0.02em;
 	overflow: hidden;
-	background: rgba(255,255,255,0.1);
+	white-space: nowrap;
+	text-overflow: ellipsis;
 }
-#status-progress::-webkit-progress-bar { background: rgba(255,255,255,0.1); }
-#status-progress::-webkit-progress-value { background: linear-gradient(90deg, #f0b44a, #fff0b8); border-radius: 999px; }
-#status-progress::-moz-progress-bar { background: linear-gradient(90deg, #f0b44a, #fff0b8); border-radius: 999px; }
-
-#status-progress, #status-notice {
-	display: none;
+#fc-stage::after {
+	content: '';
+	display: inline-block;
+	width: 1.2em;
+	text-align: left;
+	animation: fc-dots 1.2s steps(4, end) infinite;
+}
+#status.done #fc-stage::after, #status.failed #fc-stage::after { animation: none; content: ''; }
+@keyframes fc-dots {
+	0% { content: ''; } 25% { content: '.'; } 50% { content: '..'; } 75% { content: '...'; }
+}
+#fc-pct {
+	font-weight: 800;
+	font-size: 22px;
+	color: var(--amber);
+	font-variant-numeric: tabular-nums;
+	letter-spacing: 0.02em;
 }
 
-#status-progress {
-	bottom: 10%;
-	width: 50%;
-	margin: 0 auto;
+#status.failed #fc-pct { color: var(--red); }
+#status.failed #fc-fill { background: var(--red); box-shadow: none; }
+
+#fc-bar {
+	position: relative;
+	height: 10px;
+	margin-top: 10px;
+	border-radius: 999px;
+	background: rgba(255, 255, 255, 0.10);
+	overflow: hidden;
+}
+#fc-fill {
+	position: absolute;
+	left: 0;
+	top: 0;
+	bottom: 0;
+	width: 100%;
+	border-radius: 999px;
+	background: linear-gradient(90deg, var(--amber-lo), var(--amber) 55%, var(--amber-hi));
+	box-shadow: 0 0 12px rgba(255, 181, 71, 0.45);
+	transform-origin: left center;
+	transform: scaleX(0);
+	transition: transform 0.25s ease-out;
+}
+#fc-bar::after {
+	content: '';
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	width: 30%;
+	background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.35), transparent);
+	animation: fc-sweep 1.6s linear infinite;
+}
+#status.done #fc-bar::after, #status.failed #fc-bar::after { display: none; }
+@keyframes fc-sweep {
+	from { transform: translateX(-110%); }
+	to   { transform: translateX(380%); }
+}
+
+#fc-detail {
+	margin-top: 8px;
+	min-height: 1.3em;
+	font-size: 12px;
+	font-weight: 500;
+	color: var(--text2);
+	font-variant-numeric: tabular-nums;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+/* the load stages, lit as they pass */
+#fc-steps {
+	display: flex;
+	gap: 6px;
+	margin-top: 14px;
+	padding-top: 12px;
+	border-top: 1px solid var(--line);
+}
+.fc-step {
+	flex: 1 1 0;
+	min-width: 0;
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	font-size: 11px;
+	font-weight: 600;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+	color: var(--text3);
+	white-space: nowrap;
+	transition: color 0.3s;
+}
+.fc-step b {
+	flex: none;
+	width: 16px;
+	height: 16px;
+	box-sizing: border-box;
+	border-radius: 50%;
+	border: 2px solid var(--line2);
+	display: grid;
+	place-items: center;
+	font-size: 9px;
+	line-height: 1;
+	color: #141a30;
+	transition: background 0.3s, border-color 0.3s;
+}
+.fc-step span { overflow: hidden; text-overflow: ellipsis; }
+.fc-step.now { color: var(--text); }
+.fc-step.now b { border-color: var(--amber); animation: fc-pulse 1.1s ease-in-out infinite; }
+.fc-step.ok { color: var(--text2); }
+.fc-step.ok b { background: var(--green); border-color: var(--green); }
+.fc-step.ok b::before { content: '\2713'; font-weight: 900; }
+.fc-step.bad { color: var(--red); }
+.fc-step.bad b { background: var(--red); border-color: var(--red); }
+.fc-step.bad b::before { content: '!'; font-weight: 900; }
+@keyframes fc-pulse {
+	0%, 100% { box-shadow: 0 0 0 0 rgba(255, 181, 71, 0.55); }
+	50% { box-shadow: 0 0 0 4px rgba(255, 181, 71, 0); }
+}
+
+/* a tip from How to play, turning over every few seconds */
+#fc-tip {
+	display: flex;
+	align-items: flex-start;
+	gap: 10px;
+	width: min(560px, 100%);
+	box-sizing: border-box;
+	margin-top: 12px;
+	padding: 10px 14px;
+	border-radius: 14px;
+	background: rgba(255, 255, 255, 0.035);
+	border: 1px solid rgba(255, 255, 255, 0.07);
+	animation: fc-in 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) 0.3s both;
+}
+#fc-tip em {
+	flex: none;
+	font-style: normal;
+	font-weight: 800;
+	font-size: 10px;
+	letter-spacing: 0.14em;
+	color: #1a1105;
+	background: var(--amber);
+	border-radius: 6px;
+	padding: 3px 7px 2px;
+	margin-top: 1px;
+}
+#fc-tip-text {
+	font-size: 13px;
+	font-weight: 500;
+	line-height: 1.4;
+	color: var(--text2);
+	min-height: 2.8em;
+	transition: opacity 0.35s, transform 0.35s;
+}
+#fc-tip-text.out { opacity: 0; transform: translateY(4px); }
+#fc-tip-text b { color: var(--text); font-weight: 700; }
+
+#fc-foot {
+	position: absolute;
+	left: 0;
+	right: 0;
+	bottom: max(10px, env(safe-area-inset-bottom));
+	padding: 0 16px;
+	text-align: center;
+	font-size: 11px;
+	font-weight: 500;
+	color: rgba(122, 135, 171, 0.85);
+	letter-spacing: 0.02em;
 }
 
 #status-notice {
-	background-color: #5b3943;
-	border-radius: 0.5rem;
-	border: 1px solid #9b3943;
-	color: #e0e0e0;
-	font-family: 'Noto Sans', 'Droid Sans', Arial, sans-serif;
-	line-height: 1.3;
-	margin: 0 2rem;
-	overflow: hidden;
-	padding: 1rem;
-	text-align: center;
-	z-index: 1;
+	display: none;
+	margin-top: 12px;
+	padding: 12px 14px;
+	border-radius: 12px;
+	background: rgba(255, 84, 99, 0.12);
+	border: 1px solid rgba(255, 84, 99, 0.45);
+	color: #ffd9dc;
+	font-size: 13px;
+	line-height: 1.4;
+	text-align: left;
+	overflow-wrap: anywhere;
+}
+
+/* short screens (a phone on its side): drop the emblem and the tip, tighten the rest */
+@media (max-height: 520px) {
+	#fc-emblem { display: none; }
+	#fc-title { font-size: clamp(22px, 5vw, 44px); }
+	#fc-panel { margin-top: 14px; padding: 12px 16px 12px; }
+	#fc-steps { margin-top: 10px; padding-top: 8px; }
+	#fc-tip { display: none; }
+}
+/* narrow screens: shorter stage labels */
+@media (max-width: 420px) {
+	#fc-foot { font-size: 9.5px; letter-spacing: 0; }
+	.fc-step { font-size: 10px; letter-spacing: 0.02em; gap: 4px; }
+	.fc-step b { width: 14px; height: 14px; }
+	#fc-panel { padding: 14px 14px 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+	#fc-map, #fc-title::after, #fc-bar::after, .fc-step.now b { animation: none; }
 }
 		</style>
 		$GODOT_HEAD_INCLUDE
@@ -140,11 +442,43 @@ body {
 
 		<div id="status">
 			<img id="status-splash" src="$GODOT_SPLASH" alt="">
-			<div id="fc-title">Frontline Conquest</div>
-			<div id="fc-sub">Loading</div>
-			<div id="fc-pct">0%</div>
-			<progress id="status-progress"></progress>
-			<div id="status-notice"></div>
+			<div id="fc-map"></div>
+			<div id="fc-shade"></div>
+			<div id="fc-ui">
+				<div id="fc-head">
+					<!-- the compass badge (title_screen.gd _draw_emblem, 80-unit box) -->
+					<svg id="fc-emblem" viewBox="0 0 80 80" aria-hidden="true">
+						<rect x="1" y="1" width="78" height="78" rx="20" fill="#1a2952" stroke="rgba(255,255,255,0.25)" stroke-width="2"/>
+						<circle cx="40" cy="40" r="26" fill="none" stroke="#ffb547" stroke-width="3"/>
+						<polygon points="70,40 40,34 40,46" fill="#ffffff"/>
+						<polygon points="40,70 46,40 34,40" fill="#8cbfff"/>
+						<polygon points="10,40 40,46 40,34" fill="#ffffff"/>
+						<polygon points="40,10 34,40 46,40" fill="#8cbfff"/>
+						<circle cx="40" cy="40" r="5" fill="#f2594d"/>
+					</svg>
+					<div id="fc-title" data-text="FRONTLINE CONQUEST">FRONTLINE CONQUEST</div>
+					<div id="fc-tag"><i></i><span>CONQUER THE WORLD</span><i></i></div>
+				</div>
+
+				<div id="fc-panel" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+					<div id="fc-row">
+						<div id="fc-stage">Getting ready</div>
+						<div id="fc-pct">0%</div>
+					</div>
+					<div id="fc-bar"><div id="fc-fill"></div></div>
+					<div id="fc-detail"></div>
+					<div id="fc-steps">
+						<div class="fc-step" data-step="browser"><b></b><span>Browser</span></div>
+						<div class="fc-step" data-step="download"><b></b><span>Download</span></div>
+						<div class="fc-step" data-step="engine"><b></b><span>Engine</span></div>
+						<div class="fc-step" data-step="world"><b></b><span>World</span></div>
+					</div>
+					<div id="status-notice"></div>
+				</div>
+
+				<div id="fc-tip"><em>TIP</em><div id="fc-tip-text"></div></div>
+			</div>
+			<div id="fc-foot">© OpenFront and Contributors  ·  Music: Rodrigo Flores  ·  GNU AGPL v3</div>
 		</div>
 
 		<script src="$GODOT_URL"></script>
@@ -155,24 +489,181 @@ const engine = new Engine(GODOT_CONFIG);
 
 (function () {
 	const statusOverlay = document.getElementById('status');
-	const statusProgress = document.getElementById('status-progress');
 	const statusNotice = document.getElementById('status-notice');
-	const statusPct = document.getElementById('fc-pct');
+	const panel = document.getElementById('fc-panel');
+	const stageEl = document.getElementById('fc-stage');
+	const pctEl = document.getElementById('fc-pct');
+	const fillEl = document.getElementById('fc-fill');
+	const detailEl = document.getElementById('fc-detail');
+	const tipEl = document.getElementById('fc-tip-text');
 
 	let initializing = true;
 	let statusMode = '';
+
+	// --- the backdrop: show the map once its picture has arrived (a missing file keeps the plain gradient) ---
+	(function () {
+		const img = new Image();
+		img.onload = function () { document.getElementById('fc-map').classList.add('on'); };
+		img.src = 'loading/world.jpg';
+	}());
+
+	// --- tips (client/ui/help_overlay.gd SECTIONS, shortened; tap words on touch screens) ---
+	const touch = (navigator.maxTouchPoints || 0) > 0 && window.matchMedia('(pointer: coarse)').matches;
+	const TIPS = [
+		'<b>Click</b> neutral land beside you to expand, or a nation you border to attack it.',
+		'Troops regrow on their own, fastest when you are well below your cap.',
+		'<b>Click</b> a coast you can\'t reach by land and a transport sails from your nearest shore.',
+		'Warships patrol where you send them and capture enemy trade ships for gold.',
+		'<b>Right-click</b> a nation to propose an alliance. Allies can\'t attack each other and can donate troops.',
+		'Breaking an alliance brands you a <b>Traitor</b>: everyone knows, and attacks against you get cheaper.',
+		'Gold flows from your land, factories and trade.',
+		'Land near a <b>Defense Post</b> costs attackers more troops and more time.',
+		'A <b>Missile Silo</b> launches Atom bombs, Hydrogen bombs and MIRVs. <b>SAM Launchers</b> shoot down bombs aimed inside their range.',
+		'Nukes leave <b>fallout</b>: land that stays poisoned until someone re-conquers it.',
+		'Hold <b>95%</b> of the world\'s land to win. Fallout counts toward it.',
+		'Build Factories and Ports to link your cities by rail and sea trade.',
+	];
+	const DESK_TIPS = [
+		'The Attack bar sets the share of troops you send: <b>Q</b> and <b>E</b> change it.',
+		'Press <b>H</b> in a match for How to play, and <b>Tab</b> for the leaderboard.',
+		'<b>Space</b> attacks at the cursor; <b>Backspace</b> retreats your latest attack.',
+	];
+	const tips = touch
+		? TIPS.map((t) => t.replace(/Right-click/g, 'Long-press').replace(/Click/g, 'Tap').replace(/click/g, 'tap'))
+		: TIPS.concat(DESK_TIPS);
+	let tipI = Math.floor(Math.random() * tips.length);
+	tipEl.innerHTML = tips[tipI];
+	const tipTimer = setInterval(function () {
+		tipEl.classList.add('out');
+		setTimeout(function () {
+			tipI = (tipI + 1) % tips.length;
+			tipEl.innerHTML = tips[tipI];
+			tipEl.classList.remove('out');
+		}, 360);
+	}, 6500);
+
+	// --- stages and the overall bar ---
+	// Each stage owns a span of the bar; the download stage follows the real bytes, the others ease toward
+	// the end of their span until the next stage starts (the engine gives no progress for them).
+	const SPAN = {
+		browser: [0, 3],
+		download: [3, 82],
+		engine: [82, 90],
+		world: [90, 100],
+	};
+	const ORDER = ['browser', 'download', 'engine', 'world'];
+	let stage = '';
+	let stageT0 = 0;
+	let pct = 0;
+	let shownPct = -1;
+
+	function setPct(v) {
+		pct = Math.max(pct, Math.min(100, v));
+		const p = Math.floor(pct);
+		if (p !== shownPct) {
+			shownPct = p;
+			pctEl.textContent = p + '%';
+			panel.setAttribute('aria-valuenow', String(p));
+		}
+		fillEl.style.transform = 'scaleX(' + (pct / 100).toFixed(4) + ')';
+	}
+
+	function setStage(name, label, detail) {
+		if (stage !== name) {
+			const idx = ORDER.indexOf(name);
+			document.querySelectorAll('.fc-step').forEach(function (el) {
+				const i = ORDER.indexOf(el.dataset.step);
+				el.classList.toggle('ok', i < idx);
+				el.classList.toggle('now', i === idx);
+			});
+			stage = name;
+			stageT0 = performance.now();
+			setPct(SPAN[name][0]);
+		}
+		stageEl.textContent = label;
+		if (detail !== undefined) {
+			detailEl.textContent = detail;
+		}
+	}
+
+	// the stages with no progress of their own creep toward the end of their span (never past it)
+	const creep = setInterval(function () {
+		if (!initializing || stage === '' || stage === 'download') {
+			return;
+		}
+		const s = SPAN[stage];
+		const t = (performance.now() - stageT0) / 1000;
+		setPct(s[0] + (s[1] - 1 - s[0]) * (1 - Math.exp(-t / 2.5)));
+	}, 100);
+
+	function fmtMB(b) {
+		return (b / 1048576).toFixed(1);
+	}
+
+	// total download size from the export (index.pck + index.wasm + the Luau library), when the export lists it
+	let simNote = '';
+	function totalBytes(withLuau) {
+		const sizes = GODOT_CONFIG['fileSizes'] || {};
+		let sum = 0;
+		Object.keys(sizes).forEach(function (k) {
+			if (withLuau || k.indexOf('gdluau') === -1) {
+				sum += sizes[k];
+			}
+		});
+		return sum;
+	}
+
+	let dlT0 = 0;
+	let dlRate = 0;
+	let dlLast = { t: 0, b: 0 };
+	function onDownload(current, total) {
+		if (dlT0 === 0) {
+			dlT0 = performance.now();
+			dlLast = { t: dlT0, b: 0 };
+		}
+		if (!(current > 0 && total > 0)) {
+			setStage('download', 'Downloading the game', simNote);
+			return;
+		}
+		const now = performance.now();
+		if (now - dlLast.t >= 500) {
+			const r = (current - dlLast.b) / ((now - dlLast.t) / 1000);
+			dlRate = dlRate === 0 ? r : dlRate * 0.6 + r * 0.4;
+			dlLast = { t: now, b: current };
+		}
+		const f = Math.min(1, current / total);
+		if (f >= 1) {
+			setStage('engine', 'Starting the engine', 'Compiling the game for your browser · ' + fmtMB(total) + ' MB downloaded');
+			return;
+		}
+		let detail = fmtMB(current) + ' of ' + fmtMB(total) + ' MB';
+		if (dlRate > 0) {
+			detail += '  ·  ' + fmtMB(dlRate) + ' MB/s';
+			const left = (total - current) / dlRate;
+			if (left > 2 && left < 3600) {
+				detail += '  ·  about ' + (left < 60 ? Math.ceil(left) + ' s' : Math.ceil(left / 60) + ' min') + ' left';
+			}
+		}
+		if (simNote !== '') {
+			detail += '  ·  ' + simNote;
+		}
+		setStage('download', 'Downloading the game', detail);
+		const s = SPAN.download;
+		setPct(s[0] + (s[1] - s[0]) * f);
+	}
 
 	function setStatusMode(mode) {
 		if (statusMode === mode || !initializing) {
 			return;
 		}
 		if (mode === 'hidden') {
+			clearInterval(creep);
+			clearInterval(tipTimer);
 			statusOverlay.remove();
 			initializing = false;
 			return;
 		}
 		statusOverlay.style.visibility = 'visible';
-		statusProgress.style.display = mode === 'progress' ? 'block' : 'none';
 		statusNotice.style.display = mode === 'notice' ? 'block' : 'none';
 		statusMode = mode;
 	}
@@ -197,6 +688,14 @@ const engine = new Engine(GODOT_CONFIG);
 		} else {
 			setStatusNotice('An unknown error occured');
 		}
+		statusOverlay.classList.add('failed');
+		const now = document.querySelector('.fc-step.now');
+		if (now) {
+			now.classList.remove('now');
+			now.classList.add('bad');
+		}
+		stageEl.textContent = 'Could not start the game';
+		detailEl.textContent = 'Reload the page to try again.';
 		setStatusMode('notice');
 		initializing = false;
 	}
@@ -239,17 +738,7 @@ const engine = new Engine(GODOT_CONFIG);
 
 	function startOptions(withLuau) {
 		const opts = {
-			'onProgress': function (current, total) {
-				if (current > 0 && total > 0) {
-					statusProgress.value = current;
-					statusProgress.max = total;
-					statusPct.textContent = Math.min(100, Math.floor(current / total * 100)) + '%';
-				} else {
-					statusProgress.removeAttribute('value');
-					statusProgress.removeAttribute('max');
-					statusPct.textContent = '';
-				}
-			},
+			'onProgress': onDownload,
 		};
 		if (!withLuau) {
 			opts['gdextensionLibs'] = [];
@@ -273,12 +762,53 @@ const engine = new Engine(GODOT_CONFIG);
 		return opts;
 	}
 
+	// The cover stays until the game says its first frame of the title is up (main.gd _boot_ready_tick calls
+	// window.fcBoot('ready')), or WORLD_WAIT_MS after the engine started if it never does, and at least
+	// MIN_COVER_MS from the page load so it never flashes by.
+	const MIN_COVER_MS = 3000;
+	const WORLD_WAIT_MS = 25000;
+	let engineUp = false;
+	let readySeen = false;
+	let closing = false;
+	function closeCover() {
+		if (closing || !initializing) {
+			return;
+		}
+		closing = true;
+		setPct(100);
+		statusOverlay.classList.add('done');
+		document.querySelectorAll('.fc-step').forEach(function (el) {
+			el.classList.remove('now');
+			el.classList.add('ok');
+		});
+		stageEl.textContent = 'Ready';
+		const wait = Math.max(250, MIN_COVER_MS - performance.now());
+		setTimeout(() => {
+			statusOverlay.style.transition = 'opacity 0.45s';
+			statusOverlay.style.opacity = '0';
+			setTimeout(() => setStatusMode('hidden'), 470);
+		}, wait);
+	}
+	window.fcBoot = function (what) {
+		if (what !== 'ready') {
+			return;
+		}
+		readySeen = true;
+		if (engineUp) {
+			closeCover();
+		}
+	};
+
+	setStatusMode('progress');
+	setStage('browser', 'Checking your browser', '');
+
 	const missing = Engine.getMissingFeatures({
 		threads: GODOT_THREADS_ENABLED,
 	});
 
 	if (missing.length !== 0) {
 		if (GODOT_CONFIG['serviceWorker'] && GODOT_CONFIG['ensureCrossOriginIsolationHeaders'] && 'serviceWorker' in navigator) {
+			setStage('browser', 'Setting up your browser', 'Installing the helper this game needs, then reloading.');
 			// There's a chance that installing the service worker would fix the issue
 			Promise.race([
 				navigator.serviceWorker.getRegistration().then((registration) => {
@@ -298,21 +828,26 @@ const engine = new Engine(GODOT_CONFIG);
 			});
 		} else {
 			// Display the message as usual
-			const missingMsg = 'Error\nThe following features required to run Godot projects on the Web are missing:\n';
+			const missingMsg = 'Your browser is missing features this game needs:\n';
 			displayFailureNotice(missingMsg + missing.join('\n'));
 		}
 	} else {
-		setStatusMode('progress');
-		luauCheck().then((withLuau) => engine.startGame(startOptions(withLuau))).then(() => {
-			statusPct.textContent = '100%';
-			// keep the cover up for a minimum time (about the average load) so it never flashes by
-			const MIN_COVER_MS = 3000;
-			const wait = Math.max(0, MIN_COVER_MS - performance.now());
-			setTimeout(() => {
-				statusOverlay.style.transition = 'opacity 0.4s';
-				statusOverlay.style.opacity = '0';
-				setTimeout(() => setStatusMode('hidden'), 420);
-			}, wait);
+		setStage('browser', 'Checking your browser', luauLibs.length ? 'Looking for the Luau sim' : '');
+		luauCheck().then((withLuau) => {
+			if (luauLibs.length) {
+				simNote = withLuau ? 'Luau sim' : 'GDScript sim';
+			}
+			const total = totalBytes(withLuau);
+			setStage('download', 'Downloading the game', (total > 0 ? fmtMB(total) + ' MB' : '') + (total > 0 && simNote ? '  ·  ' : '') + simNote);
+			return engine.startGame(startOptions(withLuau));
+		}).then(() => {
+			engineUp = true;
+			setStage('world', 'Building the world', 'Drawing the map and starting the nations');
+			if (readySeen) {
+				closeCover();
+			} else {
+				setTimeout(closeCover, WORLD_WAIT_MS);
+			}
 		}, displayFailureNotice);
 	}
 }());
