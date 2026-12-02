@@ -99,6 +99,10 @@ func _run() -> void:
 	# the first join picks ranked
 	node._join_match(7, {"mode": "ffa", "ranked": true, "name": "Ann"}, "Ann", 11)
 	_ok(node.ranked and host.ranked and host.human_count() == 1, "the first ranked join makes the room ranked")
+	node.elo_of[11] = 400
+	_ok(node._elo_fits(450) and node._elo_fits(650) and not node._elo_fits(700), "ranked rooms match similar players: within 250 of the room's rating")
+	node.elo_of[12] = 600
+	_ok(node._elo_fits(500), "(the mean of the ranked players in the room is the centre)")
 	ll = node.lobby_list()
 	_ok(ll.lobbies.size() == 1 and bool(ll.lobbies[0].get("ranked", false)), "picked: only the ranked room is listed")
 	_ok(bool(host._lobby_dict(7).get("ranked", false)), "the waiting room packet says ranked")

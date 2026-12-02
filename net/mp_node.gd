@@ -522,6 +522,32 @@ func _api(path: String, body: Dictionary, done: Callable) -> void:
 		done.call(false, {})
 
 
+## Ranked rooms match similar players: a ranked join must be within ELO_BAND of the room's ranked players' mean
+## rating (FRONTLINE_ELO_BAND overrides, 0 turns it off). The room's first ranked player sets the centre; a
+## party joins together and isn't checked. A joiner outside the band is told skill_range and kept in line.
+const ELO_BAND := 250
+var elo_of := {}  # account id -> rating, as the account service reported it at join (verify-session)
+
+
+func _elo_band() -> int:
+	return maxi(0, int(OS.get_environment("FRONTLINE_ELO_BAND"))) if OS.has_environment("FRONTLINE_ELO_BAND") else ELO_BAND
+
+
+## True when `elo` is close enough to the ranked players already in this room (always true for the first one).
+func _elo_fits(elo: int) -> bool:
+	var band := _elo_band()
+	if band <= 0 or not ranked:
+		return true
+	var sum := 0
+	var n := 0
+	for p in host.peers.values():
+		var acc := int(p.get("account", 0))
+		if acc > 0 and elo_of.has(acc):
+			sum += int(elo_of[acc])
+			n += 1
+	return n == 0 or absi(elo - int(round(float(sum) / n))) <= band
+
+
 func _gate_join(peer: int, d: Dictionary) -> void:
 	var tok := str(d.get("token", ""))
 	var want_ranked := _wants_ranked(d)
@@ -544,6 +570,11 @@ func _gate_join(peer: int, d: Dictionary) -> void:
 		for p in host.peers.values():  # one seat per account
 			if not guest and int(p.get("account", 0)) == int(r.get("account_id", -1)):
 				host.reject(peer, "already_joined")
+				return
+		if not guest and r.get("elo") != null:
+			elo_of[int(r.get("account_id", 0))] = int(r.elo)
+			if _wants_ranked(d) and str(d.get("party", "")) == "" and not _elo_fits(int(r.elo)):
+				host.reject(peer, "skill_range")
 				return
 		if not guest and r.get("unlocked") is Array:
 			host.pending_unlocked[peer] = host.clean_unlocked(r.unlocked)  # the account's own Arsenal, not the client's word

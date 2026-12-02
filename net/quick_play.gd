@@ -10,7 +10,7 @@ extends RefCounted
 signal changed(st: Dictionary)
 
 ## Reasons a join was refused that mean "try the next room" (the player keeps their place in line).
-const LINE_REASONS := ["match_started", "match_full", "mode_unavailable", "party_too_big"]
+const LINE_REASONS := ["match_started", "match_full", "mode_unavailable", "party_too_big", "skill_range"]
 ## A seat that never turns into a match after this long goes back to idle (upstream: 20 s with no teleport).
 const GOING_TIMEOUT_MS := 20000
 

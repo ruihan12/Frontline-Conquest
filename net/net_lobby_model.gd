@@ -109,6 +109,7 @@ func _reason_text(reason: String) -> String:
 		"match_started": return "A match is already under way. Try again when it ends: the next waiting room opens right after."
 		"mode_unavailable": return "The current match uses a different mode. Try again next round."
 		"already_joined": return "This account is already in the match."
+		"skill_range": return "This ranked room is for players with a different rating. You will get the next one."
 	return "The server refused the connection."
 
 

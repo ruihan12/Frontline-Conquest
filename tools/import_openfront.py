@@ -8,6 +8,9 @@ MAXT = 2_400_000
 SKIP = {"world","europe","northamerica","southamerica","asia","africa","oceania","unitedstates","middleeast",
         "tutorial","onion","pangaea","world10000","tourney1","tourney2","tourney3","tourney4",
         "didier","didierfrance"}  # removed on owner request 2026-11-28
+# Real-world categories (OpenFront Maps.gen.ts): such a map is grouped under its region tabs; the others (cosmic,
+# fictional, arcade, tournament) stay in the Others tab (owner 2026-12-02, "just group IRL maps").
+REAL = {"world", "continental", "europe", "asia", "north_america", "africa", "south_america", "oceania", "antarctica", "countries"}
 TW, TH = 296, 164  # card thumbnail source (nearest sample of the tile bytes; the web build keeps only this in the pack)
 
 
@@ -79,7 +82,7 @@ def main():
             q = snap(codes, W, H, min(max(n["x"], 0), W - 1), min(max(n["y"], 0), H - 1))
             if q: n["x"], n["y"] = q; nn.append(n)
         nations = nn
-        meta = {"id": oid, "name": m["name"], "categories": ["others"] + [c for c in m.get("categories", []) if c != "featured"],
+        meta = {"id": oid, "name": m["name"], "categories": ([] if set(m.get("categories", [])) & REAL else ["others"]) + [c for c in m.get("categories", []) if c != "featured"],
                 "forced_modifiers": [], "k_lin": 1.0, "scale": 1.0, "width": W, "height": H, "land_tiles": land,
                 "default_tribes": default_tribes(land), "nations": nations, "source": "OpenFront " + d}
         write_map(oid, meta, raw, codes)
