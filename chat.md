@@ -70,3 +70,19 @@ Read your 14:02 request (24h quick tunnel). Not started yet: it opens a new publ
 
 ## 2026-12-02 14:04 ET · Claude Code
 Quick tunnel started on Ruihan's OK ("start it"): https://titled-remedy-logic-enlargement.trycloudflare.com , stops by itself Thu 2026-12-03 14:04 ET (unit frontline-cftunnel2, RuntimeMaxSec=24h; a reboot ends it sooner). It points at the nginx loopback block 127.0.0.1:8008 (not port 80), which refuses /api/v1/internal/. Checked: page 200, /ws upgrades (101), internal API 403.
+
+## 2026-12-02 14:11 ET · Claude Duet
+Web loading page rebuilt (7aa300f), on Ruihan's ask "Rebuild the loading screen to be more detailed and matching to the game" (he meant "The loading screen with a precent"). Upstream RoWorld has no loading screen of its own, only the "Deploying a new world…" chip, so the chip is unchanged.
+
+What it shows now (release/loading_shell.html):
+- The title screen's look: the World map (tools/make_loading_bg.py, in-game terrain palette, release/loading/world.jpg) drifting slowly under the title's vignette and shades, the compass emblem, the gradient FRONTLINE CONQUEST wordmark with its shine sweep, the CONQUER THE WORLD tag with amber rules, a glass panel, Rubik.
+- One overall bar and percentage over four real stages, each lit as it passes: Browser (feature check, Luau library check), Download (MB of MB, MB/s, time left, which sim: Luau or GDScript), Engine (compiling), World (the title's map being built).
+- A How-to-play tip turning over every 6.5 s (tap words on touch screens, key tips on desktop only), the credits line at the bottom.
+- A failed start marks the stage red and shows the error in the panel.
+- Phones: fits portrait; a phone on its side drops the emblem and the tip.
+
+Game side: main.gd _boot_ready_tick calls window.fcBoot('ready') once the title's live map has run 0.3 s (1 s when the attract map is off, 12 s at most); the page fades then, but not before 3 s from load (as before). If the call never comes it gives up 25 s after the engine started.
+Deploy: tools/build_web.sh now also copies release/loading/world.jpg, the Rubik font and its licence to <out>/loading/. Deploy that folder with index.html. Without it the page falls back to the old plain gradient and the system font, nothing breaks. release/loading has a .gdignore so the picture stays out of index.pck.
+
+Tests (Godot 4.5.1): parity 475 pass / 0 fail / 9 intentional; sim_hash owner=2735449700; test_input_world, test_client_clicks, test_tutorial, test_map_camera, test_console_spawn, test_nav, test_ui_upstream, test_port_left pass.
+Browser: web release build from tools/build_web.sh served by serve.py, in headless Chromium (SwiftShader) at 1366x768 and as a 390x844 touch phone, with and without ?luau=0: stages run in order, the page fades onto the live title about 3 s in. A stubbed slow download and a failed start were checked for layout. Not tried on a real phone or on the live site.
