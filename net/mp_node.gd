@@ -40,6 +40,10 @@ var token := ""  # client: the session token sent when joining
 var api_base := "http://127.0.0.1:8071/api/v1"
 var internal_key := ""
 var ranked := false
+## FRONTLINE_RANKED=pick: each room is casual or ranked, picked by its first join (C_JOIN "ranked"); between rooms
+## the server goes back to casual. Ranked rooms need the account service (INTERNAL_KEY): without it none are offered.
+var ranked_pick := false
+var requested_ranked := false  # client: ask for a ranked room (C_JOIN "ranked")
 var _spawn_wait := 0.0
 var autospawn := false
 var _spawned := false
@@ -92,12 +96,15 @@ func start_server(main, port: int, bots: int, map_tab: int, map_i: int, max_huma
 	api_base = OS.get_environment("FRONTLINE_API") if OS.has_environment("FRONTLINE_API") else api_base
 	internal_key = OS.get_environment("INTERNAL_KEY")
 	ranked = OS.get_environment("FRONTLINE_RANKED") == "1"
+	ranked_pick = OS.get_environment("FRONTLINE_RANKED") == "pick"
 	host.ranked = ranked
 	# team games: FRONTLINE_MODE=teams, FRONTLINE_TEAM_PLAYERS = how many people the match waits for (4-12)
 	mixed_modes = OS.get_environment("FRONTLINE_MODE") == "mixed"
 	if OS.get_environment("FRONTLINE_MODE") == "teams" or mixed_modes:
 		host.team_game = true
 		host.team_expected = clampi(int(OS.get_environment("FRONTLINE_TEAM_PLAYERS")) if OS.has_environment("FRONTLINE_TEAM_PLAYERS") else 6, 4, 12)
+	if ranked_pick and internal_key == "":
+		push_warning("FRONTLINE_RANKED=pick without INTERNAL_KEY: only casual rooms are offered")
 	if internal_key != "":
 		host.join_gate = _gate_join
 		host.on_end = _report_result
@@ -284,22 +291,36 @@ func lobby_list() -> Dictionary:
 		"live": not host.lobby, "waiting": waiting}
 	if host.team_game and host.team_config != "":
 		entry["teams"] = host.team_config
+	if ranked:
+		entry["ranked"] = true
 	out.append(entry)
-	# a room no join has picked yet is offered once per kind (the first join picks it: _join_match)
+	# a room no join has picked yet is offered once per kind, casual and ranked (the first join picks it: _join_match)
+	var rkinds: Array = ranked_kinds()
 	if _can_switch():
-		for k in kinds:
-			if _kind_fits(str(k)):
-				continue
-			var other := entry.duplicate()
-			other.erase("teams")
-			other["mode"] = k
-			other["id"] = str(entry.id) + str(k)
-			var mid: String = WORLD_ID if k == "world" else g.UpstreamMaps.id_at(int(_last_args[1]) if _last_args.size() > 1 else 0)
-			other["map"] = mid
-			other["map_name"] = _map_name(mid)
-			other["max"] = mini(host.max_humans, _team_players()) if k == "team" else host.max_humans
-			out.append(other)
-	return {"lobbies": out, "kinds": kinds}
+		for want_r in [false, true]:
+			for k in (rkinds if want_r else kinds):
+				if _kind_fits(str(k)) and want_r == ranked:
+					continue
+				if want_r and not ranked_pick:
+					continue
+				var other := entry.duplicate()
+				other.erase("teams")
+				other.erase("ranked")
+				if want_r:
+					other["ranked"] = true
+				other["mode"] = k
+				other["id"] = str(entry.id) + ("r" if want_r else "") + str(k)
+				var mid: String = WORLD_ID if k == "world" else g.UpstreamMaps.id_at(int(_last_args[1]) if _last_args.size() > 1 else 0)
+				if want_r and _kind_fits(str(k)):
+					mid = up_id  # (ranked in this very room: its map stays)
+				other["map"] = mid
+				other["map_name"] = _map_name(mid)
+				other["max"] = mini(host.max_humans, _team_players()) if k == "team" else host.max_humans
+				out.append(other)
+	var d := {"lobbies": out, "kinds": kinds}
+	if not rkinds.is_empty():
+		d["ranked_kinds"] = rkinds
+	return d
 
 
 ## World's own kind of public match (upstream LobbyRules.MODE_WORLD on WORLD_ID): a free-for-all on World.
@@ -331,9 +352,37 @@ func offered_kinds() -> Array:
 		return ["ffa", "world", "team"]
 	if host != null and host.team_game:
 		return ["team"]
-	if ranked:
+	if ranked and not ranked_pick:
 		return [room_kind()]
 	return ["ffa", "world"]
+
+
+## The kinds of ranked match a FRONTLINE_RANKED=pick server offers (the title's RANKED cards): its free-for-all
+## and, on a mixed or team server, team games. World has no ranked card. Empty: a fixed server, or no account
+## service to rate the match.
+func ranked_kinds() -> Array:
+	if not ranked_pick or internal_key == "":
+		return []
+	if mixed_modes:
+		return ["ffa", "team"]
+	if host != null and host.team_game:
+		return ["team"]
+	return ["ffa"]
+
+
+## Is this C_JOIN asking for a ranked room? (A fixed server answers for itself: FRONTLINE_RANKED=1 is always ranked.)
+func _wants_ranked(d: Dictionary) -> bool:
+	return bool(d.get("ranked", false)) if ranked_pick else ranked
+
+
+## Ranked on or off for the room (a pick server's first join; back to casual between rooms): accounts only and
+## rated, speed capped to 1x-2x.
+func _set_ranked(on: bool) -> void:
+	ranked = on
+	host.ranked = on
+	var cap := float(OS.get_environment("FRONTLINE_SPEED_CAP")) if OS.has_environment("FRONTLINE_SPEED_CAP") else 1.0
+	g.net_speed_cap = clampf(cap, 0.5, 2.0 if ranked else 10.0)
+	g.set_speed_x(g.net_speed_cap)
 
 
 ## Does a join asking for this kind fit the current match (a free-for-all takes World's seats too, upstream
@@ -389,6 +438,9 @@ func _process(dt: float) -> void:
 				transport.disconnect_peer(peer)
 				server_peers.erase(peer)
 			_mode_locked = false  # (the next room's first join picks its kind again)
+			if ranked_pick:
+				ranked = false  # (and casual or ranked: casual until a join asks)
+				host.ranked = false
 			if mixed_modes:
 				host.team_game = not host.team_game  # default for older clients
 				host.team_expected = clampi(int(OS.get_environment("FRONTLINE_TEAM_PLAYERS")) if OS.has_environment("FRONTLINE_TEAM_PLAYERS") else 6, 4, 12)
@@ -420,7 +472,7 @@ func _process(dt: float) -> void:
 		if _retrying:
 			client.resume()
 		else:
-			client.join(player_name, token, party, requested_mode)
+			client.join(player_name, token, party, requested_mode, requested_ranked)
 	if autospawn and role == "client" and joined and g.net_remote and g.state == "pick" and not g.in_waiting_room() and g.nations.size() > 1 and int(g.nations[1].land) == 0 \
 			and (not g.team_mode or not g.team_names.is_empty()):
 		_spawn_wait += dt
@@ -448,8 +500,9 @@ func _api(path: String, body: Dictionary, done: Callable) -> void:
 
 func _gate_join(peer: int, d: Dictionary) -> void:
 	var tok := str(d.get("token", ""))
+	var want_ranked := _wants_ranked(d)
 	if tok == "":
-		if ranked:
+		if want_ranked:
 			host.reject(peer, "account_required")
 		else:
 			_join_match(peer, d, str(d.get("name", "")))
@@ -461,7 +514,7 @@ func _gate_join(peer: int, d: Dictionary) -> void:
 			host.reject(peer, "invalid_session")
 			return
 		var guest := bool(r.get("guest", false))
-		if ranked and guest:
+		if want_ranked and guest:
 			host.reject(peer, "account_required")
 			return
 		for p in host.peers.values():  # one seat per account
@@ -480,6 +533,20 @@ func _join_match(peer: int, data: Dictionary, display_name: String, account := 0
 	if want == "?":
 		host.reject(peer, "mode_unavailable")
 		return
+	if ranked_pick:
+		# casual or ranked: the room's first join picks that too (ranked only in the kinds it offers ranked)
+		var want_r := bool(data.get("ranked", false))
+		var rk := "team" if (want if want != "" else room_kind()) == "team" else "ffa"
+		if want_r and not rk in ranked_kinds():
+			host.reject(peer, "mode_unavailable")
+			return
+		if want_r != ranked:
+			if not _can_switch():
+				host.reject(peer, "mode_unavailable")
+				return
+			_set_ranked(want_r)
+			if want_r and want == "world":
+				want = "ffa"  # (no ranked World: a ranked free-for-all on the server's own map)
 	if want != "" and not _kind_fits(want):
 		if want in offered_kinds() and _can_switch():
 			# the first join picks the room's kind: the match starts over as it (World's: on World)
@@ -516,7 +583,8 @@ func _report_result(placements: Array) -> void:
 		return
 	var now := Time.get_datetime_string_from_system(true) + "Z"
 	var started := Time.get_datetime_string_from_unix_time(int(Time.get_unix_time_from_system()) - int(g.elapsed)) + "Z"
-	_api("/internal/match-result", {"ranked": ranked, "team_mode": host.team_game, "map": "World", "started_at": started, "ended_at": now, "players": players},
+	var was_ranked := ranked
+	_api("/internal/match-result", {"ranked": was_ranked, "team_mode": host.team_game, "map": "World", "started_at": started, "ended_at": now, "players": players},
 		func(ok: bool, r: Dictionary) -> void:
 			print("MPSERVER result reported ok=", ok)
 			if not ok: return
@@ -531,5 +599,5 @@ func _report_result(placements: Array) -> void:
 				var place := 0
 				for q in placements:
 					if int(q.account) == int(pl.account): place = int(q.placement)
-				host.send.call(peer, host._pack(host.S_RESULT, {"placement": place, "elo_before": int(ch.elo_before), "elo_after": int(ch.elo_after), "ranked": ranked,
+				host.send.call(peer, host._pack(host.S_RESULT, {"placement": place, "elo_before": int(ch.elo_before), "elo_after": int(ch.elo_after), "ranked": was_ranked,
 					"stars": int(ch.get("stars", -1)), "earned": int(ch.get("earned", 0))})))

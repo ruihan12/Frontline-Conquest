@@ -56,8 +56,10 @@ func join_casual(mode := "ffa") -> void:
 		_connect(false, "", mode)
 
 
+## (the server checks the account: a guest is refused with account_required; the title's RANKED cards ask for a log
+## in first, the Multiplayer window's buttons are off while signed out)
 func join_ranked(mode := "ffa") -> void:
-	if signed_in and not _party_gate(true, mode):
+	if not _party_gate(true, mode):
 		_connect(true, "", mode)
 
 
@@ -66,7 +68,7 @@ func _connect(ranked: bool, party_key := "", mode := "ffa") -> void:
 	_entered = false
 	var gen := _generation
 	var token := str(main.save.get("settings", {}).get("session_token", ""))
-	_node = main.net_join(server_url(), player_name, token, false, party_key, mode)
+	_node = main.net_join(server_url(), player_name, token, false, party_key, mode, ranked)
 	if _node == null:
 		_fail("Could not start the connection.")
 		return

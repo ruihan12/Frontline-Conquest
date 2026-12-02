@@ -10,6 +10,11 @@
 # offered_kinds), fed by the party hub's list (net/party_net_model.gd lobbies) and net/quick_play.gd; before a
 # list arrives the first card shows the server's status (Connecting… / Offline, RETRY). The queue card is the
 # waiting room (client/ui/waiting_room.gd): a join opens the match's map at once here.
+# Port's own (owner request 2026-12-02, "make multiplayer have ranked and casual and team game modes based on the
+# roworld gui"; upstream has no ranked play): a Casual / Ranked switch under the rule, shown when the server offers
+# ranked rooms (S_LOBBIES ranked_kinds, net/mp_node.gd FRONTLINE_RANKED=pick). Casual shows upstream's cards
+# (PUBLIC MATCH, WORLD, TEAM GAME); Ranked shows the same cards for rated rooms (RANKED MATCH, RANKED TEAM GAME):
+# accounts only, Elo, 1x speed. Signed out, a RANKED card says "Log in to play ranked" and opens the Account window.
 # Not ported: the shop, starter-pack and General buttons (no purchases), Roblox teleports.
 # Port's own: the Account button beside the help button (logins; upstream has Roblox accounts).
 # Port's own: the name and the compass emblem, the tag line, the BOT PLAYERS row of the PLAY SOLO
@@ -100,6 +105,10 @@ var party: PartyPanel
 ## public matches: the "PUBLIC MATCHES" rule, the cards ({btn, title, dot, status, pill, pill_l, icon, thumb, mode,
 ## lobby}) and their row
 var _dock_div: HBoxContainer
+## port's own: the Casual / Ranked switch above the cards (ranked_view: the Ranked side; save.settings.mp_ranked)
+var _mode_row: HBoxContainer
+var _mode_chips: Array[Button] = []
+var ranked_view := false
 var _cards: Array = []
 var _cards_box: BoxContainer
 var _cards_compact := -1
@@ -321,6 +330,20 @@ func _build_dock() -> void:
 	sec.add_child(l2)
 	_dock_div = sec
 	v.add_child(sec)
+	# port's own: Casual / Ranked (the same chips as the PLAY SOLO panel's difficulty row)
+	ranked_view = bool(ctx.setting("mp_ranked", false))
+	_mode_row = UITheme.hbox(8)
+	_mode_row.visible = false
+	for i in 2:
+		var chip := UITheme.button("Ranked" if i == 1 else "Casual", "ChipButton", "", 32.0)
+		chip.toggle_mode = true
+		chip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		chip.set_pressed_no_signal((i == 1) == ranked_view)
+		chip.tooltip_text = "Rated matches for accounts: Elo, 1x speed" if i == 1 else "Unrated matches, guests welcome"
+		chip.pressed.connect(func() -> void: set_ranked_view(i == 1))
+		_mode_chips.append(chip)
+		_mode_row.add_child(chip)
+	v.add_child(_mode_row)
 	# public-match cards (Quick Play): one per kind; before the list arrives the first card shows the server status
 	for i in 3:
 		_cards.append(_lobby_card(i))
@@ -434,10 +457,30 @@ func _lobby_card(index: int) -> Dictionary:
 	return card
 
 
+## The Casual / Ranked switch (port's own): which cards the dock shows.
+func set_ranked_view(on: bool) -> void:
+	for j in _mode_chips.size():
+		_mode_chips[j].set_pressed_no_signal((j == 1) == on)
+	if on == ranked_view:
+		return
+	ranked_view = on
+	ctx.set_setting("mp_ranked", on)
+	refresh_mp()
+
+
+## Signed in with an account (not a guest): ranked rooms take only accounts (net/api.gd signed_in).
+func signed_in() -> bool:
+	var st: Dictionary = g.save.get("settings", {}) if g != null and g.get("save") is Dictionary else {}
+	return not str(st.get("session_token", "")).is_empty() and not bool(st.get("guest_session", false))
+
+
 func _on_card(card: Dictionary, index: int) -> void:
 	var mode := str(card.get("mode", ""))
 	if mode != "":
 		# Quick Play: the kind of match, not a lobby
+		if QuickPlay.is_ranked(mode) and not signed_in():
+			open_account.emit()  # (ranked takes accounts only: log in first)
+			return
 		if quick == null:
 			return
 		var pub: Dictionary = quick.st
@@ -485,6 +528,7 @@ func refresh_mp() -> void:
 		_refresh_lobby_cards()
 		return
 	# no lobby list (yet): the first card shows the server status
+	_mode_row.visible = false
 	for i in range(1, _cards.size()):
 		(_cards[i].btn as Button).visible = false
 	var c: Dictionary = _cards[0]
@@ -547,6 +591,11 @@ func _refresh_lobby_cards() -> void:
 	if w != null and (f == null or float(w.get("starts_in", 0)) < float(f.get("starts_in", 0))):
 		cards_of["ffa"] = w
 	var kinds: Array = hub.kinds if hub.kinds is Array else (["ffa", "team"] if has_team else ["ffa"])
+	# port's own: the Ranked side shows the rated kinds the server offers (RANKED MATCH, RANKED TEAM GAME)
+	var rkinds: Array = hub.get("ranked_kinds") if hub.get("ranked_kinds") is Array else []
+	_mode_row.visible = not rkinds.is_empty()
+	if ranked_view and not rkinds.is_empty():
+		kinds = rkinds.map(func(k) -> String: return "ranked_team" if str(k) == "team" else "ranked")
 	_tight = ctx.compact and kinds.size() >= 3
 	for i in _cards.size():
 		var card: Dictionary = _cards[i]
@@ -592,7 +641,7 @@ func _refresh_kind_card(card: Dictionary, kind: String, l, elapsed: float) -> vo
 		map_name = "World"
 	# a free-for-all is any map: its card isn't titled with the next one; the status line names it
 	var next_map = null
-	if kind == "ffa" and not going:
+	if kind in ["ffa", "ranked"] and not going:
 		next_map = map_name
 		map = null
 		map_name = null
@@ -611,8 +660,10 @@ func _refresh_kind_card(card: Dictionary, kind: String, l, elapsed: float) -> vo
 		(card.icon as Control).visible = true
 		(card.thumb as Control).visible = false
 		(card.title as Label).text = _kind_title(kind)
+	if QuickPlay.is_ranked(kind) and not going:
+		(card.title as Label).text = _kind_title(kind)  # (a ranked card always says RANKED; the thumbnail shows the map)
 	var teams = null
-	if l != null and QuickPlay.mode_of(l) == "team" and l.get("teams") != null and str(l.get("teams")) != "":
+	if l != null and QuickPlay.mode_of(l) in ["team", "ranked_team"] and l.get("teams") != null and str(l.get("teams")) != "":
 		teams = ("%d Teams" % int(l.teams)) if (l.teams is int or l.teams is float) else str(l.teams)
 	var text := ""
 	if mine and pstate == "line":
@@ -641,6 +692,9 @@ func _refresh_kind_card(card: Dictionary, kind: String, l, elapsed: float) -> vo
 		text = "Next match soon" if ctx.compact else "Next match opening soon"
 	if _tight and mine and pstate == "line":
 		text = "In line  ·  " + UITheme.fmt_time(float(quick.since_s())) + "  ·  tap to cancel"
+	var log_in := QuickPlay.is_ranked(kind) and not signed_in() and not mine
+	if log_in:
+		text = "Log in to play ranked" if not ctx.compact else "Log in to play"
 	(card.status as Label).text = text
 	UITheme.set_swatch_color(card.dot, UITheme.GREEN if (l != null or mine) else UITheme.AMBER)
 	(card.pill as Control).visible = not _tight
@@ -651,18 +705,26 @@ func _refresh_kind_card(card: Dictionary, kind: String, l, elapsed: float) -> vo
 		pill = "CANCEL"
 	elif mine:
 		pill = "…"
+	elif log_in:
+		pill = "LOG IN"
 	elif teams != null and not ctx.compact:
 		pill = "JOIN TEAMS"
 	(card.pill_l as Label).text = pill
-	_pill_color(card, UITheme.CYAN)
+	_pill_color(card, UITheme.AMBER if log_in else UITheme.CYAN)
 	(card.title as Label).add_theme_color_override("font_color", UITheme.TEXT)
-	var ready := not follower and not busy_other and (pstate == "idle" or (mine and pstate == "line"))
+	var ready := log_in or (not follower and not busy_other and (pstate == "idle" or (mine and pstate == "line")))
 	(card.btn as Button).disabled = not ready
 
 
-## A kind's card title without a map (upstream: TEAM GAME, WORLD, PUBLIC MATCH).
+## A kind's card title without a map (upstream: TEAM GAME, WORLD, PUBLIC MATCH; port's own: RANKED MATCH,
+## RANKED TEAM GAME).
 static func _kind_title(kind: String) -> String:
-	return "TEAM GAME" if kind == "team" else ("WORLD" if kind == "world" else "PUBLIC MATCH")
+	match kind:
+		"team": return "TEAM GAME"
+		"world": return "WORLD"
+		"ranked": return "RANKED MATCH"
+		"ranked_team": return "RANKED TEAM GAME"
+	return "PUBLIC MATCH"
 
 
 ## A map's card thumbnail (null when it can't be made here).

@@ -109,3 +109,19 @@ Account API contract (VM side): /home/opc/frontline-server/API.md and schema.sql
 - Dock follows the live RoWorld dock (owner screenshot 2026-12-01): no Multiplayer window button; Account stays.
 - Not done: online GameOver "next match" line and staying on the server for the next round.
 - tests/test_quick_play.gd.
+
+## Status 2026-12-02: Casual / Ranked switch (luau-sim)
+- Owner ask: "make multiplayer have ranked and casual and team game modes based on the roworld gui". Upstream c422466
+  has no ranked play, so the switch is the port's own on upstream's cards.
+- Server: FRONTLINE_RANKED=pick (net/mp_node.gd ranked_pick): a room is casual or ranked, picked by its first join
+  (C_JOIN `ranked`: bool, new optional field); a join of the other kind is refused with mode_unavailable (Quick Play
+  keeps its place in line); casual again after every match. Ranked kinds (ranked_kinds()): ffa, plus team on a mixed
+  or team server; none without INTERNAL_KEY. A guest asking for ranked gets account_required. FRONTLINE_RANKED=1
+  and unset behave as before.
+- Wire additions (all optional, older peers ignore them): C_JOIN `ranked`; S_LOBBIES top-level `ranked_kinds` and a
+  lobby's `ranked`; S_LOBBY `ranked`; S_HELLO `ranked`.
+- Client: the dock's Casual / Ranked chips (shown only with ranked_kinds); Quick Play kinds ranked / ranked_team
+  join with ranked=true (NetLobbyModel.join_ranked, party go carries ranked as before); the waiting room titles
+  RANKED MATCH / RANKED TEAM GAME. Signed out, a ranked card offers LOG IN (Account window).
+- Deploy: set FRONTLINE_RANKED=pick (and FRONTLINE_MODE=mixed for ranked teams) with INTERNAL_KEY in
+  /etc/rofront/server.env. tests/test_ranked_modes.gd.

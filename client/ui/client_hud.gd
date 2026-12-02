@@ -328,7 +328,11 @@ func setup(main, layer: Node, at_index: int = -1) -> void:
 	# Quick Play: the title's public-match cards (upstream Session.join_public / leave_line)
 	quick_play = QuickPlay.new(party_model, func(mode: String) -> void:
 		net_lobby.player_name = str(main.save.get("settings", {}).get("guest_name", net_lobby.player_name))
-		net_lobby.join_casual("teams" if mode == "team" else ("world" if mode == "world" else "ffa")))
+		var ja: Array = QuickPlay.join_args(mode)
+		if bool(ja[1]):
+			net_lobby.join_ranked(str(ja[0]))
+		else:
+			net_lobby.join_casual(str(ja[0])))
 	net_lobby.quick_play = quick_play
 	title.quick = quick_play
 	title.join_public.connect(func(mode: String) -> void:

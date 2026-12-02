@@ -107,6 +107,9 @@ func refresh() -> void:
 	if bool(lb.get("team", false)):
 		var tm := str(lb.get("teams", ""))
 		kind = "TEAM GAME" + ("  ·  " + tm.to_upper() if tm != "" else "")
+	# port's own: a rated room says so ("RANKED MATCH", "RANKED TEAM GAME · DUOS")
+	if bool(lb.get("ranked", false)):
+		kind = "RANKED " + ("MATCH" if kind == "PUBLIC MATCH" else kind)
 	_title.text = kind + "  ·  " + UIMaps.name_of(g).to_upper()
 	var n := int(lb.get("players", 0))
 	var maxp := int(lb.get("max", 0))

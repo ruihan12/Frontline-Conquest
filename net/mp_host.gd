@@ -3,13 +3,14 @@
 # Callable(peer: int, packet: PackedByteArray); feed incoming packets to on_message(peer, packet).
 #
 # Server to client: first byte = type, rest = payload.
-#   S_HELLO    var dict {map_tab, map_i, nations:[[name,#color,ai,bot,human,prot,alive],...] (client id order), my, diff}
+#   S_HELLO    var dict {map_tab, map_i, nations:[[name,#color,ai,bot,human,prot,alive],...] (client id order), my, diff,
+#              team_game, team_expected, awards, ranked}
 #   S_SNAPSHOT NetRep tiles packet (every owned tile)      S_DELTA  NetRep tiles packet (changes this tick)
 #   S_NATIONS  NetRep nations packet                        S_LISTS  NetRep lists packet
 #   S_STATE    var dict {tick, elapsed, state, deploy_t, peace, shields:{id:until}, tiles?}
 #   S_EVENT    var dict {text, kind}                        S_END    var dict {winner, ranks:[[id,land,alive],...]}
 # Client to server:
-#   C_JOIN     var dict {name, flag}                        C_INTENT var dict (validated here, applied as the sender's nation)
+#   C_JOIN     var dict {name, flag, token, party, mode, ranked, build, unlocked}                        C_INTENT var dict (validated here, applied as the sender's nation)
 class_name MPHost
 extends RefCounted
 
@@ -38,8 +39,8 @@ const S_GO := 14     # var {key, ranked}: the party leader chose a match, everyo
 const S_NOTICE := 15 # var {text}
 const C_INTENT := 2
 const C_VOTE := 4    # var {vote: bool}: wants the waiting match to start now
-const S_LOBBY := 16  # var {on, left, players, max, votes, need, voted, names, team, total, vote_min, waiting, vote_started}: the waiting room
-const S_LOBBIES := 17  # var {lobbies: [{id, map, map_name, max, players, starts_in, joinable, mode, teams, live, waiting}], kinds}: the
+const S_LOBBY := 16  # var {on, left, players, max, votes, need, voted, names, team, teams, ranked, total, vote_min, waiting, vote_started}: the waiting room
+const S_LOBBIES := 17  # var {lobbies: [{id, map, map_name, max, players, starts_in, joinable, mode, teams, ranked, live, waiting}], kinds, ranked_kinds}: the
                        # hub's public-match list for the title screen's cards (upstream LobbyDirectory's list; net/mp_node.gd lobby_list)
 # Waiting room (upstream MatchServer: lobby, then a shared spawn phase): LOBBY_SECS from the first player in; two thirds
 # of the waiting players voting (at least VOTE_MIN of them) starts it in VOTE_START_SECS;
@@ -429,7 +430,7 @@ func _client_nations(my: int) -> Array:
 
 func _send_hello(peer: int) -> void:
 	var my: int = peers[peer].nid
-	send.call(peer, _pack(S_HELLO, {"map_tab": g.map_tab, "map_i": g.map_i, "nations": _client_nations(my), "my": my, "resume": peers[peer].resume, "diff": g.diff_i, "team_game": team_game, "team_expected": team_expected, "awards": awards_stars}))
+	send.call(peer, _pack(S_HELLO, {"map_tab": g.map_tab, "map_i": g.map_i, "nations": _client_nations(my), "my": my, "resume": peers[peer].resume, "diff": g.diff_i, "team_game": team_game, "team_expected": team_expected, "awards": awards_stars, "ranked": ranked}))
 
 
 func _send_full(peer: int) -> void:
@@ -942,7 +943,7 @@ func _lobby_dict(peer: int) -> Dictionary:
 			names.append(str(p.name))
 	return {"on": lobby, "left": maxf(0.0, lobby_left), "players": int(c[2]), "max": max_humans, "votes": int(c[0]), "need": int(c[1]),
 		"voted": _votes.has(peer), "names": names, "team": team_game, "teams": team_config,
-		"total": lobby_secs, "vote_min": VOTE_MIN, "waiting": int(c[2]) < VOTE_MIN, "spawn": SPAWN_SECS, "vote_started": _vote_locked}
+		"ranked": ranked, "total": lobby_secs, "vote_min": VOTE_MIN, "waiting": int(c[2]) < VOTE_MIN, "spawn": SPAWN_SECS, "vote_started": _vote_locked}
 
 
 func _send_lobby(peer: int) -> void:

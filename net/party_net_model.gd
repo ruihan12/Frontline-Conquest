@@ -14,10 +14,12 @@ signal notice(text: String)
 ## The hub's public-match list arrived (S_LOBBIES; the title's Quick Play cards, net/quick_play.gd).
 signal lobbies_changed
 
-## upstream LobbyDirectory's list: [{id, map, map_name, max, players, starts_in, joinable, mode, teams, live, waiting}]
-## (null: none heard yet) and the kinds of public match the server offers
+## upstream LobbyDirectory's list: [{id, map, map_name, max, players, starts_in, joinable, mode, teams, ranked, live,
+## waiting}] (null: none heard yet) and the kinds of public match the server offers; ranked_kinds: the kinds it also
+## offers ranked (port's own, FRONTLINE_RANKED=pick; empty: no ranked rooms)
 var lobbies = null
 var kinds = null
+var ranked_kinds: Array = []
 var lobbies_msec := 0
 
 var main
@@ -128,6 +130,8 @@ func _on_packet(_id: int, data: PackedByteArray) -> void:
 			var ks = d.get("kinds", null)
 			lobbies = (ls as Array).slice(0, 8).filter(func(e) -> bool: return e is Dictionary) if ls is Array else []
 			kinds = (ks as Array).filter(func(k) -> bool: return k in ["ffa", "team", "world"]) if ks is Array else null
+			var rk = d.get("ranked_kinds", [])
+			ranked_kinds = (rk as Array).filter(func(k) -> bool: return k in ["ffa", "team"]) if rk is Array else []
 			lobbies_msec = Time.get_ticks_msec()
 			lobbies_changed.emit()
 
