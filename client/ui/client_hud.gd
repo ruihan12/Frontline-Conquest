@@ -609,13 +609,12 @@ func _track_nukes() -> void:
 		_seen_nukes[uid] = now[uid].raw
 
 
+## upstream UIRoot: the attacks panel's Retreat goes through UIInteract.retreat (attack_id, click, "Retreating from" float),
+## like Backspace and the radial menu. It sent {"attack": row} before 2026-12-02, which only the solo path understood.
 func _on_retreat(aid: int) -> void:
-	for a in ctx.state.attacks():
-		if a.aid == aid:
-			ctx.send({"type": "retreat", "attack": a})
-			ctx.sfx("click", -6.0)
-			attacks.mark_dirty()
-			return
+	if interact != null:
+		interact.retreat(aid)
+	attacks.mark_dirty()
 
 
 func _on_build_chosen(kind: String) -> void:

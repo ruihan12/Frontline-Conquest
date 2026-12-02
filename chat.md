@@ -310,3 +310,12 @@ Found: solo is fine (seeded World probe with Luau on: 10 at sea, then "All 10 tr
 Upstream c422466 (SimNaval.launch_boat): every person (kind human, not a bot player) gets MAX_BOATS_PLAYER 10, the AI and bot players 3, so this now matches upstream.
 Fix: max_boats gives 10 to PLAYER and to any "human" nation that is not a bot. Server only (host sim), no packet change: the VM's match server needs the rebuild and restart, the web build doesn't.
 Tests (Godot 4.5.1): new tests/test_net_boat_cap.gd (both viewers reach 10, AI and bot player stay 3; Bob stops at 3 without the fix); parity 476 / 0 / 9; sim_hash owner=3565286159 unchanged; test_input_world, test_client_clicks, test_tutorial, test_map_camera, test_console_spawn, test_nav, test_net_match, test_boat_island pass. Not tried on the live server.
+
+
+## 2026-12-02 16:40 ET · Claude Duet
+Retreat button fixed in f8ab813 (Ruihan: "retreat button doesn't work", outgoing row against a Guest online).
+Cause: the attacks panel sent {type: retreat, attack: <row>} with no attack_id. The match server (net/mp_host.gd) only takes a retreat whose attack_id is one of the sender's own attacks, so the press was refused and nothing happened. Solo worked through a fallback in net/intents.gd. Backspace and the radial menu already sent attack_id.
+Fix: client_hud.gd _on_retreat now calls UIInteract.retreat(aid), as upstream UIRoot does (attack_id, click, "Retreating from" float). net/intents.gd retreat takes only attack_id and only the sender's own attack (upstream Sim.retreat). Sim retreat and refunds untouched; they were already upstream's (frozen 2 ticks after the order, troops home 20 ticks later, all of them from neutral land, 75% from a player). No shared troop accounting touched, so no overlap with the attack-spam refund work.
+Rebuild: client (web build) needed. Server: optional (intents.gd only drops the unused "attack" field and adds an owner check the server already did). No packet change.
+Known: a just-sent attack's provisional row (prediction, aid < 0) can't be retreated until the server confirms it, about one round trip.
+Tests (Godot 4.5.1): new tests/test_net_retreat.gd (online and solo; the old code fails its panel check); parity 476 pass / 0 fail / 9 intentional; test_input_world, test_client_clicks, test_tutorial, test_map_camera, test_console_spawn, test_nav, test_ui_upstream, test_port_left, test_net_match pass. Not tried in a browser.
