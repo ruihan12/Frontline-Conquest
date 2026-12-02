@@ -9,6 +9,8 @@
 #   S_NATIONS  NetRep nations packet                        S_LISTS  NetRep lists packet
 #   S_STATE    var dict {tick, elapsed, state, deploy_t, peace, shields:{id:until}, tiles?}
 #   S_EVENT    var dict {text, kind}                        S_END    var dict {winner, ranks:[[id,land,alive],...]}
+#   S_STIMERS  NetRep.encode_struct_timers: flat floats [tile, bt, hp, n, n reload stamps, ...] of the structures that
+#              changed this tick (the structs list only travels when main._sv changes)
 # Client to server:
 #   C_JOIN     var dict {name, flag, skin, token, party, mode, ranked, build, unlocked}                        C_INTENT var dict (validated here, applied as the sender's nation; optional int seq, echoed as S_MINE's ack)
 class_name MPHost
@@ -28,6 +30,7 @@ const S_STATE := 6
 const S_EVENT := 7
 const S_END := 8
 const S_FALLOUT := 19  # NetRep.encode_fallout: tiles whose fallout flag changed (the snapshot sends them all)
+const S_STIMERS := 20  # NetRep.encode_struct_timers: structures whose construction, reload stamps or hp changed this tick
 const S_MINE := 18  # NetRep.encode_mine: the receiver's own nation numbers and attacks, every tick
 const S_TEAMS := 12  # var {names, config, me_team, teams: {id: team}} (ids in the receiver's space), once the teams are made
 const S_RESULT := 11  # var {placement, elo_before, elo_after, ranked}: this person's result, after the account service rated the match
@@ -78,6 +81,7 @@ var ended := false
 var max_humans := 8
 var slots: Array = []  # nation ids reserved for people (1 = PLAYER), in join order
 var _sv_sent := -1
+var _stimers := {}  # tile -> Vector4: the structure timers viewers were last sent (NetRep.encode_struct_timers)
 var _ntick := 0
 var log_fn: Callable = Callable()
 var join_gate: Callable = Callable()  # (peer, dict) -> void; when set, it decides (maybe later) and calls join()/reject()
@@ -540,6 +544,10 @@ func on_tick() -> void:
 			died_tick[pn] = g.ticks_done
 	var sv_changed: bool = g._sv != _sv_sent
 	_sv_sent = g._sv
+	var tpkt := PackedByteArray()
+	var tb := NetRepC.encode_struct_timers(g, _stimers)
+	if not tb.is_empty():
+		tpkt = _pack_raw(S_STIMERS, tb)
 	for peer in peers:
 		if peers[peer].has("disconnected_until"):
 			continue
@@ -561,6 +569,8 @@ func on_tick() -> void:
 		if sv_changed:
 			names.append("structs")
 		_send_lists_changed(peer, my, names)
+		if not tpkt.is_empty():
+			send.call(peer, tpkt)  # (after the lists: a structure built this tick is in the viewer's list first)
 		if _ntick % 5 == 0:
 			send.call(peer, _pack(S_STATE, _state_dict(my)))
 

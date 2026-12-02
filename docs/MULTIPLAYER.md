@@ -172,3 +172,16 @@ Account API contract (VM side): /home/opc/frontline-server/API.md and schema.sql
   a boat up to 10, so from the 4th the host refused it ("Too many transports at sea" note, budgeted).
 - Now as upstream SimNaval.launch_boat: a "human" nation that is not a bot player gets 10, the AI and bot players 3.
   Server only (host sim), no packet change. tests/test_net_boat_cap.gd. Solo was already 10.
+
+## Status 2026-12-02: structure bars online (luau-sim)
+- Owner: "frozem" (screenshot: a SAM and two silos, grey plates, bars stuck, one half orange, two empty). The structs
+  list only travels when main._sv changes (build, upgrade, capture, loss). Construction (bt), reload stamps (shots) and
+  hp change every tick on the host without a bump, and viewers never run the sim, so a new building stayed grey with its
+  bar where the build packet left it, never finished on the viewer's screen, and a launch never showed a reload (the
+  viewer also thought the silo was still loaded).
+- S_STIMERS (20): each tick, the structures whose (bt, hp, shot count, last shot) changed, as flat floats
+  [tile, bt, hp, n, stamps...] (NetRep.encode_struct_timers / apply_struct_timers; the host keeps one tile -> Vector4
+  table for all peers). The viewer writes them into struct_at[tile] and refreshes cd/cmax for SAM, silo, airfield and
+  railgun. About 100 bytes a tick per peer with 40 bots at ~400 structures; encode ~0.3 ms a tick there.
+- Backward compatible both ways (an old client ignores type 20, an old server sends none); server and client both need
+  the update for the fix. tests/test_net_struct_timers.gd (6 fails without the packet).

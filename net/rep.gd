@@ -351,6 +351,64 @@ static func apply_mine(main, packet: PackedByteArray, draw_sample := Callable())
 	return int(p[2]) if p.size() > 2 and (p[2] is int) else -1
 
 
+## Structure timers (owner report 2026-12-02, "frozem": silo and SAM bars froze online). The structs list only travels
+## when main._sv changes (a build, upgrade, capture or loss), but a structure's construction countdown (bt), its
+## reload stamps (shots) and its hp change every tick on the host without a bump, and viewers never run the sim: a new
+## building stayed grey with its bar stuck where the last list left it, and a silo's launches never showed a reload.
+## Each tick the host sends the structures whose (bt, hp, shot count, last shot) changed since the last tick, as one flat
+## float list [tile, bt, hp, n, n stamps, ...]; `sent` (kept by the caller, shared by all peers) maps tile -> Vector4.
+## Empty bytes: nothing changed. Tiles are map tiles, the same in every viewer's id space.
+static func encode_struct_timers(main, sent: Dictionary) -> PackedByteArray:
+	var out := PackedFloat64Array()
+	var now := {}
+	for st in main.structs:
+		var tile := int(st.tile)
+		var bt := float(st.get("bt", 0.0))
+		var hp := float(st.get("hp", -1))
+		var shots: Array = st.get("shots", [])
+		var n := shots.size()
+		var sig := Vector4(bt, hp, n, float(shots[n - 1]) if n > 0 else -1.0)
+		now[tile] = sig
+		var was = sent.get(tile)
+		if was != null and was == sig:
+			continue
+		if was == null and bt <= 0.0 and n == 0:
+			continue  # (a structure the lists already show at rest: nothing for the bar)
+		out.append(tile); out.append(bt); out.append(hp); out.append(n)
+		for t in shots: out.append(float(t))
+	sent.clear()
+	sent.merge(now)
+	if out.is_empty():
+		return PackedByteArray()
+	return out.to_byte_array().compress(FileAccess.COMPRESSION_DEFLATE)
+
+
+## A viewer: writes the timers into the structures it holds (by tile) and refreshes the reload fields (cd, cmax) the
+## HUD's "reloading (Ns)" texts read. Tiles it has no structure on are skipped (the next structs list brings them).
+static func apply_struct_timers(main, packet: PackedByteArray) -> void:
+	var v := packet.decompress_dynamic(16 * 1024 * 1024, FileAccess.COMPRESSION_DEFLATE).to_float64_array()
+	var q := 0
+	while q + 4 <= v.size():
+		var tile := int(v[q])
+		var bt: float = v[q + 1]
+		var hp: float = v[q + 2]
+		var n := int(v[q + 3])
+		q += 4
+		var shots: Array = []
+		for c in n:
+			shots.append(int(v[q + c]))
+		q += n
+		var st = main.struct_at.get(tile)
+		if not (st is Dictionary):
+			continue
+		st["bt"] = bt
+		if hp >= 0.0:
+			st["hp"] = int(hp)
+		st["shots"] = shots
+		if main.sim_ars != null and int(st.k) in SimRules.SLOT_KINDS and bt <= 0.0:
+			main.sim_ars._refresh_cd(st)
+
+
 ## Fallout (the host's sim sets it; viewers never run the sim): tiles + flag, so viewers draw and price it like the host.
 ## `fresh` (a delta, not the snapshot) also starts the glow.
 static func encode_fallout(main, tiles: PackedInt32Array) -> PackedByteArray:
