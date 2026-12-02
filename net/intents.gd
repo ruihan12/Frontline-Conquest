@@ -30,13 +30,14 @@ static func apply(g, me: int, intent: Dictionary) -> void:
 		"reinforce":
 			g.try_build(13, -1, me)
 		"retreat":
-			var a = intent.get("attack")
-			if a == null and intent.has("attack_id"):
-				for at in g.attacks:
-					if int(at.get("aid", -1)) == int(intent.attack_id):
-						a = at
-			if a != null:
-				g.retreat(a.get("raw", a))
+			# upstream Sim.retreat(id, aid): the order names the attack by its id and only its attacker may recall it.
+			# (Until 2026-12-02 the attacks panel sent the whole row as "attack", which a server refused for want of
+			# attack_id, so its Retreat button did nothing online; owner report "retreat button doesn't work".)
+			var aid := int(intent.get("attack_id", 0))
+			for at in g.attacks:
+				if int(at.get("aid", 0)) == aid and aid > 0 and int(at.a) == me:
+					g.retreat(at)
+					break
 		"ally_request":
 			g.propose_alliance(me, int(intent.get("target", 0)))
 		"ally_break":
