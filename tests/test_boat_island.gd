@@ -2,7 +2,7 @@
 # "Boats can now go to countries you border by land but only want the island"). A nation we border by land also
 # holds a small island: hovering the island offers a boat invasion (it went to a land attack along the frontier
 # before), the radial menu still offers the land attack, and hovering the nation's land next to ours stays a land
-# attack.
+# attack. An island where they hold more than 3000 tiles gets the boat too (2026-12-02: it went to a land attack).
 #   godot --headless --path . -s res://tests/test_boat_island.gd
 extends SceneTree
 
@@ -118,7 +118,57 @@ func _initialize() -> void:
 		var boats0: int = int(m.sim_naval.boats_of(me))
 		var sent: bool = m.launch_boat(me, int(it.tile), 0.2)
 		_check(sent and int(m.sim_naval.boats_of(me)) == boats0 + 1, "the sim launches the boat at a country we border (sent=%s, %d to %d at sea)" % [sent, boats0, int(m.sim_naval.boats_of(me))])
+	# owner 2026-12-02 ("sometimes ... works sometime it doesn't"): an island where they hold more than 3000 tiles
+	# (region_touches_me's cap) got the land attack. Hand them a big landmass far from us and hover its coast.
+	var big: Array[int] = []
+	var seen2 := {}
+	for t in range(0, N, 13):
+		if om[t] < 0 or om[t] == me or om[t] == nb or seen2.has(t) or absi(t % W - px) < 150: continue
+		var comp2: Array[int] = [t]
+		var inc2 := {t: true}
+		seen2[t] = true
+		var ci2 := 0
+		var mine2 := false
+		while ci2 < comp2.size() and comp2.size() <= 40000:
+			var u2: int = comp2[ci2]; ci2 += 1
+			var ux2 := u2 % W
+			for d in [1, -1, W, -W]:
+				if (d == 1 and ux2 == W - 1) or (d == -1 and ux2 == 0): continue
+				var j2: int = u2 + d
+				if j2 < 0 or j2 >= N or inc2.has(j2) or om[j2] < 0: continue
+				inc2[j2] = true
+				seen2[j2] = true
+				if om[j2] == me or om[j2] == nb: mine2 = true
+				comp2.append(j2)
+		if not mine2 and ci2 == comp2.size() and comp2.size() >= 3500 and comp2.size() <= 40000:
+			var cst := -1
+			for u3 in comp2:
+				if c.ctx.state.map.is_coastal(u3) and bd.can_reach_by_sea(u3):
+					cst = u3; break
+			if cst >= 0:
+				big = comp2; break
+	_check(not big.is_empty(), "found a landmass of 3500+ tiles our coast can reach by sea (%d tiles)" % big.size())
+	if not big.is_empty():
+		for t in big: m._set_owner(t, nb)
+		c.ctx.state._bord_tick = 1 << 30
+		bd._rt_key = ""
+		om = m.owner_map
+		var pk2: int = big[0]
+		for t in big:
+			if c.ctx.state.map.is_coastal(t) and bd.can_reach_by_sea(t):
+				pk2 = t; break
+		_check(bd.borders_owner(nb), "we still border the neighbour by land")
+		_check(bd.region_touches_me(pk2) == -1, "the 3000-tile region check gives up on it (%d)" % bd.region_touches_me(pk2))
+		_check(bd.nation_region_touches_me(pk2) == 0, "the island check without that cap: doesn't touch us")
+		rules.invalidate()
+		var a2: Dictionary = rules.primary(pk2)
+		_check(str(a2.type) == "boat" and a2.ok, "hovering the big island: boat invasion (type=%s ok=%s reason='%s')" % [a2.type, a2.ok, a2.reason])
+		var far := big[big.size() / 2]
+		rules.invalidate()
+		var a3: Dictionary = rules.primary(far)
+		_check(str(a3.type) == "boat" or rules.boat_landing(far) < 0, "and inland on it too, where a boat can land (type=%s)" % a3.type)
 	if not strip.is_empty():
+		_check(bd.nation_region_touches_me(strip[0]) == 1, "the neighbour's land next to ours touches us")
 		rules.invalidate()
 		var b: Dictionary = rules.primary(strip[0])
 		_check(str(b.type) == "attack" and b.ok, "hovering the neighbour's land next to ours stays a land attack (type=%s)" % b.type)

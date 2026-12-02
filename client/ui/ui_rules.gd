@@ -806,8 +806,10 @@ func _primary(tile: int) -> Dictionary:
 		# CUSTOM (owner 2026-11-29, port of upstream's newer Roblox fix, after c422466: "Boats can now go to
 		# countries you border by land but only want the island"): a tile on a piece of their land that doesn't
 		# touch ours (an island; region fully explored) gets a boat when one can land there. The land attack
-		# along the shared frontier stays in the radial menu.
-		if land and boat_landing(tile) >= 0 and ctx.borders.region_touches_me(tile) == 0:
+		# along the shared frontier stays in the radial menu. The island test has no 3000-tile cap (owner
+		# 2026-12-02: it "works sometime it doesn't"; a bigger island got the land attack): RWBorders
+		# nation_region_touches_me.
+		if land and boat_landing(tile) >= 0 and ctx.borders.nation_region_touches_me(tile) == 0:
 			land = false
 			out["land_too"] = true
 	if land:
