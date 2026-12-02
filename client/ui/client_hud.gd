@@ -136,7 +136,8 @@ func setup(main, layer: Node, at_index: int = -1) -> void:
 	title.open_account.connect(func() -> void: account.open())
 	title.open_multiplayer.connect(func() -> void: lobby.open())
 
-	if ctx.touch_device or _has_touch_points():  # iPadOS asks for the desktop site and may report a fine pointer (trackpad)
+	# Off by default (owner 2026-12-02: "why is the bottom left debug list still there"); ?mem=1 or --mem brings it back.
+	if "--mem" in OS.get_cmdline_user_args() or (OS.has_feature("web") and bool(JavaScriptBridge.eval("String(window.location.search||'').indexOf('mem=1')>=0", true))):
 		root.add_child(MemOverlay.new(main))  # phones/tablets: memory readout (iOS tab kills), see client/ui/mem_overlay.gd
 	top = TopStatus.new(ctx)
 	root.add_child(top)

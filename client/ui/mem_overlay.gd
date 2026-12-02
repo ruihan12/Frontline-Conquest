@@ -1,7 +1,7 @@
 # Memory readout for phones and tablets (owner request 2026-11-26: iOS/iPadOS keeps killing the tab on memory).
 # One small line at the bottom left, once a second: engine memory in use / peak, texture + video memory, object and
 # node counts, sim tick. On the web it also stores the latest line in localStorage ("rf_memlog"), so after a crash and
-# reload the title screen shows the last values the tab reached ("last run: ..."). Touch devices only; ?nomem=1 hides it.
+# reload the title screen shows the last values the tab reached ("last run: ..."). Off by default since 2026-12-02: ?mem=1 (web) or --mem shows it.
 extends Label
 class_name MemOverlay
 
