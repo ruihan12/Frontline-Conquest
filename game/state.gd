@@ -759,6 +759,8 @@ var beams := []    # {a,b,t}: a railgun's flash from the gun to its target, 0.6 
 ## An online viewer's copy of the warships' and defense posts' shells in flight (net/rep.gd "wshells": its own
 ## sim_ws never fires; client/map/unit_layer.gd draws these instead). Empty where the sim runs.
 var wshells := []
+## An online viewer's copy of the SAM missiles in flight (net/rep.gd "samshots"; its own sim_ars never fires).
+var samshots := []
 var stars_lbl: Label
 var arsenal_dlg: Control
 var arsenal_cards := []

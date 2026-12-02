@@ -1,7 +1,7 @@
 extends RefCounted
 ## Renderer-only samples stored on the receiver's copies of entity records.
 
-const FIELDS := {"boats": "d", "traders": "d", "warships": "pos", "missiles": "t", "planes": "t", "munitions": "t", "wshells": "t"}
+const FIELDS := {"boats": "d", "traders": "d", "warships": "pos", "missiles": "t", "planes": "t", "munitions": "t", "wshells": "t", "samshots": "t"}
 var _received := {}
 
 

@@ -157,6 +157,10 @@ const LISTS := {
 	# warship and defense post shells in flight (main.sim_ws.shells, made plain by _wshell_records: the sim's hold
 	# the shooter and target dicts); a viewer keeps them in main.wshells and finds the target by kind and uid
 	"wshells": {"own": ["o"]},
+	# SAM missiles in flight (upstream Ev.SAM_LAUNCH goes to every client): plain records {o, from, to, t0, t1, hit}
+	# made by _samshot_records from the host's sim_ars.sam_shots; a viewer keeps them in main.samshots, draws each
+	# from the SAM to the intercept point and plays the burst where "hit" first shows (upstream BOOM radius 0)
+	"samshots": {"own": ["o"]},
 }
 
 
@@ -169,7 +173,26 @@ static func list_of(main, name: String) -> Array:
 			if main.net_remote or main.sim_ws == null:
 				return main.wshells
 			return _wshell_records(main)
+		"samshots":
+			if main.net_remote or main.sim_ars == null:
+				return main.samshots
+			return _samshot_records(main)
 	return main.get(name)
+
+
+## The host's SAM shots as plain records: {o (the SAM's owner), from (the SAM, map tiles), to (where the missile
+## is met: its arc at the planned tick, as the unit layer draws it), t0, t1 (fire and intercept ticks), hit (the
+## missile went down to this shot)}. "to" is worked out once per shot.
+static func _samshot_records(main) -> Array:
+	var out := []
+	for s in main.sim_ars.sam_shots:
+		var ms = s.get("ms")
+		if not s.has("_to"):
+			s["_to"] = s.from if ms == null else main._missile_world_pos(ms, clampf(int(s.k) * SimArsenal.DT_TICK
+				/ maxf(0.001, float(ms.dur)), 0.0, 1.0)) / main.TS
+		var hit: bool = ms != null and bool(ms.get("shot_down", false)) and int(ms.get("sam_hit", -1)) == int(s.t1)
+		out.append({"o": int(s.o), "from": s.from, "to": s._to, "t0": int(s.t0), "t1": int(s.t1), "hit": hit})
+	return out
 
 
 ## The host's shells as plain records: {o, from, t0, t1, tk (0 a transport, 1 a warship), tid (its uid), tp (where it
@@ -241,7 +264,7 @@ static func encode_lists(main, my := 1, names := [], sent := {}, mine := -1) -> 
 			for k in own:
 				if d.has(k):
 					d[k] = swap_id(int(d[k]), my)
-			if name == "munitions" or name == "wshells":
+			if name == "munitions" or name == "wshells" or name == "samshots":
 				d["t"] = float(int(main.sim_atk.tick) - int(d.get("t0", 0)))
 			arr.append(d)
 		out[name] = arr
@@ -263,6 +286,8 @@ static func apply_lists(main, packet: PackedByteArray, draw_sample := Callable()
 			incoming = _merge_routes(dst, incoming)
 		if name == "munitions":
 			_new_slug_beams(main, dst, incoming)
+		elif name == "samshots":
+			_new_sam_bursts(main, dst, incoming)
 		if draw_sample.is_valid():
 			draw_sample.call(name, dst, incoming)
 		dst.clear()
@@ -287,6 +312,29 @@ static func _new_slug_beams(main, old: Array, incoming: Array) -> void:
 		if seen.has(_mun_key(m)) or float(m.get("t", 0.0)) > 6.0:
 			continue
 		main.beams.append({"a": m.from, "b": m.to, "t": 0.0})
+
+
+## A viewer's intercept burst (the host's sim/arsenal.gd sam_resolve / _sam_hit_fx: a pop ring and the "sam" burst,
+## upstream's BOOM radius 0 that every client draws): once per shot, the first packet where its "hit" shows.
+static var sam_bursts := 0  # (tests: how many bursts viewers have played)
+
+
+static func _new_sam_bursts(main, old: Array, incoming: Array) -> void:
+	var seen := {}
+	for s in old:
+		if s is Dictionary and bool(s.get("hit", false)): seen[_sam_key(s)] = true
+	for s in incoming:
+		if not (s is Dictionary) or not bool(s.get("hit", false)) or seen.has(_sam_key(s)):
+			continue
+		sam_bursts += 1
+		var ip: Vector2 = s.get("to", Vector2.ZERO)
+		if main.fx_layer != null:
+			main.fx_layer.pop(int(floor(ip.y)) * main.W + int(floor(ip.x)), Color(1, 0.85, 0.5))
+			main.fx_layer.burst("sam", ip.x, ip.y)
+
+
+static func _sam_key(s: Dictionary) -> Array:
+	return [s.get("o"), s.get("from"), s.get("t0"), s.get("t1")]
 
 
 static func _mun_key(m: Dictionary) -> Array:

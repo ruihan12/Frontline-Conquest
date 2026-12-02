@@ -60,6 +60,7 @@ var _trail_frame := 0
 ## The last frame's slug trails and warship / defense post shell sprites drawn (tests/test_strike_viewer.gd)
 var slugs_drawn := 0
 var shells_drawn := 0
+var sams_drawn := 0  # SAM missiles drawn last frame (tests)
 
 
 func _init(main) -> void:
@@ -471,6 +472,14 @@ func _draw_munitions(ci: CanvasItem, px: float, vp: Vector2) -> void:
 					var rc := Color(1, 0.16, 0.12) if mine else col
 					ci.draw_circle(tgt, rad, Color(rc.r, rc.g, rc.b, 0.15))
 					ci.draw_arc(tgt, rad, 0.0, TAU, 64, Color(rc.r, rc.g, rc.b, 1.0 - pulse), 2.0, true)
+	sams_drawn = 0
+	if remote:
+		for sm in g.samshots:
+			var fr: float = clampf(float(ViewerMotion.sample(sm, "t")) / maxf(1.0, float(sm.t1) - float(sm.t0)), 0.0, 1.0)
+			var qs: Vector2 = g._screen_of((sm.from as Vector2).lerp(sm.to, fr) * g.TS)
+			if _on_screen(qs, px, vp):
+				sprite(ci, COL_SAM, _owner_col(int(sm.o)), qs, px)
+				sams_drawn += 1
 	for sm in g.sim_ars.sam_shots:
 		var ms = sm.ms
 		var f2: float = clampf((tf - float(sm.t0)) / maxf(1.0, float(sm.t1 - sm.t0)), 0.0, 1.0)
@@ -479,6 +488,7 @@ func _draw_munitions(ci: CanvasItem, px: float, vp: Vector2) -> void:
 		var q1: Vector2 = g._screen_of(fw.lerp(to_w, f2))
 		if _on_screen(q1, px, vp):
 			sprite(ci, COL_SAM, _owner_col(int(sm.o)), q1, px)
+			sams_drawn += 1
 	# warship (and defense post) shells in flight: from the shooter to where the target is now
 	if remote:
 		_draw_viewer_shells(ci, px, vp)

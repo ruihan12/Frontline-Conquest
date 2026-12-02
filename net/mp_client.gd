@@ -319,10 +319,9 @@ func _play_event(event: Dictionary) -> void:
 			g.sfx("hydrogen_hit" if kind in [8, 11] and nk != SimRules.N_WARHEAD else "atom_hit",
 				0.0 if my_hit else -8.0, 0.04, 1 if my_hit else actor, world)
 		"sam":
-			var point: Vector2 = event.get("point", Vector2.ZERO)
-			if g.fx_layer != null:
-				g.fx_layer.burst("sam", point.x, point.y)
-			g.sfx("sam_hit")  # (the host sends the intercept note itself: sim/arsenal.gd notify_to)
+			# the SAM's and the missile's owners only: the sound (the burst comes with the "samshots" list, for
+			# every viewer: net/rep.gd _new_sam_bursts; the host sends the intercept note itself)
+			g.sfx("sam_hit")
 		"sfx":
 			# a sound of mine from the host's sim (net/mp_host.gd emit_sound)
 			var key := str(event.get("key", ""))
