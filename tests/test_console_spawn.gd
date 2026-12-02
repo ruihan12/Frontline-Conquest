@@ -101,7 +101,7 @@ func _init() -> void:
 	hint = hint.substr(0, hint.find("."))
 	for word in hint.split(",", false):
 		var w: String = str(word).strip_edges()
-		var ship := shop.find('"%s"' % w) >= 0 and (w == "warship" or w == "boat")
+		var ship := shop.find('"%s"' % w) >= 0 and (w == "warship" or w == "boat" or w == "trade")
 		_ok(ship or SpawnSnap.kind_index(bd, w) >= 0, "listed kind '%s' resolves" % w)
 	_ok(shop.find("SpawnSnap.kind_index(build_data, q)") >= 0, "shop._console_spawn matches kinds via SpawnSnap.kind_index")
 

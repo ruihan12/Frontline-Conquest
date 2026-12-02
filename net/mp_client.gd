@@ -172,6 +172,9 @@ func on_message(pkt: PackedByteArray) -> void:
 			g.net_client = self
 			g.net_hello = d
 			g.net_lobby = {}
+			g.god_mode = false  # (the owner console's toggles are the server's, per match: net/mp_host.gd _admin_console)
+			g.inf_gold = false
+			g.no_cd = false
 			g.map_tab = int(d.map_tab)
 			g.map_i = int(d.map_i)
 			g.diff_i = int(d.get("diff", 1))
@@ -324,6 +327,22 @@ func _play_event(event: Dictionary) -> void:
 			var nt := str(event.get("text", ""))
 			if not nt.is_empty() and str(event.get("kind", "info")) in ["info", "good", "bad"]:
 				g.notify(nt, str(event.get("kind", "info")))
+		"console":
+			# the server's answer to the owner console (net/mp_host.gd _admin_console); its toggles mirror here so the
+			# HUD and build checks match what the server lets this nation do
+			var ct := str(event.get("text", ""))
+			var fl = event.get("flags", {})
+			if fl is Dictionary:
+				g.god_mode = bool(fl.get("god", false))
+				g.inf_gold = bool(fl.get("inf_gold", false))
+				g.no_cd = bool(fl.get("no_cd", false))
+				g.mirv_enabled = bool(fl.get("mirv", true))
+			if g.console_log != null and g.console_panel != null and g.console_panel.visible:
+				g._clog(ct)
+				g._refresh_arsenal()
+				g._update_hud()
+			elif not ct.is_empty():
+				g.notify(ct, "info")
 		"alliance_request":
 			# The replicated request list still delivers the alliance card and its sound.
 			g.notify("%s sent you an alliance request" % g._nname(actor), "info")

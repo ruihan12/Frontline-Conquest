@@ -370,3 +370,18 @@ def test_admin_token(service, clock):
     private.public_key().verify(base64.b64decode(got["sig"]), got["payload"].encode(), padding.PKCS1v15(), hashes.SHA256())
     assert got["payload"].startswith("console|owner_1|")
     error(403, "forbidden", call, service, "GET", "/admin/token", token=other)
+
+
+def test_wallet_admin_op(service):
+    # the owner console's stars / unlock / lock write the wallet, only for an ADMIN_USERS account
+    service.admin_users = {"owner_1"}
+    owner = signup(service, "Owner_1")["token"]
+    other = signup(service, "Player_2")["token"]
+    r = op(service, owner, 1, op="admin", stars=123456, unlocked=["rail", "art", "bogus"])
+    assert r["result"]["ok"] and r["stars"] == 123456 and r["unlocked"] == ["mega", "reinf", "rail", "art"]
+    r = op(service, owner, 2, op="admin", stars=0, unlocked=[])
+    assert (r["stars"], r["unlocked"]) == (0, ["mega", "reinf"])
+    r = op(service, owner, 3, op="admin", stars=7)
+    assert (r["stars"], r["unlocked"]) == (7, ["mega", "reinf"])
+    error(403, "forbidden", call, service, "POST", "/wallet", {"op_id": "op-00000004", "op": "admin", "stars": 9}, token=other)
+    assert call(service, "GET", "/wallet", token=other)["stars"] == 0

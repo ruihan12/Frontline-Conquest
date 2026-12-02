@@ -79,7 +79,8 @@ class Wallets:
         return w
 
     def apply(self, db, aid, op):
-        """One client operation: {"op": "solo", "stars": n} | {"op": "buy", "id": x} | {"op": "crates", "count": n}.
+        """One client operation: {"op": "solo", "stars": n} | {"op": "buy", "id": x} | {"op": "crates", "count": n}
+        | {"op": "admin", "stars": n, "unlocked": [...]} (the owner console; the service checks ADMIN_USERS first).
         Returns (wallet, result) where result says what happened; refused ops change nothing."""
         w = self.get(db, aid, lock=True)
         kind = op.get("op")
@@ -101,6 +102,12 @@ class Wallets:
             if type(count) is int and 1 <= count <= PACK_SIZE and w["stars"] >= crates_cost(count):
                 w["stars"] -= crates_cost(count)
                 result.update(ok=True, count=count, cost=crates_cost(count))
+        elif kind == "admin":
+            if "stars" in op:
+                w["stars"] = clean_stars(op.get("stars"))
+            if isinstance(op.get("unlocked"), list):
+                w["unlocked"] = clean_unlocked(op.get("unlocked"))
+            result.update(ok=True, stars=w["stars"])
         if result["ok"]:
             self.save(db, aid, w)
         return w, result

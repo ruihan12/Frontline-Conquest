@@ -190,8 +190,9 @@ func launch_nuke(o: int, k: int, tile: int) -> bool:
 		return false
 	nations[o].gold -= cost
 	var icbm: bool = icbm_on(o)
-	_use_slot(silo, 0.0 if (o == PLAYER and (god_mode or no_cd)) else 1.0)
-	if icbm and not (god_mode or no_cd):
+	var free_cd := con_on(o, "god") or con_on(o, "no_cd")
+	_use_slot(silo, 0.0 if free_cd else 1.0)
+	if icbm and not free_cd:
 		# ICBM: the silo is ready ICBM_CD_X as soon (the shot just fired is stamped earlier by the difference)
 		var shots: Array = silo.get("shots", [])
 		if not shots.is_empty():

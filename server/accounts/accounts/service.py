@@ -427,11 +427,15 @@ class Service:
         op_id = body.get("op_id")
         if not isinstance(op_id, str) or not 8 <= len(op_id) <= OP_ID_MAX or not re.fullmatch(r"[A-Za-z0-9_-]+", op_id):
             raise bad_request("Each wallet operation needs an op_id.")
-        if body.get("op") not in ("solo", "buy", "crates"):
+        if body.get("op") not in ("solo", "buy", "crates", "admin"):
             raise bad_request()
         self.limits.take(("wallet", token[:16]), 120)
         with self.store.transaction() as db:
-            aid = self._account(db, token)["account_id"]
+            account = self._account(db, token)
+            aid = account["account_id"]
+            if body.get("op") == "admin" and account["username"].lower() not in self.admin_users:
+                # the owner console's stars / unlock / lock: only for the ADMIN_USERS accounts
+                raise ApiError(403, "forbidden", "Not available.")
             self._lock_account(db, aid)
             seen = db.one("SELECT result FROM wallet_ops WHERE account_id=%s AND op_id=%s", aid, op_id)
             if seen:  # a retry of an operation that already went through: same answer, nothing applied twice
