@@ -54,6 +54,7 @@ const PRED_TIMEOUT_MS := 1500
 var _pend: Array = []   # [{cost, at_ms, aid (provisional row aid)}]
 var _known_aids := {}   # own attack ids already seen from the server
 var _pred_aid := 0
+var _snap_done := false  # false from a snapshot until its first delta: the fallout that comes with it starts cool
 
 
 func _predict_attack(intent: Dictionary) -> void:
@@ -181,8 +182,12 @@ func on_message(pkt: PackedByteArray) -> void:
 				for h2 in q2: on_message(h2)
 		HostC.S_SNAPSHOT:
 			NetRepC.apply_tiles(g, body)
+			_snap_done = false
 		HostC.S_DELTA:
 			NetRepC.apply_tiles(g, body)
+			_snap_done = true
+		HostC.S_FALLOUT:
+			NetRepC.apply_fallout(g, body, started and _snap_done)
 		HostC.S_NATIONS:
 			NetRepC.apply_nations(g, body)
 			_reconcile()

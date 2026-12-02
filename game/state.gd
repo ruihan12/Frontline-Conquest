@@ -66,6 +66,7 @@ var luau_fdirty := PackedInt32Array()
 var sim_epoch := 0
 var net_rec := false  # multiplayer host: record owner changes in net_dirty (net/rep.gd)
 var net_dirty := PackedInt32Array()
+var net_fdirty := PackedInt32Array()  # multiplayer host: tiles whose fallout flag changed since the last tick (net/rep.gd encode_fallout)
 var net_host = null  # MPHost while this process runs a multiplayer match (server or player host)
 var net_client = null  # MPClient while this process is a remote viewer of someone else's match
 func _viewer_event(data: Dictionary, recipients := []) -> void:

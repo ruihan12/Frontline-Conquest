@@ -119,6 +119,7 @@ func apply(g, out: Dictionary) -> void:
 			else:
 				var t: int = -2 - i
 				g.fallout[t] = v
+				if g.net_rec: g.net_fdirty.append(t)
 				if v == 1: g.fallout_list[t] = true
 				else: g.fallout_list.erase(t)
 				if g.gpu_map != null and not g.gpu_map.blocks.is_empty(): g.gpu_map.mark(t)

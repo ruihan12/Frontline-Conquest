@@ -70,6 +70,18 @@ func _init() -> void:
 		if int(at.aid) < 0: prov += 1
 	_ok(prov == 1, "prediction: a provisional attack row shows at once")
 	hs.step(80)
+	# fallout: the host's sim sets it, the viewer must see the same tiles (and a late joiner's snapshot carries them)
+	var ft := -1
+	for t in hs.m.owner_map.size():
+		if hs.m.owner_map[t] == 0 and hs.m.fallout[t] == 0:
+			ft = t
+			break
+	hs.m.fallout[ft] = 1; hs.m.fallout_list[ft] = true; hs.m.net_fdirty.append(ft)
+	hs.step(5)
+	_ok(ha.m.fallout[ft] == 1 and ha.m.fallout_list.has(ft), "fallout set on the host shows on the viewer")
+	hs.m.fallout[ft] = 0; hs.m.fallout_list.erase(ft); hs.m.net_fdirty.append(ft)
+	hs.step(5)
+	_ok(ha.m.fallout[ft] == 0 and not ha.m.fallout_list.has(ft), "fallout cleared on the host clears on the viewer")
 	prov = 0
 	for at in ha.m.attacks:
 		if int(at.aid) < 0: prov += 1

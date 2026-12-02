@@ -278,3 +278,55 @@ static func apply_mine(main, packet: PackedByteArray, draw_sample := Callable())
 	var p: Array = bytes_to_var(packet)
 	apply_nations(main, p[0])
 	apply_lists(main, p[1], draw_sample, true)
+
+
+## Fallout (the host's sim sets it; viewers never run the sim): tiles + flag, so viewers draw and price it like the host.
+## `fresh` (a delta, not the snapshot) also starts the glow.
+static func encode_fallout(main, tiles: PackedInt32Array) -> PackedByteArray:
+	var seen := {}
+	var uniq := PackedInt32Array()
+	for t in tiles:
+		if not seen.has(t):
+			seen[t] = true
+			uniq.append(t)
+	uniq.sort()
+	var raw := PackedByteArray()
+	_put_varint(raw, uniq.size())
+	var prev := 0
+	for t in uniq:
+		_put_varint(raw, t - prev)
+		prev = t
+		_put_varint(raw, 1 if main.fallout[t] == 1 else 0)
+	return raw.compress(FileAccess.COMPRESSION_DEFLATE)
+
+
+static func snapshot_fallout(main) -> PackedByteArray:
+	var all := PackedInt32Array()
+	for t in main.fallout_list:
+		if main.fallout[t] == 1:
+			all.append(int(t))
+	return encode_fallout(main, all)
+
+
+static func apply_fallout(main, packet: PackedByteArray, fresh := true) -> void:
+	if packet.is_empty():
+		return
+	var raw := packet.decompress_dynamic(64 * 1024 * 1024, FileAccess.COMPRESSION_DEFLATE)
+	var pos := [0]
+	var n := _get_varint(raw, pos)
+	var t := 0
+	for _k in n:
+		t += _get_varint(raw, pos)
+		var v := _get_varint(raw, pos)
+		if t < 0 or t >= main.fallout.size():
+			continue
+		main.fallout[t] = v
+		if v == 1:
+			main.fallout_list[t] = true
+			if fresh:
+				main.fallout_t[t] = 60.0
+				main.fallout_hot[t] = true
+				if main.fallout_glow != null: main.fallout_glow.on_fallout(t)
+		else:
+			main.fallout_list.erase(t)
+		main._repaint(t)

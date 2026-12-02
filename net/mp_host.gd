@@ -27,6 +27,7 @@ const S_LISTS := 5
 const S_STATE := 6
 const S_EVENT := 7
 const S_END := 8
+const S_FALLOUT := 19  # NetRep.encode_fallout: tiles whose fallout flag changed (the snapshot sends them all)
 const S_MINE := 18  # NetRep.encode_mine: the receiver's own nation numbers and attacks, every tick
 const S_TEAMS := 12  # var {names, config, me_team, teams: {id: team}} (ids in the receiver's space), once the teams are made
 const S_RESULT := 11  # var {placement, elo_before, elo_after, ranked}: this person's result, after the account service rated the match
@@ -446,6 +447,8 @@ func _send_hello(peer: int) -> void:
 func _send_full(peer: int) -> void:
 	var my: int = peers[peer].nid
 	send.call(peer, _pack_raw(S_SNAPSHOT, NetRepC.encode_snapshot(g, my)))
+	if not g.fallout_list.is_empty():
+		send.call(peer, _pack_raw(S_FALLOUT, NetRepC.snapshot_fallout(g)))  # (a fresh viewer's glow starts at the next delta)
 	send.call(peer, _pack_raw(S_NATIONS, NetRepC.encode_nations(g, my)))
 	peers[peer]["lists_empty"] = {}  # the full lists below are the viewer's new baseline (_send_lists_changed)
 	peers[peer]["sent"] = {}  # every ship route travels again with this full picture (net/rep.gd encode_lists)
@@ -494,8 +497,13 @@ func on_tick() -> void:
 	_ntick += 1
 	var tiles: PackedInt32Array = g.net_dirty
 	g.net_dirty = PackedInt32Array()
+	var ftiles: PackedInt32Array = g.net_fdirty
+	g.net_fdirty = PackedInt32Array()
 	if peers.is_empty():
 		return
+	var fpkt := PackedByteArray()
+	if ftiles.size() > 0:
+		fpkt = _pack_raw(S_FALLOUT, NetRepC.encode_fallout(g, ftiles))
 	for p in peers.values():
 		var pn: int = p.nid
 		peak_land[pn] = maxi(int(peak_land.get(pn, 0)), int(g.nations[pn].land))
@@ -510,6 +518,8 @@ func on_tick() -> void:
 			skipped_closed += 1  # the socket is closing: transport_lost follows, a resume starts from a fresh snapshot
 			continue
 		var my: int = peers[peer].nid
+		if not fpkt.is_empty():
+			send.call(peer, fpkt)
 		if tiles.size() > 0:
 			send.call(peer, _pack_raw(S_DELTA, NetRepC.encode_tiles(g, tiles, my)))
 		if g.state != "pick":
