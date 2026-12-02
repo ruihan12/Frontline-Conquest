@@ -58,7 +58,7 @@ func ready_missiles(st) -> int:
 	var t := now()
 	while not shots.is_empty() and int(shots[0]) + cd <= t: shots.pop_front()
 	st["shots"] = shots
-	var lvl := int(st.get("level", 1)) if st.k in [4, 5] else 1
+	var lvl := int(st.get("level", 1)) if st.k in SimRules.SLOT_KINDS else 1  # CUSTOM: + airfield, railgun
 	return lvl - shots.size()
 
 func fire_shot(st) -> void:
@@ -98,7 +98,7 @@ func damage_struct(st, dmg: int, by: int) -> void:
 	st.level = int(st.level) - 1
 	st.hp = full
 	g._sv += 1
-	if st.k in [4, 5]:
+	if st.k in SimRules.SLOT_KINDS:
 		var shots: Array = st.get("shots", [])
 		while shots.size() > int(st.level): shots.pop_back()
 	g.notify_to(st.o, "%s knocked your %s down to level %d" % [g._nname_to(by, st.o), title, st.level], "bad")
@@ -146,7 +146,7 @@ func _activate(st) -> void:
 func _battery_gap(st) -> int:
 	var gap: int = g.rng.randi_range(SimRules.ARTILLERY_GAP_MIN, SimRules.ARTILLERY_GAP_MAX)
 	if g.rapid_reload(st.o): gap = maxi(1, ceili(gap * SimRules.RAPID_RELOAD_MULT))
-	return gap
+	return SimRules.artillery_gap(gap, int(st.get("level", 1)))  # CUSTOM: each level fires that much faster
 
 func battery_target(st) -> int:
 	var W: int = g.W
