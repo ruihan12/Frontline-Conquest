@@ -146,7 +146,44 @@ const LISTS := {
 	"missiles": {"own": ["o", "tgt_o"]},
 	"planes": {"own": ["o"]},
 	"attacks": {"own": ["a", "t"], "keep": ["a", "t", "troops", "aid", "started", "sent", "last", "retreat_at", "tgt"]},  # light: no front/history
+	# the Arsenal's shells, air strikes and slugs in flight (main.munitions = sim_ars.munitions); "t" is added on the way
+	# out: the ticks it has flown, so the viewer moves it smoothly between packets (ViewerMotion) without the host's tick
+	"munitions": {"own": ["o", "victim"], "keep": ["uid", "nk", "o", "from", "to", "tile", "t0", "t1", "victim"]},
+	# warship and defense post shells in flight (main.sim_ws.shells, made plain by _wshell_records: the sim's hold
+	# the shooter and target dicts); a viewer keeps them in main.wshells and finds the target by kind and uid
+	"wshells": {"own": ["o"]},
 }
+
+
+## The sim-side list a LISTS entry is read from (the host) and written to (a viewer).
+static func list_of(main, name: String) -> Array:
+	match name:
+		"munitions":
+			return main.sim_ars.munitions if main.sim_ars != null else []
+		"wshells":
+			if main.net_remote or main.sim_ws == null:
+				return main.wshells
+			return _wshell_records(main)
+	return main.get(name)
+
+
+## The host's shells as plain records: {o, from, t0, t1, tk (0 a transport, 1 a warship), tid (its uid), tp (where it
+## is now, map tiles)}. Shells at a trade ship or a target without a uid are left out (none are fired at them).
+static func _wshell_records(main) -> Array:
+	var out := []
+	for sh in main.sim_ws.shells:
+		if not (sh is Dictionary and sh.has("from") and sh.has("target")):
+			continue
+		var tg = sh.target
+		if not (tg is Dictionary) or not (tg.get("ref") is Dictionary):
+			continue
+		var tk := 0 if tg.kind == "boat" else (1 if tg.kind == "ws" else -1)
+		if tk < 0 or not tg.ref.has("uid"):
+			continue
+		var t1 := int(sh.t1)
+		out.append({"o": int(sh.o), "from": sh.from, "t0": int(sh.get("t0", t1 - 3)), "t1": t1, "tk": tk,
+			"tid": int(tg.ref.uid), "tp": main.sim_ws.unit_pos(tg)})
+	return out
 
 
 ## Ships on a fixed route (transports, trade ships): the route (pts, cum) travels once per ship and receiver; after
@@ -170,7 +207,7 @@ static func encode_lists(main, my := 1, names := [], sent := {}, mine := -1) -> 
 		var routed: bool = ROUTED.has(name)
 		var had: Dictionary = sent.get(name, {}) if routed else {}
 		var now_has := {}
-		for e in main.get(name):
+		for e in list_of(main, name):
 			if mine >= 0 and name == "attacks" and int(e.a) != mine and int(e.t) != mine:
 				continue  # per-tick own packet: only the attacks this player is in
 			var d: Dictionary
@@ -199,6 +236,8 @@ static func encode_lists(main, my := 1, names := [], sent := {}, mine := -1) -> 
 			for k in own:
 				if d.has(k):
 					d[k] = swap_id(int(d[k]), my)
+			if name == "munitions" or name == "wshells":
+				d["t"] = float(int(main.sim_atk.tick) - int(d.get("t0", 0)))
 			arr.append(d)
 		out[name] = arr
 		if routed:
@@ -210,13 +249,15 @@ static func apply_lists(main, packet: PackedByteArray, draw_sample := Callable()
 	var raw := packet.decompress_dynamic(64 * 1024 * 1024, FileAccess.COMPRESSION_DEFLATE)
 	var got: Dictionary = bytes_to_var(raw)
 	for name in got:
-		var dst: Array = main.get(name)
+		var dst: Array = list_of(main, name)
 		if name == "attacks":
 			_apply_attacks(main, got[name], partial)
 			continue
 		var incoming: Array = got[name]
 		if ROUTED.has(name):
 			incoming = _merge_routes(dst, incoming)
+		if name == "munitions":
+			_new_slug_beams(main, dst, incoming)
 		if draw_sample.is_valid():
 			draw_sample.call(name, dst, incoming)
 		dst.clear()
@@ -226,6 +267,25 @@ static func apply_lists(main, packet: PackedByteArray, draw_sample := Callable()
 		for st in main.structs:
 			main.struct_at[int(st.tile)] = st
 		main._sv += 1
+
+
+## A viewer's railgun flash (main.beams, game/strikes.gd draws and ages it): the host adds one where it fires a slug
+## (sim/arsenal.gd launch_strike), which never runs here, so each slug that is new in this packet and fresh (fired
+## within the last 6 ticks, not one already in flight when a snapshot came) gets its flash from the gun to the target.
+static func _new_slug_beams(main, old: Array, incoming: Array) -> void:
+	var seen := {}
+	for m in old:
+		if m is Dictionary: seen[_mun_key(m)] = true
+	for m in incoming:
+		if not (m is Dictionary) or int(m.get("nk", -1)) != SimRules.N_SLUG:
+			continue
+		if seen.has(_mun_key(m)) or float(m.get("t", 0.0)) > 6.0:
+			continue
+		main.beams.append({"a": m.from, "b": m.to, "t": 0.0})
+
+
+static func _mun_key(m: Dictionary) -> Array:
+	return [m.get("uid"), m.get("o"), m.get("nk"), m.get("t0"), m.get("from"), m.get("to")]
 
 
 ## Routed ships sent as {uid, d, ..., _l}: the rest (route, cum, ...) comes from the record this viewer already holds.

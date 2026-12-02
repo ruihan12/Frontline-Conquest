@@ -737,7 +737,10 @@ var stats := {"peak": 0.0, "maxtroops": 0.0, "elims": 0}
 var planes := []   # {o,from,to,t,dur,warheads,dropped}
 var air_t := 0.0
 var rail_cd := 0.0
-var beams := []    # {a,b,t}
+var beams := []    # {a,b,t}: a railgun's flash from the gun to its target, 0.6 s (port's own, on top of the slug's trail)
+## An online viewer's copy of the warships' and defense posts' shells in flight (net/rep.gd "wshells": its own
+## sim_ws never fires; client/map/unit_layer.gd draws these instead). Empty where the sim runs.
+var wshells := []
 var stars_lbl: Label
 var arsenal_dlg: Control
 var arsenal_cards := []
