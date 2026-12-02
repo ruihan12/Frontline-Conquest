@@ -71,9 +71,23 @@ func _init() -> void:
 	_ok(prov == 1, "prediction: a provisional attack row shows at once")
 	hs.step(80)
 	# fallout: the host's sim sets it, the viewer must see the same tiles (and a late joiner's snapshot carries them)
+	# (a neutral tile with no owner within 12 tiles: a bot expanding onto it would clear it on both sides)
 	var ft := -1
-	for t in hs.m.owner_map.size():
-		if hs.m.owner_map[t] == 0 and hs.m.fallout[t] == 0:
+	var om0: PackedInt32Array = hs.m.owner_map
+	var H0: int = hs.m.H
+	for t in om0.size():
+		if om0[t] != 0 or hs.m.fallout[t] != 0:
+			continue
+		var tx := t % W
+		var ty := t / W
+		var clear := true
+		for yy in range(maxi(ty - 12, 0), mini(ty + 13, H0)):
+			for xx in range(maxi(tx - 12, 0), mini(tx + 13, W)):
+				if om0[yy * W + xx] > 0:
+					clear = false
+					break
+			if not clear: break
+		if clear:
 			ft = t
 			break
 	hs.m.fallout[ft] = 1; hs.m.fallout_list[ft] = true; hs.m.net_fdirty.append(ft)
@@ -82,6 +96,19 @@ func _init() -> void:
 	hs.m.fallout[ft] = 0; hs.m.fallout_list.erase(ft); hs.m.net_fdirty.append(ft)
 	hs.step(5)
 	_ok(ha.m.fallout[ft] == 0 and not ha.m.fallout_list.has(ft), "fallout cleared on the host clears on the viewer")
+	# a real nuke on Bob's land: both viewers get the host's fallout tiles, its count and the land it took
+	var bx: int = tb % W
+	var by: int = tb / W
+	hs.m.sim_ars.nuke_blast(1, Vector2(bx + 0.5, by + 0.5), 8.0, SimRules.N_ATOM)
+	hs.step(10)  # (S_STATE, which carries the count, goes every 5 ticks)
+	var hf: Array = hs.m.fallout_list.keys()
+	var same := hf.size() > 0
+	for t in hf:
+		if ha.m.fallout[int(t)] != 1 or hb.m.fallout[int(t)] != 1 or ha.m.owner_map[int(t)] > 0:
+			same = false
+	same = same and ha.m.fallout_list.size() == hf.size() and hb.m.fallout_list.size() == hf.size()
+	_ok(same, "a nuke's fallout (%d tiles) shows on both viewers, unowned" % hf.size())
+	_ok(ha.m.fallout_count == hs.m.fallout_count and hs.m.fallout_count == hf.size(), "viewers get the fallout count the win goal uses (%d / host %d)" % [ha.m.fallout_count, hs.m.fallout_count])
 	prov = 0
 	for at in ha.m.attacks:
 		if int(at.aid) < 0: prov += 1
@@ -170,10 +197,15 @@ func _init() -> void:
 	hs.m._set_owner(edge, nb)
 	clients[3] = cb
 	cb.send = func(pkt: PackedByteArray) -> void: host.on_message(3, pkt)
+	hb.m.fallout[ft] = 1; hb.m.fallout_list[ft] = true  # stale on Bob's viewer: the host cleared it while he was away
 	cb.resume()
 	_ok(not host.peers.has(2) and host.peers.has(3) and host.peers[3].nid == nb, "resume keeps the nation across peer ids")
 	_ok(host.peers[3].get("lists_empty", {}).is_empty(), "resume starts the quiet-list tracking over (a fresh snapshot is the new baseline)")
 	_ok(hb.m.owner_map[edge] == 1, "resume replaces stale tile state with a fresh snapshot")
+	var kept := true
+	for t in hs.m.fallout_list.keys():
+		if hb.m.fallout[int(t)] != 1: kept = false
+	_ok(hb.m.fallout[ft] == 0 and not hb.m.fallout_list.has(ft) and kept and hb.m.fallout_list.size() == hs.m.fallout_list.size(), "resume drops stale fallout and keeps the host's (%d tiles)" % hb.m.fallout_list.size())
 	_ok(cb.resume_token != prior_token and not host._resume(4, prior_token), "used token cannot be replayed")
 	# placements: Bob eliminated first, Alice survives -> Alice 1st
 	hs.m.nations[nb].alive = false

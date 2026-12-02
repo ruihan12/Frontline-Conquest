@@ -241,13 +241,23 @@ local function _ports_tick(t: number, n_trade: number)
 			continue
 		end
 		local hit = false
-		for _l = 1, min(p.level, 1000) do
+		local lv = min(p.level, Rules.LEVEL_CAP)
+		for _l = 1, min(lv, Rules.LEVEL_ROLLS) do
 			if rng:randi() % R:trade_spawn_rate(p.rej, n_trade) == 0 then
 				hit = true
 				break
 			end
 			p.rej += 1
 			p.dirty = true
+		end
+		if not hit and lv > Rules.LEVEL_ROLLS then -- CUSTOM: naval.gd, the levels past LEVEL_ROLLS roll once
+			local extra = lv - Rules.LEVEL_ROLLS
+			if rng:randf() < Rules.roll_tail_p(R:trade_spawn_rate(p.rej, n_trade), extra) then
+				hit = true
+			else
+				p.rej += extra
+				p.dirty = true
+			end
 		end
 		if not hit then
 			continue

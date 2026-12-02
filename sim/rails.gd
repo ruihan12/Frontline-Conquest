@@ -369,8 +369,11 @@ func _trains_tick() -> void:
 		if tick < int(f.get("last_spawn", -1000)) + SimRules.TRAIN_COOLDOWN_TICKS: continue
 		var rate := SimRules.train_spawn_rate(int(fac_lv.get(f.o, 0)), units_w)
 		var go := false
-		for _l in mini(int(f.get("level", 1)), 1000):
+		var lv := mini(int(f.get("level", 1)), SimRules.LEVEL_CAP)
+		for _l in mini(lv, SimRules.LEVEL_ROLLS):
 			if g.rng.randi() % rate == 0: go = true; break
+		if not go and lv > SimRules.LEVEL_ROLLS:  # CUSTOM: the levels past LEVEL_ROLLS roll once, with their whole chance
+			go = g.rng.randf() < SimRules.roll_tail_p(rate, lv - SimRules.LEVEL_ROLLS)
 		if go and spawn_train_from(f): f["last_spawn"] = tick
 	for tr in g.trains.duplicate():
 		if not _has_rail_link(tr.src, tr.dst) or not g.nations[tr.o].alive:

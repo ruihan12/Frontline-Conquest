@@ -61,15 +61,42 @@ static func is_flag(id: String) -> bool:
 
 ## Upstream MatchServer.BOT_FLAG_SHARE: the share of bot players that wear a flag, like people do.
 const BOT_FLAG_SHARE := 0.08
+## Upstream MatchServer.BOT_SKIN_SHARE: the share of bot players that wear a skin (common and rare skins only).
+const BOT_SKIN_SHARE := 0.04
 static var _dress_rng: RandomNumberGenerator = null
+
+
+static func _dress() -> RandomNumberGenerator:
+	if _dress_rng == null:
+		_dress_rng = RandomNumberGenerator.new()
+		_dress_rng.randomize()
+	return _dress_rng
+
+
+## A skin for a bot player (upstream MatchServer._dress_bots: BOT_SKIN_SHARE of them, a common or rare skin), or "".
+## Same generator as bot_flag: the match RNG (and the hash) never sees it.
+static func bot_skin() -> String:
+	_build()
+	var skins: Array = []
+	for it: Dictionary in _order:
+		if it.kind == "skin" and (it.rarity == "common" or it.rarity == "rare"):
+			skins.append(it.id)
+	var r := _dress()
+	if skins.is_empty() or r.randf() >= BOT_SKIN_SHARE:
+		return ""
+	return str(skins[r.randi_range(0, skins.size() - 1)])
+
+
+## Whether `id` is a skin item (what a player may wear over their territory).
+static func is_skin(id: String) -> bool:
+	var it = item(id)
+	return it != null and it.kind == "skin"
 
 
 ## A flag for a bot player (upstream MatchServer._dress_bots: BOT_FLAG_SHARE of them, any flag), or "".
 ## Its own generator: the match RNG (and the hash) never sees it.
 static func bot_flag() -> String:
-	if _dress_rng == null:
-		_dress_rng = RandomNumberGenerator.new()
-		_dress_rng.randomize()
+	_dress()
 	_build()
 	var flags: Array = []
 	for it: Dictionary in _order:

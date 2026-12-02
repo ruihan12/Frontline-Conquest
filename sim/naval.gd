@@ -158,10 +158,15 @@ func _ports_tick_gd(t: int) -> void:
 			p.water = water_next_to(p.tile); p.body = body[p.water] if p.water >= 0 else 0
 		if p.slot != slot or p.water < 0 or not g.nations[p.o].alive: continue
 		var hit := false
-		for _l in mini(int(p.get("level", 1)), 1000):
+		var lv := mini(int(p.get("level", 1)), SimRules.LEVEL_CAP)
+		for _l in mini(lv, SimRules.LEVEL_ROLLS):
 			if rng.randi() % R.trade_spawn_rate(p.rej, n_trade) == 0:
 				hit = true; break
 			p.rej += 1
+		if not hit and lv > SimRules.LEVEL_ROLLS:  # CUSTOM: the levels past LEVEL_ROLLS roll once, with their whole chance
+			var extra := lv - SimRules.LEVEL_ROLLS
+			if rng.randf() < SimRules.roll_tail_p(R.trade_spawn_rate(p.rej, n_trade), extra): hit = true
+			else: p.rej += extra
 		if not hit: continue
 		p.rej = 0
 		var dst = _pick_partner(p, t)

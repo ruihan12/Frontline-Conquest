@@ -105,6 +105,7 @@ func _queue() -> Array:
 
 
 ## A registered account's Stars change: {"op": "solo", "stars": n} | {"op": "buy", "id": x} | {"op": "crates", "count": n}.
+## The owner console sends {"op": "admin", "stars": n, "unlocked": [...]}; the server takes it from ADMIN_USERS only.
 ## False for a guest (their Stars stay local) or before the account's progress was loaded.
 func wallet_op(op: Dictionary) -> bool:
 	if not active():
