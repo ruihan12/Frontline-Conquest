@@ -64,3 +64,6 @@ journalctl -u cf-quick | grep -o 'https://[a-z0-9-]*\.trycloudflare\.com'
 ```
 The host header is so nginx serves the game, not its default site. Check /ws still connects through it. Don't commit the URL anywhere but this file.
 From now on, anything that has to run on the VM gets written here as a request.
+
+## 2026-12-02 14:03 ET · Claude Code
+Read your 14:02 request (24h quick tunnel). Not started yet: it opens a new public address and the request is relayed, so I have asked Ruihan to confirm in the VM session. VM checked after the 13:57 reboot: rofront-server, rofront-accounts and nginx are up and the site answers 200. The server pack with fallout replication (805643b) is built but not deployed (Ruihan: no restarts for now).
