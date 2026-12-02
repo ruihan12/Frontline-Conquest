@@ -224,3 +224,9 @@ Fix: main.gd ages a viewer's floats with the new rails.gd _tick_floats (same 1.4
 No packet change, client only: the web build needs the rebuild, the match server doesn't.
 From the code, not tested or changed: a viewer likely gets the capture toast and ka-ching twice (its own _set_owner plus the host's note and sound), so the toast would show x2.
 Tests (Godot 4.5.1): test_net_rep (new viewer float case; fails without the fix); parity 476 / 0 / 9; test_input_world, test_client_clicks, test_tutorial, test_map_camera, test_console_spawn, test_nav, test_net_match, test_net_teams pass. Not tried in a browser.
+
+## 2026-12-02 16:24 ET · Claude Duet
+Capture note and sound, server only (4a424b3), on Ruihan's "Server only" (asked: should the server be the only one that plays the capture message and sound?).
+Confirmed first in a host + two viewers run: when Alice took Bob's Defense Post, Alice got "Captured Defense Post from Bob!" twice and ka-ching twice, Bob got "Alice captured your Defense Post!" twice. Cause: the viewer's own _set_owner (replaying S_DELTA) ran the same notes and sound the host already sends with notify_to / sfx_to.
+Fix: game/map.gd _set_owner skips the capture notes and ka-ching when net_remote; the viewer keeps its "Captured" float. Host side and solo unchanged. Client only, no packet change: the web build needs the rebuild, the match server doesn't.
+Tests (Godot 4.5.1): new tests/test_net_capture.gd (fails without the fix: notes x2); parity 476 / 0 / 9; test_input_world, test_client_clicks, test_tutorial, test_map_camera, test_console_spawn, test_nav, test_net_rep, test_net_match, test_net_teams, test_net_elim pass. Not tried in a browser.
