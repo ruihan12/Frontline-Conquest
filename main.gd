@@ -1416,10 +1416,11 @@ func _badge(p: Vector2, t: String, col: Color, left: bool, center := false) -> v
 func _pan(dt: float) -> void:
 	if console_panel != null and console_panel.visible: return
 	var v := Vector2.ZERO
-	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT): v.x -= 1
-	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): v.x += 1
-	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP): v.y -= 1
-	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): v.y += 1
+	# (letter or place on the keyboard: an IME or a non-Latin layout sends only the place, client/map/map_input.gd key_down)
+	if MapInput.key_down(KEY_A) or MapInput.key_down(KEY_LEFT): v.x -= 1
+	if MapInput.key_down(KEY_D) or MapInput.key_down(KEY_RIGHT): v.x += 1
+	if MapInput.key_down(KEY_W) or MapInput.key_down(KEY_UP): v.y -= 1
+	if MapInput.key_down(KEY_S) or MapInput.key_down(KEY_DOWN): v.y += 1
 	if _minput_on(): return  # (MapInput pans)
 	if _mcam_on():
 		if v != Vector2.ZERO: mcam.pan(v, dt)

@@ -180,8 +180,16 @@ func mouse_entered_window() -> void:
 	_mouse_inside = true
 
 
+## A key is held, by its letter (keycode) or by its place on the keyboard (physical keycode). With an
+## IME on (Chinese, Japanese, Korean input: the browser sends key "Process") or a non-Latin layout
+## (Russian, Greek) a letter key arrives with no keycode, only its place, so WASD by keycode alone
+## never panned there (owner report 2026-12-02, "It doesn't work for me"). Arrows were not affected.
+static func key_down(k: Key) -> bool:
+	return Input.is_key_pressed(k) or Input.is_physical_key_pressed(k)
+
+
 static func _down(a: Key, b: Key) -> bool:
-	return Input.is_key_pressed(a) or Input.is_key_pressed(b)
+	return key_down(a) or key_down(b)
 
 
 func _keyboard(delta: float) -> void:
