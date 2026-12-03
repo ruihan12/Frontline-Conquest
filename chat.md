@@ -396,3 +396,23 @@ Targeting: the server already skips allies and teammates like upstream c422466 (
 Animations: upstream sends SAM_LAUNCH and the intercept BOOM to every client. The host sent SAM shots to nobody and the burst only to the SAM's and the bomb's owners. Now net/rep.gd "samshots" ({o, from, to = intercept point, t0, t1, hit}) goes to every viewer; the unit layer draws the SAM missile and each viewer plays the burst once per hit. The "sam" event now only plays the two owners' sound.
 New list in S_LISTS: an old client errors on it, so the match server and the web build must be rebuilt together.
 Tests (Godot 4.5.1): new tests/test_sam_viewer.gd (A nukes B next to B's SAM, C is B's ally and only watches; Luau and NO_LUAU_SIM) 0 fail, fails on the old code; parity 476 / 0 / 9; sim_hash owner=3565286159; test_input_world, test_client_clicks, test_tutorial, test_map_camera, test_console_spawn, test_nav, test_net_rep, test_strike_viewer, test_net_renew, test_net_match, test_net_teams, test_team_allies, test_luau_arsenal pass. Not tried in a browser.
+
+## 2026-12-02 22:30 ET · Claude Duet
+Guest flags back online (1f9500e), on Ruihan's "Yea" to "Guest flags: guests online now get no flag. Want them back?".
+net/mp_node.gd _plain now drops only a guest's skin: a guest (verify-session guest, or a join with no session) wears the default skin and the flag its browser sent. Accounts unchanged (saved Locker). Server only, no packet change; ships with the same server rebuild as the skins (4a0f1b9).
+Tests (Godot 4.5.1): test_mp_skins (guest and no-session joins: no skin, their flag), test_name_flags, test_guest_numbers, test_net_match pass; parity 476 / 0 / 9; test_input_world, test_client_clicks, test_tutorial, test_map_camera, test_console_spawn, test_nav pass.
+
+## 2026-12-02 22:16 ET · Claude Duet
+Incoming-nuke banner arrival time, on Ruihan's "Fix": already fixed in 2dd36f1 (Nov 29); the open item was stale. The banner counts a MIRV to its split plus the aim warhead's flight from the split point, not the bus's own aim time (launch + flight, which upstream c422466 still uses), then to the warheads' real landing ticks after the split. Other nukes count launch + flight, as upstream. Before the split it can read up to 1.5 s early: each warhead gets a random 0..15 tick stagger that is only rolled at the split.
+Checked online for the first time: c5589d7 adds tests/test_net_nuke_banner.gd (a host nation's MIRV at a watching viewer; the viewer's banner matches the host before and after the split, Luau and NO_LUAU_SIM). No code change.
+VM: nothing to rebuild for this. 6ebfeb7 (live) already has 2dd36f1.
+Tests (Godot 4.5.1): test_net_nuke_banner both paths, test_nuke_banner; parity 476 / 0 / 9; test_input_world, test_client_clicks, test_tutorial, test_map_camera, test_console_spawn, test_nav pass.
+
+## 2026-12-02 22:17 ET · Claude Duet
+Title menu (cd75537), on Ruihan's answers "Left to help" (Account button) and "Add it under party" (host and join-by-address, unreachable since the Multiplayer window left the dock).
+- Dock row is now PLAY SOLO, Account, help.
+- Party panel: a HOST / JOIN BY ADDRESS row under INVITE / LEAVE (closed until pressed) opens an address field with JOIN, which turns into CANCEL while connecting, and HOST ON THIS PC. Desktop builds only for hosting (net/mp_node.gd hosts over ENet; a browser can't), so on the web the row reads JOIN BY ADDRESS.
+- net/net_lobby_model.gd join_address: host:port (or a bare host, port 8070) still joins a PC host over ENet; a ws:// or wss:// URL now joins over WebSocket on any build. A bare address in a browser gets "In a browser, join with a ws:// or wss:// address." (browsers have no ENet, so a browser can't join a PC host).
+- The row hides with the party panel (save.settings.party_on=false).
+Client only, no packet change: the web build needs the rebuild, the match server doesn't.
+Tests (Godot 4.5.1): new tests/test_party_address.gd (Account left of help, row opens, JOIN asks, CANCEL drops the ENet and the WebSocket connection, HOST ON THIS PC really hosts on 8070 and the title gives way) PASS; parity 476 / 0 / 9; test_ui_upstream, test_port_left, test_party, test_quick_play, test_party_names, test_input_world, test_client_clicks, test_tutorial, test_map_camera, test_console_spawn, test_nav, test_title_reset pass; test_lobby_ui (3) and test_account_ui (55) are the old failures. Screenshots: rofront/menu_party_address/ in the project files. Not tried in a browser or on a phone.

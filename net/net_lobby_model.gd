@@ -256,15 +256,21 @@ func host_local() -> void:
 	match_starting.emit({"ranked": false, "online": true, "map": "World", "host": "this PC"})
 
 
+## host:port (or a bare host, port 8070) is a player's PC over ENet (desktop builds); a ws:// or wss:// URL is
+## a server over WebSocket (any build; a browser has no ENet, so it takes only these).
 func join_address(addr: String) -> void:
 	leave()
 	var gen := _generation
 	var a := addr.strip_edges()
 	if a == "":
 		return
-	if not ":" in a:
+	var ws := a.begins_with("ws://") or a.begins_with("wss://")
+	if not ws and OS.has_feature("web"):
+		_fail("In a browser, join with a ws:// or wss:// address.")
+		return
+	if not ws and not ":" in a:
 		a += ":8070"
-	_node = main.net_join(a, player_name, "", true)
+	_node = main.net_join(a, player_name, "", not ws)
 	if _node == null:
 		_fail("Could not start the connection.")
 		return

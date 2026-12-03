@@ -16,7 +16,7 @@
 # (PUBLIC MATCH, WORLD, TEAM GAME); Ranked shows the same cards for rated rooms (RANKED MATCH, RANKED TEAM GAME):
 # accounts only, Elo, 1x speed. Signed out, a RANKED card says "Log in to play ranked" and opens the Account window.
 # Not ported: the shop, starter-pack and General buttons (no purchases), Roblox teleports.
-# Port's own: the Account button beside the help button (logins; upstream has Roblox accounts).
+# Port's own: the Account button, left of the help button (logins; upstream has Roblox accounts).
 # Port's own: the name and the compass emblem, the tag line, the BOT PLAYERS row of the PLAY SOLO
 # panel, and the wordmark's width (the name is longer than "ROWORLD").
 class_name TitleScreen
@@ -306,15 +306,16 @@ func _build_dock() -> void:
 	_solo.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_solo.pressed.connect(open_solo_menu)
 	row.add_child(_solo)
+	# port's own: Account, left of help (owner 2026-12-02, "Left to help")
+	_account_btn = UITheme.button("Account", "GlassButton", "", 42)
+	_account_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_account_btn.pressed.connect(func() -> void: open_account.emit())
+	row.add_child(_account_btn)
 	_help = UITheme.button("", "GlassButton", "help", 62.0)
 	_help.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_help.tooltip_text = "How to play"
 	_help.pressed.connect(func() -> void: show_help.emit())
 	row.add_child(_help)
-	_account_btn = UITheme.button("Account", "GlassButton", "", 42)
-	_account_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_account_btn.pressed.connect(func() -> void: open_account.emit())
-	row.add_child(_account_btn)
 	# desktop: "PUBLIC MATCHES" between two rules, above the lobby cards
 	var sec := UITheme.hbox(10)
 	var l1 := UITheme.hdivider()
@@ -350,7 +351,8 @@ func _build_dock() -> void:
 	v.add_child(_cards_box)
 	_reflow_cards(false)
 	# (the port's own Multiplayer window, ranked / host / join an address, had a button here until 2026-12-01:
-	# owner request "replace the multiplayer panel with this", upstream's dock; client/ui/lobby.gd stays unused)
+	# owner request "replace the multiplayer panel with this", upstream's dock; client/ui/lobby.gd stays unused.
+	# Host on this PC and join by address are in the party panel since 2026-12-02: client/ui/party_panel.gd)
 
 	# (these three live in the PLAY SOLO panel)
 	var mb := UITheme.button("", "GlassButton", "globe", 42.0)
