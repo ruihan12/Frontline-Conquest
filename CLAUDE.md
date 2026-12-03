@@ -181,3 +181,4 @@ Owner ask: "Hyperthreading", "GPU based and CPU for others". No gameplay change 
 - A web build served from *.trycloudflare.com uses that host for /ws and /api/v1 (net/site.gd); logins there are separate from the main site's.
 - The help screen's source button opens the GitHub repo.
 - Guest names are Guest_ + five of A-Z/2-9 (net/guest_name.gd, same set in the account service); old four-digit guest identities are dropped once on load. The party hub lists only the newest connection per browser (hello dev) and per account name.
+- The version also stays bottom right on every screen (own top CanvasLayer, client_hud.gd _add_version_tag) and on the loading page (tools/build_web.sh writes it in).

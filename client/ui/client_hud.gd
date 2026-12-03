@@ -131,6 +131,7 @@ func setup(main, layer: Node, at_index: int = -1) -> void:
 	# listed under the account's username, else the guest name, else a number the hub gives (net/api.gd hub_name);
 	# rechecked each second, so a login, logout or guest name fetched later renames it
 	var hub_name := func() -> String: return ApiC.hub_name(main.save.get("settings", {}))
+	_add_version_tag(main)
 	var st: Dictionary = main.save.get("settings", {})
 	var had_dev := st.has("device_id")
 	var dev := ApiC.device_id(st)
@@ -1222,3 +1223,24 @@ func _hook_button_sfx(node: Node) -> void:
 		b.mouse_entered.connect(func() -> void:
 			if not b.disabled and not ctx.touch:
 				ctx.sfx("hover", -14.0))
+
+
+## The version, bottom right on every screen (owner 2026-12-03: "should stay on the screen for all times"): its own
+## top layer, so no menu, match HUD or overlay covers or hides it, and it never takes a click.
+func _add_version_tag(host: Node) -> void:
+	var layer := CanvasLayer.new()
+	layer.name = "VersionTag"
+	layer.layer = 128
+	var l := UITheme.label(preload("res://net/build_info.gd").VERSION, 11, 600, Color(1, 1, 1, 0.6))
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
+	l.add_theme_constant_override("shadow_offset_x", 1)
+	l.add_theme_constant_override("shadow_offset_y", 1)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	l.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	l.offset_left = -90.0
+	l.offset_right = -5.0
+	l.offset_top = -16.0
+	l.offset_bottom = -1.0
+	layer.add_child(l)
+	host.add_child(layer)
