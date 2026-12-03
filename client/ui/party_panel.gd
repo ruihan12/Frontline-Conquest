@@ -3,6 +3,11 @@
 # list (players on the server, scrolling, SENT for 3 s). Phones: a PARTY pill under the top bar on the left
 # that opens and closes the panel; the invite list takes the small panel's place. Desktop: the panel sits
 # on the left, halfway down. Talks to a PartyModel (net/party_model.gd); a null model hides everything.
+# Port's own (owner 2026-12-02, "Add it under party"; upstream has Roblox servers only): under INVITE / LEAVE a
+# HOST / JOIN BY ADDRESS row opens Host on this PC (desktop builds; a browser can't host) and a join-by-address
+# field, which had no way in since the Multiplayer window (client/ui/lobby.gd) left the dock on 2026-12-01.
+# The panel only asks (host_pc, join_address, cancel_join); client/ui/client_hud.gd wires them to
+# net/net_lobby_model.gd host_local / join_address / leave.
 class_name PartyPanel
 extends Control
 
@@ -17,6 +22,12 @@ const LIST_CHROME := 190.0
 const LIST_CHROME_COMPACT := 165.0
 
 signal notice(text: String)
+## Host on this PC (desktop builds only)
+signal host_pc
+## Join a match by address: host:port (ENet, desktop) or a ws:// / wss:// URL
+signal join_address(addr: String)
+## Stop a join by address that is still connecting
+signal cancel_join
 
 var ctx: UICtx
 var model: PartyModel
@@ -42,6 +53,14 @@ var _list_rows: VBoxContainer
 var _list_top := 60.0
 var _sent := {}  ## uid -> msec of the invite
 var _list_sig := ""  ## the rows on show (uid, name, SENT) when last built
+var _addr_toggle: Button
+var _addr_box: VBoxContainer
+var _addr_edit: LineEdit
+var _addr_join: Button
+var _addr_status: Label
+var _host_btn: Button
+var addr_open := false  ## the HOST / JOIN BY ADDRESS section is showing
+var addr_busy := false  ## a join by address is connecting
 
 
 func _init(c: UICtx) -> void:
@@ -84,6 +103,7 @@ func _init(c: UICtx) -> void:
 	_leave_btn.pressed.connect(func() -> void: _act("leave"))
 	btns.add_child(_leave_btn)
 	v.add_child(btns)
+	_build_addr(v)
 
 	# phones: the button that opens / closes the panel
 	_pill = _small_button("PARTY", "GlassButton", "users", 40.0, 12, 16)
@@ -166,6 +186,85 @@ func _init(c: UICtx) -> void:
 	lv.add_child(_list_scroll)
 	_list.visible = false
 	visible = false
+
+
+## Port's own: HOST / JOIN BY ADDRESS (see the top). Closed until the row is pressed.
+func _build_addr(v: VBoxContainer) -> void:
+	var T := UITheme
+	_addr_toggle = _small_button("JOIN BY ADDRESS" if OS.has_feature("web") else "HOST / JOIN BY ADDRESS", "GhostButton", "globe", 30.0, 11, 12)
+	_addr_toggle.toggle_mode = true
+	_addr_toggle.pressed.connect(func() -> void:
+		addr_open = not addr_open
+		_refresh_addr()
+		ctx.sfx("open" if addr_open else "close"))
+	v.add_child(_addr_toggle)
+	_addr_box = T.vbox(6)
+	v.add_child(_addr_box)
+	var web := OS.has_feature("web")
+	var row := T.hbox(6)
+	_addr_edit = LineEdit.new()
+	_addr_edit.placeholder_text = "wss://server/ws" if web else "192.168.1.20:8070"
+	_addr_edit.max_length = 80
+	_addr_edit.custom_minimum_size = Vector2(0, 34)
+	_addr_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_addr_edit.add_theme_font_size_override("font_size", 13)
+	_addr_edit.text_submitted.connect(func(_t: String) -> void: _submit_addr())
+	row.add_child(_addr_edit)
+	_addr_join = _small_button("JOIN", "PrimaryButton", "", 34.0, 12, 14)
+	_addr_join.custom_minimum_size = Vector2(76, 34)
+	_addr_join.pressed.connect(func() -> void:
+		if addr_busy:
+			cancel_join.emit()
+			set_addr_busy(false)
+			ctx.sfx("click")
+		else:
+			_submit_addr())
+	row.add_child(_addr_join)
+	_addr_box.add_child(row)
+	_addr_status = T.label("", 11, 500, T.TEXT_2)
+	_addr_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_addr_box.add_child(_addr_status)
+	_host_btn = _small_button("HOST ON THIS PC", "GlassButton", "play", 34.0, 12, 14)
+	_host_btn.visible = not web  # (a browser can't host: net/mp_node.gd hosts over ENet)
+	_host_btn.pressed.connect(func() -> void:
+		ctx.sfx("click")
+		host_pc.emit())
+	_addr_box.add_child(_host_btn)
+	_refresh_addr()
+
+
+func _submit_addr() -> void:
+	var a := _addr_edit.text.strip_edges()
+	if a == "" or addr_busy:
+		return
+	ctx.sfx("click")
+	set_addr_busy(true)
+	join_address.emit(a)
+
+
+## A join by address is connecting (true) or ended: in, refused, timed out or cancelled (false).
+func set_addr_busy(on: bool) -> void:
+	addr_busy = on
+	_refresh_addr()
+
+
+func _refresh_addr() -> void:
+	if _addr_box == null:
+		return
+	_addr_toggle.set_pressed_no_signal(addr_open)
+	_addr_box.visible = addr_open
+	_addr_edit.editable = not addr_busy
+	_addr_join.text = "CANCEL" if addr_busy else "JOIN"
+	_addr_join.theme_type_variation = "GhostButton" if addr_busy else "PrimaryButton"
+	_host_btn.disabled = addr_busy
+	if addr_busy:
+		_addr_status.text = "Connecting…"
+	elif OS.has_feature("web"):
+		_addr_status.text = "A server's ws:// or wss:// address."
+	else:
+		_addr_status.text = "Friends join your PC with its address, port 8070."
+	if is_node_ready():
+		_panel.reset_size()
 
 
 ## A square ghost button with a drawn cross (the theme's button padding squeezes a small icon away).

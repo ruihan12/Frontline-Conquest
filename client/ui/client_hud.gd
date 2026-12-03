@@ -333,6 +333,31 @@ func setup(main, layer: Node, at_index: int = -1) -> void:
 	var net_lobby := NetLobbyModel.new(main)
 	if party_on:
 		net_lobby.bind_party(party_model)
+	# port's own: Host on this PC and join by address, under the party panel (owner 2026-12-02, "Add it under party")
+	title.party.host_pc.connect(func() -> void:
+		if quick_play != null:
+			quick_play.leave_line()
+		net_lobby.host_local())
+	# (the panel shows CANCEL from the press until the model's queue_state(true) of that join ends: in, refused,
+	# timed out or cancelled; join_address's own leave() at its start emits a false that is not the end)
+	var addr_wait := [false]
+	title.party.join_address.connect(func(a: String) -> void:
+		if quick_play != null:
+			quick_play.leave_line()
+		net_lobby.player_name = str(main.save.get("settings", {}).get("guest_name", net_lobby.player_name))
+		addr_wait[0] = false
+		net_lobby.join_address(a)
+		if not addr_wait[0]:
+			title.party.set_addr_busy(false))  # failed before it connected (the model said why)
+	title.party.cancel_join.connect(net_lobby.leave)
+	net_lobby.queue_state.connect(func(active: bool, _e: float) -> void:
+		if not title.party.addr_busy:
+			return
+		if active:
+			addr_wait[0] = true
+		elif addr_wait[0]:
+			addr_wait[0] = false
+			title.party.set_addr_busy(false))
 	# Quick Play: the title's public-match cards (upstream Session.join_public / leave_line)
 	quick_play = QuickPlay.new(party_model, func(mode: String) -> void:
 		net_lobby.player_name = str(main.save.get("settings", {}).get("guest_name", net_lobby.player_name))

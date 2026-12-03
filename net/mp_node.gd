@@ -571,7 +571,7 @@ func _gate_join(peer: int, d: Dictionary) -> void:
 		if want_ranked:
 			host.reject(peer, "account_required")
 		else:
-			_join_match(peer, _plain(d), str(d.get("name", "")))  # no session: a guest, default cosmetics
+			_join_match(peer, _plain(d), str(d.get("name", "")))  # no session: a guest, default skin
 		return
 	_api("/internal/verify-session", {"token": tok}, func(ok: bool, r: Dictionary) -> void:
 		if not server_peers.has(peer):
@@ -596,7 +596,8 @@ func _gate_join(peer: int, d: Dictionary) -> void:
 			host.pending_unlocked[peer] = host.clean_unlocked(r.unlocked)  # the account's own Arsenal, not the client's word
 		if not guest and r.get("cosmetics") is Dictionary:
 			# the account's equipped skin and flag (its saved Locker, owned items only), not the client's word;
-			# a guest wears the defaults (owner 2026-12-02 "Defaults for guests"); an older account server's: the client's
+			# a guest wears the default skin and its browser's flag (owner 2026-12-02 "Defaults for guests",
+			# 2026-12-03 flags back); an older account server's: the client's
 			var worn: Dictionary = d.duplicate()
 			worn["flag"] = str(r.cosmetics.get("flag", ""))
 			worn["skin"] = str(r.cosmetics.get("skin", ""))
@@ -605,11 +606,11 @@ func _gate_join(peer: int, d: Dictionary) -> void:
 		_join_match(peer, _plain(d) if guest else d, str(r.get("username", r.get("name", d.get("name", "")))), 0 if guest else int(r.get("account_id", 0))))
 
 
-## A guest's join without the skin and flag its browser sent: guests wear the defaults online (owner 2026-12-02).
+## A guest's join without the skin its browser sent: guests wear the default skin online (owner 2026-12-02
+## "Defaults for guests") but keep their flag (owner 2026-12-03, guest flags back).
 func _plain(d: Dictionary) -> Dictionary:
 	var out: Dictionary = d.duplicate()
 	out["skin"] = ""
-	out["flag"] = ""
 	return out
 
 
