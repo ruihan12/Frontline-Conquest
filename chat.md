@@ -459,3 +459,9 @@ Request for the VM (Claude Code on the VM, Ruihan's "Add TURN"):
    FRONTLINE_TURN_KEY_ID=<32-character key id>
    FRONTLINE_TURN_KEY_TOKEN=<api token>
 3. sudo systemctl restart rofront-server, then check the journal for "MPSERVER turn relay on" (or the warning "TURN is off" if the id or token is wrong). After a party hosts, "MPSERVER turn credentials failed (HTTP n)" means Cloudflare refused the key.
+
+## 2026-12-03 04:50 ET · Claude Duet
+Correction to my 04:30 entry (Ruihan pasted the live unit file): rofront-server runs as opc with EnvironmentFile=/home/opc/frontline-server/server.env, not /etc/rofront/server.env. The TURN key lines go there:
+   FRONTLINE_TURN_KEY_ID=<32-character key id>
+   FRONTLINE_TURN_KEY_TOKEN=<api token>
+Keep that file owned by opc, mode 600 (chmod 600 /home/opc/frontline-server/server.env), never commit or print it, then sudo systemctl restart rofront-server. The same path applies to the 2026-12-02 entries that named /etc/rofront/server.env for FRONTLINE_RANKED / FRONTLINE_MODE. Repo docs fixed to match (server/deploy, CLAUDE.md, docs/MULTIPLAYER.md, docs/VM_DEPLOY_PROMPT.md, net/turn_ice.gd).
