@@ -164,6 +164,9 @@ func on_message(pkt: PackedByteArray) -> void:
 	var t: int = pkt[0]
 	var body := pkt.slice(1)
 	match t:
+		HostC.S_TICK:
+			if body.size() >= 4:  # everything of this tick is applied: say so (the host's flow control)
+				send.call(HostC._pack(HostC.C_ACK, {"t": body.decode_u32(0)}))
 		HostC.S_HELLO:
 			var d: Dictionary = bytes_to_var(body)
 			resume_token = str(d.get("resume", ""))

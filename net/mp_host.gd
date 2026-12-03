@@ -30,6 +30,13 @@ const S_LISTS := 5
 const S_STATE := 6
 const S_EVENT := 7
 const S_END := 8
+# Flow control (a slow viewer ran minutes behind): each tick's packets end with S_TICK {u32 tick}, the viewer answers
+# C_ACK {t} once it has applied them, and the host holds back a viewer with too much unanswered, then sends all it
+# missed as one batch. A viewer that never acks (an older build) is sent every tick, as before.
+const S_TICK := 22
+const C_ACK := 6
+const LAG_TICKS := 10     # unanswered ticks before holding back
+const LAG_MS := 1500      # or the oldest unanswered tick being this old
 const S_FALLOUT := 19  # NetRep.encode_fallout: tiles whose fallout flag changed (the snapshot sends them all)
 const S_STIMERS := 20  # NetRep.encode_struct_timers: structures whose construction, reload stamps or hp changed this tick
 const S_MINE := 18  # NetRep.encode_mine: the receiver's own nation numbers and attacks, every tick
@@ -76,6 +83,7 @@ var g  # main.gd
 var send: Callable
 var build_id := BuildInfoC.ID   # logged next to each client's build id (net/build_info.gd); a mismatch is only logged
 var peer_open: Callable = Callable()  # (peer) -> bool; the server sets it so nothing is built for a peer whose socket is closed
+var held_ticks := 0       # peer-ticks held back by flow control (telemetry)
 var skipped_closed := 0   # per-tick packets not built because the peer's socket was not open (telemetry)
 var peers := {}  # peer -> {nid, name, tokens, t}
 var _guest_rng := RandomNumberGenerator.new()  # guest numbers (_guest_number); not g.rng, so the sim's draws stay the same
@@ -492,6 +500,8 @@ func _send_full(peer: int) -> void:
 	if not g.fallout_list.is_empty():
 		send.call(peer, _pack_raw(S_FALLOUT, NetRepC.snapshot_fallout(g)))  # (a fresh viewer's glow starts at the next delta)
 	send.call(peer, _pack_raw(S_NATIONS, NetRepC.encode_nations(g, my)))
+	for k in ["held", "waiting", "ack_t"]:
+		peers[peer].erase(k)  # a fresh picture: flow control starts over
 	peers[peer]["lists_empty"] = {}  # the full lists below are the viewer's new baseline (_send_lists_changed)
 	peers[peer]["sent"] = {}  # every ship route travels again with this full picture (net/rep.gd encode_lists)
 	send.call(peer, _pack_raw(S_LISTS, NetRepC.encode_lists(g, my, [], peers[peer].sent)))
@@ -576,24 +586,68 @@ func on_tick() -> void:
 			skipped_closed += 1  # the socket is closing: transport_lost follows, a resume starts from a fresh snapshot
 			continue
 		var my: int = peers[peer].nid
-		if not fpkt.is_empty():
-			send.call(peer, fpkt)
-		if tiles.size() > 0:
-			send.call(peer, _pack_raw(S_DELTA, NetRepC.encode_tiles(g, tiles, my)))
+		var p: Dictionary = peers[peer]
+		if _behind(p):
+			_hold(p, tiles, ftiles)
+			held_ticks += 1
+			continue
+		var catch_up: bool = p.has("held")
+		var ptiles := tiles
+		var pfpkt := fpkt
+		var ptpkt := tpkt
+		if catch_up:
+			_hold(p, tiles, ftiles)
+			var held: Dictionary = p.held
+			p.erase("held")
+			ptiles = PackedInt32Array(held.tiles.keys())
+			pfpkt = PackedByteArray()
+			if not held.fallout.is_empty():
+				pfpkt = _pack_raw(S_FALLOUT, NetRepC.encode_fallout(g, PackedInt32Array(held.fallout.keys())))
+			var tbb := NetRepC.encode_struct_timers(g, {})
+			ptpkt = PackedByteArray() if tbb.is_empty() else _pack_raw(S_STIMERS, tbb)
+			p["lists_empty"] = {}
+		if not pfpkt.is_empty():
+			send.call(peer, pfpkt)
+		if ptiles.size() > 0:
+			send.call(peer, _pack_raw(S_DELTA, NetRepC.encode_tiles(g, ptiles, my)))
 		if g.state != "pick":
 			send.call(peer, _pack_raw(S_MINE, NetRepC.encode_mine(g, my, int(peers[peer].get("ack", -1)))))
-		if _ntick % 3 == 0:
+		if catch_up or _ntick % 3 == 0:
 			send.call(peer, _pack_raw(S_NATIONS, NetRepC.encode_nations(g, my)))
 		var names := ["boats", "traders", "warships", "missiles", "planes", "munitions", "wshells", "samshots"]
-		if _ntick % 5 == 0:
+		if catch_up or _ntick % 5 == 0:
 			names.append("attacks")  # 400+ light entries (~14 KB): twice a second is enough for the attack rows
-		if sv_changed:
+		if catch_up or sv_changed:
 			names.append("structs")
 		_send_lists_changed(peer, my, names)
-		if not tpkt.is_empty():
-			send.call(peer, tpkt)  # (after the lists: a structure built this tick is in the viewer's list first)
-		if _ntick % 5 == 0:
+		if not ptpkt.is_empty():
+			send.call(peer, ptpkt)  # (after the lists: a structure built this tick is in the viewer's list first)
+		if catch_up or _ntick % 5 == 0:
 			send.call(peer, _pack(S_STATE, _state_dict(my)))
+		var mark := PackedByteArray([S_TICK, 0, 0, 0, 0])
+		mark.encode_u32(1, _ntick)
+		if int(p.get("ack_t", -1)) >= 0:
+			var waiting: Array = p.get("waiting", [])
+			waiting.append([_ntick, Time.get_ticks_msec()])
+			p["waiting"] = waiting
+		send.call(peer, mark)
+
+
+## True while a viewer has too many ticks (or too old a tick) not yet answered.
+func _behind(p: Dictionary) -> bool:
+	var waiting: Array = p.get("waiting", [])
+	if waiting.is_empty():
+		return false
+	return waiting.size() >= LAG_TICKS or Time.get_ticks_msec() - int(waiting[0][1]) > LAG_MS
+
+
+func _hold(p: Dictionary, tiles: PackedInt32Array, ftiles: PackedInt32Array) -> void:
+	if not p.has("held"):
+		p["held"] = {"tiles": {}, "fallout": {}}
+	for t in tiles:
+		p.held.tiles[t] = true
+	for t in ftiles:
+		p.held.fallout[t] = true
 
 
 ## The per-tick entity lists. A list that is empty now, and was empty in the last packet this peer got for it, has
@@ -710,6 +764,14 @@ func on_message(peer: int, pkt: PackedByteArray) -> void:
 				_votes.erase(peer)
 			_check_votes()
 			_send_lobby_all()
+		return
+	if t == C_ACK:
+		if peers.has(peer) and d is Dictionary and d.get("t") is int:
+			var pl: Dictionary = peers[peer]
+			pl["ack_t"] = maxi(int(pl.get("ack_t", -1)), int(d.t))
+			var waiting: Array = pl.get("waiting", [])
+			while not waiting.is_empty() and int(waiting[0][0]) <= int(pl.ack_t):
+				waiting.pop_front()
 		return
 	if t != C_INTENT or not peers.has(peer) or peers[peer].has("disconnected_until") or not (d is Dictionary):
 		return
