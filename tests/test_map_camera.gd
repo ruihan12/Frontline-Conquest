@@ -163,6 +163,30 @@ func _initialize() -> void:
 	_check(is_equal_approx(m.mcam.cu, u2), "keys do not pan while typing in a field")
 	field.queue_free()
 	await process_frame
+	# hotkeys too: the key an event means (keycode, or the place when an IME or a non-Latin layout hides it)
+	# (web IME: Godot's web build turns key "Process" into keycode P with no character)
+	var cases := [[KEY_H, KEY_H, KEY_H, "Latin H", 104], [KEY_NONE, KEY_H, KEY_H, "IME H (no keycode)", 0],
+		[0x420, KEY_H, KEY_H, "Cyrillic R on the H key", 1088], [KEY_UNKNOWN, KEY_3, KEY_3, "unknown keycode on the 3 key", 0],
+		[KEY_ESCAPE, KEY_ESCAPE, KEY_ESCAPE, "Esc stays Esc", 0], [KEY_Q, KEY_A, KEY_Q, "AZERTY Q stays Q", 113],
+		[KEY_P, KEY_H, KEY_H, "web IME H (P, no character)", 0], [KEY_P, KEY_3, KEY_3, "web IME 3", 0],
+		[KEY_P, KEY_E, KEY_E, "web IME E", 0], [KEY_P, KEY_P, KEY_P, "web IME P stays P", 0],
+		[KEY_P, KEY_P, KEY_P, "real P", 112], [KEY_P, KEY_R, KEY_P, "Dvorak P stays P", 112]]
+	for kc in cases:
+		var ke := InputEventKey.new()
+		ke.keycode = kc[0]
+		ke.physical_keycode = kc[1]
+		ke.unicode = kc[4]
+		_check(MapInput.event_key(ke) == kc[2], "event_key: %s" % kc[3])
+	# and through the real path: an IME H press opens and closes help
+	var help_was: bool = m.client.help.is_open
+	for i in 2:
+		var hk := InputEventKey.new()
+		hk.keycode = KEY_P if i == 0 else KEY_NONE  # (the browser's IME shape, then the desktop one)
+		hk.physical_keycode = KEY_H
+		hk.pressed = true
+		m._unhandled_input(hk)
+		await process_frame
+		_check(m.client.help.is_open != help_was if i == 0 else m.client.help.is_open == help_was, "an IME H press toggles help (%d)" % i)
 	# the real event path: a left press and release on the map reaches UIInteract
 	m.client.interact.enabled = true
 	m.client.interact.last_pick = -1
