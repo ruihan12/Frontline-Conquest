@@ -13,6 +13,7 @@ func _check(ok: bool, what: String) -> void:
 	print(("  ok   " if ok else "  FAIL ") + what)
 
 func _initialize() -> void:
+	OS.set_environment("NO_CAPITALS", "1")  # written before capitals; tests/test_capitals.gd covers them
 	call_deferred("_run")
 
 func _rolls(n: int, tgt: int, seed_v: int) -> Array:
