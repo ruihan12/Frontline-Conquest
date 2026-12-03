@@ -697,6 +697,8 @@ func check_end() -> void:
 							break
 				if live.size() == 1 and g.ticks_done > 100:
 					winner_team = int(live.keys()[0])
+			if winner_team == 0 and g.sim_cap != null and g.sim_cap.winner > 0:
+				winner_team = int(g.nations[g.sim_cap.winner].get("team", 0))
 			if winner_team != 0:
 				var bt := -1
 				for id in range(1, g.nations.size()):
@@ -705,7 +707,7 @@ func check_end() -> void:
 						winner = id
 	else:
 		for id in range(1, g.nations.size()):
-			if g.dominates(id):
+			if g.dominates(id) or (g.sim_cap != null and g.sim_cap.winner == id):
 				winner = id
 				break
 	var humans_alive := 0

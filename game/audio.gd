@@ -1484,6 +1484,7 @@ func _sim_tick_end() -> void:
 	prof["naval"] = prof.get("naval", 0) + Time.get_ticks_usec() - a0
 	_pf_add("naval", Time.get_ticks_usec() - a0)
 	ticks_done += 1
+	if sim_cap != null: sim_cap.tick()
 	_economy(0.1)
 	sim_ars.tick()
 	_tick_missiles(SimArsenal.DT_TICK)  # SimNukes.nukes_tick: flight is counted in sim ticks

@@ -1,4 +1,5 @@
 extends "res://game/map.gd"
+const CapitalsC := preload("res://sim/capitals.gd")
 # Nations and the RoWorld spawn phase
 
 # ---------------- nations ----------------
@@ -489,6 +490,9 @@ func shield_text(id: int, to := PLAYER) -> String:
 
 # Start of play: every person gets a spawn shield, unless the match is solo.
 func begin_shields() -> void:
+	if not net_remote and sim_atk != null:  # (an online viewer is told about capitals by the host)
+		sim_cap = CapitalsC.new(self)
+		sim_cap.begin()
 	shield_until.clear()
 	if is_solo() or sim_atk == null: return
 	for id in range(1, nations.size()):

@@ -858,6 +858,7 @@ const NOVICE_SKILL := 0
 const SMART_SKILL := 1
 var bot_players := 0     # menu setting: how many bot players join the next match
 var shield_until := {}   # owner id -> sim tick its spawn shield ends
+var sim_cap = null       # sim/capitals.gd, made at the start of play
 
 
 # ---------------- forward declarations ----------------

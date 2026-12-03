@@ -1,0 +1,268 @@
+# Capitals (owner rules, 2026-12-03; every match). Every person, bot player and AI nation (not tribes) gets a free
+# level 1 city, its capital, on the spot it started on.
+#  - Losing the capital tile knocks the nation out at once: its land goes neutral, its gold goes to whoever did it.
+#  - No capture for the first minute.
+#  - The first nuke whose blast covers a capital is absorbed: the tile and 5 tiles around it stay as they were. The
+#    next one knocks the nation out (a MIRV's warheads count one by one).
+#  - Artillery, air strikes and railguns cannot damage the capital city.
+#  - From 10 minutes on, the last nation (or team) still holding a capital wins; if the last ones fall in the same
+#    tick, the one with the most land wins.
+# GDScript only: it runs once per tick on the finished map, so the Luau attack and strike code needs no change.
+extends RefCounted
+
+const PROTECT_TICKS := 600      # 1 minute
+const WIN_TICKS := 6000         # 10 minutes
+const SAFE_RADIUS := 5
+
+var g
+var on := false
+var start := 0                  # sim tick play began
+var caps := {}                  # owner id -> {tile, shield, level, st}
+var by_tile := {}               # capital tile -> owner id
+var fallen := {}                # owner id -> true
+var winner := 0                 # last capital standing (0 = not decided)
+var _holders := 0               # how many were ever given a capital
+var _hit := {}                  # owner id -> nuking owner: shield already gone, falls at the next tick
+
+
+func _init(main) -> void:
+	g = main
+
+
+func begin() -> void:
+	on = true
+	start = g.sim_atk.tick
+	caps.clear(); by_tile.clear(); fallen.clear(); _hit.clear()
+	winner = 0
+	_holders = 0
+	_assign()
+
+
+func has_capital(id: int) -> bool:
+	return caps.has(id)
+
+
+func is_capital_struct(st) -> bool:
+	var id: int = by_tile.get(int(st.tile), 0)
+	return id > 0 and is_same(caps[id].st, st)
+
+
+func protected_now() -> bool:
+	return g.sim_atk.tick - start < PROTECT_TICKS
+
+
+## Nations that should have a capital and hold land but have none yet (all of them at the start).
+func _assign() -> void:
+	for id in range(1, g.nations.size()):
+		if caps.has(id) or fallen.has(id) or not g.nations[id].alive or int(g.nations[id].land) <= 0:
+			continue
+		if g.kind_of(id) == SimRules.KIND_TRIBE:
+			continue
+		var t := _spot(id)
+		if t < 0:
+			continue
+		var st = g.struct_at.get(t)
+		if st == null:
+			g._struct_add(0, t, id)
+			st = g.struct_at[t]
+		st.k = 0
+		st.bt = 0.0
+		caps[id] = {"tile": t, "shield": true, "level": int(st.level), "st": st}
+		by_tile[t] = id
+		_holders += 1
+
+
+## The chosen start tile if the nation still holds it, else its own tile nearest the middle of its land.
+func _spot(id: int) -> int:
+	var n: Dictionary = g.nations[id]
+	var t := int(n.get("start_tile", -1))
+	if t >= 0 and t < g.owner_map.size() and g.owner_map[t] == id:
+		return t
+	var W: int = g.W
+	var cx := int(float(n.sx) / maxf(1.0, float(n.land)))
+	var cy := int(float(n.sy) / maxf(1.0, float(n.land)))
+	var bb: Rect2i = n.bb
+	var best := -1
+	var bd := 1 << 60
+	for y in range(bb.position.y, bb.end.y):
+		for x in range(bb.position.x, bb.end.x):
+			var i := y * W + x
+			var d := (x - cx) * (x - cx) + (y - cy) * (y - cy)
+			if d < bd and g.owner_map[i] == id:
+				bd = d; best = i
+	return best
+
+
+# ---------------- nukes ----------------
+## Before a blast at `c` radius `r`: what the shielded capitals in it must get back afterwards.
+func before_blast(c: Vector2, r: float, by: int) -> Array:
+	var saved := []
+	if not on:
+		return saved
+	var cx := int(c.x)
+	var cy := int(c.y)
+	var W: int = g.W
+	for id in caps:
+		var cap: Dictionary = caps[id]
+		var t: int = cap.tile
+		var dx := t % W - cx
+		var dy := t / W - cy
+		if float(dx * dx + dy * dy) > r * r:
+			continue
+		if not cap.shield:
+			_hit[id] = by
+			continue
+		cap.shield = false
+		var tiles := []
+		for tt in _disk(t, SAFE_RADIUS):
+			tiles.append([tt, g.owner_map[tt], int(g.fallout[tt]), g.struct_at.get(tt)])
+		saved.append(tiles)
+		g.notify_to(id, "Your capital absorbed a nuke. The next one destroys it", "bad")
+	return saved
+
+
+func after_blast(saved: Array) -> void:
+	for tiles in saved:
+		for e in tiles:
+			var t: int = e[0]
+			if g.owner_map[t] != e[1]:
+				g._set_owner(t, e[1])
+			if e[2] == 0 and g.fallout[t] == 1:
+				g.fallout[t] = 0
+				g.fallout_list.erase(t)
+				g.fallout_t.erase(t)
+				g.fallout_hot.erase(t)
+				if g.net_rec: g.net_fdirty.append(t)
+				if g.luau_frec: g.luau_fdirty.append(t); g.luau_fdirty.append(0)
+			if e[3] != null and not g.struct_at.has(t):
+				_put_back(e[3])
+			g._repaint(t)
+
+
+func _disk(center: int, r: int) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	var W: int = g.W
+	var H: int = g.H
+	for dy in range(-r, r + 1):
+		for dx in range(-r, r + 1):
+			var x := center % W + dx
+			var y := center / W + dy
+			if dx * dx + dy * dy <= r * r and x >= 0 and y >= 0 and x < W and y < H:
+				out.append(y * W + x)
+	return out
+
+
+func _put_back(st) -> void:
+	g.structs.append(st)
+	g.struct_at[st.tile] = st
+	g._sv += 1
+	g._own_sv[st.o] = g._own_sv.get(st.o, 0) + 1
+	if st.k in g.RAIL_KINDS:
+		g._rail_sv += 1
+
+
+# ---------------- once per tick, before the economy (which turns "no land" into eliminated and pays the gold) ----------------
+func tick() -> void:
+	if not on:
+		return
+	var falling := {}  # id -> who did it
+	for id in caps.keys():
+		var cap: Dictionary = caps[id]
+		var t: int = cap.tile
+		if not g.nations[id].alive:
+			_drop(id)
+			continue
+		if _hit.has(id):
+			falling[id] = _hit[id]
+			continue
+		var ow: int = g.owner_map[t]
+		if ow != id:
+			if protected_now():
+				g._set_owner(t, id)
+			elif ow > 0:
+				falling[id] = ow
+				continue
+			else:
+				g._set_owner(t, id)  # (neutral without a nuke on it: strikes and the like cannot take a capital)
+		_repair(cap, id)
+	_hit.clear()
+	if not falling.is_empty():
+		_fall(falling)
+	if g.sim_atk.tick % 10 == 0:
+		_assign()
+	_check_winner()
+
+
+## The capital city survives conventional weapons: put it back, at its best level and full health.
+func _repair(cap: Dictionary, id: int) -> void:
+	var st = cap.st
+	if not is_same(g.struct_at.get(cap.tile), st):
+		if g.struct_at.has(cap.tile):
+			g._struct_remove(g.struct_at[cap.tile])
+		st.o = id
+		_put_back(st)
+	if int(st.level) < int(cap.level):
+		st.level = cap.level
+		g._sv += 1
+	cap.level = int(st.level)
+	var full: int = g.sim_ars.struct_hp_full(st)
+	if int(st.get("hp", full)) < full:
+		st.hp = full
+
+
+func _drop(id: int) -> void:
+	by_tile.erase(caps[id].tile)
+	caps.erase(id)
+	fallen[id] = true
+
+
+func _fall(falling: Dictionary) -> void:
+	# the last capitals falling together: the nation with the most land stays, and wins (after 10 minutes)
+	if falling.size() == caps.size() and falling.size() > 1 and g.sim_atk.tick - start >= WIN_TICKS:
+		var best := 0
+		for id in falling:
+			if best == 0 or int(g.nations[id].land) > int(g.nations[best].land):
+				best = id
+		falling.erase(best)
+		winner = best
+	for id in falling:
+		var by: int = falling[id]
+		_drop(id)
+		_wipe(id, by)
+
+
+## Knocked out: attacks and units gone, every tile neutral; last_by tells the economy who gets the gold.
+func _wipe(id: int, by: int) -> void:
+	var n: Dictionary = g.nations[id]
+	g.sim_atk.scale_owner(id, 0.0)
+	n.troops = 0.0
+	for bt in g.boats.duplicate():
+		if bt.a == id: SimWarships.erase_ref(g.boats, bt)
+	for ws in g.warships.duplicate():
+		if ws.o == id: SimWarships.erase_ref(g.warships, ws)
+	var W: int = g.W
+	var bb: Rect2i = n.bb
+	for y in range(bb.position.y, bb.end.y):
+		for x in range(bb.position.x, bb.end.x):
+			var i := y * W + x
+			if g.owner_map[i] == id:
+				g._set_owner(i, g.NEUTRAL)
+				g._repaint(i)
+	n["last_by"] = by if by != id else 0
+	g.notify_to(id, "Your capital has fallen", "bad")
+	if by > 0 and by != id:
+		g.notify_to(by, "You destroyed the capital of %s" % g._nname_to(id, by), "good")
+
+
+func _check_winner() -> void:
+	if winner != 0 or _holders < 2 or g.sim_atk.tick - start < WIN_TICKS or caps.is_empty():
+		return
+	var sides := {}
+	for id in caps:
+		var team := int(g.nations[id].get("team", 0))
+		sides[team if team > 0 else -id] = true
+	if sides.size() != 1:
+		return
+	for id in caps:  # a team: its member with the most land
+		if winner == 0 or int(g.nations[id].land) > int(g.nations[winner].land):
+			winner = id

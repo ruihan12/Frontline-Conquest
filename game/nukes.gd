@@ -373,7 +373,9 @@ func g_randi() -> int:
 # the outer radius destroyed (sim/arsenal.gd nuke_blast). Then upstream's effect (FxLayer.nuke): shockwave
 # ring, explosion burst, debris, and a small camera shake when the blast is on screen.
 func detonate(o: int, c: Vector2, r: float, _eff_mult := 1.0, nk := SimRules.N_ATOM) -> void:
+	var kept: Array = sim_cap.before_blast(c, r, o) if sim_cap != null else []
 	sim_ars.nuke_blast(o, c, r, nk)
+	if sim_cap != null: sim_cap.after_blast(kept)
 	var tile := clampi(int(c.y), 0, H - 1) * W + clampi(int(c.x), 0, W - 1)
 	if fx_layer != null: fx_layer.nuke(nk, tile, r)
 	_fx_shake_at(c, 0.9 if nk in [SimRules.N_HYDROGEN, SimRules.N_MEGA] else 0.5)

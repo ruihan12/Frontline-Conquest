@@ -436,7 +436,7 @@ function Rules.build_cost(kind_name: string, n: number): number
 	elseif kind_name == "defense" then
 		return minf(250000.0, 50000.0 * (n + 1))
 	elseif kind_name == "sam" then
-		return minf(3000000.0, 1500000.0 * (n + 1))
+		return minf(2250000.0, 1125000.0 * (n + 1))
 	elseif kind_name == "silo" then
 		return 1000000.0
 	elseif kind_name == "warship" then

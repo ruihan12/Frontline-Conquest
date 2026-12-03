@@ -236,7 +236,7 @@ static func build_cost(kind_name: String, n: int) -> float:
 	match kind_name:
 		"city", "port", "factory": return minf(1000000.0, 125000.0 * pow(2.0, mini(n, 4)))
 		"defense": return minf(250000.0, 50000.0 * (n + 1))
-		"sam": return minf(3000000.0, 1500000.0 * (n + 1))
+		"sam": return minf(2250000.0, 1125000.0 * (n + 1))
 		"silo": return 1000000.0
 		"warship": return minf(1000000.0, 250000.0 * (n + 1))
 		"artillery": return minf(750000.0, 150000.0 * (n + 1))

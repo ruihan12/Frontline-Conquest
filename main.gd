@@ -452,14 +452,14 @@ func _process_inner(dt: float) -> void:
 			_attract_check()
 		elif net_host != null:
 			net_host.check_end()
-		elif dominates(PLAYER):
+		elif dominates(PLAYER) or (sim_cap != null and sim_cap.winner == PLAYER):
 			_game_over(true)
 		elif pl.land <= 0 and not spectating:
 			_game_over(false)
 		elif ticks_done % 10 == 0:
 			for id in range(2, nations.size()):
-				if dominates(id):
-					notify("%s controls %d%% of the land" % [nations[id].name, roundi(SimRules.WIN_SHARE * 100.0)], "bad")
+				if dominates(id) or (sim_cap != null and sim_cap.winner == id):
+					notify(("%s holds the last capital" % nations[id].name) if sim_cap != null and sim_cap.winner == id else ("%s controls %d%% of the land" % [nations[id].name, roundi(SimRules.WIN_SHARE * 100.0)]), "bad")
 					if spectating and client != null:
 						# the war ended while we watched: the result card, with no second award
 						spectating = false; state = "over"; client.show_over_watched(id)
