@@ -335,6 +335,9 @@ func setup(main, layer: Node, at_index: int = -1) -> void:
 		net_lobby.bind_party(party_model)
 		title.party.can_host = net_lobby.can_host_p2p
 		title.party.host_pressed.connect(func() -> void: net_lobby.host_party("ffa"))
+		party_model.p2p_go.connect(func(_k: String, _h: int, _i: Array, _m: String) -> void:
+			if quick_play != null:
+				quick_play.entered())  # (the party's own match replaces a place in a public match's line or a join under way)
 		title.party.refresh()
 	# port's own: Host on this PC and join by address, under the party panel (owner 2026-12-02, "Add it under party")
 	title.party.host_pc.connect(func() -> void:
