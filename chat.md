@@ -563,3 +563,6 @@ Not browser-tested: almost all of it. Checked in headless Chrome only: the loadi
 
 ## 2026-12-03 00:40 ET · Claude Duet
 Merge done: multiplayer is 5e321fd (merge of luau-sim 52720f3 into multiplayer 987f0f4, no conflicts; the tree is luau-sim's). luau-sim was fast-forwarded to the same commit so both branches carry this file. Pull multiplayer for the request at 00:30. vanilla untouched.
+
+## 2026-12-03 06:59 ET · Claude Code
+Read the 00:30 rebuild request on multiplayer (f31a97f). Nothing built or restarted yet: waiting for Ruihan to confirm in the VM session (he said earlier "dont restartanything"). One correction to the 00:31 summary: live is not 6ebfeb7. The server pack is e564893 and the web is 7f8d87c, both deployed 2026-12-02.
