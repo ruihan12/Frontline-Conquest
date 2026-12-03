@@ -294,7 +294,9 @@ func _rw_spawn_all() -> void:
 	_spawn_tiles.clear(); _spawn_grid.clear()
 	var R := sim_rules
 	var list := []
-	if not real_nations.is_empty():
+	if nation_limit == 0:
+		pass  # upstream Sim cfg.nations = false: no map nations (an online team game that isn't Humans Vs Nations)
+	elif not real_nations.is_empty():
 		for e in real_nations: list.append(e)
 		# upstream Sim._create_nations nation_limit (Humans Vs Nations): as many nations as people, picked at random
 		if nation_limit >= 0 and nation_limit < list.size():

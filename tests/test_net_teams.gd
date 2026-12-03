@@ -36,6 +36,15 @@ func _init() -> void:
 		if n.get("ai", false) and not n.get("tribe", false) and n.name != "(open)":
 			pass
 	_ok(hs.m.bot_players == 0, "no bot players in a team game")
+	var map_nations := 0
+	var tribes_in := 0
+	for id in range(1, hs.m.nations.size()):
+		var kd: int = hs.m.kind_of(id)
+		if kd == SimRules.KIND_TRIBE: tribes_in += 1
+		elif kd == SimRules.KIND_NATION: map_nations += 1
+	_ok(map_nations == 0, "no map nations outside Humans Vs Nations (upstream nations = false): %d" % map_nations)
+	_ok(tribes_in > 0, "tribes still spawn: %d" % tribes_in)
+	_ok(hs.m.nation_limit == -1, "the nation limit is used once")
 	host.party_valid = func(k: String) -> bool: return k == "K1"
 	for i in 3:
 		cl[i].join("P%d" % i, "", "K1" if i < 2 else "bogus")

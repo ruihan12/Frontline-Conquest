@@ -134,8 +134,9 @@ func start_match(map_tab: int, map_i: int, bots: int, diff := 1) -> void:
 		pick_team_config()
 	else:
 		team_config = ""
-	# Humans Vs Nations: as many of the map's nations as people (upstream MatchServer nation_limit), picked at random
-	g.nation_limit = team_expected if team_game and team_config == TeamsC.HVN else -1
+	# upstream MatchServer: Humans Vs Nations has as many of the map's nations as people (nation_limit), picked at
+	# random; every other team game has none (config.nations = false; tribes stay)
+	g.nation_limit = (team_expected if team_config == TeamsC.HVN else 0) if team_game else -1
 	g.team_mode = team_game
 	g.team_names = []
 	g.winner_team = 0
