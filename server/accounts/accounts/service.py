@@ -81,6 +81,9 @@ def progress_json(value):
     return encoded
 
 
+START_ELO = 400  # a new account's rating (schema default, migrations/005); verify-session reports it for a missing row
+
+
 def worn_cosmetics(data):
     """The skin and flag an account wears in a match (its saved Locker): an equipped id counts only when the
     account owns it. The game server checks the ids against its catalog (game/cosmetics.gd)."""
@@ -162,7 +165,7 @@ def elo_changes(players, ratings):
             pair_deltas.append(k * (outcome - expectation))
         delta = math.fsum(pair_deltas) / len(pair_deltas) if pair_deltas else 0
         rounded = math.floor(delta + 0.5) if delta >= 0 else math.ceil(delta - 0.5)
-        changes.append({"account_id": player["account_id"], "elo_before": before, "elo_after": before + rounded})
+        changes.append({"account_id": player["account_id"], "elo_before": before, "elo_after": max(0, before + rounded)})
     return changes
 
 
@@ -193,7 +196,7 @@ def team_elo_changes(players, ratings):
             deltas.append(k * (outcome - expectation))
         delta = math.fsum(deltas) / len(deltas) if deltas else 0
         rounded = math.floor(delta + 0.5) if delta >= 0 else math.ceil(delta - 0.5)
-        changes.append({"account_id": player["account_id"], "elo_before": before, "elo_after": before + rounded})
+        changes.append({"account_id": player["account_id"], "elo_before": before, "elo_after": max(0, before + rounded)})
     return changes
 
 
@@ -558,7 +561,9 @@ class Service:
             account = self._account(db, token)
             wallet = self.wallets.get(db, account["account_id"])
             row = db.one("SELECT data FROM progress WHERE account_id=%s", account["account_id"])
-            return {**account, "guest": False, "unlocked": wallet["unlocked"], "cosmetics": worn_cosmetics(row["data"] if row else None)}
+            rating = db.one("SELECT elo FROM ratings WHERE account_id=%s", account["account_id"])
+            return {**account, "guest": False, "unlocked": wallet["unlocked"], "cosmetics": worn_cosmetics(row["data"] if row else None),
+                    "elo": int(rating["elo"]) if rating else START_ELO}
 
     def mc_confirm(self, body, query, token, ip):
         code = body.get("code")
