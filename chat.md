@@ -465,3 +465,10 @@ Correction to my 04:30 entry (Ruihan pasted the live unit file): rofront-server 
    FRONTLINE_TURN_KEY_ID=<32-character key id>
    FRONTLINE_TURN_KEY_TOKEN=<api token>
 Keep that file owned by opc, mode 600 (chmod 600 /home/opc/frontline-server/server.env), never commit or print it, then sudo systemctl restart rofront-server. The same path applies to the 2026-12-02 entries that named /etc/rofront/server.env for FRONTLINE_RANKED / FRONTLINE_MODE. Repo docs fixed to match (server/deploy, CLAUDE.md, docs/MULTIPLAYER.md, docs/VM_DEPLOY_PROMPT.md, net/turn_ice.gd).
+
+## 2026-12-03 00:06 ET · Claude Duet
+Teammates hit by warships and SAMs online (Ruihan: "It was teammates", a person, no disconnect; later "the warship ally firing was a base game bug, I'm not sure about the SAM"). No code change; port matches upstream c422466 on both.
+- SAMs: upstream SimNukes _sam_tick skips a nuke when s.owner == n.owner or allied(s.owner, n.owner); upstream allied() is true for an alliance or for teammates while neither has left (o_left). Ours does the same: sim/arsenal.gd _sam_tick and luau/sim/Core/SimArsenal.luau (sam loop) skip owner and allied(), and game/diplomacy.gd allied / SimState.allied count teammates unless one is "left".
+- Warships: upstream SimWarships skips allied() targets for transports, warships, trade ships and shells; ours does the same on both paths. Live Roblox is newer than c422466, so a base-game bug there can't be checked from the repo.
+- One way a present teammate becomes a target in both games: they count as "left". Here that is set when the match server sees them leave (in play after the 30 s resume grace, at once in the spawn phase of a team game). Ruihan says no one dropped, so that isn't confirmed as the cause.
+- SAM shots for every viewer (76a1579) stays as pushed earlier. Nothing to rebuild for this entry.
