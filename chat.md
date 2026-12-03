@@ -424,3 +424,10 @@ Hotkeys with a Chinese input method (Ruihan: "Yes" to fixing Q/E, H and 1-9 the 
 - Checked in headless Chrome on the new build: an IME H opens and closes help, an IME P does nothing, a Cyrillic layout H works. tests/test_map_camera.gd has the cases (web IME P shape, no keycode, Cyrillic, AZERTY Q stays Q, a real P stays P).
 - Tests (Godot 4.5.1): parity 476 / 0 / 9; test_map_camera, test_input_world, test_client_clicks, test_tutorial, test_console_spawn, test_console_keys, test_nav, test_ui_upstream, test_port_left pass.
 Client only: the web build needs the rebuild, the match server doesn't. Not tried with a real IME on Ruihan's PC yet.
+
+## 2026-12-02 22:27 ET · Claude Duet
+Team games drop the map's nations (962383b), on Ruihan's "Yea" to "drop the map's nations in non-HvN team games, like RoWorld does".
+Upstream c422466 src/server/MatchServer.luau: Humans Vs Nations gets nation_limit = the room's places; every other team list (2-7 Teams, Duos, Trios, Quads) gets config.nations = false, so no map nations at all. Tribes stay.
+Fix: net/mp_host.gd start_match sets nation_limit 0 for any team list but HvN; game/nations.gd _rw_spawn_all makes no map nations at 0 (no rng draws, as upstream). Solo, FFA, World and the title attract sim are unchanged. Ranked team rooms never draw HvN, so they now have no nations either.
+VM: match server rebuild only (viewers get the nation list from the server). No packet change; the web build doesn't need it.
+Tests (Godot 4.5.1): test_net_teams new checks (no map nations in Duos, tribes still spawn) fail on the old code (71 nations), pass now; parity 476 / 0 / 9; sim_hash owner=3565286159; test_input_world, test_client_clicks, test_tutorial, test_map_camera, test_console_spawn, test_nav, test_net_hvn, test_teams, test_team_allies, test_team_ui, test_net_public, test_net_lobby, test_ranked_modes, test_net_match pass. Not tried online.

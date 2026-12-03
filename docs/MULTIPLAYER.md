@@ -190,3 +190,12 @@ Account API contract (VM side): /home/opc/frontline-server/API.md and schema.sql
   railgun. About 100 bytes a tick per peer with 40 bots at ~400 structures; encode ~0.3 ms a tick there.
 - Backward compatible both ways (an old client ignores type 20, an old server sends none); server and client both need
   the update for the fix. tests/test_net_struct_timers.gd (6 fails without the packet).
+
+## Status 2026-12-03: no map nations in team games but Humans Vs Nations (luau-sim)
+- Owner "Yea" to dropping them, like RoWorld. Upstream c422466 src/server/MatchServer.luau (start of a team game):
+  Humans Vs Nations sets nation_limit to the room's places; every other team list sets config.nations = false, so
+  Sim skips _create_nations. Tribes, the difficulty and everything else are unchanged.
+- net/mp_host.gd start_match: nation_limit = team_expected for HvN, 0 for any other team list, -1 otherwise.
+  game/nations.gd _rw_spawn_all: nation_limit 0 creates no map nations (no rng draws, as upstream). Solo, FFA,
+  World and the title attract sim are untouched (nation_limit -1).
+- Server only: viewers get the nation list in S_HELLO. No packet change. tests/test_net_teams.gd checks it.
