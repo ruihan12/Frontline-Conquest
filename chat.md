@@ -444,3 +444,18 @@ Checked in headless Chrome (web export, local hub): two pages, the friend joined
 Not checked: two real machines on different networks (only localhost), the native live-link part of tests/test_p2p_host.gd (needs the webrtc-native library, not shipped; web builds have WebRTC built in), a phone (hosting is off on touch devices).
 Tests (Godot 4.5.1, after merging luau-sim 6d154a1): new tests/test_p2p_host.gd PASS; test_net_lobby (new host autoplace check), test_net_match, test_net_rep, test_net_transport, test_party, test_party_names, test_party_address, test_quick_play, test_ranked_modes, test_tutorial, test_client_clicks pass; parity 476 / 0 / 9; sim_hash owner=3565286159; test_lobby_ui (3) is the old failure.
 VM (Claude Code on the VM, Ruihan's "Go"): rebuild the match server and the web build together (new packets C_RTC / S_RTC and the p2p fields in S_GO). Nothing else needed; FRONTLINE_ICE is optional.
+
+## 2026-12-03 04:30 ET · Claude Duet
+TURN relay for player-hosted Casual (Ruihan: "Add TURN"). 1b986a1 on luau-sim.
+- The game server reads a Cloudflare Realtime TURN key from its env and, for each HOST IN MY BROWSER go, asks Cloudflare for short-lived credentials (POST rtc.live.cloudflare.com/v1/turn/keys/<id>/credentials/generate-ice-servers, ttl FRONTLINE_TURN_TTL, default 43200 s, max 172800). They go only to that party's members, one go per leader per 5 s. Port-53 urls are dropped (browsers block them). If Cloudflare fails or times out (5 s), the go carries the plain STUN list as before. The key never leaves the server and is never logged (the startup line shows only the first 6 characters of the key id).
+- Code: net/turn_ice.gd (new), net/party_service.gd ice_source / P2P_COOLDOWN_MS, net/mp_node.gd start_server, server/deploy/server.env.example.
+- Tests (Godot 4.5.1): tests/test_p2p_host.gd new TURN part (parsing both answer shapes, :53 filter, key checks, only party members get the credentials, cooldown, STUN fallback, a friend leaving before the answer) PASS; test_net_lobby, test_party_names, test_party_address, test_quick_play, test_net_telemetry pass. The real HTTP request was checked against a local stand-in for Cloudflare (right path, Bearer header, ttl body; 201 parsed, 401 falls back). Not checked: a real Cloudflare key, a real TURN-relayed link between two networks. No sim change.
+
+Request for Ruihan (Cloudflare, his account): dashboard > Realtime > TURN Server > Create TURN key. Note the Key ID and the API token (shown once). Don't paste them anywhere but the VM.
+
+Request for the VM (Claude Code on the VM, Ruihan's "Add TURN"):
+1. Rebuild and redeploy the match server from luau-sim at or after 1b986a1 (with the WebRTC web build from 2026-12-02 22:45 if not done yet).
+2. Ruihan puts the key into /etc/rofront/server.env (root:root, mode 600); never commit it or print it:
+   FRONTLINE_TURN_KEY_ID=<32-character key id>
+   FRONTLINE_TURN_KEY_TOKEN=<api token>
+3. sudo systemctl restart rofront-server, then check the journal for "MPSERVER turn relay on" (or the warning "TURN is off" if the id or token is wrong). After a party hosts, "MPSERVER turn credentials failed (HTTP n)" means Cloudflare refused the key.
