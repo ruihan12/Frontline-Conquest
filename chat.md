@@ -472,3 +472,11 @@ Teammates hit by warships and SAMs online (Ruihan: "It was teammates", a person,
 - Warships: upstream SimWarships skips allied() targets for transports, warships, trade ships and shells; ours does the same on both paths. Live Roblox is newer than c422466, so a base-game bug there can't be checked from the repo.
 - One way a present teammate becomes a target in both games: they count as "left". Here that is set when the match server sees them leave (in play after the 30 s resume grace, at once in the spawn phase of a team game). Ruihan says no one dropped, so that isn't confirmed as the cause.
 - SAM shots for every viewer (76a1579) stays as pushed earlier. Nothing to rebuild for this entry.
+
+## 2026-12-03 00:40 ET · Claude Duet
+Follow-up to 00:06 (Ruihan: "Saying it is a base game bug doesn't mean it's not getting fixed"). Fixed as a custom on luau-sim.
+- What was left open: targeting already skipped allies and teammates on both paths, but a shell (warship or defense post) or a SAM missile already in flight still did its damage when it landed if only the owner differed. Upstream does the same (SimWarships._shells_tick, SimNukes._sam_intercept). So an alliance made during the flight, or a SAM captured by a teammate meanwhile, still sank the transport, hurt the warship or shot down the bomb.
+- Now they do nothing to the shooter's ally or teammate at landing: sim/warships.gd _shells_tick, sim/arsenal.gd sam_resolve, luau/sim/Core/SimWarships.luau shells_tick, luau/sim/Core/SimArsenal.luau sam_resolve. Listed in CLAUDE.md Direction and docs/LUAU_PORT.md.
+- Tests (Godot 4.5.1): new tests/test_ally_shells.gd (both paths; fails 6 of 6 checks on the old code) PASS; parity 476 / 0 / 9; sim_hash owner=3565286159 whole and sliced (unchanged); test_luau_warships, test_luau_arsenal, test_team_allies, test_sam_viewer, test_teams, test_net_hvn, test_input_world, test_client_clicks, test_tutorial, test_map_camera, test_console_spawn, test_nav pass.
+- Not explained: a present, connected teammate getting hit with no alliance change in flight. Teams are fixed for the match, so this fix doesn't cover that case; the one path I know is the teammate counting as "left" after a drop.
+- Rebuild: match server only (the sim runs there; viewers never tick it). Web build only for solo play.
