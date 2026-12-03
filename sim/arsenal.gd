@@ -625,7 +625,8 @@ func sam_resolve(ms) -> bool:
 	if ms.get("evade", false):
 		ms["sam_st"] = null
 		return false
-	if not _alive_struct(st) or st.o == ms.o:
+	# CUSTOM: a SAM that is now the bomb owner's ally or teammate's (captured meanwhile, an alliance made) lets it pass
+	if not _alive_struct(st) or st.o == ms.o or g.allied(st.o, ms.o):
 		ms["sam_st"] = null
 		ms["cand_tick"] = now()
 		return false

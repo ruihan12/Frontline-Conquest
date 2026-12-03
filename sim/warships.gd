@@ -308,7 +308,8 @@ func _shells_tick(t: int) -> void:
 		var tg = s.target
 		if tg.kind == "boat":
 			var bt = tg.ref
-			if not has_ref(g.boats, bt) or bt.a == s.o: continue
+			# CUSTOM: an ally's or teammate's transport is spared when the shell lands too (upstream checks the owner only)
+			if not has_ref(g.boats, bt) or bt.a == s.o or g.allied(bt.a, s.o): continue
 			var bp: Vector2 = g._boat_pos(bt)[0]
 			erase_ref(g.boats, bt)
 			g.shells.append({"pos": bp, "t": 0.0})
@@ -319,7 +320,7 @@ func _shells_tick(t: int) -> void:
 			g.ai_ship_loss(bt.a, _tile_of(bp / g.TS), s.o)
 		elif tg.kind == "ws":
 			var o2 = tg.ref
-			if not has_ref(g.warships, o2) or o2.o == s.o: continue
+			if not has_ref(g.warships, o2) or o2.o == s.o or g.allied(o2.o, s.o): continue  # CUSTOM: as above
 			o2.hp = maxf(0.0, o2.hp - s.dmg)
 			g.shells.append({"pos": o2.pos * g.TS, "t": 0.0})
 			if o2.hp <= 0.0:

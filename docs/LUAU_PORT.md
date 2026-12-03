@@ -1158,6 +1158,10 @@ war, the road stays after a capture; Luau and GDScript give the same results.
   (client/ui/ui_rules.gd primary). No gameplay number changed.
 - Two-player minimum: new owner custom (CLAUDE.md Direction): the public waiting room holds until two players are
   in, no solo vote (net/mp_host.gd, client/ui/waiting_room.gd). No gameplay number changed.
+- Allies spared on landing (owner 2026-12-03): a warship's or defense post's shell and a SAM missile already in flight
+  do nothing to the shooter's ally or teammate when they land (SimWarships.luau shells_tick, SimArsenal.luau
+  sam_resolve, `-- CUSTOM:`; sim/warships.gd _shells_tick, sim/arsenal.gd sam_resolve, `# CUSTOM:`). Upstream checks
+  only the owner there. Hash unchanged; tests/test_ally_shells.gd on both paths.
 - Map geography fixes: new owner custom (CLAUDE.md Direction): the upstream maps' Suez / Panama / Hainan / Hawaii edits
   (tools/mapfix.py, maps/upstream/<id>.json mapfix). No gameplay number changed.
 - Didier maps removed: Others tab (131 to 129 maps).

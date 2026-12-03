@@ -1090,7 +1090,8 @@ local function shells_tick(t: number)
 		end
 		if s.tkind == KB then
 			local bt = boat_by_id[s.tid]
-			if bt == nil or not bt.inlist or bt.a == s.o then
+			-- CUSTOM: an ally's or teammate's transport is spared when the shell lands too (upstream: owner only)
+			if bt == nil or not bt.inlist or bt.a == s.o or allied(bt.a, s.o) then
 				continue
 			end
 			local bx, by = bt.bx, bt.by
@@ -1108,7 +1109,7 @@ local function shells_tick(t: number)
 			ai_ship_loss(bt.a, tile_of(f32(bx / ts), f32(by / ts)), s.o)
 		elseif s.tkind == KW then
 			local o2 = ship_by_uid[s.tid]
-			if o2 == nil or not o2.inlist or o2.o == s.o then
+			if o2 == nil or not o2.inlist or o2.o == s.o or allied(o2.o, s.o) then -- CUSTOM: as above
 				continue
 			end
 			o2.hp = max(0.0, o2.hp - s.dmg)

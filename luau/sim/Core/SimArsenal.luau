@@ -1221,7 +1221,8 @@ local function sam_resolve(ms: any): boolean
 		return false
 	end
 	local j = resolve(ms.sam_st)
-	if j == nil or O[j] == ms.o then
+	-- CUSTOM: a SAM that is now the bomb owner's ally or teammate's lets it pass (upstream: owner only)
+	if j == nil or O[j] == ms.o or s:allied(O[j], ms.o) then
 		ms.sam_st = false
 		ms.cand_tick = now()
 		s:ev(E.EV_SAM_CLEAR, ms.mid, 1, 0, 0)
