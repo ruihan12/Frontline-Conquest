@@ -16,7 +16,7 @@ Source: https://github.com/ruihan12/Frontline-Conquest, branch `multiplayer` (cl
    - (Branch luau-sim needs Godot 4.5.1 instead: same steps with `Godot_v4.5.1-stable_linux.arm64.zip`, check 4.5.1.stable.)
    - Download Godot 4.3 stable Linux arm64 (`Godot_v4.3-stable_linux.arm64.zip` from the godotengine/godot `4.3-stable` release) to /home/opc/frontline-server/bin/godot, chmod +x, check `./godot --version` prints 4.3.stable.
    - The game pack `rofront.pck` is built on my PC and I will upload it to /home/opc/frontline-server/bin/ (about 145 MB). Until it is there, stop after preparing everything else.
-   - /etc/rofront/server.env from server.env.example, same INTERNAL_KEY as accounts.env, FRONTLINE_RANKED=1 FRONTLINE_SPEED_CAP=1 FRONTLINE_DEFAULT_BOTS=40 at first; install rofront-server.service; do not start it until the pck is there.
+   - /home/opc/frontline-server/server.env (owner opc, mode 600) from server.env.example, same INTERNAL_KEY as accounts.env, FRONTLINE_RANKED=1 FRONTLINE_SPEED_CAP=1 FRONTLINE_DEFAULT_BOTS=40 at first; install rofront-server.service; do not start it until the pck is there.
    - nginx: add the `location /ws` block from the README to the frontline.henrymc.org server (wss on 443, proxy to 127.0.0.1:8070); reload nginx after `nginx -t`.
    - Do not open port 8070 or 8071 on the firewall: both stay on 127.0.0.1.
 3. Check

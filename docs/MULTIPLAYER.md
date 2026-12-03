@@ -128,7 +128,7 @@ Account API contract (VM side): /home/opc/frontline-server/API.md and schema.sql
   join with ranked=true (NetLobbyModel.join_ranked, party go carries ranked as before); the waiting room titles
   RANKED MATCH / RANKED TEAM GAME. Signed out, a ranked card offers LOG IN (Account window).
 - Deploy: set FRONTLINE_RANKED=pick (and FRONTLINE_MODE=mixed for ranked teams) with INTERNAL_KEY in
-  /etc/rofront/server.env. tests/test_ranked_modes.gd.
+  /home/opc/frontline-server/server.env. tests/test_ranked_modes.gd.
 
 ## Status 2026-12-02: team lists as RoWorld (luau-sim)
 - Owner ask: "Only duos? ... Just add all that are in RoWorld". Upstream c422466 src/server/Lobbies/LobbyRules.luau

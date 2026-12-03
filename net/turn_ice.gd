@@ -1,7 +1,7 @@
 # TURN relay credentials for player-hosted Casual (net/party_service.gd _go_p2p), from Cloudflare Realtime TURN.
 # Friends behind strict NATs can't reach the host's browser directly; a TURN relay carries their link instead.
 # The TURN key is a long-term secret: it stays on the game server (FRONTLINE_TURN_KEY_ID / FRONTLINE_TURN_KEY_TOKEN
-# in /etc/rofront/server.env, never in the repo, never sent to a browser, never logged). For each p2p go the server
+# in /home/opc/frontline-server/server.env, never in the repo, never sent to a browser, never logged). For each p2p go the server
 # asks Cloudflare for short-lived credentials (ttl FRONTLINE_TURN_TTL seconds, default 12 h, at most 48 h) and hands
 # those to the party with the go; they stop working on their own when the ttl runs out.
 #   POST https://rtc.live.cloudflare.com/v1/turn/keys/<key id>/credentials/generate-ice-servers
