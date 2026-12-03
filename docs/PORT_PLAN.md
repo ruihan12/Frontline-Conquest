@@ -116,6 +116,6 @@ Camera clamp: map bounds incl. Antarctica, slack only for the top/bottom bars.
   by the spawn cap (upstream snaps an over-cap army to the cap). With the normal nerfed caps the cap is lower, so nothing
   changes in a normal match; in the real-pop test mode armies no longer start at a huge population cap.
 - SimWarships._safe_from_pirates: done (above). UI/NextMatch: done (docs/REMAKE.md).
-- Not ported, on purpose: ArsenalDemo (animated shop previews: 1462 lines of Roblox instance animation plus 14 generated
-  art files), Teams / team games and Sim.take_over (public multiplayer only), TouchRouter / HoldRing driving (phones),
+- ArsenalDemo: ported (2026-11-28, owner request; client/ui/arsenal_demo.gd).
+- Not ported, on purpose: Teams / team games and Sim.take_over (public multiplayer only), TouchRouter / HoldRing driving (phones),
   AudioDirector._retry_unloaded (Roblox asset permission retry), Dev/ and server/ (Studio tools, backend).

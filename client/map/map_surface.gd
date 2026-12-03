@@ -27,6 +27,9 @@ const SWEEP_SCAN_PER_STEP := 20000
 const PENDING_ROOM := 40000
 
 var g  # main.gd
+## the shader that draws the territory (client/map/gpu_map.gd): when its blocks are built, hover, alliances and the
+## palette are its uniforms and textures and the sweeps below are not needed
+var gpu: GpuMap = null
 var hover := 0
 var _hover_fill := false
 ## owner -> {col, fill, fill_hi, border, border_hi, border_ally, border_ally_hi}
@@ -193,6 +196,9 @@ func set_hover(owner: int) -> void:
 	var old_fill := _hover_fill
 	hover = owner
 	_hover_fill = owner > 0 and owner < g.nations.size() and int(g.nations[owner].land) <= HOVER_FILL_MAX
+	if _gpu():
+		gpu.set_hover(owner, _hover_fill)
+		return
 	if old > 0:
 		_sweep(old, old_fill)
 	if owner > 0:
@@ -201,6 +207,9 @@ func set_hover(owner: int) -> void:
 
 ## `owner`'s tiles are to be repainted (all of them with `fill`, else its border and what is next to it).
 func _sweep(owner: int, fill: bool, other := 0) -> void:
+	if _gpu():
+		gpu.pal_dirty = true  # (a recolour: the skin or the colour changed)
+		return
 	if owner <= 0 or owner >= g.nations.size() or int(g.nations[owner].land) <= 0:
 		return
 	for job in _sweeps:
@@ -215,6 +224,9 @@ func _sweep(owner: int, fill: bool, other := 0) -> void:
 func repaint_between(a: int, b: int) -> void:
 	if a <= 0 or b <= 0 or a == b:
 		return
+	if _gpu():
+		gpu.ally_dirty = true
+		return
 	_sweep(mini(a, b), false, maxi(a, b))
 
 
@@ -225,6 +237,9 @@ func pending_sweeps() -> int:
 ## Per frame: looks for the sweeps' tiles (SWEEP_SCAN_PER_STEP a frame) and hands them to the game's
 ## repaint queue.
 func step() -> void:
+	if _gpu():
+		_sweeps.clear()
+		return
 	if _sweeps.is_empty():
 		return
 	var W: int = g.W
@@ -289,8 +304,13 @@ static func _near_other(own: PackedInt32Array, t: int, x: int, y: int, W: int, H
 		or own[t - W - 1] != owner or own[t - W + 1] != owner or own[t + W - 1] != owner or own[t + W + 1] != owner
 
 
+func _gpu() -> bool:
+	return gpu != null and not gpu.blocks.is_empty()
+
+
 func clear() -> void:
 	_sweeps.clear()
 	_pal.clear()
 	hover = 0
 	_hover_fill = false
+	if gpu != null: gpu.clear()

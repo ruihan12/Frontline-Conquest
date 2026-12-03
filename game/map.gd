@@ -9,10 +9,33 @@ const PHONE_SHORT_SIDE_MAX := 600.0
 const PHONE_PORTRAIT_MIN := 540.0
 
 
+## Phones render at most 2 device px per CSS px (2026-12-02): an iPhone reports devicePixelRatio 3, so every
+## screen-sized buffer (WebGL drawing buffer, the offscreen frame, the root render target) and every glyph raster was
+## 2.25x the size of a 2x render, and iOS killed the tab on the rotation spike, when all of them are made again.
+## Godot reads window.devicePixelRatio every frame (GodotDisplayScreen.getPixelRatio), and input maps through
+## canvas.width / its CSS width, so capping the value is enough. ?dpr=3 (any number) sets the cap by hand.
+const TOUCH_DPR_CAP := 2.0
+
+
+func _cap_web_dpr() -> void:
+	if not OS.has_feature("web"):
+		return
+	JavaScriptBridge.eval("""(function(){try{
+		var real = window.__rfRealDpr || window.devicePixelRatio || 1; window.__rfRealDpr = real;
+		var q = parseFloat(new URLSearchParams(window.location.search).get('dpr') || '');
+		var touch = (navigator.maxTouchPoints||0) > 0 && matchMedia('(pointer:coarse)').matches;
+		var cap = q > 0 ? q : (touch ? %s : 0);
+		if (!(cap > 0) || (real <= cap && !(q > 0))) { return real; }
+		Object.defineProperty(window, 'devicePixelRatio', {get: function(){ return cap; }, configurable: true});
+		return cap;
+	}catch(e){ return 0; }})()""" % TOUCH_DPR_CAP, true)
+
+
 func _fit_viewport() -> void:
 	var w := get_window()
 	if w == null:
 		return
+	_cap_web_dpr()
 	w.size_changed.connect(_fit_scale)
 	_fit_scale()
 
@@ -60,6 +83,7 @@ func _ready() -> void:
 		progress_sync = preload("res://net/progress_sync.gd").new()
 		add_child(progress_sync)
 		progress_sync.setup(self)
+		progress_sync.wallet_changed.connect(Callable(self, "_on_wallet_result"))  # game/shop.gd
 		progress_sync.pull.call_deferred()
 	RenderingServer.set_default_clear_color(Color(0.20, 0.42, 0.62))
 	if autoshot: Engine.time_scale = 4.0
@@ -88,6 +112,9 @@ func _ready() -> void:
 		ol.add_child(ranges)
 		ol.move_child(ranges, 0)
 		surface = MapSurface.new(self)
+		gpu_map = GpuMap.new(self)  # the territory drawn by a shader (quality >= 2; client/map/gpu_map.gd)
+		surface.gpu = gpu_map
+		sim_thread = SimThread.new(self)
 		fallout_glow = FalloutGlow.new(self)
 		ol.add_child(fallout_glow)
 		ol.move_child(fallout_glow, 0)
@@ -99,6 +126,7 @@ func _ready() -> void:
 	_tick_stage = 0
 	sim_struct = SimStructures.new(self, sim_rules)
 	sim_ars = SimArsenal.new(self, sim_rules)
+	sim_rails = SimRails.new(self)
 	sim_ws = SimWarships.new(self, sim_rules)
 	apply_settings(false)
 	_init_audio()
@@ -198,12 +226,31 @@ func _real_map(k: int) -> Dictionary:
 	return UpstreamMaps.real_map_at(k)
 func _chunk_cols() -> int:
 	return ceili(float(W) / CW)
+## The territory is drawn by GpuMap's shader (owner ids on the GPU) unless the quality is below High, there is no
+## screen, or the --cpumap user arg asks for the old CPU painter (MapSurface.tile_color + chunk images). A headless
+## run keeps the CPU painter (tests read its pixels) unless --gpumap asks.
+func _gpu_wanted() -> bool:
+	if gpu_map == null or net_dedicated or _qual() < 2 or map_force_cpu: return false
+	var args := OS.get_cmdline_user_args()
+	if "--cpumap" in args: return false
+	if OS.has_feature("web") and str(JavaScriptBridge.eval("new URLSearchParams(location.search).get('cpumap')||''", true)) == "1": return false
+	return DisplayServer.get_name() != "headless" or "--gpumap" in args or map_force_gpu
+func _gpu_on() -> bool:
+	return gpu_map != null and gpu_map.active()
+func _map_built() -> bool:
+	if _gpu_on(): return gpu_map.built_w == W and gpu_map.built_h == H
+	return not chunk_img.is_empty()
 func _rebuild_chunks() -> void:
 	for sp in chunk_sp:
 		if sp != null and is_instance_valid(sp):
 			remove_child(sp)
 			sp.queue_free()
 	chunk_img.clear(); chunk_tex.clear(); chunk_sp.clear()
+	if _gpu_wanted():
+		gpu_map.build(self)
+		chunk_dirty = PackedByteArray()
+		return
+	if gpu_map != null: gpu_map.free_blocks()
 	var cols := _chunk_cols()
 	var rows := ceili(float(H) / CH)
 	for cy in rows:
@@ -222,7 +269,7 @@ func _rebuild_chunks() -> void:
 func _set_map_size(w: int, h: int) -> void:
 	if w < 1 or h < 1:
 		return
-	if w == W and h == H and not chunk_img.is_empty():
+	if w == W and h == H and _map_built():
 		return
 	W = w
 	H = h
@@ -249,6 +296,7 @@ func _rebuild_kind_cache() -> void:
 	var kc := PackedInt32Array(); kc.resize(nations.size())
 	for id in nations.size(): kc[id] = kind_of(id)
 	_kind_cache = kc
+	nations_ver += 1
 
 # Upstream Sim.intent_attack / intent_attack_troops (Sim.luau:1288-1337): a LAND attack on the
 # owner of `tile` with `ratio` of home troops, along the whole shared frontier. It never turns into
@@ -263,11 +311,11 @@ func intent_attack(id: int, tile: int, ratio: float) -> bool:
 	var home: float = nations[id].troops
 	var blocked: bool = (o > 0 and (allied(id, o) or not nations[o].alive)) or shielded(o)
 	var ok := launch_attack(id, o, clampf(ratio, 0.01, 1.0))
-	if not ok and not blocked and id == PLAYER and nations[id].troops >= home - 0.5 and home * clampf(ratio, 0.01, 1.0) >= 1.0:
+	if not ok and not blocked and (id == PLAYER or is_net_human(id)) and nations[id].troops >= home - 0.5 and home * clampf(ratio, 0.01, 1.0) >= 1.0:
 		if o > 0:
-			notify("You don't border %s — send a boat" % _nname(o), "info")
+			notify_to(id, "You don't border %s — send a boat" % _nname_to(o, id), "info")
 		else:
-			notify("That land isn't next to yours — send a boat", "info")
+			notify_to(id, "That land isn't next to yours — send a boat", "info")
 	return ok
 
 func _adj_any(tile: int, id: int) -> bool:
@@ -328,6 +376,7 @@ func gen_map() -> void:
 	n3.frequency = 0.04
 	n3.fractal_octaves = 3
 	owner_map.resize(W * H)
+	sim_epoch += 1
 	base_col.resize(W * H)
 	mtn.resize(W * H); mtn.fill(0)
 	fallout.resize(W * H); fallout.fill(0); fallout_list.clear()
@@ -348,9 +397,10 @@ func gen_map() -> void:
 		owner_map = _gen_cache.om.duplicate(); elev_map = _gen_cache.el; mtn = _gen_cache.mt.duplicate()
 		coast_dist = _gen_cache.cd; base_col = _gen_cache.bc; land_total = _gen_cache.lt
 		if sim_naval == null: sim_naval = SimNaval.new(self, sim_rules)
-		sim_naval.body = _gen_cache.body; sim_naval.coast_list = _gen_cache.cl; sim_naval.trade_cache.clear()
+		sim_naval.body = _gen_cache.body; sim_naval.coast_list = _gen_cache.cl; sim_naval.trade_cache.clear(); sim_naval.trade_gen += 1
 		sim_nav = _gen_cache.get("nav", null)
 		if sim_nav == null or not sim_nav.ready: sim_nav = SimNavS.new(); sim_nav.build(sim_naval.body, W, H)
+		sim_nav.luau_attach(self)  # Step 5d1: searches in Luau once the link is up
 		_gt("cache")
 		if _async_gen: await get_tree().process_frame
 		_redraw_all()
@@ -435,9 +485,10 @@ func gen_map() -> void:
 	sim_naval.compute_bodies()
 	sim_nav = SimNavS.new()  # new object per map: the gen cache keeps the previous one
 	sim_nav.build(sim_naval.body, W, H)
+	sim_nav.luau_attach(self)  # Step 5d1: searches in Luau once the link is up
 	_gt("bodies")
 	if _async_gen: _load_progress(0.65); await get_tree().process_frame
-	sim_naval.trade_cache.clear()
+	sim_naval.trade_cache.clear(); sim_naval.trade_gen += 1
 	_recompute_base_colors()
 
 func _recompute_base_colors() -> void:
@@ -715,6 +766,11 @@ func _px(x: int, y: int, c: Color) -> void:
 func _redraw_all() -> void:
 	_pend_paint.clear(); _rp_clear()
 	_qual_c = clampi(int(save.get("settings", {}).get("qual_i", 3)), 0, 3)
+	if _gpu_wanted() != _gpu_on() or (_gpu_on() and not _map_built()): _rebuild_chunks()
+	if _gpu_on():
+		gpu_map.upload_terrain()
+		dirty = true
+		return
 	var N := W * H
 	var buf := PackedByteArray(); buf.resize(N * 4)
 	var hasf := fallout.size() == N
@@ -757,6 +813,10 @@ func _paint_pending_count() -> int:
 
 func _repaint(i: int) -> void:
 	if net_dedicated: return  # a headless server paints nothing
+	if gpu_map != null and not gpu_map.blocks.is_empty():
+		gpu_map.mark(i)  # the shader recolours the tile and its neighbours
+		dirty = true
+		return
 	var N := W * H
 	if _rp_mark.size() != N:
 		_rp_mark.resize(N); _rp_mark.fill(0); _rp_list = PackedInt32Array(); _rp_head = 0
@@ -780,6 +840,10 @@ func _repaint(i: int) -> void:
 
 # Paints queued tiles until `budget_us` microseconds have passed (<= 0: all). True when some are left.
 func _flush_paint_budget(budget_us: int) -> bool:
+	if _gpu_on():
+		for j in _pend_paint: gpu_map.mark(j)
+		_pend_paint.clear(); _rp_clear()
+		return false
 	var deadline := Time.get_ticks_usec() + budget_us if budget_us > 0 else -1
 	var q := _qual()
 	var surf = surface if q >= 2 else null
@@ -903,6 +967,7 @@ func _set_owner(i: int, o: int) -> void:
 		if o > 0: nations[o].pop += tp
 	om[i] = o
 	if net_rec: net_dirty.append(i)
+	if luau_rec: luau_dirty.append(i); luau_dirty.append(o)
 	if old > 0 and o > 0: nations[old]["last_by"] = o
 	if not struct_at.is_empty() and struct_at.has(i):
 		var st = struct_at[i]
@@ -912,16 +977,25 @@ func _set_owner(i: int, o: int) -> void:
 			var lvl := int(st.get("level", 1))
 			var ltxt := (" Lv%d" % lvl) if lvl > 1 else ""
 			var nm: String = build_data[st.k][1] + ltxt
+			# an online viewer replays the host's tiles here: the host already sends its capture notes and
+			# ka-ching (notify_to / sfx_to), so the viewer only shows the float (owner 2026-12-02, "Server only";
+			# each viewer got both messages and the sound twice)
+			var says := not net_remote
+			if o != PLAYER and says: sfx_to(o, "ka_ching")  # a person in a hosted match (the player's own below)
 			if o == PLAYER:
-				notify("Captured %s from %s!" % [nm, _nname(old)], "good")
-				sfx("ka_ching")
-				add_float(Vector2(i % W + 0.5, i / W + 0.5) * TS, "Captured %s!" % nm, GREEN)
-			elif old == PLAYER:
-				notify("%s captured your %s!" % [_nname(o), nm], "bad")
+				if says:
+					notify("Captured %s from %s!" % [nm, _nname(old)], "good")
+					sfx("ka_ching")
+				add_float(Vector2(i % W + 0.5, i / W + 0.5) * TS, "Captured", GREEN)  # (owner 2026-12-02: "it should be called captured"; was "Captured <name>!", cut to "Capture" by the 60 px box)
+			elif says:
+				notify_to(o, "Captured %s from %s!" % [nm, _nname_to(old, o)], "good")
+			if old > 0 and says:
+				notify_to(old, "%s captured your %s!" % [_nname_to(o, old), nm], "bad")
 		elif o <= 0:
 			_struct_remove(st)
 	if o > 0 and fallout.size() > i and fallout[i] == 1:
 		fallout[i] = 0; fallout_list.erase(i)
+		if luau_frec: luau_fdirty.append(i); luau_fdirty.append(0)
 	if o > 0:
 		var n: Dictionary = nations[o]
 		n.land += 1
@@ -988,12 +1062,15 @@ func _sim_frame_budget_us() -> int:
 	# it to ~24 fps while a heavy tick ran; when the sim falls behind it may take up to the old cap.
 	var cap := 8000 if OS.has_feature("web") else SIM_BUDGET_US
 	_frame_ema = lerpf(_frame_ema, clampf(get_process_delta_time(), 0.002, 0.1), 0.05)
+	_frame_raw = lerpf(_frame_raw, minf(get_process_delta_time(), 2.0), 0.3)
 	var us := int(_frame_ema * 1.0e6 * 0.4)
+	cap = preload("res://game/quality_governor.gd").slow_frame_budget_us(_frame_raw, cap)  # frames over 100 ms: a bigger slice (see there)
 	if tick_acc > 0.5:  # five ticks behind: catch up at full budget
 		return cap
 	return clampi(us, 2500, cap)
 
 var _frame_ema := 0.016
+var _frame_raw := 0.016
 
 # Territory repaint time per frame (usec). Was a 5000-tile count, which cost ~10 ms native / 20+ ms on web
 # during the early land grab.

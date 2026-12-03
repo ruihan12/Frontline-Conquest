@@ -66,9 +66,9 @@ static func airfield_range() -> float:
 	return _r().airfield_range()
 
 
-## Defense-post protection radius (tiles).
-static func defense_range() -> float:
-	return float(_r().defense_range)
+## Defense-post protection radius (tiles); CUSTOM: a post's level widens it (SimRules.defense_range_mult).
+static func defense_range(level: int = 1) -> float:
+	return float(_r().defense_range) * SimRules.defense_range_mult(level)
 
 
 ## [inner, outer] blast radii in tiles of nuke kind `kind` (Defs.N_*). MIRV: 0, spread.

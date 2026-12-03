@@ -98,7 +98,7 @@ func _draw_world_fx(z: float) -> void:
 			_rail_edges_cache = []
 			for st in structs:
 				if not (st.k in RAIL_KINDS) or st.get("bt", 0.0) > 0.0: continue
-				for c in _rail_neighbors(st):
+				for c in _rail_neighbors_view(st):
 					var rk := (mini(st.tile, c.tile) << 22) | maxi(st.tile, c.tile)
 					if seen.has(rk): continue
 					seen[rk] = true
@@ -109,7 +109,7 @@ func _draw_world_fx(z: float) -> void:
 		for st in structs:
 			if not (st.k in RAIL_KINDS) or st.get("bt", 0.0) > 0.0: continue
 			if not vr.has_point(_screen_of(Vector2(st.tile % W + 0.5, st.tile / W + 0.5) * TS)): continue
-			for c in _rail_neighbors(st):
+			for c in _rail_neighbors_view(st):
 				var rkey := "%d:%d" % [mini(st.tile, c.tile), maxi(st.tile, c.tile)]
 				if drawn_rails.has(rkey): continue
 				drawn_rails[rkey] = true
@@ -122,7 +122,7 @@ func _draw_world_fx(z: float) -> void:
 	_pf_add("w_rail", Time.get_ticks_usec() - _c0)
 	# moving gold trains strictly following the drawn canonical railway tracks
 	for tr in ([] if client != null else trains):
-		if not _has_rail_link(tr.src, tr.dst): continue
+		if not _has_rail_link_view(tr.src, tr.dst): continue
 		var f: float = clampf((tr.t + sub_tick()) / maxf(0.01, tr.dur), 0.0, 1.0)
 		var rp := _rail_pos(tr.src, tr.dst, f)
 		var sp := _screen_of(rp[0] * TS)
@@ -233,18 +233,13 @@ func _draw_world_fx(z: float) -> void:
 				overlay.draw_circle(tp, 2.0, Color(1, 1, 1, 0.8))
 		var hd := _sdir(ws, mv if mv.length() > 0.02 else Vector2.ZERO)
 		var hn := Vector2(-hd.y, hd.x)
-		if _ship_sprite(p, 2, col):  # old look: no wake on warships
-			if ws.vet > 0:
-				var hs := _ship_px() * 0.5
-				for v in ws.vet: overlay.draw_circle(p + Vector2(-8 + v * 4, -hs - 3), 1.6, GOLD_C)
+		if _ship_sprite(p, 2, col):  # old look: no wake on warships; no veterancy dots (owner request 2026-12-02)
 			continue
 		if mv.length() > 0.02: _wake(p, hd, 7.0)
 		var hull := PackedVector2Array([p + hd * 11 + hn * 0, p + hd * 6 + hn * 4, p - hd * 9 + hn * 4, p - hd * 10, p - hd * 9 - hn * 4, p + hd * 6 - hn * 4])
 		overlay.draw_colored_polygon(hull, col.darkened(0.2))
 		overlay.draw_colored_polygon(PackedVector2Array([p + hd * 3 + hn * 2.5, p - hd * 4 + hn * 2.5, p - hd * 4 - hn * 2.5, p + hd * 3 - hn * 2.5]), col.lightened(0.3))
 		overlay.draw_polyline(hull + PackedVector2Array([hull[0]]), col.darkened(0.6), 1.5)
-		if ws.vet > 0:
-			for v in ws.vet: overlay.draw_circle(p + Vector2(-8 + v * 4, -12), 1.6, GOLD_C)
 	# nukes: upstream UnitLayer (trail, sprite, target ring), client/map/unit_layer.gd draw_nukes
 	if unit_layer == null: unit_layer = UnitLayer.new(self)
 	unit_layer.draw_nukes(overlay)
@@ -324,8 +319,9 @@ func _draw_world_fx(z: float) -> void:
 	for fl in floats:
 		var a: float = clampf(1.0 - fl.t / 1.4, 0.0, 1.0)
 		var sp := _screen_of(fl.pos) - Vector2(0, fl.t * 22.0)
-		f_bold.draw_string_outline(overlay.get_canvas_item(), sp + Vector2(-30, 0), fl.text, HORIZONTAL_ALIGNMENT_CENTER, 60, 13, 3, Color(0, 0, 0, 0.85 * a))
-		f_bold.draw_string(overlay.get_canvas_item(), sp + Vector2(-30, 0), fl.text, HORIZONTAL_ALIGNMENT_CENTER, 60, 13, Color(fl.col.r, fl.col.g, fl.col.b, a))
+		# (a 120 px box centred on the same point: the old 60 px one trimmed "Captured" (62 px) to "Capture")
+		f_bold.draw_string_outline(overlay.get_canvas_item(), sp + Vector2(-60, 0), fl.text, HORIZONTAL_ALIGNMENT_CENTER, 120, 13, 3, Color(0, 0, 0, 0.85 * a))
+		f_bold.draw_string(overlay.get_canvas_item(), sp + Vector2(-60, 0), fl.text, HORIZONTAL_ALIGNMENT_CENTER, 120, 13, Color(fl.col.r, fl.col.g, fl.col.b, a))
 
 func _rw_frame(tex: Texture2D, kind: String, fr: int, center: Vector2, px: float, mod := Color.WHITE) -> void:
 	var d: Array = RW_FX[kind]

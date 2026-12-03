@@ -12,8 +12,12 @@
 #   * style: fill black for humans, 0.3 grey nations, 0.4 grey tribes; outline in the owner's
 #     colour; a crown over the owner with the most land.
 #
-# Port differences: flags, faces and the HUMAN badge come from Roblox cosmetics and accounts and are
-# left out.
+#   * the name line is [flag] name: the owner's equipped flag (a Locker flag item, upstream's cosmetics
+#     map) left of the name, 3 px apart (x the plate's UIScale), about as tall as the capitals
+#     (max(4, round(ts * 0.78)), box 1.5 wide, its own aspect kept), centred on the line.
+#
+# Port differences: faces (Roblox head shots) and the HUMAN badge come from Roblox accounts and are
+# left out (owner 2026-11-29: flags only).
 class_name NameLayer
 extends Control
 
@@ -69,6 +73,14 @@ var _status: Texture2D
 const TROOP_TEXT_S := 0.0
 ## Longest gap between redraws while the camera is still (s).
 const REDRAW_S := 0.05
+## Auto quality (game/quality_governor.gd, owner ask 2026-12-01): a slow machine places and redraws the plates less often.
+## Level 0 is the owner's 0.1 s cadence above, so a machine that keeps its frame rate never changes.
+var play_s := REPLACE_PLAY_S
+var redraw_s := REDRAW_S
+
+func set_lod(level: int) -> void:
+	play_s = QualityGovernor.names_place_s(level)
+	redraw_s = QualityGovernor.names_redraw_s(level)
 var _redraw_t := 0.0
 ## True while a plate is still easing to a new spot: redraw every frame so the move stays smooth.
 var _easing := false
@@ -379,7 +391,7 @@ func _placement_step() -> void:
 	# (port) a new pass only once the last one is through (a pass of a few hundred flood fills goes
 	# over many frames here; upstream starts one every REPLACE_PLAY_S), and every 3 s of real time for a
 	# game that is paused or stepped by hand
-	if (_queue.is_empty() and _job == null) and (tick < _last_place_tick or now_s - _last_place_s >= (REPLACE_SPAWN_S if spawn else REPLACE_PLAY_S)):
+	if (_queue.is_empty() and _job == null) and (tick < _last_place_tick or now_s - _last_place_s >= (REPLACE_SPAWN_S if spawn else play_s)):
 		_last_place_tick = tick
 		_last_place_s = now_s
 		_refresh_queue()
@@ -457,7 +469,7 @@ func _process(dt: float) -> void:
 	if cs != _last_cam or hover_owner != _last_hover or _redraw_t <= 0.0 or _easing:
 		_last_cam = cs
 		_last_hover = hover_owner
-		_redraw_t = REDRAW_S
+		_redraw_t = redraw_s
 		queue_redraw()
 
 
@@ -533,10 +545,13 @@ func _draw_body() -> void:
 		var fill := Color(shade, shade, shade)
 		var col: Color = st.owner_color(id)
 		var px := floorf(line_px * 2.0 + 0.5) / 2.0
-		var fs := maxi(1, int(round(px)))
-		var tfs := maxi(1, int(round(px * TROOP_SIZE_MULT)))
-		var stroke := maxi(1, int(round(maxf(1.0, px * OUTLINE_K) * 2.0)))
-		var tstroke := maxi(1, int(round(maxf(1.0, px * OUTLINE_K * TROOP_SIZE_MULT) * 2.0)))
+		# rasterised at a fixed size (UITheme.raster_px), drawn scaled by sk to the exact size
+		var fs := UITheme.raster_px(px)
+		var sk := px / float(fs)
+		var rpx := float(fs)
+		var tfs := maxi(1, int(round(rpx * TROOP_SIZE_MULT)))
+		var stroke := maxi(1, int(round(maxf(1.0, rpx * OUTLINE_K) * 2.0)))
+		var tstroke := maxi(1, int(round(maxf(1.0, rpx * OUTLINE_K * TROOP_SIZE_MULT) * 2.0)))
 		var top := roundf(sp.y - px * 0.5)
 		# Text metrics are cached on the plate: they only change with the text or the font size, and the
 		# shaping calls were most of this layer's per-frame cost.
@@ -558,18 +573,45 @@ func _draw_body() -> void:
 			p.c_tw = _font.get_string_size(tt, HORIZONTAL_ALIGNMENT_LEFT, -1, tfs).x
 			p.c_tasc = _font.get_ascent(tfs)
 			p.c_th = _font.get_height(tfs)
-		var nw: float = p.c_nw
-		var asc: float = p.c_asc
-		var nh: float = p.c_nh
-		var tw: float = p.c_tw
-		var np := Vector2(roundf(sp.x - nw * 0.5), top + asc)
+		var nw: float = p.c_nw * sk
+		var asc: float = p.c_asc * sk
+		var nh: float = p.c_nh * sk
+		var tw: float = p.c_tw * sk
+		# the flag left of the name (upstream: TextSize caps at 100 and a UIScale takes the rest)
+		var ftex: Texture2D = CosmeticsRules.flag_texture(str(o.get("cflag", ""))) if o != null else null
+		var fbw := 0.0
+		var fbh := 0.0
+		var gap := 0.0
+		if ftex != null:
+			var tsz := minf(px, 100.0)
+			var sc := px / tsz
+			var fh_ts := maxf(4.0, roundf(tsz * 0.78))
+			fbh = fh_ts * sc
+			fbw = roundf(fh_ts * 1.5) * sc
+			gap = 3.0 * sc
+		var lw := fbw + gap + nw
+		var lx := roundf(sp.x - lw * 0.5)
+		if ftex != null:
+			var tex_sz := ftex.get_size()
+			var fit := minf(fbw / maxf(1.0, tex_sz.x), fbh / maxf(1.0, tex_sz.y))
+			var dw := tex_sz.x * fit
+			var dh := tex_sz.y * fit
+			draw_texture_rect(ftex, Rect2(lx + (fbw - dw) * 0.5, top + (nh - dh) * 0.5, dw, dh), false)
+		var np := Vector2(lx + fbw + gap, top + asc)
+		var tp := Vector2(roundf(sp.x - tw * 0.5), top + nh + float(p.c_tasc) * sk)
+		var scaled := absf(sk - 1.0) > 0.0001
+		if scaled:
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2(sk, sk))
+			np /= sk
+			tp /= sk
 		draw_string_outline(_font, np, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, stroke, col)
 		draw_string(_font, np, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, fill)
-		var tp := Vector2(roundf(sp.x - tw * 0.5), top + nh + float(p.c_tasc))
 		draw_string_outline(_font, tp, tt, HORIZONTAL_ALIGNMENT_LEFT, -1, tfs, tstroke, col)
 		draw_string(_font, tp, tt, HORIZONTAL_ALIGNMENT_LEFT, -1, tfs, fill)
-		var w := maxf(nw, tw)
-		p.rect = Rect2(sp.x - w * 0.5, top, w, nh + float(p.c_th))
+		if scaled:
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		var w := maxf(lw, tw)
+		p.rect = Rect2(sp.x - w * 0.5, top, w, nh + float(p.c_th) * sk)
 		if id == crown_owner and _status != null:
 			var icon := maxf(line_px * 1.1, CROWN_MIN_PX)
 			var src := Rect2(STATUS_PAD, STATUS_PAD, STATUS_CELL - 2 * STATUS_PAD, STATUS_CELL - 2 * STATUS_PAD)

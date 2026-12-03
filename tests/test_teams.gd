@@ -31,5 +31,32 @@ func _init() -> void:
 	_ok(T.color("Red", 1, 0) == Color("#eb3333"), "shade 0 is the base")
 	var s1 := T.color("Red", 1, 1)
 	_ok(s1 != Color("#eb3333") and s1.r >= 0.0 and s1.r <= 1.0, "shade 1 differs")
+	# every team list RoWorld's public team games draw (upstream LobbyRules.team_config) and nothing else
+	var seen := {}
+	for i in 400:
+		seen[T.team_config("world", 0.9, (i + 0.5) / 400.0)] = true
+	var want := ["2", "3", "4", "5", "6", "7", "Duos", "Trios", "Quads", "Humans Vs Nations"]
+	_ok(seen.size() == want.size(), "all upstream team lists drawn: %s" % str(seen.keys()))
+	for k in want:
+		_ok(seen.has(k), "drawn: " + k)
+	_ok(T.team_config("world", 0.0, 0.05) == "2" and T.team_config("world", 0.0, 0.62) == "Duos", "weights in upstream order")
+	_ok(T.team_config("world", 0.0, 0.85) == "Humans Vs Nations", "Humans Vs Nations is the last 20%")
+	var hv := 0
+	for i in 400:
+		if T.team_config("world", 0.9, (i + 0.5) / 400.0, true) == "Humans Vs Nations": hv += 1
+	_ok(hv == 0, "a ranked room never draws Humans Vs Nations")
+	_ok(T.team_config("of_korea", 0.5, 0.99) == "2" and T.team_config("of_korea", 0.8, 0.99) == "Humans Vs Nations", "a special map keeps its count 3 times in 4")
+	_ok(T.team_config("of_irishsea", 0.1, 0.0) == "3", "Irish Sea: 3 teams")
+	# slots (upstream LobbyRules.team_slots)
+	_ok(T.team_slots(6, "Humans Vs Nations") == [3, "Humans Vs Nations"], "HvN: half the places are people")
+	_ok(T.team_slots(6, "Quads") == [8, "Quads"] and T.team_slots(7, "Duos") == [6, "Duos"], "a multiple of the team size, 2 teams at least")
+	_ok(T.team_slots(6, "4") == [6, "3"], "too many teams for 2 each: as many as fit")
+	_ok(T.team_slots(12, "4") == [12, "4"] and T.team_slots(7, "2") == [6, "2"], "a number of teams: a multiple of it")
+	_ok(T.resolve("Humans Vs Nations", 0) == ["Humans", "Nations"], "HvN teams")
+	_ok(T.resolve("3", 9) == ["Red", "Blue", "Yellow"], "a number of teams as text")
+	_ok(T.label("3") == "3 Teams" and T.label(5) == "5 Teams" and T.label("Duos") == "Duos" and T.label("Humans Vs Nations") == "Humans Vs Nations", "labels")
+	_ok(T.wire("4") is int and T.wire("Trios") == "Trios", "a number goes on the wire as a number")
+	_ok(T.packs("Trios") and not T.packs("3") and not T.packs("Humans Vs Nations"), "only Duos / Trios / Quads pack")
+	_ok(T.color("Humans", 1, 0) == Color("#2962ff") and T.color("Nations", 2, 0) == Color("#eb3333"), "Humans blue, Nations red")
 	print("TEAMS_TEST ", "PASS" if fails == 0 else "FAIL", " fails=", fails)
 	quit(fails)

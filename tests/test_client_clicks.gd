@@ -101,6 +101,13 @@ func _initialize() -> void:
 		m.select_build(7)
 		c._hover(0.0, true)
 		_check(it.aim_kind == "atom", "atom aim (got '%s')" % it.aim_kind)
+		# ICBM bonuses sit under the aim card's Cost row (owner 2026-12-02), not on the map
+		m.set_icbm(true)
+		var rws: Array = it._aim_spec(-1).get("rows", [])
+		_check(rws.size() >= 3 and str(rws[0][0]) == "Cost" and str(rws[1][0]) == "ICBM" and str(rws[2][1]).contains("speed"), "ICBM rows under Cost (got %s)" % str(rws))
+		m.set_icbm(false)
+		rws = it._aim_spec(-1).get("rows", [])
+		_check(rws.size() >= 2 and str(rws[1][0]) != "ICBM", "no ICBM rows when it is off")
 		var target := -1
 		var pl := {"ok": false, "reason": "no foreign land in reach"}
 		for t in range(0, m.owner_map.size(), 7):
@@ -131,6 +138,8 @@ func _initialize() -> void:
 	it.on_key(KEY_E, false)
 	_check(c.ctx.ratio > r0, "E raises the attack ratio")
 	it._held.clear()
-	_check(not it.on_key(KEY_TAB, false), "Tab is left to the console")
+	var b0: bool = c.board.expanded
+	_check(it.on_key(KEY_TAB, false) and c.board.expanded != b0, "Tab toggles the leaderboard (as upstream; the console is F2 / Esc then Tab)")
+	it.on_key(KEY_TAB, false)
 	print("CLIENT_CLICKS_TEST %s fails=%d" % ["PASS" if fails == 0 else "FAIL", fails])
 	quit(0 if fails == 0 else 1)

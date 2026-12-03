@@ -13,7 +13,8 @@ var client: ClientHud  # client/ui/client_hud.gd: the remade client (parts porte
 const WATER := -1
 const ICE := -2
 const NEUTRAL := 0
-const PLAYER := 1
+## The nation this program plays (1 solo; a variable so the sim never bakes it in: Step A of docs/LUAU_PORT.md).
+var PLAYER := 1
 const SHARES := [0.10, 0.25, 0.35, 0.50, 0.75]
 const DIFFS := [["Relaxed", 300.0], ["Standard", 180.0], ["Brutal", 120.0]]  # RoWorld HUMAN_GRACE_TICKS / 10
 const MAPS := [
@@ -55,13 +56,82 @@ const NAVY := Color(0.07, 0.09, 0.16, 0.94)
 const ORANGE := Color(0.95, 0.52, 0.12)
 
 var owner_map := PackedInt32Array()
+# Luau tile layer (docs/LUAU_PORT.md Step 4, sim/luau_link.gd): owner / fallout changes as (tile, value) pairs since
+# the last flush to Luau; sim_epoch counts maps (a new one restarts Luau's copy)
+var luau_link: LuauLink = null
+var luau_rec := false
+var luau_frec := false
+var luau_dirty := PackedInt32Array()
+var luau_fdirty := PackedInt32Array()
+var sim_epoch := 0
 var net_rec := false  # multiplayer host: record owner changes in net_dirty (net/rep.gd)
 var net_dirty := PackedInt32Array()
+var net_fdirty := PackedInt32Array()  # multiplayer host: tiles whose fallout flag changed since the last tick (net/rep.gd encode_fallout)
 var net_host = null  # MPHost while this process runs a multiplayer match (server or player host)
 var net_client = null  # MPClient while this process is a remote viewer of someone else's match
 func _viewer_event(data: Dictionary, recipients := []) -> void:
 	if net_host != null and not net_remote:
 		net_host.emit_event(data, recipients)
+
+
+## CUSTOM (owner console): whether nation `o` has the console toggle `f` ("god", "inf_gold" or "no_cd") on. The local
+## player's are god_mode / inf_gold / no_cd; online the server keeps the owner's own on their nation (nations[o].con,
+## set by net/mp_host.gd _admin_console through game/shop.gd console_sim), since nation 1 there is someone else.
+func con_on(o: int, f: String) -> bool:
+	if o == PLAYER and (god_mode if f == "god" else (inf_gold if f == "inf_gold" else no_cd)):
+		return true
+	if o <= 0 or o >= nations.size():
+		return false
+	var c = nations[o].get("con")
+	return c is Dictionary and bool(c.get(f, false))
+
+
+## A person playing a hosted online match (net/mp_host.gd join): builds like the player, not on the AI's budget,
+## and hears their own sounds (sfx_to).
+func is_net_human(id: int) -> bool:
+	return net_host != null and not net_remote and id > 0 and id < nations.size() and bool(nations[id].get("human", false))
+
+
+## A sound for nation `o`'s person: played here for the player, sent to them for a person in a hosted match
+## (net/mp_host.gd emit_sound), nothing for an AI. Offline this is the old `if o == PLAYER: sfx(...)`.
+func sfx_to(o: int, key: String, vol_db := 0.0, pitch_jitter := 0.04, pitch := -1.0) -> void:
+	if o == PLAYER:
+		sfx(key, vol_db, pitch_jitter, PLAYER, Vector2(NAN, NAN), pitch)
+	elif is_net_human(o):
+		net_host.emit_sound(o, key, vol_db, pitch)
+
+
+## Nation `id`'s name as nation `to`'s person reads it in a note ("You" for themselves). _nname(id) is this for PLAYER.
+func _nname_to(id: int, to: int) -> String:
+	if id == to: return "You"
+	if id <= 0: return "the wilds"
+	return str(nations[id].name)
+
+
+## A note for nation `o`'s person: shown here for the player, sent to them for a person in a hosted match
+## (net/mp_host.gd emit_note), nothing for an AI. Offline this is the old `if o == PLAYER: notify(...)`.
+func notify_to(o: int, text: String, kind := "info") -> void:
+	if o == PLAYER:
+		notify(text, kind)
+	elif is_net_human(o):
+		net_host.emit_note(o, text, kind)
+
+
+## Every person in the match: the player, and on a host each person who joined.
+func listeners() -> Array:
+	var out := [PLAYER]
+	if net_host != null and not net_remote:
+		for id in range(1, nations.size()):
+			if id != PLAYER and bool(nations[id].get("human", false)):
+				out.append(id)
+	return out
+
+
+## A note for every person but those in `skip`, worded for each one by text_for.call(their nation).
+func notify_each(text_for: Callable, kind := "info", skip := []) -> void:
+	for r in listeners():
+		if not skip.has(r):
+			notify_to(r, str(text_for.call(r)), kind)
 
 
 var net_lobby := {}  # the waiting room, as the server last sent it (net/mp_host.gd S_LOBBY); empty offline
@@ -122,6 +192,8 @@ var diff_i := 1
 var map_i := 0
 var start_tile := -1
 var rng := RandomNumberGenerator.new()
+## Draws for sounds and hover previews only: never the sim's rng, so what plays or is hovered can't change the match.
+var fx_rng := RandomNumberGenerator.new()
 var ai_timer := 0.0
 var ui_timer := 0.0
 var _tick_stage := 0  # 0 between ticks, 1 attack pass, 2 AI pass (one tick can span several frames)
@@ -149,6 +221,9 @@ var bench_frames := 0
 var bench_us := 0
 var bench_max := 0
 var ticks_done := 0
+# upstream Sim o_bonus_acc / o_bonus_rate: trade ship and train gold of this second, and its averaged rate (display only)
+var bonus_acc: Dictionary = {}
+var bonus_rate: Dictionary = {}
 var prof := {"atk": 0, "eco": 0, "boat": 0, "ai": 0, "ai_max": 0}
 var bench_ticks0 := 0
 var shot_t := 0.0
@@ -351,9 +426,11 @@ var sim_naval: SimNaval
 const SimNavS := preload("res://sim/nav.gd")
 var sim_nav = null  # SimNav (sim/nav.gd): water pathfinding graph for the current map
 var sim_ars: SimArsenal
+var sim_rails: SimRails
 var sim_ws: SimWarships
 var fallout_count := 0
 var real_nations := []
+var nation_limit := -1  # >= 0: only that many of the map's nations, picked at random (online Humans Vs Nations; 0 in other online team games; used once)
 var snow_src := PackedByteArray()  # current map codes; 4 = snow (Antarctica): plains rules, white colour
 const SNOW_COL := Color8(0xF4, 0xF7, 0xFA)
 ## exact upstream WorldMap tile bytes of the current map (bit7 land, bit6 shore, bits0-4 magnitude);
@@ -361,6 +438,9 @@ const SNOW_COL := Color8(0xF4, 0xF7, 0xFA)
 var tile_bytes := PackedByteArray()
 
 var _kind_cache := PackedInt32Array()
+## Bumped whenever a nation's kind, name or seat can change (_rebuild_kind_cache): the client GameState rebuilds
+## its owner list on it as well as on the tick, which stands still before the match (waiting room, spawn phase).
+var nations_ver := 0
 var _gt_t := 0
 var _gen_cache := {}
 var _async_gen := false
@@ -390,6 +470,8 @@ var _oc_ver := -1
 var _oc_lvl := {}
 var _oc_cnt := {}
 var def_posts := {}  # owner -> PackedInt32Array of finished defense post tiles (rebuilt each tick)
+var def_lv := {}  # CUSTOM: owner -> PackedInt32Array, each post's level (same order; the Luau attacks get it)
+var def_r2 := {}  # CUSTOM: owner -> PackedFloat64Array, each post's protection radius squared (its level, SimRules.defense_range_mult)
 # Supply drops (custom, owner request): a crate lands on neutral land now and then; whoever's territory
 # first covers it gets a prize. Only in matches started from the title (supply_on); tests and parity never run it.
 var supply_on := false
@@ -411,7 +493,7 @@ var inf_gold := false
 var no_cd := false
 const NUKES := [7, 8, 9, 11, 12]
 const LAND_STRUCTS := [0, 1, 2, 3, 4, 5, 10, 14, 15]
-const UPGRADABLE := [0, 1, 2, 4, 5]  # Rules.UPGRADABLE (Rules.luau 225): city, port, factory, SAM, silo
+const UPGRADABLE := SimRules.UPGRADABLE_K  # CUSTOM: + defense post, artillery, airfield, railgun (upstream Rules.UPGRADABLE: city, port, factory, SAM, silo)
 const BUILD_DUR := {0: 2.0, 1: 5.0, 2: 2.0, 3: 5.0, 4: 30.0, 5: 10.0, 10: 8.0, 14: 10.0, 15: 15.0}
 const PROT_NAMES := [
 	"Valdoria", "Kestrel Union", "Aurenhold", "Marrow Coast", "Sunreach", "Thornvale", "Ironmere", "Caldera Pact",
@@ -462,16 +544,17 @@ var _rail_edges_t := -1.0
 var _rail_edges_sv := -1
 var _rail_nb_cache := {}
 var _own_sv := {}
+var _rail_sv := 0  # bumps when a city, port or factory is added or removed anywhere: the one rail web's version (sim/rails.gd)
 var _rail_calc_left := 40
 var _rail_frame := 0
-var _rail_bfs_left := 40  # route searches allowed per frame (A* on a minimap, ~0.25 ms each)
+var _rail_bfs_left := 40  # route searches allowed per sim tick (A* on a minimap, ~0.25 ms each)
 var _rail_pending := false
 var rail_cache := {}  # rail geometry, separate from boat path_cache (which is flushed at 400 entries)
 var _rail_nb_ver := ""
 const FACTORY_RANGE := 110.0  # trainStationMaxRange at k_lin 1 (Rules.ROAD_MAX_TILES)
 # Minimum spanning tree (Manhattan weight) per owner: each structure joins the road network once.
 # An edge is allowed only if both ends sit inside the same factory's range.
-var _rail_mst := {}  # owner -> [ver, {tile: [structs]}]
+var _rail_mst := {}  # SimRails.WEB (-1) -> [ver, {tile: [structs]}]: one web for every owner (2026-12-02)
 var fx_freeze := false
 const WARSHIP_RETALIATE_P := [0.0, 0.15, 0.5]  # SimAIEconomy.luau 112, by difficulty
 const WARSHIP_FLEET_CAP := 10
@@ -519,9 +602,14 @@ var ally_extensions := []  # [due_tick, from, to] renewal requests an AI ally mu
 var traitor := {}      # id -> traitor until tick (TRAITOR_TICKS)
 var embargoes := {}    # "a:b" -> expiry (elapsed)
 var embargo_all := false
-var donate_troop_cd := 0.0
-var donate_gold_cd := 0.0
+const DONATE_CD := 50.0  # port custom: game seconds (at 1x) between one person's troop (or gold) donations. Same length as
+# the old 10 "visual" seconds, which counted down at SPEED_BASE x game time while the notes showed 10 s.
+const GOLD_DONATE_MIN := 1000.0  # port-only gold donation: the smallest gift (a quarter of 4,000 gold); the radial greys it out below
 var diplo_panel: Panel
+## Seconds until `o` may donate troops (gold=false) or gold again; nations[o].don_cd / don_gcd (replicated in S_NATIONS).
+func donate_cd(o: int, gold := false) -> float:
+	if o <= 0 or o >= nations.size(): return 0.0
+	return float(nations[o].get("don_gcd" if gold else "don_cd", 0.0))
 var diplo_who := -1
 var diplo_refs := {}
 var ally_card: Control
@@ -533,7 +621,7 @@ var ally_card_btn_a: Button
 var ally_card_btn_b: Button
 var ally_card_mode := ""
 var ally_card_who := -1
-var ally_warned := {}
+var ally_warned := {}  # UI: ally -> the expiry whose renewal window got its card (UIAdvisor._renew_prompted)
 
 const EXTEND_RETRY := [[65, 100], [55, 70], [45, 60]]
 # ---- alliance requests (Sim.ally_request / ally_reply 1371-1410, SimState requests 991-1035, SimAI replies 1013-1085)
@@ -577,6 +665,19 @@ var road_layer: RoadLayer
 var fallout_glow: FalloutGlow
 ## the territory painting rules, hover and ally tint (client/map/map_surface.gd)
 var surface: MapSurface
+## the territory shader (client/map/gpu_map.gd); active when its blocks are built
+var gpu_map: GpuMap
+## the sim's ticks on a worker thread while the frame draws (game/sim_thread.gd)
+var sim_thread: SimThread
+## Auto quality (game/quality_governor.gd, applied by main.gd _gov_apply): slow frames step the cheap knobs down
+var gov: QualityGovernor
+var qual_cap := 3  # draw_helpers _q() = min(saved quality, this)
+var _gov_res_on := false
+var _cap30_on := false
+## true: the CPU painter even where the shader could draw (tools/gpu_map_compare.gd)
+var map_force_cpu := false
+## (tests) the GPU map also under --headless
+var map_force_gpu := false
 ## the player's nation fell and they chose to keep watching (UIRoot's spectate pill)
 var spectating := false
 var attract_on := false
@@ -644,7 +745,7 @@ var save := {
 	"cosmetics": {"owned": {}, "skin": "", "flag": "", "opened": 0, "last": ""},
 	"stars": 0,
 	"unlocked": ["mega", "reinf"],
-	"settings": {"res_i": 3, "win_i": 0, "fps_i": 3, "qual_i": 3, "msaa_i": 2, "vsync": false, "shake_i": 1, "vol_master": 0.8, "vol_music": 0.5, "vol_sfx": 0.8}
+	"settings": {"res_i": 3, "win_i": 0, "fps_i": 3, "qual_i": 3, "msaa_i": 2, "quality_auto": true, "vsync": false, "shake_i": 1, "vol_master": 0.8, "vol_music": 0.5, "vol_sfx": 0.8}
 }
 var progress_sync = null  # net/progress_sync.gd (registered accounts keep their progress on the server)
 var settings_dlg: Control
@@ -654,7 +755,12 @@ var stats := {"peak": 0.0, "maxtroops": 0.0, "elims": 0}
 var planes := []   # {o,from,to,t,dur,warheads,dropped}
 var air_t := 0.0
 var rail_cd := 0.0
-var beams := []    # {a,b,t}
+var beams := []    # {a,b,t}: a railgun's flash from the gun to its target, 0.6 s (port's own, on top of the slug's trail)
+## An online viewer's copy of the warships' and defense posts' shells in flight (net/rep.gd "wshells": its own
+## sim_ws never fires; client/map/unit_layer.gd draws these instead). Empty where the sim runs.
+var wshells := []
+## An online viewer's copy of the SAM missiles in flight (net/rep.gd "samshots"; its own sim_ars never fires).
+var samshots := []
 var stars_lbl: Label
 var arsenal_dlg: Control
 var arsenal_cards := []
@@ -678,6 +784,7 @@ const CONSOLE_PASS := "5516"
 var console_log: RichTextLabel
 var console_in: LineEdit
 var console_hist := []
+var console_tile := -1  # tests: the tile console commands aim at instead of the mouse's (game/shop.gd _cons_tile)
 var console_hist_i := -1
 
 # ---------------- sound (OpenFront CC BY-SA 4.0 assets, see sounds/LICENSE.txt) ----------------
@@ -819,6 +926,12 @@ func shielded(id: int) -> bool:
 func allied(a: int, b: int) -> bool:
 	return false  # forward declaration; implemented in game/diplomacy.gd
 
+func same_team(a: int, b: int) -> bool:
+	return false  # forward declaration; implemented in game/diplomacy.gd
+
+func has_alliance(a: int, b: int) -> bool:
+	return false  # forward declaration; implemented in game/diplomacy.gd
+
 func is_traitor(id: int) -> bool:
 	return false  # forward declaration; implemented in game/diplomacy.gd
 
@@ -888,15 +1001,37 @@ func _T(parent: Node, t: String, pos: Vector2, fs: int, col := TEXT, font: Font 
 func _head(parent: Node, t: String, pos: Vector2, fs := 12, col := MUTED, w := 0.0, align := HORIZONTAL_ALIGNMENT_LEFT) -> Label:
 	return null  # forward declaration; implemented in game/ui_build.gd
 
-## The skin (a RWCosmetics.SKINS entry) equipped on nation `o`'s territory, or null. Local player only.
+## The flag (a crate flag item id) nation `o` wears beside its name, or "" (upstream: the match's cosmetics map,
+## state.cosmetics[o].flag). The local player's is the one equipped in the Locker (Session._apply_own_cosmetics);
+## another person's came with their join (net/mp_host.gd), a bot player's from CosmeticsRules.bot_flag.
+func flag_of(o: int) -> String:
+	if o <= 0 or o >= nations.size():
+		return ""
+	var fid := ""
+	if nations[o].has("cflag"):  # set by a join (net/mp_host.gd), the host's hello, or bot dressing
+		fid = str(nations[o].cflag)
+	elif o == PLAYER and not attract_building:
+		fid = str(save.get("cosmetics", {}).get("flag", ""))
+	return fid if CosmeticsRules.is_flag(fid) else ""
+
+## The skin item id nation `o` wears over its territory, or "" (upstream: the match's cosmetics map,
+## state.cosmetics[o].skin, MapSurface loads every owner's). Like flag_of: a person's came with their join
+## (net/mp_host.gd: an account's from the account server), a bot player's from CosmeticsRules.bot_skin, and the
+## local player's is the Locker's until the match server says otherwise.
+func skin_id_of(o: int) -> String:
+	if o <= 0 or o >= nations.size():
+		return ""
+	var sid := ""
+	if nations[o].has("cskin"):  # set by a join (net/mp_host.gd), the host's hello, or bot dressing
+		sid = str(nations[o].cskin)
+	elif o == PLAYER:
+		sid = str(save.get("cosmetics", {}).get("skin", ""))
+	return sid if CosmeticsRules.is_skin(sid) else ""
+
+## The skin (a RWCosmetics.SKINS entry) equipped on nation `o`'s territory, or null.
 func skin_of(o: int):
-	if o != PLAYER:
-		return null
-	var sid := str(save.get("cosmetics", {}).get("skin", ""))
-	if sid == "":
-		return null
-	var it = CosmeticsRules.item(sid)
-	return it if it != null and it.kind == "skin" else null
+	var sid := skin_id_of(o)
+	return CosmeticsRules.item(sid) if sid != "" else null
 
 func _close_x(_b: Button) -> void:
 	pass  # forward declaration; implemented in game/ui_build.gd
@@ -952,6 +1087,15 @@ func unlocked(id: String) -> bool:
 func kind_locked(k: int) -> String:
 	return ""  # forward declaration; implemented in game/ui_build.gd
 
+func unlocked_for(o: int, id: String) -> bool:
+	return false  # forward declaration; implemented in game/ui_build.gd
+
+func kind_locked_for(o: int, k: int) -> String:
+	return ""  # forward declaration; implemented in game/ui_build.gd
+
+func rapid_reload(o: int) -> bool:
+	return false  # forward declaration; implemented in game/ui_build.gd
+
 func _draw_meta_fx(z: float) -> void:
 	pass  # forward declaration; implemented in game/strikes.gd
 
@@ -997,7 +1141,7 @@ func _init_audio() -> void:
 func _apply_volumes() -> void:
 	pass  # forward declaration; implemented in game/audio.gd
 
-func sfx(key: String, vol_db := 0.0, pitch_jitter := 0.04, who := PLAYER, at_world := Vector2(NAN, NAN)) -> void:
+func sfx(key: String, vol_db := 0.0, pitch_jitter := 0.04, who := PLAYER, at_world := Vector2(NAN, NAN), pitch := -1.0) -> void:
 	pass  # forward declaration; implemented in game/audio.gd
 
 func _play_music() -> void:
@@ -1065,7 +1209,7 @@ func land_share(id: int) -> float:
 		return 0.0
 	return SimRules.land_share(int(nations[id].land), land_total)
 
-## Progress toward the 80% goal: owned tiles / (contestable land minus fallout).
+## Progress toward the WIN_SHARE goal (95%, owner custom): owned tiles / (contestable land minus fallout).
 ## UICtx.luau:1324-1337; the bar rises as fallout spreads because the denominator shrinks.
 func win_share(id: int) -> float:
 	if id <= 0 or id >= nations.size():

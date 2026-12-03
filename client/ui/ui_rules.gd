@@ -36,16 +36,16 @@ const BLURBS := {
 	"city": "Raises your troop cap by {city}. Joins the road network.",
 	"port": "Coastal. Sends trade ships for gold and builds warships.",
 	"factory": "Road hub. Trucks pay gold at every stop they pass.",
-	"defense": "Land within {def_r} tiles costs attackers {def_mag}x the troops and {def_cost}x the time.",
+	"defense": "Land within {def_r} tiles costs attackers {def_mag}x the troops and {def_cost}x the time. Each level widens it.",
 	"sam": "Shoots down bombs aimed within {sam_r} tiles. MIRV warheads can't be stopped.",
 	"silo": "Required to launch nuclear weapons.",
 	"warship": "Patrols where you send it: sinks transports, then warships, and captures trade ships. Heals at your ports.",
 	"atom": "Small blast that wipes troops and structures, leaving fallout.",
 	"hydrogen": "Massive blast. Anything inside is erased.",
 	"mirv": "Splits into up to {mirv_n} warheads that rain over one nation.",
-	"artillery": "Shells every enemy within {art_r} tiles on its own: their troops, and the structures it reaches.",
-	"airfield": "Flies Air Strikes on any spot within {air_r} tiles. Rearms in {air_s} s.",
-	"railgun": "Fires at any spot on the map. Reloads in {rail_s} s.",
+	"artillery": "Shells every enemy within {art_r} tiles on its own: their troops, and the structures it reaches. Each level fires faster.",
+	"airfield": "Flies Air Strikes on any spot within {air_r} tiles. Rearms in {air_s} s. Each level holds one more.",
+	"railgun": "Fires at any spot on the map. Reloads in {rail_s} s. Each level holds one more shot.",
 	"mega": "Twice an Atom Bomb's radius: four times the ground, gone.",
 	"scatter": "An Atom Bomb with {scat_lo} to {scat_hi} warheads that come down around it.",
 	"airstrike": "Bombs a {air_blast}-tile circle: kills troops and wrecks structures. No SAM can stop it.",
@@ -54,9 +54,9 @@ const BLURBS := {
 }
 ## Rules.NUKE_LAUNCHER: the structure a munition leaves from.
 const NUKE_LAUNCHER := {Defs.N_AIRSTRIKE: Defs.S_AIRFIELD, Defs.N_SLUG: Defs.S_RAILGUN}
-## Structure kinds an own structure of the same kind upgrades instead of a new build (defense posts
-## are not upgradable).
-const UPGRADABLE: Array[String] = ["city", "port", "factory", "sam", "silo"]
+## Structure kinds an own structure of the same kind upgrades instead of a new build (upstream: city,
+## port, factory, SAM, silo; CUSTOM 2026-12-02: defense posts and the Arsenal's structures too).
+const UPGRADABLE: Array[String] = ["city", "port", "factory", "defense", "sam", "silo", "artillery", "airfield", "railgun"]
 ## Bulk menus (four fixed slots: x1, two steps, then the most the player can do right now).
 const STRUCTURE_BULK_STEPS: Array[int] = [5, 10]
 const NUKE_BULK_STEPS: Array[int] = [2, 5]
@@ -624,17 +624,18 @@ func _placement_exact(kind: String, tile: int) -> Dictionary:
 			return out
 		if not map.is_land(tile) and kind != "mirv":
 			out.warn = "Open water: little to hit"
+		# CUSTOM (owner 2026-12-02, "the center shouldn't be on them but the border can and should"): the sim
+		# refuses a bomb or strike aimed at an ally's or a teammate's land (SimNukes.launch_nuke), so the card
+		# says so; upstream's card only warned "Breaks your alliance with ...", even for a teammate.
 		if own != 0 and s.are_allies(mine, own):
-			out.warn = "Breaks your alliance with " + s.owner_name(own)
+			out.reason = "That is your teammate's land" if s.same_team(mine, own) else "That is your ally's land"
+			return out
 		if kind == "mirv" and own == 0:
 			out.reason = "Target a nation"
 			return out
 		if is_strike(kind):
-			# a strike never hits an ally, and an air strike needs a ready airfield within reach
+			# an air strike needs a ready airfield within reach
 			out.warn = ""
-			if own != 0 and s.are_allies(mine, own):
-				out.reason = "That is your ally's land"
-				return out
 			if kind == "airstrike" and not in_reach(Defs.S_AIRFIELD, Defs.N_AIRSTRIKE, tile):
 				out.reason = "Out of your Airfields' reach"
 				return out
@@ -794,9 +795,24 @@ func _primary(tile: int) -> Dictionary:
 		land = true
 	elif own == 0:
 		var touch: int = ctx.borders.region_touches_me(tile)
-		land = touch == 1 or (touch == -1 and ctx.borders.borders_owner(0))
+		# CUSTOM (owner, 2026-11-29; upstream bug): a region too big to flood-fill (-1) is reached by land
+		# when we border its kind of land; upstream asks only for fallout-free land, so a player who
+		# borders nothing but a big fallout zone was offered a boat into it.
+		if touch == -1 and fallout:
+			land = ctx.borders.touches_fallout()
+		else:
+			land = touch == 1 or (touch == -1 and ctx.borders.borders_owner(0))
 	else:
 		land = ctx.borders.borders_owner(own)
+		# CUSTOM (owner 2026-11-29, port of upstream's newer Roblox fix, after c422466: "Boats can now go to
+		# countries you border by land but only want the island"): a tile on a piece of their land that doesn't
+		# touch ours (an island; region fully explored) gets a boat when one can land there. The land attack
+		# along the shared frontier stays in the radial menu. The island test has no 3000-tile cap (owner
+		# 2026-12-02: it "works sometime it doesn't"; a bigger island got the land attack): RWBorders
+		# nation_region_touches_me.
+		if land and boat_landing(tile) >= 0 and ctx.borders.nation_region_touches_me(tile) == 0:
+			land = false
+			out["land_too"] = true
 	if land:
 		out.type = "expand" if own == 0 else "attack"
 		out.ok = true
@@ -882,8 +898,11 @@ func radial_items(tile: int) -> Array:
 		var p := primary(tile)
 		var is_boat := str(p.type) == "boat"
 		var verb := "Expand" if own == 0 else "Attack"
-		var atk := {"id": "attack", "label": verb, "icon": "attack", "ok": p.ok and not is_boat, "reason": "", "danger": false}
-		if is_boat:
+		var land_too := bool(p.get("land_too", false))
+		var atk := {"id": "attack", "label": verb, "icon": "attack", "ok": (p.ok and not is_boat) or (land_too and float(p.get("troops", 0.0)) >= 1.0), "reason": "", "danger": false}
+		if is_boat and land_too:
+			pass  # (CUSTOM: an island of a land neighbour: the land attack along the frontier is still on offer)
+		elif is_boat:
 			atk.reason = "No land border: send a boat"
 		elif not p.ok:
 			atk.reason = str(p.reason)
@@ -953,16 +972,21 @@ func radial_items(tile: int) -> Array:
 		var target_info = s.get_owner(own)
 		if s.are_allies(mine, own):
 			var plan := donate_plan(own)
+			# port custom: 10 s between one person's donations (game/state.gd DONATE_CD)
+			var dcd: float = s.g.donate_cd(mine) if s.g != null else 0.0
+			var gcd: float = s.g.donate_cd(mine, true) if s.g != null else 0.0
 			items.append({
 				"id": "donate", "label": "Donate", "icon": "donate",
-				"ok": plan.want >= 1 and not plan.full,
-				"reason": "No troops to spare" if plan.want < 1 else ("At their troop cap" if plan.full else ""),
+				"ok": plan.want >= 1 and not plan.full and dcd <= 0.0,
+				"reason": "No troops to spare" if plan.want < 1 else ("At their troop cap" if plan.full else ("Ready in %ds" % ceili(dcd) if dcd > 0.0 else "")),
 				"danger": false, "troops": plan.amount, "capped": plan.capped,
 			})
 			# port-only: this port's gold donation (a quarter of the treasury)
 			var me_o = ctx.my()
 			var gold: float = floorf(float(me_o.gold) * 0.25) if me_o != null else 0.0
-			items.append({"id": "donate_gold", "label": "Gold", "icon": "gold", "ok": gold >= 1.0, "reason": "No gold to spare" if gold < 1.0 else "", "danger": false, "note": UITheme.fmt_num(gold) + " gold (25%)"})
+			# the sim's floor (game/diplomacy.gd donate_gold): under it the tap did nothing at all
+			var gold_min: float = s.g.GOLD_DONATE_MIN if s.g != null else 1000.0
+			items.append({"id": "donate_gold", "label": "Gold", "icon": "gold", "ok": gold >= gold_min and gcd <= 0.0, "reason": "No gold to spare" if gold < gold_min else ("Ready in %ds" % ceili(gcd) if gcd > 0.0 else ""), "danger": false, "note": UITheme.fmt_num(gold) + " gold (25%)"})
 			# the last ALLIANCE_EXTEND_WINDOW_TICKS: ask to renew (renewed once both asked)
 			var ai = s.alliance_info(mine, own)
 			if ai != null and ai.in_window:

@@ -192,8 +192,15 @@ func _world_on_screen(world: Vector2) -> bool:
 	var vr := get_viewport().get_visible_rect()
 	return sp.x >= 0.0 and sp.y >= 0.0 and sp.x <= vr.size.x and sp.y <= vr.size.y
 
-func sfx(key: String, vol_db := 0.0, pitch_jitter := 0.04, who := PLAYER, at_world := Vector2(NAN, NAN)) -> void:
+func sfx(key: String, vol_db := 0.0, pitch_jitter := 0.04, who := PLAYER, at_world := Vector2(NAN, NAN), pitch := -1.0) -> void:
+	if SimThread.off_main():
+		call_deferred("sfx", key, vol_db, pitch_jitter, who, at_world, pitch)  # (from the sim's worker)
+		return
 	if attract_on and state == "menu": return  # the title's demo world is silent
+	if net_host != null and not net_remote and not net_host.host_is_player:
+		# a dedicated server plays nothing itself: nation 1 is a person there, whose sounds go to them
+		if who == PLAYER: net_host.emit_sound(PLAYER, key, vol_db, pitch)
+		return
 	# Upstream UIAdvisor: a bomb's launch sting is the local player's own launch only; blasts play for
 	# anyone's bomb when on screen or yours. Every other caller here already asks only for the
 	# player's own events, as upstream does (on_structure / on_unit count only yours).
@@ -208,7 +215,7 @@ func sfx(key: String, vol_db := 0.0, pitch_jitter := 0.04, who := PLAYER, at_wor
 	if audio_dir != null and not _audio_dir_known.has(key):
 		_audio_dir_known[key] = audio_dir.has_sfx(key)  # keys the legacy table lacks (eliminate, ...)
 	if audio_dir != null and (_audio_dir_known.get(key, false) or key == "build"):
-		audio_dir.play_sfx(key, vol_db, pitch_jitter, -1.0, who, who == PLAYER, true)
+		audio_dir.play_sfx(key, vol_db, pitch_jitter, pitch, who, who == PLAYER, true)
 		return
 	if not sfx_streams.has(key) or sfx_pool.is_empty(): return
 	var now := Time.get_ticks_msec()
@@ -221,9 +228,9 @@ func sfx(key: String, vol_db := 0.0, pitch_jitter := 0.04, who := PLAYER, at_wor
 	if p == null:  # steal the oldest-started voice
 		p = sfx_pool[0]; sfx_pool.remove_at(0); sfx_pool.append(p)
 	var arr: Array = sfx_streams[key]
-	p.stream = arr[rng.randi() % arr.size()]
+	p.stream = arr[fx_rng.randi() % arr.size()]
 	p.volume_db = vol_db
-	p.pitch_scale = 1.0 + rng.randf_range(-pitch_jitter, pitch_jitter)
+	p.pitch_scale = (pitch if pitch > 0.0 else 1.0) * (1.0 + fx_rng.randf_range(-pitch_jitter, pitch_jitter))
 	p.play()
 
 func _play_music() -> void:
@@ -867,7 +874,7 @@ func _uishot() -> void:
 	for n in hud_nodes: n.visible = false
 	ally_card.visible = false
 	hud.show_match()
-	hud.show_over(true, {"title": "VICTORY", "sub": "You conquered the world with 81.2% of the land outside fallout.", "winner_id": PLAYER,
+	hud.show_over(true, {"title": "VICTORY", "sub": "You conquered the world with 96.2% of the land outside fallout.", "winner_id": PLAYER,
 		"peak": "81.2%", "troops": _fmt(2.41e6), "kills": "14", "duration": "24:31", "stars": "+1,250", "next": "MEGA NUKE   1,250 / 4,000"})
 	for _f in 60: await get_tree().process_frame
 	_shot("5_end_victory.png")
@@ -1074,18 +1081,7 @@ func _pt_rearm() -> void:
 
 func _pt_ticks(n: int) -> void:
 	for _i in n:
-		_tick_attacks()
-		_ai(0.1)
-		sim_naval.tick()
-		ticks_done += 1
-		_economy(0.1)
-		sim_ars.tick()
-		sim_ws.tick()
-		_trains_tick()
-		_requests_tick()
-		_tick_missiles(SimArsenal.DT_TICK)
-		_tick_boats(0.1)
-		if net_host != null: net_host.on_tick()
+		_sim_tick_whole()  # main.gd: the same tick the frame loop runs
 
 func _pt_free_land_near(o: int, c: int, r: int) -> int:
 	var cx := c % W; var cy := c / W
@@ -1146,9 +1142,9 @@ func _porttest() -> void:
 	# ---- Rules formulas against hand values from Rules.luau
 	_pt(absf(R.sam_range(1) - 70.0 * SimRules.SAM_RADIUS_MULT / R.k_lin) < 1e-6, "sam_range(1) = 70 full-size tiles x SAM_RADIUS_MULT")
 	_pt(absf(R.sam_range_at(2, 0) - R.sam_range(1)) < 1e-6 and absf(R.sam_range_at(2, 45) - R.sam_range(2)) < 1e-6, "SAM range ramps over 45 ticks after an upgrade")
-	_pt(SimRules.strike_kill(SimRules.N_SHELL, 10000.0, 1.0) == 1440.0 and SimRules.strike_kill(SimRules.N_SHELL, 1000000.0, 1.0) == 19200.0 and SimRules.strike_kill(SimRules.N_SHELL, 100000.0, 1.0) == 2880.0, "shell kill 2.88% clamped 1440..19200")
-	_pt(SimRules.strike_kill(SimRules.N_AIRSTRIKE, 100000.0, 50.0) == 3000.0 and SimRules.strike_kill(SimRules.N_AIRSTRIKE, 100000.0, 200.0) == 6000.0, "air strike 60/tile up to 6%")
-	_pt(SimRules.strike_kill(SimRules.N_SLUG, 100000.0, 10.0) == 1500.0 and SimRules.strike_kill(SimRules.N_SLUG, 100000.0, 100.0) == 4000.0, "slug 150/tile up to 4%")
+	_pt(SimRules.strike_kill(SimRules.N_SHELL, 10000.0, 1.0) == 3600.0 and SimRules.strike_kill(SimRules.N_SHELL, 1000000.0, 1.0) == 48000.0 and SimRules.strike_kill(SimRules.N_SHELL, 100000.0, 1.0) == 7200.0, "shell kill 7.2% clamped 3600..48000 (upstream x2.5, owner custom)")
+	_pt(SimRules.strike_kill(SimRules.N_AIRSTRIKE, 100000.0, 50.0) == 7500.0 and SimRules.strike_kill(SimRules.N_AIRSTRIKE, 100000.0, 200.0) == 15000.0, "air strike 150/tile up to 15% (upstream x2.5, owner custom)")
+	_pt(SimRules.strike_kill(SimRules.N_SLUG, 100000.0, 10.0) == 3750.0 and SimRules.strike_kill(SimRules.N_SLUG, 100000.0, 100.0) == 10000.0, "slug 375/tile up to 10% (upstream x2.5, owner custom)")
 	_pt(SimRules.warship_max_hp(0) == 1000 and SimRules.warship_max_hp(3) == 1600 and SimRules.shell_damage(1, 0) == 200 and SimRules.shell_damage(5, 0) == 300 and SimRules.shell_damage(5, 3) == 480, "warship hp / shell damage table")
 	_pt(absf(SimRules.warhead_death(3000.0, 100000.0)) < 1e-9 and absf(SimRules.warhead_death(100000.0, 100000.0) - 500.0 * (1.0 - exp(-2.0 * 0.97))) < 1e-6, "warhead nukeDeathFactor")
 	_pt(SimRules.train_spawn_rate(1, 0) == int(floor(165.0 / SimRules.train_saturation(0))) and SimRules.reinforce_troops(90.0, 100.0) == 10.0, "train spawn rate / reinforce clamp")
@@ -1458,6 +1454,57 @@ func _portshot() -> void:
 	_shot("47_world_antarctica.png")
 	get_tree().quit()
 
+
+# ---------- one sim tick (Step A of docs/LUAU_PORT.md: tick-deterministic) ----------
+# A tick is _sim_tick_begin, the attack pass, the AI pass, then _sim_tick_end, in this order everywhere: the frame
+# loop above spreads the two passes over frames, sim_step / the tests / tests/perf_sim.gd run it whole. Nothing that
+# changes the match runs per frame or from real time any more: budgets are counts per tick, the match clock
+# (elapsed) moves 0.1 s per tick, transports and trade ships move 0.1 s per tick (the unit layer draws them
+# in between), and sounds / hover previews draw from fx_rng.
+func _sim_tick_begin() -> void:
+	elapsed += 0.1
+	_rail_bfs_left = 40
+	_rail_calc_left = 40
+	_rail_frame += 1
+	_rebuild_def_posts()
+	sim_atk.begin_tick()
+
+func _sim_tick_end() -> void:
+	var a0 := Time.get_ticks_usec()
+	if not OS.has_environment("NO_TRADE"): sim_naval.tick()
+	prof["naval"] = prof.get("naval", 0) + Time.get_ticks_usec() - a0
+	_pf_add("naval", Time.get_ticks_usec() - a0)
+	ticks_done += 1
+	_economy(0.1)
+	sim_ars.tick()
+	_tick_missiles(SimArsenal.DT_TICK)  # SimNukes.nukes_tick: flight is counted in sim ticks
+	_requests_tick()
+	sim_ws.tick()
+	_trains_tick()
+	_tick_trade(0.1)
+	a0 = Time.get_ticks_usec()
+	_tick_boats(0.1)
+	prof.boat += Time.get_ticks_usec() - a0
+	_pf_add("boats", Time.get_ticks_usec() - a0)
+	# donation cooldowns, every person's, in game seconds (DONATE_CD)
+	for dn in nations:
+		if dn.get("don_cd", 0.0) > 0.0: dn["don_cd"] = maxf(0.0, float(dn.don_cd) - 0.1)
+		if dn.get("don_gcd", 0.0) > 0.0: dn["don_gcd"] = maxf(0.0, float(dn.don_gcd) - 0.1)
+	# Luau's tile layer catches up (Step 4); Luau modules' changes come back before the host replicates the tick
+	a0 = Time.get_ticks_usec()
+	if luau_link == null: luau_link = LuauLink.new()
+	luau_link.sync(self)
+	_pf_add("luau", Time.get_ticks_usec() - a0)
+	if net_host != null: net_host.on_tick()
+
+## One whole tick, no slicing (sim_step, tests).
+func _sim_tick_whole() -> void:
+	_sim_tick_begin()
+	sim_atk.run_slice(-1)
+	_ai_place_budget = 24
+	sim_ai.begin_tick()
+	sim_ai.run_slice(0)
+	_sim_tick_end()
 
 # ================= headless Sim entry (sim/headless_sim.gd wraps these; tests/upstream live cases) =================
 # Starts a match without the menu: map_tab 0 real maps / 1 random / 2 RoWorld maps. `at` is the player's

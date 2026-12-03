@@ -38,10 +38,10 @@
  "height": 1224,
  "k_lin": 1.0,
  "resample": "none (native upstream grid, 1:1)",
- "land_tiles": 738172,
+ "land_tiles": 738168,
  "code_counts": [
-  1287548,
-  313141,
+  1287552,
+  313137,
   311341,
   113690
  ],
@@ -453,5 +453,27 @@
   }
  ],
  "notes": [],
- "mapfix": []
+ "mapfix": [
+  {
+   "fix": "panama",
+   "to_water": 27,
+   "box_x0y0x1y1": [
+    1241,
+    1181,
+    1247,
+    1189
+   ]
+  },
+  {
+   "fix": "hawaii",
+   "to_land": 23,
+   "to_water": 0,
+   "box_x0y0x1y1": [
+    175,
+    968,
+    182,
+    976
+   ]
+  }
+ ]
 }

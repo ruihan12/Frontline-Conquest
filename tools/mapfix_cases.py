@@ -1,44 +1,46 @@
 #!/usr/bin/env python3
-"""Writes tests/mapfix_cases.json for tests/test_mapfix.gd: per map tab/index, a ship route through each canal
-(Mediterranean -> Red Sea via Suez, Caribbean -> Pacific via Panama) as water tiles, the canal's middle tile
-and how close the route must pass; plus the Hainan / Hawaii island probes."""
-import base64, json, os, re, sys, zlib
+"""Writes tests/mapfix_cases.json for tests/test_mapfix.gd from the fixed maps in maps/upstream: per map
+(its index k in sim/upstream_maps.gd ORDER), a ship route through each canal it shows (Mediterranean ->
+Red Sea via Suez, Caribbean -> Pacific via Panama) as two water tiles, the canal's middle tile and how close
+the route must pass, the window and one wide-water tile in each sea for the 2-wide check; plus the Hainan /
+Hawaii island probes (land tiles that must lie on different land components) and the fixes the map's json
+must list.  python3 tools/mapfix_cases.py"""
+import json, os, sys, zlib
 import numpy as np
-from scipy import ndimage
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import mapfix
-ROOT = mapfix.ROOT; W, H = mapfix.W, mapfix.H
-UP_ORDER = ["world", "europe", "asia", "northamerica", "southamerica", "africa", "pangaea", "onion"]
-TAB0 = {0: ("up", "world"), 2: ("rm", "med"), 3: ("rm", "asia"), 4: ("rm", "northamerica"), 5: ("rm", "southamerica"),
-        6: ("rm", "africa"), 7: ("rm", "mideast"), 8: ("rm", "seasia"), 10: ("rm", "carib")}
-ROUTES = {"suez": [(30.5, 33.2), (34.6, 27.4)], "panama": [(-79.0, 11.0), (-79.6, 7.2)]}
+ROOT = mapfix.ROOT
+ORDER = ["world", "europe", "northamerica", "southamerica", "asia", "africa", "mediterranean", "middleeast",
+         "oceania", "unitedstates"]  # sim/upstream_maps.gd ORDER
+# (src sea, dst sea) candidates: the first pair inside the map is used
+ROUTES = {"suez": [((30.5, 33.2), (34.6, 27.4)), ((30.5, 33.2), (32.9, 28.7))],
+          "panama": [((-79.0, 11.0), (-79.6, 7.2))]}
 MID = {"suez": (32.33, 30.4), "panama": (-79.7, 9.1)}
-ISLANDS = {"hainan": [(109.8, 19.1), (110.1, 21.0)], "hawaii": [(-155.5, 19.6), (-156.3, 20.8), (-158.0, 21.45), (-159.5, 22.05)]}
-
-
-def nearest(mask, x, y):
-    yy, xx = np.nonzero(mask); k = int(np.argmin((yy - y) ** 2 + (xx - x) ** 2)); return int(yy[k]) * W + int(xx[k])
+# main islands (must each be there, on separate components) and the small ones drawn only where big enough
+ISLANDS = {"hainan": [(109.8, 19.1), (110.1, 21.0)],
+           "hawaii": [(-155.5, 19.6), (-156.3, 20.8), (-158.0, 21.45), (-159.5, 22.05)]}
+HAWAII_SMALL = [(-157.02, 21.13), (-156.92, 20.83)]  # Moloka'i, Lana'i
 
 
 def main():
-    rm = {}
-    s = open(os.path.join(ROOT, "sim", "real_maps.gd")).read()
-    for e in json.loads(s.split("const MAPS := ", 1)[1].split("\nconst NATION_COLORS", 1)[0]):
-        rm[e["id"]] = np.frombuffer(zlib.decompress(base64.b64decode(e["b64"])), np.uint8).reshape(H, W)
-    cfgs = [(2, k, "up", m) for k, m in enumerate(UP_ORDER) if m in mapfix.SPEC] + [(0, k, a, b) for k, (a, b) in TAB0.items()]
     cases = []
-    for tab, k, kind, mid in cfgs:
-        if kind == "up":
-            meta = json.load(open(os.path.join(ROOT, "maps", "upstream", mid + ".json")))
-            c = np.frombuffer(zlib.decompress(open(os.path.join(ROOT, "maps", "upstream", mid + ".codes.bin"), "rb").read()), np.uint8).reshape(H, W)
-            geo = mapfix.geo_upstream(mid, meta["crop"], meta["placed"])
-        else:
-            c = rm[mid]; geo = mapfix.geo_realmap(mid, "/workspace/roworld_src")
+    for k, mid in enumerate(ORDER):
+        meta = json.load(open(os.path.join(mapfix.OUT, mid + ".json"), encoding="utf-8"))
+        W, H = int(meta["width"]), int(meta["height"])
+        mapfix.W, mapfix.H = W, H
+        c = np.frombuffer(zlib.decompress(open(os.path.join(mapfix.OUT, mid + ".codes.bin"), "rb").read()), np.uint8).reshape(H, W)
+        geo = mapfix.geo_native(mid)
         tpd = abs(geo(10.0, 0.0)[0] - geo(11.0, 0.0)[0])
-        e = {"tab": tab, "k": k, "map": kind + ":" + mid, "routes": [], "islands": []}
-        for nm, (a, b) in ROUTES.items():
-            pts = [geo(*a), geo(*b), geo(*MID[nm])]
-            if not all(0 <= x < W and 0 <= y < H for x, y in pts): continue
+        inside = lambda p, pad=0: pad <= p[0] < W - pad and pad <= p[1] < H - pad
+        def nearest(mask, x, y):
+            yy, xx = np.nonzero(mask); i = int(np.argmin((yy - y) ** 2 + (xx - x) ** 2)); return int(yy[i]) * W + int(xx[i])
+        e = {"k": k, "map": mid, "fixes": [f["fix"] for f in meta.get("mapfix", []) if f["fix"] != "spawns_moved"],
+             "routes": [], "islands": []}
+        for nm, cands in ROUTES.items():
+            if not all(inside(geo(*p), 2) for p in mapfix.CANALS[nm]["line"]): continue
+            pair = next(((a, b) for a, b in cands if inside(geo(*a)) and inside(geo(*b))), None)
+            assert pair is not None, (mid, nm)
+            pts = [geo(*pair[0]), geo(*pair[1]), geo(*MID[nm])]
             ln = mapfix.CANALS[nm]["line"]
             half = max(abs(geo(*ln[0])[1] - geo(*ln[-1])[1]), abs(geo(*ln[0])[0] - geo(*ln[-1])[0])) / 2
             # 2-wide check window and one wide-water tile in each sea (tools/mapfix.py canal_ok window)
@@ -53,15 +55,26 @@ def main():
                                 "mid": int(pts[2][1]) * W + int(pts[2][0]), "max_d": round(half + 4 + tpd * 0.05, 1),
                                 "win": [int(x0), int(x1), int(y0), int(y1)], "sea_a": ends[0], "sea_b": ends[1]})
         for nm, ps in ISLANDS.items():
-            if nm == "hawaii" and mid == "world":  # chain redrawn x scale about its centre (tools/mapfix.py)
-                f = mapfix.hawaii_scale(geo); cx, cy = mapfix.HAWAII_CENTRE
-                ps = [(cx + (lo - cx) * f, cy + (la - cy) * f) for lo, la in ps]
+            ps = list(ps)
+            f = 1.0
+            if nm == "hawaii":
+                lo0, lo1, la0, la1 = mapfix.HAWAII_BOX
+                if not (inside(geo(lo0, la1), 4) and inside(geo(lo1, la0), 4)): continue
+                if any(x.get("scale") for x in meta.get("mapfix", []) if x["fix"] == "hawaii"):
+                    f = mapfix.hawaii_scale(geo)  # chain redrawn x scale about its centre (tools/mapfix.py)
+                cx, cy = mapfix.HAWAII_CENTRE
+                sc = lambda p: (cx + (p[0] - cx) * f, cy + (p[1] - cy) * f)
+                ps = [sc(p) for p in ps]
+                for p in HAWAII_SMALL:  # Moloka'i / Lana'i: only where the map has land right there
+                    x, y = geo(*sc(p))
+                    if c[max(0, int(y) - 1):int(y) + 2, max(0, int(x) - 1):int(x) + 2].any(): ps.append(sc(p))
             q = [geo(*p) for p in ps]
-            if not all(0 <= x < W and 0 <= y < H for x, y in q): continue
+            if not all(inside(p) for p in q): continue
             e["islands"].append({"name": nm, "tiles": [nearest(c > 0, x, y) for x, y in q]})
         cases.append(e)
     json.dump(cases, open(os.path.join(ROOT, "tests", "mapfix_cases.json"), "w"), indent=1)
-    print(len(cases), "maps")
+    print(len(cases), "maps:", ", ".join("%s %s %s" % (e["map"], [r["name"] for r in e["routes"]],
+                                                       [(i["name"], len(i["tiles"])) for i in e["islands"]]) for e in cases))
 
 
 if __name__ == "__main__":

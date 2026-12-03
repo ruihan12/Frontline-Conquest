@@ -235,6 +235,10 @@ func _aim_spec(tile: int) -> Dictionary:
 	if upgrade:
 		spec["title"] = "Upgrade %s -> Lv %d" % [title, int(pl.get("level", 2))]
 	var rows := [["Cost", Th.fmt_cost(av.cost) + " gold", Th.GOLD]]
+	# port-only: the ICBM toggle's bonuses under the cost (owner 2026-12-02, moved off the floating map line)
+	if nuke and RWGameState.BUILD_ID.get(k, -1) in [7, 8, 9, 11, 12] and ctx.state != null and bool(ctx.state.g.icbm_mode):
+		rows.append(["ICBM", "+10% cost, 20% evade", Th.AMBER])
+		rows.append(["", "+20% speed, -20% cooldown", Th.AMBER])
 	if nuke:
 		rows.append(["Blast radius", ctx.rules.blast_text(k), Th.TEXT])
 		if tile >= 0 and ctx.state.tile_owner(tile) != 0:
@@ -457,7 +461,13 @@ func betray_from_card(attack: bool) -> void:
 	var at := p if p.x >= 0.0 else ctx.mouse_pos()
 	if attack and ctx.troops_for_ratio() >= 1.0:
 		var land: bool = ctx.borders.borders_owner(own)
-		var landing: int = -1 if land else ctx.rules.boat_landing(t)
+		var landing: int = ctx.rules.boat_landing(t)
+		# CUSTOM (owner 2026-11-29 / 2026-12-02): their island that doesn't touch us gets the boat, as in
+		# UIRules._primary.
+		if land and landing >= 0 and ctx.borders.nation_region_touches_me(t) == 0:
+			land = false
+		if land:
+			landing = -1
 		ctx.send({"type": "attack" if land else "boat", "tile": landing if landing >= 0 else t, "ratio": ctx.order_ratio()})
 		_float("You betrayed %s · attacking with %s" % [ctx.state.owner_name(own), UITheme.fmt_troops(ctx.troops_for_ratio())], "betray", UITheme.RED, at)
 	else:
@@ -520,8 +530,9 @@ func select_action(kind: String) -> void:
 		return
 	if kind == "reinforce":
 		cancel_aim(false)
-		ctx.send({"type": "reinforce"})
-		ctx.sfx("confirm")
+		# (port) the game's own order: offline it calls them in, online it asks the host and starts the countdown
+		if g.try_build(k, -1):
+			ctx.sfx("confirm")
 		return
 	# (port) the game's own selection: pressing Warship twice launches one from your port
 	var was: int = g.build_sel
@@ -570,6 +581,13 @@ func on_key(key: int, echo: bool) -> bool:
 		handled = escape()
 	elif key == KEY_H:
 		ui.toggle_help()
+	elif key == KEY_TAB:
+		# the leaderboard (UIInteract: Tab, as in most games), not on the title screen; the owner console's
+		# Esc then Tab is taken first by game/shop.gd _input
+		if scr == "title":
+			handled = false
+		else:
+			ui.toggle_leaderboard()
 	elif key == KEY_SPACE:
 		if scr == "play" or scr == "spawn":
 			primary_at_hover()
@@ -596,7 +614,7 @@ func _key_repeat(delta: float) -> void:
 	if _held.is_empty():
 		return
 	for key in _held.keys():
-		if not Input.is_key_pressed(key):
+		if not MapInput.key_down(key):  # (letter or place: an IME sends only the place)
 			_held.erase(key)
 			continue
 		var h: Dictionary = _held[key]
@@ -1043,11 +1061,13 @@ func on_radial(id: String, tile: int) -> void:
 		var nparts := id.split(":")
 		var nk := nparts[1]
 		var nn := maxi(1, int(nparts[2]) if nparts.size() > 2 else 1)
-		ctx.send({"type": "nuke", "kind": nk, "tile": tile, "amount": nn})
+		ctx.send({"type": "nuke", "kind": nk, "tile": tile, "amount": nn, "icbm": bool(ctx.session.g.icbm_mode)})
 		_float("%s%s launched at %s" % [UIRules.TITLES[nk], " ×%d" % nn if nn > 1 else "", s.owner_name(own)], nk, Th.RED, pos)
 		return
 	if id == "attack":
 		var act: Dictionary = ctx.rules.primary(tile)
+		if str(act.type) == "boat":
+			act.type = "attack"  # (an island of a land neighbour: the radial's land attack, ui_rules.gd primary)
 		ctx.send({"type": "attack", "tile": tile, "ratio": ctx.order_ratio()})
 		_float(ctx.rules.confirm_text(act), "attack", Th.AMBER if own != 0 else Th.GREEN, pos)
 	elif id == "boat":
@@ -1093,6 +1113,11 @@ func donate_to(own: int, pos: Vector2) -> bool:
 	if plan.want < 1 or plan.full or plan.amount < 1:
 		ctx.sfx("deny", -4.0)
 		_float("No troops to spare" if plan.want < 1 else nm + " is at its troop cap", "info", Th.RED, pos)
+		return false
+	var dcd: float = ctx.state.g.donate_cd(ctx.me()) if ctx.state != null and ctx.state.g != null else 0.0
+	if dcd > 0.0:
+		ctx.sfx("deny", -4.0)
+		_float("Troop donation on cooldown (%ds)" % ceili(dcd), "info", Th.RED, pos)
 		return false
 	ctx.send({"type": "donate", "target": own, "troops": plan.amount})
 	_float("Sent %s troops  ·  %s is now at its troop cap" % [Th.fmt_troops(plan.amount), nm] if plan.capped else "Sent %s troops to %s" % [Th.fmt_troops(plan.amount), nm], "donate", Th.GREEN, pos)

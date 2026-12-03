@@ -186,6 +186,8 @@ func run_slice(deadline_us: int) -> bool:
 		id += 1
 		var n = g.nations[cur]
 		if not n.alive or n.land <= 0 or not st.has(cur): continue
+		# people play their own nations: the AI never thinks for the local player or a remote human (Step A)
+		if cur == g.PLAYER or n.get("human", false): continue
 		var s: Dictionary = st[cur]
 		if g.kind_of(cur) == SimRules.KIND_TRIBE:
 			if t % s.attack_rate == s.attack_tick:
@@ -242,6 +244,7 @@ func _scan_border(id: int) -> void:
 	if id >= g.border.size(): return
 	var bset: Dictionary = g.border[id]
 	var cap: int = bset.size() if g.kind_of(id) == SimRules.KIND_TRIBE else ceili(400 * R.legacy_lin)
+	if _scan_luau(id, -1 if g.kind_of(id) == SimRules.KIND_TRIBE else cap): return  # Step 5f1
 	var om: PackedInt32Array = g.owner_map
 	var fo: PackedByteArray = g.fallout
 	var W: int = g.W
@@ -279,6 +282,41 @@ func _scan_border(id: int) -> void:
 			if not sc_count.has(o):
 				sc_list.append(o); sc_count[o] = 0; sc_tile[o] = n
 			sc_count[o] += 1
+
+var luau_scans := 0  # tests
+var luau_nears := 0  # tests
+
+# Steps 5f1 and 5f2 of docs/LUAU_PORT.md: the same walks in luau/sim/Core/SimAI.luau over Luau's copy of the tile
+# layer and the border sets (equal to these after the flush). null when Luau isn't running the sim: the GDScript walk
+# runs. Leaves the sim rng where the GDScript walk would.
+# FALLBACK (docs/LUAU_PORT.md Step 6): when this returns no Luau, this module's GDScript code runs (no extension, NO_LUAU_SIM).
+func _ai_luau(fn: String, args: Array):
+	if g.net_remote or OS.has_environment("NO_LUAU_SIM"): return null
+	var lu = g.get("luau_link")
+	if lu == null or not lu.on: return null
+	var vm: LuauVM = lu.vm
+	if not vm.require_module("Core/SimAI") or not lu.flush(g):
+		if lu.on: lu._fail(g, vm.last_error)
+		return null
+	var rg := LuauLink.rng_args(g)
+	var out = vm.call_fn("Core/SimAI", fn, [rg[0], rg[1]] + args)
+	if out == null:
+		lu._fail(g, vm.last_error)
+		return null
+	var hi: int = int(out.rhi)
+	if hi >= 0x80000000: hi -= 0x100000000
+	g.rng.state = hi * 0x100000000 + int(out.rlo)
+	var sc: PackedFloat64Array = (out.sc as PackedByteArray).to_float64_array()
+	for k in range(0, sc.size(), 3):
+		var o := int(sc[k])
+		sc_list.append(o); sc_count[o] = int(sc[k + 1]); sc_tile[o] = int(sc[k + 2])
+	sc_neutral = int(out.nt); sc_neutral_tile = int(out.ntile); sc_fallout_tile = int(out.ftile)
+	return out
+
+func _scan_luau(id: int, cap: int) -> bool:
+	if _ai_luau("scan", [id, cap]) == null: return false
+	luau_scans += 1
+	return true
 
 func _above(id: int, keep: float) -> float:
 	var troops := _troops(id)
@@ -408,7 +446,7 @@ func capitulate(loser: int, winner: int) -> void:
 	last_capitulation = g.sim_atk.tick
 	nv["killer"] = winner
 	stats.capitulations += 1
-	g.notify("%s surrendered to %s" % [g._nname(loser), g._nname(winner)], "info")
+	g.notify_each(func(r: int) -> String: return "%s surrendered to %s" % [g._nname_to(loser, r), g._nname_to(winner, r)], "info")
 
 func _defend(id: int) -> bool:
 	var n = g.nations[id]
@@ -715,7 +753,7 @@ func _consider_diplomacy(id: int, age: int) -> void:
 		if g.kind_of(p) == SimRules.KIND_HUMAN: sc += 0.4
 		if sc > best_s: best_s = sc; best = p
 	if best > 0 and best_s > 0.6:
-		if best == g.PLAYER and g.ally_card != null and g.ally_card.visible: return
+		if best == g.PLAYER and g._ally_card_up(): return
 		if g.propose_alliance(id, best): stats.asks += 1
 
 # ---------------- economy (SimAIEconomy._consider_build 244-573) ----------------
@@ -760,7 +798,8 @@ func _spawn_structure(id: int, kind: int, cities: int, threat: int) -> bool:
 	if kind != K_DEFENSE and cities >= CITIES_BEFORE_SAVING and gold < _save_up():
 		perceived = cost * (1.0 + float(PERCEIVED_COST_STEP.get(kind, 1.0)) * g.owned(id, kind))
 	if gold < perceived: return false
-	if kind in g.UPGRADABLE and g.owned_count(id, kind) > 0:
+	# (the AI upgrades upstream's kinds only: the posts and the Arsenal's structures leveling up is a player custom)
+	if kind in SimRules.UPGRADABLE_UPSTREAM and g.owned_count(id, kind) > 0:
 		var total := 0
 		for k in STRUCT_KINDS: total += g.owned_count(id, k)
 		if total * UPGRADE_DENSITY_FULL_TILES > g.nations[id].land * R.k_area:
@@ -1014,8 +1053,12 @@ func own_coast(id: int) -> int:
 		if c >= 0 and g.owner_map[c] == id: return c
 	var found := -1
 	if id < g.border.size():
-		for t in g.border[id]:
-			if g._coastal(t): found = t; break
+		var lt = _coast_luau(id, 1)  # Step 5f3
+		if lt != null:
+			if not (lt as PackedFloat64Array).is_empty(): found = int(lt[0])
+		else:
+			for t in g.border[id]:
+				if g._coastal(t): found = t; break
 	if s != null: s.coast = found
 	return found
 
@@ -1023,11 +1066,35 @@ func own_coast(id: int) -> int:
 func own_coast_tiles(id: int, cap := 1 << 30, water_ok := false) -> Array:
 	var out := []
 	if id >= g.border.size(): return out
+	if not water_ok:
+		var lt = _coast_luau(id, cap)  # Step 5f3
+		if lt != null:
+			for t in lt as PackedFloat64Array: out.append(int(t))
+			return out
 	for t in g.border[id]:
 		if g._coastal(t) and (not water_ok or _water_ok(t)):
 			out.append(t)
 			if out.size() >= cap: break
 	return out
+
+var luau_coasts := 0  # tests
+
+# Step 5f3 of docs/LUAU_PORT.md: id's coastal border tiles in border order (at most cap) from luau/sim/Core/SimAI.luau
+# coast, over Luau's copy of the tile layer and border sets; null when Luau isn't running the sim.
+func _coast_luau(id: int, cap: int):
+	if g.net_remote or OS.has_environment("NO_LUAU_SIM"): return null
+	var lu = g.get("luau_link")
+	if lu == null or not lu.on: return null
+	var vm: LuauVM = lu.vm
+	if not vm.require_module("Core/SimAI") or not lu.flush(g):
+		if lu.on: lu._fail(g, vm.last_error)
+		return null
+	var out = vm.call_fn("Core/SimAI", "coast", [id, mini(cap, 1 << 30)])
+	if out == null:
+		lu._fail(g, vm.last_error)
+		return null
+	luau_coasts += 1
+	return (out.t as PackedByteArray).to_float64_array()
 
 # ---------------- warships (SimAIEconomy 579-764) ----------------
 func _maybe_spawn_warship(id: int) -> void:
@@ -1083,6 +1150,10 @@ func _think_tribe(id: int) -> void:
 # every SHORE_PROBE_EVERY-th coastal tile looks SHORE_PROBE_DIST tiles away in each direction whose
 # first step is water. True when free land (not fallout) is nearby.
 func _tribe_nearby(id: int) -> bool:
+	var every := maxi(1, int(floor(10.0 / R.k_lin + 0.5)))
+	var dist := maxi(2, int(floor(5.0 / R.k_lin + 0.5)))
+	var lt := _near_luau(id, every, dist)
+	if lt >= 0: return lt == 1  # Step 5f2
 	scan_border(id)
 	_near.clear()
 	var seen := {}
@@ -1093,8 +1164,6 @@ func _tribe_nearby(id: int) -> bool:
 		_near.append(0); seen[0] = true
 	var coasts := own_coast_tiles(id)
 	if coasts.is_empty(): return tn
-	var every := maxi(1, int(floor(10.0 / R.k_lin + 0.5)))
-	var dist := maxi(2, int(floor(5.0 / R.k_lin + 0.5)))
 	var W: int = g.W; var H: int = g.H
 	var om: PackedInt32Array = g.owner_map
 	var k := 0
@@ -1114,6 +1183,24 @@ func _tribe_nearby(id: int) -> bool:
 				tn = tn or o == 0
 		k += 1
 	return tn
+
+# Step 5f2: the scan and the shore probes in one Luau call (luau/sim/Core/SimAI.luau near). -1 when Luau isn't
+# running the sim, else 1 / 0 as _tribe_nearby returns; sc_* and _near are filled as the GDScript would.
+func _near_luau(id: int, every: int, dist: int) -> int:
+	if id >= g.border.size(): return -1
+	sc_list.clear(); sc_count.clear(); sc_tile.clear()
+	sc_neutral = 0; sc_neutral_tile = -1; sc_fallout_tile = -1
+	var u0 := Time.get_ticks_usec()
+	var out = _ai_luau("near", [id, every, dist])
+	if out == null: return -1
+	luau_nears += 1
+	scan_us += Time.get_ticks_usec() - u0
+	scan_n += 1
+	_near.clear()
+	for p in sc_list: _near.append(p)
+	if sc_neutral > 0: _near.append(0)
+	for o in (out.ex as PackedByteArray).to_float64_array(): _near.append(int(o))
+	return int(out.tn)
 
 func _tribe_traitor(id: int) -> int:
 	var pick := []

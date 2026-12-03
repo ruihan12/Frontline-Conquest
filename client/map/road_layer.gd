@@ -42,6 +42,12 @@ var _roads := {}
 var _recolor_at := -1.0
 
 
+## Drops the cached rail pieces (main's _clear_world_view: the title screen and every attract sim start).
+func unbind() -> void:
+	_roads.clear()
+	_recolor_at = -1.0
+
+
 func _init(main) -> void:
 	g = main
 	for n in KIND_ART:
@@ -200,7 +206,7 @@ func _road(a: int, b: int, now: float) -> Dictionary:
 	# the game's curve is re-checked twice a second, not every frame
 	if r != null and now - float(r.chk) < RECOLOR_S:
 		return r
-	var rc: Array = g._rail_curve(lo, hi)
+	var rc: Array = g._rail_curve_view(lo, hi)
 	if rc.is_empty():
 		_roads.erase(key)
 		return {}

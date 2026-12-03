@@ -25,6 +25,9 @@ func _animate_ui(dt: float) -> void:
 		pick_ring.scale = Vector2(sc, sc)
 
 func _fade_in(n: CanvasItem, offset := Vector2(0, 10), dur := 0.2) -> void:
+	if SimThread.off_main():
+		call_deferred("_fade_in", n, offset, dur)  # (from the sim's worker: UI)
+		return
 	n.visible = true
 	n.modulate.a = 0.0
 	var tw := create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
@@ -37,6 +40,9 @@ func _fade_in(n: CanvasItem, offset := Vector2(0, 10), dur := 0.2) -> void:
 		tw.tween_property(c, "position", base, dur)
 
 func _fade_out(n: CanvasItem, dur := 0.15) -> void:
+	if SimThread.off_main():
+		call_deferred("_fade_out", n, dur)  # (from the sim's worker: UI)
+		return
 	if n.has_meta("fade_tw"):
 		var old: Tween = n.get_meta("fade_tw")
 		if old and old.is_valid(): old.kill()
@@ -108,13 +114,33 @@ func _game_over(win: bool) -> void:
 	over_panel_holder.visible = true
 	over_label.text = ("VICTORY" if win else "DEFEAT")
 	over_label.add_theme_color_override("font_color", ORANGE_Y if win else RED)
-	over_panel_p.get_node("sub").text = ("You hold 80% of the world." if win else "Your nation has fallen.") + "\nTime played: %s" % _fmt_time(elapsed)
+	over_panel_p.get_node("sub").text = (("You hold %d%% of the world." % roundi(SimRules.WIN_SHARE * 100.0)) if win else "Your nation has fallen.") + "\nTime played: %s" % _fmt_time(elapsed)
 
 # The title screen shows a clean world, never the last match: the same state the game launches into
 # (a generated map, no nations, structures or units).
 func _reset_menu_world() -> void:
 	gen_map()
 	_clear_round_state()
+
+## Every list and layer of the last world, cleared in one place: called when the title screen starts (_to_menu)
+## and when an attract sim starts (main.gd _attract_begin), before anything new is built. The sim lists, the lists
+## Luau keeps (and their GDScript mirrors), the client's tick-keyed caches and every map layer are emptied, and
+## each layer is asked to redraw. The overlay only redraws outside the menu (main.gd _process), so without the
+## explicit redraw the finished match's last frame (structure icons, ships, nuke arcs) stayed on screen over the
+## title's attract sim.
+func _clear_world_view() -> void:
+	_clear_round_state()
+	drops.clear()
+	if sim_atk != null: sim_atk.reset()
+	if sim_rails != null: sim_rails.luau_reset()
+	if luau_link != null: luau_link.reset_world(self)
+	_rail_edges_cache = []; _rail_edges_t = -1.0; _rail_edges_sv = -1
+	if client != null and client.ctx != null and client.ctx.state != null: client.ctx.state.reset_caches()
+	if road_layer != null: road_layer.unbind()
+	if fronts != null: fronts.entries.clear()
+	for ci in [overlay, names, ranges, fronts, fx_layer, fallout_glow]:
+		if ci != null and is_instance_valid(ci): (ci as CanvasItem).queue_redraw()
+	if note_box: note_box.queue_redraw()
 
 func _to_menu() -> void:
 	if net_remote or net_client != null or net_host != null:  # leaving an online match: drop the connection and the viewer/host state
@@ -124,6 +150,7 @@ func _to_menu() -> void:
 	if audio_dir != null: audio_dir.end_match()
 	# every finished match leaves through here: the world, its structures and every cache are rebuilt (owner request 2026-11-25)
 	if nations.size() > 1 or not structs.is_empty() or state != "menu": _reset_menu_world()
+	_clear_world_view()
 	attract_on = false
 	state = "menu"
 	_stop_music()

@@ -22,6 +22,7 @@ var g  # main.gd
 var map: RWMapInfo
 var local_owner := 1
 var _own_tick := -1
+var _own_ver := -1  # g.nations_ver the owner list was built at
 var _owners: Array = []
 var _by_id := {}
 var _st_ver := -1
@@ -33,19 +34,35 @@ var _atk_tick := -1
 var _attacks: Array = []
 
 
+
+## Drops every tick-keyed cache (the title screen and every attract sim start through main's
+## _clear_world_view): a new sim restarts its tick count, so a key from the last match could match again.
+func reset_caches() -> void:
+	_own_tick = -1; _own_ver = -1; _owners.clear(); _by_id.clear()
+	_st_ver = -1; _st_tick = -1; _structs.clear()
+	_un_tick = -1; _units.clear()
+	_atk_tick = -1; _attacks.clear()
+	_bord_tick = -100; _bord.clear()
+	_coast_tick = -100; _coast.clear()
+	_nuke_tick = -1; _nukes.clear()
+
 class RWMapInfo:
 	extends RefCounted
 	var g
-	var W: int
-	var H: int
+	# The live map size: read from the game each time (a copy taken at boot went stale when a match
+	# started on a map of another size, and every tile position the client layers drew from it was off).
+	var W: int:
+		get:
+			return g.W
+	var H: int:
+		get:
+			return g.H
 	var contestable_count: int:
 		get:
 			return g.land_total
 
 	func _init(main) -> void:
 		g = main
-		W = main.W
-		H = main.H
 
 	var k_lin: float:
 		get:
@@ -125,6 +142,11 @@ var winner: int:
 	get:
 		return int(g.get("win_id")) if g.get("win_id") != null else 0
 
+## A team game: the winning team (0: none, or not a team game). Sim.winner_team in upstream's GameState.
+var winner_team: int:
+	get:
+		return int(g.get("winner_team")) if g.get("winner_team") != null else 0
+
 var over_reason: int:
 	get:
 		return Defs.OVER_DOMINATION
@@ -171,13 +193,15 @@ static func _kind(sim_kind: int) -> int:
 
 func _refresh_owners() -> void:
 	var t := tick
-	if t == _own_tick and _owners.size() == maxi(g.nations.size() - 1, 0):
+	var ver := int(g.nations_ver)
+	if t == _own_tick and ver == _own_ver and _owners.size() == maxi(g.nations.size() - 1, 0):
 		# (troops and gold move within a tick's frames only for display; refresh the local owner)
 		var mine = _by_id.get(local_owner)
 		if mine != null:
 			_fill(mine, local_owner)
 		return
 	_own_tick = t
+	_own_ver = ver
 	_owners.clear()
 	_by_id.clear()
 	for id in range(1, g.nations.size()):
@@ -200,6 +224,7 @@ func _fill(o: Dictionary, id: int) -> void:
 	o["team"] = int(n.get("team", 0)) if g.team_mode else 0
 	o["spawned"] = (g.state != "pick" or g.start_tile >= 0) if id == local_owner else true
 	o["flag"] = n.get("flag", "")
+	o["cflag"] = g.flag_of(id)  # the flag item worn beside the name (upstream cosmetics[o].flag)
 	o["traitor_until"] = int(g.traitor.get(id, 0))
 	# (the owner's capital, or the middle of its land: the spawn hint counts neighbours by it)
 	var land := maxf(1.0, float(n.get("land", 0)))
@@ -295,7 +320,7 @@ func borders_tile(id: int, tile: int) -> bool:
 ## The alliance between `a` and `b`: {expires_at, ticks_left, in_window, can_extend, me_asked,
 ## other_asked}, or null.
 func alliance_info(a: int, b: int):
-	if not g.allied(a, b):
+	if not g.has_alliance(a, b):
 		return null
 	var exp_t := int(g.allies.get(g._akey(a, b), -1))
 	var me_asked := bool(g.asked_to_extend(a, b))
@@ -305,7 +330,7 @@ func alliance_info(a: int, b: int):
 
 ## An alliance (not a team) joins `a` and `b`.
 func has_alliance(a: int, b: int) -> bool:
-	return bool(g.allied(a, b))
+	return bool(g.has_alliance(a, b))
 
 
 ## `a` has asked `b` for an alliance and the request still stands.
@@ -514,7 +539,7 @@ var _nuke_tick := -1
 var _nukes := {}
 
 
-## uid -> {uid, owner, kind (Defs.N_*), to_tile, launch_tick, flight_ticks, raw}. A uid is given to
+## uid -> {uid, owner, kind (Defs.N_*), to_tile, launch_tick, flight_ticks, impact_tick, raw}. A uid is given to
 ## each missile of the game the first time it is seen. (A MIRV bus that has split is not listed: its
 ## warheads are.)
 func nukes() -> Dictionary:
@@ -541,6 +566,8 @@ func nukes() -> Dictionary:
 			"target_owner": int(ms.get("tgt_o", -1)),
 			"launch_tick": int(ms.get("lt", t)),
 			"flight_ticks": int(ms.get("ft", 1)),
+			# when it first hits: launch + flight, but a MIRV bus's first warhead (game/nukes.gd first_impact_tick)
+			"impact_tick": g.first_impact_tick(ms) if ms.has("lt") else t,
 			"raw": ms,
 		}
 	return _nukes

@@ -8,6 +8,7 @@ extends Node
 const LobbyWindow := preload("res://client/ui/lobby.gd")
 const NetLobbyModel := preload("res://net/net_lobby_model.gd")
 const AccountWindow := preload("res://client/ui/account.gd")
+const ApiC := preload("res://net/api.gd")
 
 var g  # main.gd
 var ctx: UICtx
@@ -22,6 +23,7 @@ var feed: EventFeed
 var alert: AlertBanner
 var spawn: SpawnOverlay
 var waiting: WaitingRoom
+var quick_play: QuickPlay
 var topbar: ClientTopbar
 var pause: PauseMenu
 var over: GameOver
@@ -36,6 +38,8 @@ var hold_ring: HoldRing
 var busy: BusyChip
 var spectate_pill: GlassPanel
 var _spec_sub: Label
+var _spec_again: Button
+var _spec_leave: Button
 var coach: Coach
 var advisor: UIAdvisor
 var tutorial: Tutorial
@@ -114,23 +118,33 @@ func setup(main, layer: Node, at_index: int = -1) -> void:
 	title = TitleScreen.new(ctx, main)
 	root.add_child(title)
 	title.play_solo.connect(func(d: int) -> void:
+		if quick_play != null:
+			quick_play.leave_line()
 		g.diff_i = d
 		g._start_game_ui())
 	title.show_help.connect(toggle_help)
 	title.open_arsenal.connect(func() -> void: open_arsenal(null, "title"))
 	title.open_crates.connect(func() -> void: crates.open())
 	# The party hub: its own connection to the game server, opened from the title screen (save.settings.party_on).
-	var party_model = null
-	if bool(main.save.get("settings", {}).get("party_on", true)):
-		party_model = PartyNetModel.new(main, str(main.save.get("settings", {}).get("server_url", NetLobbyModel.DEFAULT_URL)), str(main.save.settings.get("guest_name", ctx.username())))
+	# It also brings the public-match list for the title's Quick Play cards (upstream LobbyDirectory), so it connects
+	# with the party off too; save.settings.party_on=false only hides the party panel.
+	# listed under the account's username, else the guest name, else a number the hub gives (net/api.gd hub_name);
+	# rechecked each second, so a login, logout or guest name fetched later renames it
+	var hub_name := func() -> String: return ApiC.hub_name(main.save.get("settings", {}))
+	var party_model = PartyNetModel.new(main, str(main.save.get("settings", {}).get("server_url", NetLobbyModel.DEFAULT_URL)), str(hub_name.call()))
+	party_model.name_source = hub_name
+	var party_on := bool(main.save.get("settings", {}).get("party_on", true))
+	if party_on:
 		title.party.bind(party_model)
 		title.party.notice.connect(func(t: String) -> void: main.notify(t, "bad"))
-		party_model.notice.connect(func(t: String) -> void: main.notify(t, "bad"))
-		main.add_child(PartyNet.new(party_model))
+	party_model.notice.connect(func(t: String) -> void: main.notify(t, "bad"))
+	main.add_child(PartyNet.new(party_model))
+	title.hub = party_model
 	title.open_account.connect(func() -> void: account.open())
 	title.open_multiplayer.connect(func() -> void: lobby.open())
 
-	if ctx.touch_device or _has_touch_points():  # iPadOS asks for the desktop site and may report a fine pointer (trackpad)
+	# Off by default (owner 2026-12-02: "why is the bottom left debug list still there"); ?mem=1 or --mem brings it back.
+	if "--mem" in OS.get_cmdline_user_args() or (OS.has_feature("web") and bool(JavaScriptBridge.eval("String(window.location.search||'').indexOf('mem=1')>=0", true))):
 		root.add_child(MemOverlay.new(main))  # phones/tablets: memory readout (iOS tab kills), see client/ui/mem_overlay.gd
 	top = TopStatus.new(ctx)
 	root.add_child(top)
@@ -166,6 +180,7 @@ func setup(main, layer: Node, at_index: int = -1) -> void:
 	next_match = NextMatch.new(ctx)
 	root.add_child(next_match)
 	next_match.solo.connect(func() -> void: _next_match_go("solo"))
+	next_match.public.connect(func() -> void: _next_match_go("public"))
 	next_match.closed.connect(func() -> void: _next_going = "")
 	over.opened.connect(_maybe_next_match)
 	spectate_pill = _build_spectate_pill()
@@ -189,6 +204,15 @@ func setup(main, layer: Node, at_index: int = -1) -> void:
 	pause.music_volume_changed.connect(func(v: float, final: bool) -> void: ctx.set_music_volume(v, final))
 	pause.next_match_preview.connect(func() -> void: open_next_match("preview"))
 	pause.pops_toggled.connect(func(on: bool) -> void: ctx.set_pops(on))
+	# (port custom 2026-12-01) the Auto quality switch: main.gd's frame-time governor, saved in save.settings
+	if g != null and g.has_method("gov_set_auto"):
+		pause.auto_quality_state = func() -> String:
+			if g.gov_auto_forced_off():
+				return "forced"
+			return "on" if g.gov_auto_saved() else "off"
+		pause.auto_quality_toggled.connect(func(on: bool) -> void:
+			g.gov_set_auto(on)
+			g.write_save_file())
 	# "Replay as new player": the tutorial and the match count start over, and the tutorial runs from the title
 	pause.new_player_requested.connect(func() -> void:
 		ctx.set_setting("tutorial", "")
@@ -286,7 +310,8 @@ func setup(main, layer: Node, at_index: int = -1) -> void:
 				coach.complete(id)
 			# (port) the tutorial's Stars go into this port's save
 			g.save.stars = int(g.save.get("stars", 0)) + Tutorial.STARS
-			g.write_save())
+			g.write_save()
+			if g.progress_sync != null: g.progress_sync.wallet_op({"op": "solo", "stars": Tutorial.STARS}))
 	_check_new_player("--tutorial" in OS.get_cmdline_user_args())
 	interact.target_card = target_card
 	interact.ui = self
@@ -306,8 +331,56 @@ func setup(main, layer: Node, at_index: int = -1) -> void:
 	if party_model != null:
 		account.display_name_changed.connect(party_model.set_display_name)
 	var net_lobby := NetLobbyModel.new(main)
-	if party_model != null:
+	if party_on:
 		net_lobby.bind_party(party_model)
+		title.party.can_host = net_lobby.can_host_p2p
+		title.party.host_pressed.connect(func() -> void: net_lobby.host_party("ffa"))
+		party_model.p2p_go.connect(func(_k: String, _h: int, _i: Array, _m: String) -> void:
+			if quick_play != null:
+				quick_play.entered())  # (the party's own match replaces a place in a public match's line or a join under way)
+		title.party.refresh()
+	# port's own: Host on this PC and join by address, under the party panel (owner 2026-12-02, "Add it under party")
+	title.party.host_pc.connect(func() -> void:
+		if quick_play != null:
+			quick_play.leave_line()
+		net_lobby.host_local())
+	# (the panel shows CANCEL from the press until the model's queue_state(true) of that join ends: in, refused,
+	# timed out or cancelled; join_address's own leave() at its start emits a false that is not the end)
+	var addr_wait := [false]
+	title.party.join_address.connect(func(a: String) -> void:
+		if quick_play != null:
+			quick_play.leave_line()
+		net_lobby.player_name = str(main.save.get("settings", {}).get("guest_name", net_lobby.player_name))
+		addr_wait[0] = false
+		net_lobby.join_address(a)
+		if not addr_wait[0]:
+			title.party.set_addr_busy(false))  # failed before it connected (the model said why)
+	title.party.cancel_join.connect(net_lobby.leave)
+	net_lobby.queue_state.connect(func(active: bool, _e: float) -> void:
+		if not title.party.addr_busy:
+			return
+		if active:
+			addr_wait[0] = true
+		elif addr_wait[0]:
+			addr_wait[0] = false
+			title.party.set_addr_busy(false))
+	# Quick Play: the title's public-match cards (upstream Session.join_public / leave_line)
+	quick_play = QuickPlay.new(party_model, func(mode: String) -> void:
+		net_lobby.player_name = str(main.save.get("settings", {}).get("guest_name", net_lobby.player_name))
+		var ja: Array = QuickPlay.join_args(mode)
+		if bool(ja[1]):
+			net_lobby.join_ranked(str(ja[0]))
+		else:
+			net_lobby.join_casual(str(ja[0])))
+	net_lobby.quick_play = quick_play
+	title.quick = quick_play
+	title.join_public.connect(func(mode: String) -> void:
+		quick_play.join(mode)
+		title.refresh_mp())
+	title.leave_line.connect(func() -> void:
+		quick_play.leave_line()
+		title.refresh_mp())
+	title.retry_server.connect(func() -> void: party_model.retry_now())
 	lobby = LobbyWindow.new(ctx, main, net_lobby)
 	root.add_child(lobby)
 	map_picker = MapPicker.new(ctx, main)
@@ -423,16 +496,45 @@ func show_over(win: bool, eliminated: bool, leader: int, earned: int) -> void:
 	var lines: Array = g.star_lines
 	ctx.session.last_award = {"total": earned, "balance": int(g.save.stars), "lines": lines}
 	var kind := "victory" if win else ("eliminated" if eliminated else "defeat")
+	# upstream UIAdvisor.on_game_over: ELIMINATED is solo's ending; online the match ended after we fell, so a
+	# fallen player gets the match's result ("result", MATCH OVER), shown in place of the ELIMINATED screen
+	if eliminated and not win and _online():
+		kind = "result"
 	var killer := int(g.nations[me].get("last_by", 0)) if eliminated else 0
 	var winner := me if win else leader
 	var reason := Defs.OVER_DOMINATION if (winner > 0 and ctx.win_share(winner) >= SimRules.WIN_SHARE - 0.0005) else -1
+	var fell_s := float(g.get("net_elim_s")) if g.get("net_elim_s") != null else -1.0
+	g.spectating = false
 	over.open(kind, winner, killer, {
 		"peak_share": float(st.get("peak", 0.0)) / 100.0,
 		"max_troops": float(st.get("maxtroops", 0.0)),
 		"kills": int(st.get("elims", 0)),
-		"duration_s": float(g.elapsed),
+		"duration_s": fell_s if fell_s >= 0.0 else float(g.elapsed),
 		"match_s": float(g.elapsed),
 	}, reason)
+	over.move_to_front()
+
+
+## A match on a server or a host's PC (upstream UICtx.MODE_MULTI; the port's session reports solo for both).
+func _online() -> bool:
+	return bool(g.net_remote) or g.net_host != null
+
+
+## upstream UIAdvisor.on_elim_timeout, online (main.gd _online_elim_tick): our nation fell while the match
+## goes on. ELIMINATED with Keep watching / Return to title; no Stars yet (the result pays at the end).
+func show_eliminated(killer: int, fell_s: float) -> void:
+	coach.clear()
+	alert.clear()
+	interact.cancel_aim(false)
+	radial.close(false)
+	var st: Dictionary = g.stats
+	ctx.session.last_award = null
+	over.open("eliminated", 0, killer, {
+		"peak_share": float(st.get("peak", 0.0)) / 100.0,
+		"max_troops": float(st.get("maxtroops", 0.0)),
+		"kills": int(st.get("elims", 0)),
+		"duration_s": fell_s,
+	})
 	over.move_to_front()
 
 
@@ -453,13 +555,23 @@ func open_next_match(from: String) -> void:
 	next_match.open(UIMaps.name_of(g), over.is_open)
 
 
-## NEXT MATCH's choice: a solo match on the player's difficulty and map (the only kind here).
+## NEXT MATCH's choice: a solo match on the player's difficulty and map, or Quick Play into a public match
+## (from a match: back to the title first, then the seat; upstream asks once the title is up).
 func _next_match_go(kind: String) -> void:
 	_next_going = kind
 	next_match.close()
 	if over.is_open:
 		over.close()
-	g._start_game_ui()  # (g.diff_i and the picked map: the player's own)
+	if kind != "public":
+		g._start_game_ui()  # (g.diff_i and the picked map: the player's own)
+		return
+	ctx.sfx("click")
+	if g.state != "menu":
+		g._to_menu()
+		await g.get_tree().create_timer(0.5).timeout
+	if quick_play != null:
+		quick_play.join("ffa")
+		title.refresh_mp()
 
 
 ## The top bar's ? and the H key.
@@ -528,13 +640,12 @@ func _track_nukes() -> void:
 		_seen_nukes[uid] = now[uid].raw
 
 
+## upstream UIRoot: the attacks panel's Retreat goes through UIInteract.retreat (attack_id, click, "Retreating from" float),
+## like Backspace and the radial menu. It sent {"attack": row} before 2026-12-02, which only the solo path understood.
 func _on_retreat(aid: int) -> void:
-	for a in ctx.state.attacks():
-		if a.aid == aid:
-			ctx.send({"type": "retreat", "attack": a})
-			ctx.sfx("click", -6.0)
-			attacks.mark_dirty()
-			return
+	if interact != null:
+		interact.retreat(aid)
+	attacks.mark_dirty()
 
 
 func _on_build_chosen(kind: String) -> void:
@@ -547,6 +658,11 @@ func open_arsenal(key = null, from = "") -> void:
 
 
 ## UIRoot.screen: "title", "spawn", "play" or "over".
+## UIRoot:toggle_leaderboard: the Tab key.
+func toggle_leaderboard() -> void:
+	board.toggle()
+
+
 func screen() -> String:
 	match str(g.state):
 		"pick":
@@ -575,6 +691,7 @@ func _build_spectate_pill() -> GlassPanel:
 	v.add_child(_spec_sub)
 	h.add_child(v)
 	var again := UITheme.button("Play again", "PrimaryButton", "play", 44.0)
+	_spec_again = again
 	again.add_theme_font_size_override("font_size", 13)
 	again.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	again.pressed.connect(func() -> void:
@@ -582,6 +699,7 @@ func _build_spectate_pill() -> GlassPanel:
 		g._start_game_ui())
 	h.add_child(again)
 	var b := UITheme.button("Title", "GlassButton", "exit", 44.0)
+	_spec_leave = b
 	b.add_theme_font_size_override("font_size", 13)
 	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	b.pressed.connect(func() -> void:
@@ -620,6 +738,10 @@ func _update_spectate_pill() -> void:
 		spectate_pill.visible = show
 	if not show:
 		return
+	var online := _online()
+	if _spec_again.visible == online:
+		_spec_again.visible = not online
+	_spec_leave.text = "Leave" if online else "Title"
 	var killer := int(g.nations[g.PLAYER].get("last_by", 0)) if g.nations.size() > g.PLAYER else 0
 	_spec_sub.text = ("Conquered by %s · the war goes on without you" % ctx.state.owner_name(killer)) if killer > 0 else "Your nation fell · the war goes on without you"
 	var sp := spectate_pill
@@ -727,8 +849,14 @@ func show_ally_card(mode: String, who: int) -> void:
 	if mode == "expire":
 		var expires := float(int(g.allies.get(g._akey(g.PLAYER, who), ctx.state.tick)))
 		feed.alliance_renewal(who, expires, bool(g.asked_to_extend(who, g.PLAYER)))
+		ctx.sfx("ally_request")  # (UIAdvisor.check_renewals)
 	else:
 		feed.alliance_request(who)
+
+
+func close_ally_renewal(who: int) -> void:
+	if feed.has_renewal_card(who):
+		feed.close_renewal(who)
 
 
 func close_ally_request(who: int) -> void:
@@ -978,6 +1106,14 @@ func process(dt: float) -> void:
 			bar.reset_rate()
 			on_share_changed()
 			bar.refresh(false)
+			layout()
+	# upstream UIRoot._apply: the bottom bar only while our nation lives (a fallen player watching has no army)
+	if play:
+		var bar_on: bool = g.nations.size() <= g.PLAYER or bool(g.nations[g.PLAYER].get("alive", true))
+		if bar.visible != bar_on:
+			bar.visible = bar_on
+			if bar_on:
+				bar.refresh(false)
 			layout()
 	if g.names != null:
 		g.names.visible = g.state != "menu"

@@ -49,8 +49,8 @@ func launch_sortie_legacy(st) -> bool:
 		"dur": maxf(2.5, c.distance_to(target_pt) / 34.0),
 		"warheads": wh, "dropped": 0
 	})
-	if o == PLAYER: notify("Airfield (Lv%d) launched %d-warhead Air Strike at %s" % [lvl, wh, _nname(best_ow)], "info")
-	elif best_ow == PLAYER: notify("Enemy bombers from %s are inbound!" % _nname(o), "bad")
+	notify_to(o, "Airfield (Lv%d) launched %d-warhead Air Strike at %s" % [lvl, wh, _nname_to(best_ow, o)], "info")
+	if best_ow > 0 and best_ow != o: notify_to(best_ow, "Enemy bombers from %s are inbound!" % _nname_to(o, best_ow), "bad")
 	return true
 
 # ---------- railgun (requires a ready Missile Silo) ----------
@@ -134,13 +134,17 @@ func _draw_port_munitions(z: float) -> void:
 		overlay.draw_line(q0, q1, Color(1, 1, 1, 0.35), 1.4, true)
 		overlay.draw_circle(q1, 2.6, Color(0.75, 0.95, 1.0))
 
+## Ages the railgun flashes (0.6 s each). Online viewers call it too (main.gd): they never run _tick_meta.
+func _tick_beams(adt: float) -> void:
+	for bm in beams.duplicate():
+		bm.t += adt
+		if bm.t > 0.6: beams.erase(bm)
+
 func _tick_meta(dt: float, adt := -1.0) -> void:
 	if adt < 0.0: adt = dt
 	_tick_air(adt)
 	rail_cd = maxf(0.0, rail_cd - dt)
-	for bm in beams.duplicate():
-		bm.t += adt
-		if bm.t > 0.6: beams.erase(bm)
+	_tick_beams(adt)
 
 	var pl = nations[PLAYER]
 	stats.peak = maxf(stats.peak, 100.0 * pl.land / maxf(1, land_total))
@@ -172,25 +176,44 @@ func match_stars(win: bool) -> int:
 	var mine_alive: bool = pl.alive and pl.land > 0
 	var place := 1 if win else ((1 + more) if mine_alive else (alive_others + 1))
 	var minutes := clampf(elapsed / 60.0, 0.0, 240.0)
+	var out := _stars_calc(win, place, field, minutes, int(stats.get("peak_tiles", 0)), int(stats.get("conq", 0)), unlocked("x2"))
+	star_lines = out[1]
+	return int(out[0])
+
+## The payout above from its inputs: [total, lines].
+func _stars_calc(win: bool, place: int, field: int, minutes: float, peak_tiles: int, conq: int, x2: bool) -> Array:
 	var share := maxf(float(land_total), 1.0) / float(maxi(field, 1))
-	var shares := float(stats.get("peak_tiles", 0)) / share
+	var shares := float(peak_tiles) / share
 	var pscore := 1.0
 	if field > 1:
 		var sc := clampf(1.0 - float(place - 1) / float(field - 1), 0.0, 1.0)
 		pscore = sc * sc
 	var mult: float = STARS_MODE_MULT[clampi(diff_i, 0, 2)]
-	star_lines = []
+	var lines: Array = []
 	var total := 0
 	var rows := [["played", 100.0], ["survived", 15.0 * minutes], ["territory", 30.0 * maxf(shares, 0.0)],
-		["conquests", 54.0 * float(stats.get("conq", 0))], ["placed", 14.0 * pscore * minutes]]
+		["conquests", 54.0 * float(conq)], ["placed", 14.0 * pscore * minutes]]
 	if win: rows.append(["victory", 18.0 * minutes])
 	for r in rows:
 		var a := _stars_quantum(float(r[1]) * mult)
 		if a > 0:
-			star_lines.append([r[0], a]); total += a
-	if unlocked("x2") and total > 0:
-		star_lines.append(["double", total]); total *= 2
-	return total
+			lines.append([r[0], a]); total += a
+	if x2 and total > 0:
+		lines.append(["double", total]); total *= 2
+	return [total, lines]
+
+## A person's Stars for an online match, worked out on the match server (it reports them to the account server, which
+## pays them without the solo cap): the solo formula with their place among the people and nations, the minutes they
+## lasted, their own peak land and conquests, and 2x Stars from their server-held unlocks.
+func online_stars(o: int, place: int, survival_secs: int, peak_tiles: int) -> int:
+	if o <= 0 or o >= nations.size():
+		return 0
+	var field := 0
+	for id in range(1, nations.size()):
+		if kind_of(id) != SimRules.KIND_TRIBE: field += 1
+	var minutes := clampf(float(survival_secs) / 60.0, 0.0, 240.0)
+	var ul: Array = nations[o].get("unlocked", [])
+	return int(_stars_calc(place == 1, place, maxi(field, 1), minutes, peak_tiles, int(nations[o].get("conq", 0)), ul.has("x2"))[0])
 
 func next_locked() -> Dictionary:
 	var best := {}

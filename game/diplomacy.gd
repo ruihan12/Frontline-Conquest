@@ -16,6 +16,11 @@ func same_team(a: int, b: int) -> bool:
 	var t: int = int(nations[a].get("team", 0))
 	return t != 0 and t == int(nations[b].get("team", 0))
 
+## An alliance (not a team): what can be renewed, broken or betrayed; upstream SimState.has_alliance.
+func has_alliance(a: int, b: int) -> bool:
+	if a <= 0 or b <= 0 or a == b or allies.is_empty(): return false
+	return allies.has(_akey(a, b))
+
 func is_traitor(id: int) -> bool:
 	return int(traitor.get(id, -1)) > sim_atk.tick
 
@@ -26,30 +31,29 @@ func form_alliance(a: int, b: int) -> void:
 	var k := _akey(a, b)
 	allies[k] = sim_atk.tick + SimRules.ALLIANCE_TICKS
 	ally_ext[k] = 0
-	ally_warned.erase(k)
 	_close_request(a, b); _close_request(b, a)
 	if surface != null: surface.repaint_between(a, b)
 	for at in attacks.duplicate():
 		if (at.a == a and at.t == b) or (at.a == b and at.t == a): sim_atk.end_attack(at, true)
-	if a == PLAYER or b == PLAYER: sfx("ally_accept")
-	if a == PLAYER or b == PLAYER: notify("You are now allied with %s" % _nname(b if a == PLAYER else a), "good")
+	sfx_to(a, "ally_accept"); sfx_to(b, "ally_accept")
+	notify_to(a, "You are now allied with %s" % _nname_to(b, a), "good"); notify_to(b, "You are now allied with %s" % _nname_to(a, b), "good")
 
 # SimState.end_alliance: broken by `traitor_id` (> 0), ended by an elimination (0) or `expired`
 func end_alliance(a: int, b: int, traitor_id: int, expired := false) -> void:
 	var k := _akey(a, b)
 	if not allies.has(k): return
-	allies.erase(k); ally_ext.erase(k); ally_warned.erase(k)
+	allies.erase(k); ally_ext.erase(k)
 	if surface != null: surface.repaint_between(a, b)
-	if expired and (a == PLAYER or b == PLAYER):
-		notify("Your alliance with %s has expired" % _nname(b if a == PLAYER else a), "info")
+	if expired:
+		notify_to(a, "Your alliance with %s has expired" % _nname_to(b, a), "info"); notify_to(b, "Your alliance with %s has expired" % _nname_to(a, b), "info")
 	if traitor_id > 0:
 		var victim := b if traitor_id == a else a
 		traitor[traitor_id] = sim_atk.tick + SimRules.TRAITOR_TICKS
 		var gk := "grudge_" + str(traitor_id)
 		nations[victim][gk] = maxi(int(nations[victim].get(gk, 0)), sim_atk.tick + SimRules.HOSTILE_TICKS * 3)
-		if traitor_id == PLAYER or victim == PLAYER: sfx("ally_broken")
-		if traitor_id == PLAYER: notify("You broke the alliance with %s — you are a traitor for 30 s" % _nname(victim), "bad")
-		elif victim == PLAYER: notify("%s betrayed you! Attacks on them cost half for 30 s" % _nname(traitor_id), "bad")
+		sfx_to(traitor_id, "ally_broken"); sfx_to(victim, "ally_broken")
+		notify_to(traitor_id, "You broke the alliance with %s — you are a traitor for 30 s" % _nname_to(victim, traitor_id), "bad")
+		notify_to(victim, "%s betrayed you! Attacks on them cost half for 30 s" % _nname_to(traitor_id, victim), "bad")
 
 func break_alliance(breaker: int, other: int) -> void:
 	end_alliance(breaker, other, breaker)  # Sim.ally_break (traitor TRAITOR_TICKS = 30 s, victim grudge HOSTILE_TICKS x3)
@@ -72,11 +76,10 @@ func extend_alliance(id: int, other: int) -> String:
 	if bits == 3:
 		ally_ext[k] = 0
 		allies[k] = sim_atk.tick + SimRules.ALLIANCE_TICKS
-		ally_warned.erase(k)
-		if id == PLAYER or other == PLAYER: notify("Your alliance with %s was renewed" % _nname(other if id == PLAYER else id), "good")
+		notify_to(id, "Your alliance with %s was renewed" % _nname_to(other, id), "good"); notify_to(other, "Your alliance with %s was renewed" % _nname_to(id, other), "good")
 		return "renewed"
 	ally_ext[k] = bits
-	if other == PLAYER: notify("%s wants to renew your alliance" % _nname(id), "info")
+	notify_to(other, "%s wants to renew your alliance" % _nname_to(id, other), "info")
 	return "asked"
 
 # AIs never ask to renew; an AI ally answers the other side's ask (tribes always, on their next
@@ -84,9 +87,14 @@ func extend_alliance(id: int, other: int) -> String:
 func ally_extend(id: int, target: int) -> bool:
 	if target <= 0 or target >= nations.size(): return false
 	var r := extend_alliance(id, target)
-	if r == "asked" and target != PLAYER:
+	if r == "asked" and ai_answers(target):
 		ally_extensions.append([sim_atk.tick + (1 if kind_of(target) == SimRules.KIND_TRIBE else rng.randi_range(20, 45)), id, target])
 	return r != ""
+
+## Upstream's o_ai: an AI answers this nation's alliance requests and renewals. Not the player, and not a person
+## who joined a hosted match: they answer on their own card (net/intents.gd ally_reply / ally_extend).
+func ai_answers(id: int) -> bool:
+	return id != PLAYER and id > 0 and id < nations.size() and not bool(nations[id].get("human", false))
 
 func _ai_accept_extension(me: int, other: int) -> bool:
 	if kind_of(me) == SimRules.KIND_TRIBE: return true
@@ -102,7 +110,7 @@ func _process_extensions() -> void:
 	for r in ally_extensions:
 		if int(r[0]) > t: keep.append(r); continue
 		var from: int = r[1]; var to: int = r[2]
-		if to == PLAYER or not nations[to].alive or not allied(from, to) or not asked_to_extend(from, to) or asked_to_extend(to, from): continue
+		if not ai_answers(to) or not nations[to].alive or not allied(from, to) or not asked_to_extend(from, to) or asked_to_extend(to, from): continue
 		if kind_of(to) == SimRules.KIND_TRIBE and not sim_ai.tribe_answers(to):
 			keep.append(r); continue
 		if _ai_accept_extension(to, from):
@@ -130,7 +138,7 @@ func propose_alliance(a: int, b: int) -> bool:
 		_close_request(b, a); form_alliance(b, a); return true
 	var wait := request_cooldown_left(a, b)
 	if wait > 0:
-		if a == PLAYER: notify("You can ask %s again in %d s" % [_nname(b), ceili(wait / 10.0)], "info")
+		notify_to(a, "You can ask %s again in %d s" % [_nname_to(b, a), ceili(wait / 10.0)], "info")
 		return false
 	ally_requests[a * 1024 + b] = sim_atk.tick
 	_viewer_event({"type": "alliance_request", "actor": a, "target": b}, [b])
@@ -139,7 +147,7 @@ func propose_alliance(a: int, b: int) -> bool:
 	else:
 		var due: int = sim_atk.tick + (1 if kind_of(b) == SimRules.KIND_TRIBE else rng.randi_range(20, 45))
 		ally_replies.append([due, a, b])
-		if a == PLAYER: notify("Alliance request sent to %s" % _nname(b), "info")
+		notify_to(a, "Alliance request sent to %s" % _nname_to(b, a), "info")
 	return true
 
 # Sim.ally_reply: `id` answers `target`'s request
@@ -148,8 +156,9 @@ func ally_reply(id: int, target: int, accept: bool) -> bool:
 	_close_request(target, id)
 	if accept and nations[target].alive:
 		form_alliance(target, id)
-	elif target == PLAYER:
-		sfx("ally_decline"); notify("%s declined your alliance" % _nname(id), "info")
+	else:
+		sfx_to(target, "ally_decline")
+		notify_to(target, "%s declined your alliance" % _nname_to(id, target), "info")
 	return true
 
 func _ally_count(id: int) -> int:
@@ -197,7 +206,7 @@ func _requests_tick() -> void:
 		for r in ally_replies:
 			if int(r[0]) > t: keep.append(r); continue
 			var from: int = r[1]; var to: int = r[2]
-			if not has_request(from, to) or not nations[to].alive or to == PLAYER: continue
+			if not has_request(from, to) or not nations[to].alive or not ai_answers(to): continue
 			if kind_of(to) == SimRules.KIND_TRIBE:
 				# a tribe accepts every request, on its next attack tick (SimAI._tribe_answers)
 				if sim_ai.tribe_answers(to): ally_reply(to, from, true)
@@ -220,47 +229,70 @@ func _requests_tick() -> void:
 			if int(ally_requests[k]) < limit:
 				var from: int = k / 1024; var to: int = k % 1024
 				_close_request(from, to)
-				if from == PLAYER: notify("%s did not answer your alliance request" % _nname(to), "info")
+				notify_to(from, "%s did not answer your alliance request" % _nname_to(to, from), "info")
 				if to == PLAYER and ally_card != null and ally_card_mode == "propose" and ally_card_who == from and ally_card.visible: _fade_out(ally_card)
-				if to == PLAYER and client != null: client.close_ally_request(from)
+				if to == PLAYER and client != null: client.call_deferred("close_ally_request", from)
 
 func is_embargoed(_a: int, _b: int) -> bool:
 	return false
 
 func donate(a: int, b: int, frac := 0.3333) -> void:
-	if a == PLAYER and donate_troop_cd > 0.0:
-		notify("Troop donation on cooldown (%ds)" % ceili(donate_troop_cd), "info")
+	if donate_cd(a) > 0.0:
+		notify_to(a, "Troop donation on cooldown (%ds)" % ceili(donate_cd(a)), "info")
 		return
 	var amt: float = floor(nations[a].troops * frac)
-	if amt < 100: return
+	if amt < 1.0: return  # upstream Sim.donate: nothing under 1 troop (the port's old floor of 100 dropped small gifts silently)
 	nations[a].troops -= amt
 	nations[b].troops = minf(troop_cap(b) * 1.25, nations[b].troops + amt)
-	if a == PLAYER:
-		donate_troop_cd = 10.0
-		notify("Donated %s troops to %s" % [UITheme.fmt_troops(amt), _nname(b)], "good")
+	nations[a]["don_cd"] = DONATE_CD
+	notify_to(a, "Donated %s troops to %s" % [UITheme.fmt_troops(amt), _nname_to(b, a)], "good")
+	# upstream Sim.donate: the receiver's feed line (MSG_GOOD), to their client in a hosted match
+	notify_to(b, "%s sent you %s troops" % [_nname_to(a, b), UITheme.fmt_troops(amt)], "good")
 
 func donate_gold(a: int, b: int, frac := 0.25) -> void:
-	if a == PLAYER and donate_gold_cd > 0.0:
-		notify("Gold donation on cooldown (%ds)" % ceili(donate_gold_cd), "info")
+	if donate_cd(a, true) > 0.0:
+		notify_to(a, "Gold donation on cooldown (%ds)" % ceili(donate_cd(a, true)), "info")
 		return
 	var amt: float = floor(nations[a].gold * frac)
-	if amt < 1000: return
+	if amt < GOLD_DONATE_MIN:
+		notify_to(a, "Not enough gold to donate (%s needed)" % UITheme.fmt_num(ceilf(GOLD_DONATE_MIN / frac)), "info")
+		return
 	nations[a].gold -= amt
 	nations[b].gold += amt
-	if a == PLAYER:
-		donate_gold_cd = 10.0
-		notify("Donated %s gold to %s" % [UITheme.fmt_troops(amt), _nname(b)], "good")
+	nations[a]["don_gcd"] = DONATE_CD
+	notify_to(a, "Donated %s gold to %s" % [UITheme.fmt_num(amt), _nname_to(b, a)], "good")  # (gold was shown as troops, a tenth of the real amount)
+	# port-only gold donation, worded like upstream's troop line: the receiver's feed line
+	notify_to(b, "%s sent you %s gold" % [_nname_to(a, b), UITheme.fmt_num(amt)], "good")
 
-# The player's renewal card: once per window (the last ALLIANCE_EXTEND_WINDOW_TICKS). Expiry, renewals
-# and AI diplomacy run per sim tick (_requests_tick, SimAI._consider_diplomacy).
+# The player's renewal card (UIAdvisor.check_renewals): when an alliance of ours enters its renewal window (the last
+# ALLIANCE_EXTEND_WINDOW_TICKS), a Renew / Ignore card, once per window; it closes once we asked, the alliance was
+# renewed or it ended. UI only: solo, hosts and online viewers (net/mp_client.gd replicates allies and ally_ext).
+# Expiry, renewals and AI diplomacy run per sim tick (_requests_tick, SimAI._consider_diplomacy).
 func _tick_alliances() -> void:
+	if state != "play": return
+	var live := {}
 	for key in allies.keys():
 		var a: int = key / 4096; var b: int = key % 4096
 		if a != PLAYER and b != PLAYER: continue
 		var other := b if a == PLAYER else a
-		if in_extension_window(a, b) and not ally_warned.has(key) and not asked_to_extend(PLAYER, other):
-			ally_warned[key] = true
-			_show_ally_card("expire", other)
+		live[other] = true
+		var exp_t := int(allies[key])
+		if in_extension_window(a, b) and not asked_to_extend(PLAYER, other):
+			if int(ally_warned.get(other, -1)) != exp_t:
+				ally_warned[other] = exp_t
+				_show_ally_card("expire", other)
+		elif ally_warned.has(other):
+			_close_renewal_card(other)
+	for other in ally_warned.keys():
+		if not live.has(other):
+			ally_warned.erase(other)
+			_close_renewal_card(other)
+
+func _close_renewal_card(other: int) -> void:
+	if client != null:
+		client.close_ally_renewal(other)
+	elif ally_card != null and ally_card.visible and ally_card_mode == "expire" and ally_card_who == other:
+		_fade_out(ally_card)
 
 func _build_ally_card() -> void:
 	# EventFeed alliance card (violet glass, Primary Accept/Renew + Glass Ignore, expiry bar)
@@ -278,7 +310,17 @@ func _build_ally_card() -> void:
 	ally_card_btn_b.pressed.connect(func(): _fade_out(ally_card))
 	ally_card.visible = false
 
+## The old ally card is up (sim/ai.gd waits with a proposal to the player). On the sim's worker: as it was when
+## the worker started (game/sim_thread.gd), since UI changes from the worker are deferred until after it.
+var ally_card_vis := false
+func _ally_card_up() -> bool:
+	if SimThread.off_main(): return ally_card_vis
+	return ally_card != null and ally_card.visible
+
 func _show_ally_card(mode: String, who: int) -> void:
+	if SimThread.off_main():
+		call_deferred("_show_ally_card", mode, who)  # (from the sim's worker: UI)
+		return
 	if client != null:  # the remade client's EventFeed draws the card
 		client.show_ally_card(mode, who)
 		return
@@ -384,8 +426,8 @@ func _refresh_diplo() -> void:
 		diplo_refs.b_ally.text = "BREAK ALLIANCE (%s)" % _fmt_time(maxf(0.0, left))
 	else:
 		diplo_refs.b_ally.text = "PROPOSE ALLIANCE (5:00)"
-	diplo_refs.b_troops.text = ("Troops CD %ds" % ceili(donate_troop_cd)) if donate_troop_cd > 0 else "DONATE 1/3 TROOPS"
-	diplo_refs.b_gold.text = ("Gold CD %ds" % ceili(donate_gold_cd)) if donate_gold_cd > 0 else "DONATE 25% GOLD"
+	diplo_refs.b_troops.text = ("Troops CD %ds" % ceili(donate_cd(PLAYER))) if donate_cd(PLAYER) > 0 else "DONATE 1/3 TROOPS"
+	diplo_refs.b_gold.text = ("Gold CD %ds" % ceili(donate_cd(PLAYER, true))) if donate_cd(PLAYER, true) > 0 else "DONATE 25% GOLD"
 	diplo_refs.foot.text = "Breaking an alliance marks you [TRAITOR] (0.5x def, 30s)"
 
 func _right_click() -> void:

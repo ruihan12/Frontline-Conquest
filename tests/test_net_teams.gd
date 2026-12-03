@@ -24,6 +24,7 @@ func _init() -> void:
 	host.max_humans = 4
 	host.team_game = true
 	host.team_expected = 4
+	host.team_force = "Duos"  # (people against people; Humans Vs Nations has its own test: test_net_hvn.gd)
 	host.start_match(0, 0, 40, 1)  # 40 bots asked for: a team game must not make them
 	var cl := []
 	for i in 4:
@@ -35,6 +36,15 @@ func _init() -> void:
 		if n.get("ai", false) and not n.get("tribe", false) and n.name != "(open)":
 			pass
 	_ok(hs.m.bot_players == 0, "no bot players in a team game")
+	var map_nations := 0
+	var tribes_in := 0
+	for id in range(1, hs.m.nations.size()):
+		var kd: int = hs.m.kind_of(id)
+		if kd == SimRules.KIND_TRIBE: tribes_in += 1
+		elif kd == SimRules.KIND_NATION: map_nations += 1
+	_ok(map_nations == 0, "no map nations outside Humans Vs Nations (upstream nations = false): %d" % map_nations)
+	_ok(tribes_in > 0, "tribes still spawn: %d" % tribes_in)
+	_ok(hs.m.nation_limit == -1, "the nation limit is used once")
 	host.party_valid = func(k: String) -> bool: return k == "K1"
 	for i in 3:
 		cl[i].join("P%d" % i, "", "K1" if i < 2 else "bogus")
@@ -90,13 +100,13 @@ func _init() -> void:
 			if host.peers[pk].nid == mate: mate_peer = pk
 		host.leave(mate_peer)
 		_ok(not hs.m.allied(a, mate), "a teammate who left may be attacked")
-	# winning: a team with 80% of the land ends the match
+	# winning: a team with WIN_SHARE (95%, owner custom) of the land ends the match
 	hs.m.state = "play"; hs.m.ticks_done = 100
-	hs.m.nations[a].land = int(hs.m.land_total * 0.9)
+	hs.m.nations[a].land = int(hs.m.land_total * 0.96)
 	var got := {}
 	host.on_end = func(pl: Array) -> void: got["pl"] = pl
 	host.check_end()
-	_ok(host.ended and hs.m.winner_team == int(hs.m.nations[a].team), "the team with 80% of the land wins")
+	_ok(host.ended and hs.m.winner_team == int(hs.m.nations[a].team), "the team with 96% of the land wins (goal 95%)")
 	var pl: Array = got.get("pl", [])
 	_ok(pl.size() >= 2 and pl[0].team == hs.m.winner_team and pl[0].placement == 1, "winning team is placement 1")
 	var other_place := 0

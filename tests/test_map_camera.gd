@@ -11,6 +11,14 @@ func _check(ok: bool, what: String) -> void:
 	print(("  ok   " if ok else "  FAIL ") + what)
 
 
+func _key(code: Key, place: Key, down: bool) -> void:
+	var e := InputEventKey.new()
+	e.keycode = code
+	e.physical_keycode = place
+	e.pressed = down
+	Input.parse_input_event(e)
+
+
 func _initialize() -> void:
 	var c := MapCamera.new(2000, 1000, Vector2(1600, 900))
 	_check(is_equal_approx(c.scale, 0.72), "starts fitted with the margin (%.3f)" % c.scale)
@@ -124,6 +132,61 @@ func _initialize() -> void:
 	_check(hs[0] == Vector2(650, 420), "a resting finger reports its hold (for the ring)")
 	mi._touch_up(0, Vector2(650, 420))
 	_check(clicks.size() == 2, "a finger tap is a click")
+	# keys pan, by letter or by place on the keyboard: with an IME on (key "Process") or a non-Latin
+	# layout the browser sends a letter key with no keycode, only its place (owner report 2026-12-02)
+	var keys := [[KEY_D, KEY_D, "D by letter"], [KEY_NONE, KEY_D, "D with only its place (IME)"],
+		[KEY_RIGHT, KEY_RIGHT, "the right arrow"], [KEY_NONE, KEY_W, "W with only its place (IME)"]]
+	for kv in keys:
+		m.mcam.halt()
+		m.mcam.set_scale_immediate(4.0)
+		m.mcam.look_at(m.W * 0.5, m.H * 0.5)
+		var u1: float = m.mcam.cu
+		var v1: float = m.mcam.cv
+		_key(kv[0], kv[1], true)
+		await process_frame  # (Input takes the event at the frame's flush)
+		mi.tick(0.1)
+		_key(kv[0], kv[1], false)
+		await process_frame
+		var moved: float = (m.mcam.cu - u1) if kv[1] != KEY_W else (v1 - m.mcam.cv)
+		_check(moved > 0.5, "%s pans the map (%.2f tiles)" % [kv[2], moved])
+	# but not while a text field has the focus
+	var field := LineEdit.new()
+	root.add_child(field)
+	field.grab_focus()
+	m.mcam.halt()
+	var u2: float = m.mcam.cu
+	_key(KEY_NONE, KEY_D, true)
+	await process_frame
+	mi.tick(0.1)
+	_key(KEY_NONE, KEY_D, false)
+	await process_frame
+	_check(is_equal_approx(m.mcam.cu, u2), "keys do not pan while typing in a field")
+	field.queue_free()
+	await process_frame
+	# hotkeys too: the key an event means (keycode, or the place when an IME or a non-Latin layout hides it)
+	# (web IME: Godot's web build turns key "Process" into keycode P with no character)
+	var cases := [[KEY_H, KEY_H, KEY_H, "Latin H", 104], [KEY_NONE, KEY_H, KEY_H, "IME H (no keycode)", 0],
+		[0x420, KEY_H, KEY_H, "Cyrillic R on the H key", 1088], [KEY_UNKNOWN, KEY_3, KEY_3, "unknown keycode on the 3 key", 0],
+		[KEY_ESCAPE, KEY_ESCAPE, KEY_ESCAPE, "Esc stays Esc", 0], [KEY_Q, KEY_A, KEY_Q, "AZERTY Q stays Q", 113],
+		[KEY_P, KEY_H, KEY_H, "web IME H (P, no character)", 0], [KEY_P, KEY_3, KEY_3, "web IME 3", 0],
+		[KEY_P, KEY_E, KEY_E, "web IME E", 0], [KEY_P, KEY_P, KEY_P, "web IME P stays P", 0],
+		[KEY_P, KEY_P, KEY_P, "real P", 112], [KEY_P, KEY_R, KEY_P, "Dvorak P stays P", 112]]
+	for kc in cases:
+		var ke := InputEventKey.new()
+		ke.keycode = kc[0]
+		ke.physical_keycode = kc[1]
+		ke.unicode = kc[4]
+		_check(MapInput.event_key(ke) == kc[2], "event_key: %s" % kc[3])
+	# and through the real path: an IME H press opens and closes help
+	var help_was: bool = m.client.help.is_open
+	for i in 2:
+		var hk := InputEventKey.new()
+		hk.keycode = KEY_P if i == 0 else KEY_NONE  # (the browser's IME shape, then the desktop one)
+		hk.physical_keycode = KEY_H
+		hk.pressed = true
+		m._unhandled_input(hk)
+		await process_frame
+		_check(m.client.help.is_open != help_was if i == 0 else m.client.help.is_open == help_was, "an IME H press toggles help (%d)" % i)
 	# the real event path: a left press and release on the map reaches UIInteract
 	m.client.interact.enabled = true
 	m.client.interact.last_pick = -1

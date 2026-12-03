@@ -183,7 +183,8 @@ func _refresh() -> void:
 			_incoming.erase(uid)
 		else:
 			count += 1
-			var left: float = (n.launch_tick + n.flight_ticks) - ctx.render_tick()
+			# (a MIRV bus: its first warhead's arrival after the split, not the bus's own aim time)
+			var left: float = n.impact_tick - ctx.render_tick()
 			if left < soonest:
 				soonest = left
 				kind = n.kind

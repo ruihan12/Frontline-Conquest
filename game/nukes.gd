@@ -4,7 +4,8 @@ extends "res://game/economy.gd"
 # (_scatter_warheads) and Rules.luau (nuke arc, flight ticks, radii). AGPL-3.0, lukechatton/roworld.
 #
 # Flight is on the sim clock only: a missile carries its launch tick `lt` and flight time `ft` (ticks,
-# Rules.nuke_arc_ticks), and it detonates on the sim tick lt + ft. Its position is the arc point at
+# Rules.nuke_arc_ticks), and it detonates on the sim tick lt + ft (a MIRV bus splits at lt + round(ft x 2/3):
+# owner custom, see _split_mirv). Its position is the arc point at
 # (tick - lt) / ft in map (tile) space; the renderer adds the fraction of the tick in progress and then
 # applies the camera. Nothing here depends on zoom, viewport, frame rate or the render dt; the game
 # speed slider only changes how many sim ticks run per second.
@@ -59,8 +60,16 @@ func nuke_outer(k: int, nk: int) -> float:
 func nuke_cost(k: int, o := -1) -> float:
 	var nk: int = SimRules.NUKE_KIND_OF.get(k, SimRules.N_ATOM)
 	var base: float = SimRules.NUKE_COST[nk] + (SimRules.MIRV_COST_STEP * mirvs_launched if nk == SimRules.N_MIRV else 0.0)
-	var fee := icbm_mode and (o < 0 or o == PLAYER)
+	var fee := icbm_on(o)
 	return base * ((1.0 + ICBM_FEE_PCT) if fee else 1.0)
+
+# The ICBM toggle of buyer `o` (o < 0: the HUD asking for the local player's price). Online, the host keeps each
+# person's own toggle on their nation (sent with every nuke order, net/intents.gd); nation 1 of a dedicated server is
+# a person too, so this PC's own toggle counts only offline, on a viewer and for a player host's own nation.
+func icbm_on(o: int) -> bool:
+	if net_host != null and not net_remote and o > 0 and not (o == PLAYER and net_host.host_is_player):
+		return o < nations.size() and bool(nations[o].get("icbm", false))
+	return icbm_mode and (o < 0 or o == PLAYER)
 
 func set_icbm(on: bool) -> void:
 	icbm_mode = on
@@ -161,52 +170,55 @@ func launch_nuke(o: int, k: int, tile: int) -> bool:
 	var nk: int = SimRules.NUKE_KIND_OF.get(k, SimRules.N_ATOM)
 	var victim: int = owner_map[tile]
 	if victim == o:
-		if o == PLAYER: notify("You can't nuke your own land", "info")
+		notify_to(o, "You can't nuke your own land", "info")
 		return false
 	if victim > 0 and allied(o, victim):
-		if o == PLAYER: notify("You can't nuke an ally", "info")
+		notify_to(o, "You can't nuke a teammate" if same_team(o, victim) else "You can't nuke an ally", "info")
 		return false
 	if teammate_building_in_blast(o, k, tile):
-		if o == PLAYER:
-			notify("A teammate's building is too close", "info")
+		notify_to(o, "A teammate's building is too close", "info")
 		return false
 	var cost: float = nuke_cost(k, o)
 	var nm: String = build_data[k][1]
 	if nations[o].gold < cost:
-		if o == PLAYER: notify("Not enough gold for %s" % nm, "info")
+		notify_to(o, "Not enough gold for %s" % nm, "info")
 		return false
 	var tp := _tc(tile, W)
 	var silo := nearest_silo(o, tp)
 	if silo.is_empty():
-		if o == PLAYER: notify("No missile silo is ready", "info")
+		notify_to(o, "No missile silo is ready", "info")
 		return false
 	nations[o].gold -= cost
-	var icbm: bool = icbm_mode and o == PLAYER
-	_use_slot(silo, 0.0 if (o == PLAYER and (god_mode or no_cd)) else 1.0)
-	if icbm and not (god_mode or no_cd):
+	var icbm: bool = icbm_on(o)
+	var free_cd := con_on(o, "god") or con_on(o, "no_cd")
+	_use_slot(silo, 0.0 if free_cd else 1.0)
+	if icbm and not free_cd:
 		# ICBM: the silo is ready ICBM_CD_X as soon (the shot just fired is stamped earlier by the difference)
 		var shots: Array = silo.get("shots", [])
 		if not shots.is_empty():
 			shots[shots.size() - 1] = int(shots[shots.size() - 1]) - int(floor(float(sim_ars.reload_ticks(silo)) * (1.0 - ICBM_CD_X)))
 	var from := _tc(int(silo.tile), W)
-	var arc: Dictionary = sim_rules.munition_arc(H, from, tp, nk)
-	var ms := _spawn_missile(o, k, nk, from, tp, flight_ticks(sim_rules.nuke_arc_ticks(arc, nk), icbm), arc, {"icbm": icbm})
-	ms.tgt_o = victim
-	# ICBM: one roll per launch (sim RNG), player only, never with the toggle off
-	ms["evade"] = icbm and rng.randf() < ICBM_EVADE_P
+	# Step 5c (docs/LUAU_PORT.md): the missile, the ICBM roll and a Scattershot's warheads come from Luau
+	var ms: Dictionary = sim_ars.luau_launch(o, k, nk, int(silo.tile), tile, nuke_outer(k, nk), icbm, victim)
+	if ms.is_empty():
+		var arc: Dictionary = sim_rules.munition_arc(H, from, tp, nk)
+		ms = _spawn_missile(o, k, nk, from, tp, flight_ticks(sim_rules.nuke_arc_ticks(arc, nk), icbm), arc, {"icbm": icbm})
+		ms.tgt_o = victim
+		# ICBM: one roll per launch (sim RNG), player only, never with the toggle off
+		ms["evade"] = icbm and rng.randf() < ICBM_EVADE_P
+		if nk == SimRules.N_SCATTER:
+			_scatter_warheads(o, k, from, tile, int(ms.ft), bool(ms.evade), icbm)
 	if nk == SimRules.N_MIRV:
 		mirvs_launched += 1
-	elif nk == SimRules.N_SCATTER:
-		_scatter_warheads(o, k, from, tile, int(ms.ft), bool(ms.evade), icbm)
 	if victim > 0:
 		nations[victim]["grudge_" + str(o)] = sim_atk.tick + SimRules.NUKE_GRUDGE_TICKS
 		nations[victim]["attacked_tick"] = sim_atk.tick
-	if o == PLAYER: notify("%s launched at %s" % [nm, _nname(victim)], "info")
-	elif victim == PLAYER: notify("%s launched a %s at you!" % [_nname(o), nm], "bad")
-	elif nk != SimRules.N_ATOM: notify("%s launched a %s at %s" % [_nname(o), nm, _nname(victim)], "info")
+	notify_to(o, "%s launched at %s" % [nm, _nname_to(victim, o)], "info")
+	if victim > 0: notify_to(victim, "%s launched a %s at you!" % [_nname_to(o, victim), nm], "bad")
+	if nk != SimRules.N_ATOM: notify_each(func(r: int) -> String: return "%s launched a %s at %s" % [_nname_to(o, r), nm, _nname_to(victim, r)], "info", [o, victim])
 	if nk != SimRules.N_MIRV:
-		for ow in sim_ars.break_nuked_alliances(o, tp, float(ms.r), nk):
-			if ow == PLAYER or o == PLAYER: notify("The %s launch ended the alliance between %s and %s" % [nm, _nname(o), _nname(ow)], "bad")
+		# (SimNukes._break_nuked_alliances: end_alliance sends the betrayal notes; upstream has no launch note)
+		sim_ars.break_nuked_alliances(o, tp, float(ms.r), nk)
 	var lk := "mirv_launch" if k == 9 else ("hydrogen_launch" if k in [8, 11] else "atom_launch")
 	_viewer_event({"type": "nuke_launch", "actor": o, "target": victim, "kind": k}, [o, victim])
 	sfx(lk, 0.0 if o == PLAYER else -8.0, 0.04, o)
@@ -229,17 +241,47 @@ func _scatter_warheads(o: int, k: int, from: Vector2, aim: int, flight: int, eva
 # counted in ticks.
 func _tick_missiles(_dt := 0.0) -> void:
 	if missiles.is_empty(): return
+	if sim_ars.luau_missiles(): return  # Step 5c: flight, SAM hits, MIRV split and detonation in Luau
 	var t: int = sim_atk.tick
 	for ms in missiles.duplicate():
 		if not ms.has("lt"): continue  # (a screenshot prop)
 		ms.t = float(t - int(ms.lt)) * SimArsenal.DT_TICK
 		if ms.get("sam_st") != null and t >= int(ms.get("sam_hit", 1 << 60)) and sim_ars.sam_resolve(ms): continue
-		if t < int(ms.lt) + int(ms.ft): continue
+		if t < int(ms.lt) + due_k(ms): continue
 		missiles.erase(ms)
 		if int(ms.nk) == SimRules.N_MIRV:
 			_split_mirv(ms)
 		else:
 			_detonate_missile(ms)
+
+# Ticks into its flight at which a missile is done: a MIRV bus splits at two-thirds of it (CUSTOM, owner
+# 2026-11-29; upstream: at the aim), everything else lands at the end.
+static func due_k(ms) -> int:
+	return SimRules.mirv_split_k(int(ms.ft)) if int(ms.nk) == SimRules.N_MIRV else int(ms.ft)
+
+# CUSTOM (owner 2026-11-29): where a MIRV bus splits: its arc at the split tick (split_k / flight), floored to a
+# tile and given as that tile's centre, as the SAM trajectory (sim/arsenal.gd _traj) samples it
+## The tick a missile in flight first hits: its landing tick, or for a MIRV bus (which splits at two-thirds of its
+## flight, owner custom) the split tick plus the flight of the warhead that always goes to the aim point, at warhead
+## speed from the split point without its 0..15 tick stagger (_split_mirv). For the incoming-nuke banner: the other
+## warheads' targets are only drawn at the split, so until then this is the estimate; afterwards the warheads are
+## listed with their own landing ticks. (Nothing is written to the missile: the sim hashes and mirrors it.)
+func first_impact_tick(ms) -> int:
+	if int(ms.get("nk", 0)) != SimRules.N_MIRV:
+		return int(ms.lt) + int(ms.ft)
+	var f := maxi(1, int(ms.ft))
+	var from := mirv_split_point(_missile_arc(ms), f, W, H)
+	var to: Vector2 = ms.to
+	var dp := _tc(int(to.y) * W + int(to.x), W)
+	var arc: Dictionary = sim_rules.nuke_arc(H, from, dp)
+	var k: int = SimRules.mirv_split_k(f) + flight_ticks(sim_rules.nuke_arc_ticks(arc, SimRules.N_WARHEAD), bool(ms.get("icbm", false)))
+	return int(ms.lt) + k
+
+
+static func mirv_split_point(arc: Dictionary, ft: int, w: int, h: int) -> Vector2:
+	var f := maxi(1, ft)
+	var p: Vector2 = SimRules.nuke_arc_at(arc, float(SimRules.mirv_split_k(f)) / float(f))
+	return Vector2(clampf(floorf(p.x), 0.0, w - 1) + 0.5, clampf(floorf(p.y), 0.0, h - 1) + 0.5)
 
 func _detonate_missile(ms) -> void:
 	var nk: int = int(ms.nk)
@@ -252,15 +294,17 @@ func _detonate_missile(ms) -> void:
 	var mine: bool = ms.o == PLAYER or owner_map[tile] == PLAYER or victim == PLAYER
 	# UIAdvisor.on_nuke_detonated: explosion SFX only when on screen or yours.
 	sfx("hydrogen_hit" if ms.k in [8, 11] and nk != SimRules.N_WARHEAD else "atom_hit", 0.0 if mine else -8.0, 0.04, PLAYER if mine else ms.o, to * TS)
-	if victim > 0 and nk != SimRules.N_WARHEAD and victim == PLAYER and ms.o != PLAYER:
-		notify("A %s from %s hit your land" % [build_data[ms.k][1], _nname(ms.o)], "bad")
-	if nk == SimRules.N_HYDROGEN and victim != PLAYER:
-		notify("Hydrogen bomb detonated over %s" % _nname(victim), "info")
+	if victim > 0 and nk != SimRules.N_WARHEAD and victim != ms.o:
+		notify_to(victim, "A %s from %s hit your land" % [build_data[ms.k][1], _nname_to(ms.o, victim)], "bad")
+	if nk == SimRules.N_HYDROGEN:
+		notify_each(func(r: int) -> String: return "Hydrogen bomb detonated over %s" % _nname_to(victim, r), "info", [victim])
 
 # ---------------------------------------------------------------- MIRV (SimNukes._split_mirv)
 # Up to MIRV_WARHEADS warheads, aimed at the target's land within MIRV_SPREAD of the aim point and at least
-# 55 full-size tiles (manhattan) apart, leave the bus when it arrives; each flies the arc from the aim point
-# at warhead speed plus 0..15 random ticks.
+# 55 full-size tiles (manhattan) apart, leave the bus; each flies the arc from where the bus is at warhead
+# speed plus 0..15 random ticks. CUSTOM (owner 2026-11-29, "Split earlier", "Two-thirds"): the bus splits
+# two-thirds of the way along its flight (mirv_split_point), not at the aim point; it vanishes there.
+# Targets are still chosen around the aim point.
 var _land_list := PackedInt32Array()
 var _land_list_key := ""
 
@@ -314,7 +358,7 @@ func _split_mirv(ms) -> void:
 		var key := _mirv_cell(c, W, gap)
 		if grid.has(key): grid[key].append(c)
 		else: grid[key] = [c]
-	var from := _tc(to_tile, W)
+	var from := mirv_split_point(_missile_arc(ms), int(ms.ft), W, H)
 	for t in targets:
 		var dp := _tc(t, W)
 		var arc: Dictionary = sim_rules.nuke_arc(H, from, dp)
@@ -336,6 +380,9 @@ func detonate(o: int, c: Vector2, r: float, _eff_mult := 1.0, nk := SimRules.N_A
 
 # MapCamera.add_shake(strength) when the tile is within 200 px of the screen: +-strength x 10 px.
 func _fx_shake_at(c: Vector2, strength: float) -> void:
+	if SimThread.off_main():
+		call_deferred("_fx_shake_at", c, strength)  # (from the sim's worker: the camera)
+		return
 	if cam == null or not is_inside_tree(): return
 	var sp := _screen_of(c * TS)
 	var vp := get_viewport_rect().size

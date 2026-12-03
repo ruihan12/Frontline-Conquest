@@ -39,7 +39,7 @@ func spawn_warship(o: int, target_tile: int = -1) -> bool:
 		w_tile = wn; home_tile = pt.tile
 		break
 	if w_tile < 0:
-		if o == PLAYER and t_pos.x >= 0: notify("None of your ports reach that water", "bad")
+		if t_pos.x >= 0: notify_to(o, "None of your ports reach that water", "bad")
 		return false
 	var spawn_pos := Vector2(w_tile % W + 0.5, w_tile / W + 0.5)
 	var tgt_pos := t_pos if t_pos.x >= 0 else spawn_pos
@@ -197,23 +197,29 @@ func _spawn_trade_ship_pair(a: Dictionary, b: Dictionary, allow_bfs: bool) -> bo
 func _tick_trade(dt: float) -> void:
 	# spawning happens per tick in sim_naval.tick() (RoWorld ports_tick)
 	_tick_air_cargo(dt)
+	# Step 5d4 (docs/LUAU_PORT.md): the step is the same product every ship computed before, made once per tick
+	var step: float = dt * sim_rules.ship_tiles_per_s() * boat_speed * TS
 	for tr in traders.duplicate():
-		tr.d += dt * sim_rules.ship_tiles_per_s() * boat_speed * TS
+		var d: float = tr.d + step
+		tr.d = d
 		var cum: PackedFloat32Array = tr.cum
-		if tr.d >= cum[cum.size() - 1]:
+		if d >= cum[cum.size() - 1]:
 			SimWarships.erase_ref(traders, tr)
 			var dst: Dictionary = tr.dst
 			if tr.has("orig"):
 				# a captured ship pays its captor alone, if it still holds the port it reached (SimNaval._trade_arrive)
 				if nations[tr.o].alive and is_same(struct_at.get(int(dst.tile)), dst) and int(dst.o) == int(tr.o):
 					nations[tr.o].gold += tr.gold
+					note_bonus(tr.o, tr.gold)
 					if tr.o == PLAYER: add_float(Vector2(int(dst.tile) % W + 0.5, int(dst.tile) / W + 0.5) * TS, "+%s" % _fmt(tr.gold), GOLD_C)
 				continue
 			if nations[tr.o].alive:
 				nations[tr.o].gold += tr.gold
+				note_bonus(tr.o, tr.gold)
 			var dst_o: int = int(dst.get("o", 0))
 			if dst_o > 0 and dst_o != tr.o and dst_o < nations.size() and nations[dst_o].alive and not sim_naval.hostile(tr.o, dst_o):
 				nations[dst_o].gold += tr.gold
+				note_bonus(dst_o, tr.gold)
 				if tr.o == PLAYER or dst_o == PLAYER:
 					var ppos := Vector2(int(dst.tile) % W + 0.5, int(dst.tile) / W + 0.5) * TS
 					add_float(ppos, "+%s" % _fmt(tr.gold), GOLD_C)

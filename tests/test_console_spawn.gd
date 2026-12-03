@@ -74,5 +74,36 @@ func _init() -> void:
 	_ok(shop.find("No water near the cursor") >= 0, "refuse message when no water")
 	_ok(shop.find("_fmt_hud") >= 0, "spawned structure level uses formatted HUD numbers")
 
+	# Kind names: every kind the "Unknown spawn kind" line lists must resolve (silo is "Missile Silo",
+	# sam is "SAM Launcher"). Names come from ui_build.gd's builds table so a rename is caught here.
+	var src := FileAccess.get_file_as_string("res://game/ui_build.gd")
+	var rx := RegEx.new()
+	rx.compile('\\["([^"]*)", "([^"]+)", [0-9.e]+, "')
+	var bd: Array = []
+	for mt in rx.search_all(src):
+		bd.append([mt.get_string(1), mt.get_string(2), 0.0, ""])
+	_ok(bd.size() >= 17, "fixture: read the builds table (%d rows)" % bd.size())
+	var names: Array = []
+	for row in bd:
+		names.append(row[1])
+	var want := {"city": "City", "port": "Port", "sam": "SAM Launcher", "silo": "Missile Silo",
+		"Silo": "Missile Silo", "factory": "Factory", "def": "Defense Post", "post": "Defense Post",
+		"launcher": "SAM Launcher", "missile": "Missile Silo", "warship": "Warship", "air": "Airfield",
+		"rail": "Railgun", "atom": "Atom Bomb", "hydrogen": "Hydrogen Bomb"}
+	for q in want:
+		var ki := SpawnSnap.kind_index(bd, q)
+		_ok(ki >= 0 and str(bd[ki][1]) == want[q], "spawn %s -> %s (got %s)" % [q, want[q], str(bd[ki][1]) if ki >= 0 else "none"])
+	_ok(SpawnSnap.kind_index(bd, "xyz") < 0 and SpawnSnap.kind_index(bd, "") < 0, "unknown or empty kind -> -1")
+	_ok(names.has("Missile Silo") and names.has("SAM Launcher"), "builds table names silo and SAM as the console expects")
+	# Every kind the error line suggests resolves: structures via kind_index, ships via shop.gd's own words.
+	var hint := shop.substr(shop.find("Unknown spawn kind"))
+	hint = hint.substr(hint.find("Try ") + 4)
+	hint = hint.substr(0, hint.find("."))
+	for word in hint.split(",", false):
+		var w: String = str(word).strip_edges()
+		var ship := shop.find('"%s"' % w) >= 0 and (w == "warship" or w == "boat" or w == "trade")
+		_ok(ship or SpawnSnap.kind_index(bd, w) >= 0, "listed kind '%s' resolves" % w)
+	_ok(shop.find("SpawnSnap.kind_index(build_data, q)") >= 0, "shop._console_spawn matches kinds via SpawnSnap.kind_index")
+
 	print("CONSOLE_SPAWN_TEST %s fails=%d" % ["PASS" if fails == 0 else "FAIL", fails])
 	quit(1 if fails else 0)

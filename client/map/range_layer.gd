@@ -77,6 +77,7 @@ func unbind() -> void:
 	_want.clear()
 	_unit = {}
 	_seen_tick = -1
+	_seen_structs = []
 
 
 ## Re-reads the ringed structures (upstream: reload plus the on_structure_* handlers).
@@ -199,7 +200,7 @@ func _range_of(sid: int, kind: int, cur: int) -> float:
 	if kind == Defs.S_AIRFIELD:
 		return ViewRules.airfield_range()
 	if kind != Defs.S_SAM:
-		return ViewRules.defense_range()
+		return ViewRules.defense_range(int((_lvl.get(sid, [1]) as Array)[0]))
 	var l: Array = _lvl.get(sid, [1, 0, -100000])
 	return ViewRules.sam_range_at(int(l[0]), cur - int(l[2]))
 
@@ -342,7 +343,7 @@ func _rebuild() -> void:
 		elif bk == Defs.S_AIRFIELD:
 			br = ViewRules.airfield_range()
 		else:
-			br = ViewRules.defense_range()
+			br = ViewRules.defense_range(_aim_level)
 		_want.append([_aim_tile, br, C_BUILD, Color.WHITE, -1])
 	elif _aim_tile >= 0 and _aim_detail == "warship":
 		_want.append([_aim_tile, ViewRules.warship_target_range(), C_BUILD, Color.WHITE, -1])

@@ -3,17 +3,21 @@
 # Callable(peer: int, packet: PackedByteArray); feed incoming packets to on_message(peer, packet).
 #
 # Server to client: first byte = type, rest = payload.
-#   S_HELLO    var dict {map_tab, map_i, nations:[[name,#color,ai,bot,human,prot,alive],...] (client id order), my, diff}
+#   S_HELLO    var dict {map_tab, map_i, nations:[[name,#color,ai,bot,human,prot,alive,flag,skin],...] (client id order), my, diff,
+#              team_game, team_expected, awards, ranked}
 #   S_SNAPSHOT NetRep tiles packet (every owned tile)      S_DELTA  NetRep tiles packet (changes this tick)
 #   S_NATIONS  NetRep nations packet                        S_LISTS  NetRep lists packet
 #   S_STATE    var dict {tick, elapsed, state, deploy_t, peace, shields:{id:until}, tiles?}
 #   S_EVENT    var dict {text, kind}                        S_END    var dict {winner, ranks:[[id,land,alive],...]}
+#   S_STIMERS  NetRep.encode_struct_timers: flat floats [tile, bt, hp, n, n reload stamps, ...] of the structures that
+#              changed this tick (the structs list only travels when main._sv changes)
 # Client to server:
-#   C_JOIN     var dict {name}                              C_INTENT var dict (validated here, applied as the sender's nation)
+#   C_JOIN     var dict {name, flag, skin, token, party, mode, ranked, build, unlocked}                        C_INTENT var dict (validated here, applied as the sender's nation; optional int seq, echoed as S_MINE's ack)
 class_name MPHost
 extends RefCounted
 
 const NetRepC = preload("res://net/rep.gd")
+const BuildInfoC = preload("res://net/build_info.gd")
 const NetIntentsC = preload("res://net/intents.gd")
 const AdminConsoleC = preload("res://net/admin_console.gd")
 
@@ -25,28 +29,37 @@ const S_LISTS := 5
 const S_STATE := 6
 const S_EVENT := 7
 const S_END := 8
+const S_FALLOUT := 19  # NetRep.encode_fallout: tiles whose fallout flag changed (the snapshot sends them all)
+const S_STIMERS := 20  # NetRep.encode_struct_timers: structures whose construction, reload stamps or hp changed this tick
+const S_MINE := 18  # NetRep.encode_mine: the receiver's own nation numbers and attacks, every tick
 const S_TEAMS := 12  # var {names, config, me_team, teams: {id: team}} (ids in the receiver's space), once the teams are made
 const S_RESULT := 11  # var {placement, elo_before, elo_after, ranked}: this person's result, after the account service rated the match
 const S_REJECT := 10  # var {reason}: the join was refused (full, ranked match needs an account, bad session)
-const S_NATION_INFO := 9  # var [[id, name, #color, alive, human], ...] in the receiver's id space
+const S_NATION_INFO := 9  # var [[id, name, #color, alive, human, flag, skin], ...] in the receiver's id space
 const TeamsC = preload("res://net/teams.gd")
 const C_JOIN := 1
 const C_PARTY := 3   # var {op, ...}: the party hub (net/party_service.gd)
 const S_PARTY := 13  # var {me, code, state, players}
-const S_GO := 14     # var {key, ranked}: the party leader chose a match, everyone joins it
+const S_GO := 14     # var {key, ranked, mode[, p2p, ice]}: the party leader chose a match, everyone joins it (p2p: the
+                     # leader's own browser hosts it; p2p is the leader's hub uid, ice the WebRTC ICE servers)
+const C_RTC := 5     # var {to, k, d}: WebRTC signaling to a party member through the hub (k offer / answer / cand)
+const S_RTC := 21    # var {from, k, d}: the same, relayed by the hub (net/party_service.gd on_rtc)
 const S_NOTICE := 15 # var {text}
 const C_INTENT := 2
 const C_VOTE := 4    # var {vote: bool}: wants the waiting match to start now
-const S_LOBBY := 16  # var {on, left, players, max, votes, need, voted, names, team, total}: the waiting room
+const S_LOBBY := 16  # var {on, left, players, max, votes, need, voted, names, team, teams, ranked, total, vote_min, waiting, vote_started}: the waiting room
+const S_LOBBIES := 17  # var {lobbies: [{id, map, map_name, max, players, starts_in, joinable, mode, teams, ranked, live, waiting}], kinds, ranked_kinds}: the
+                       # hub's public-match list for the title screen's cards (upstream LobbyDirectory's list; net/mp_node.gd lobby_list)
 # Waiting room (upstream MatchServer: lobby, then a shared spawn phase): LOBBY_SECS from the first player in; two thirds
-# of the waiting players voting (at least VOTE_MIN of them, or one after VOTE_SOLO_AFTER alone) starts it in VOTE_START_SECS;
+# of the waiting players voting (at least VOTE_MIN of them) starts it in VOTE_START_SECS;
 # joins close JOIN_CLOSE_SECS before the start; then everyone picks a start within SPAWN_SECS (nobody who didn't gets one
 # chosen for them).
+# CUSTOM: (owner 2026-11-29 "Should be at least 2 people for matches") the countdown holds while fewer than VOTE_MIN
+# players are in, and upstream's solo vote (one player alone for 30 s could start it) is gone.
 const LOBBY_SECS := 60.0
 const VOTE_SHARE := 2.0 / 3.0
 const VOTE_START_SECS := 10.0
-const VOTE_MIN := 2
-const VOTE_SOLO_AFTER := 30.0
+const VOTE_MIN := 2  # default; FRONTLINE_VOTE_MIN=1 (net/mp_node.gd) lets one player start a match (host.vote_min)
 const JOIN_CLOSE_SECS := 6.0
 const SPAWN_SECS := 20.0
 
@@ -54,14 +67,24 @@ const ALLOWED := ["spawn", "move_warship", "attack", "boat", "build", "nuke", "r
 const MAX_INTENT_BYTES := 512
 const BURST := 60.0
 const RATE := 30.0  # intents per second, refilled continuously
+# The most of one build or bomb a single intent can ask for: the bulk ring's last slot (UIRules.MAX_BULK, client/ui/ui_rules.gd).
+# Was 10, so a bulk launch of 41 nukes sent only 10 online (owner report 2026-12-02). Every bomb is still checked by try_build.
+const MAX_AMOUNT := 50
 
 var g  # main.gd
 var send: Callable
+var build_id := BuildInfoC.ID   # logged next to each client's build id (net/build_info.gd); a mismatch is only logged
+var peer_open: Callable = Callable()  # (peer) -> bool; the server sets it so nothing is built for a peer whose socket is closed
+var skipped_closed := 0   # per-tick packets not built because the peer's socket was not open (telemetry)
 var peers := {}  # peer -> {nid, name, tokens, t}
+var _guest_rng := RandomNumberGenerator.new()  # guest numbers (_guest_number); not g.rng, so the sim's draws stay the same
+var _guest_rng_seeded := false
+var _GUEST_RE :=RegEx.create_from_string("^Guest_[0-9]{4,10}$")
 var ended := false
 var max_humans := 8
 var slots: Array = []  # nation ids reserved for people (1 = PLAYER), in join order
 var _sv_sent := -1
+var _stimers := {}  # tile -> Vector4: the structure timers viewers were last sent (NetRep.encode_struct_timers)
 var _ntick := 0
 var log_fn: Callable = Callable()
 var join_gate: Callable = Callable()  # (peer, dict) -> void; when set, it decides (maybe later) and calls join()/reject()
@@ -72,14 +95,16 @@ var team_game := false
 var lobby_enabled := true    # a dedicated server waits for people first; a PC that hosts for friends does not
 var lobby := false           # true while the waiting room is open
 var lobby_secs := LOBBY_SECS  # FRONTLINE_LOBBY_SECS
+var vote_min := VOTE_MIN  # FRONTLINE_VOTE_MIN (1 or 2)
 var lobby_left := LOBBY_SECS
 var _votes := {}             # peer -> true
 var _vote_locked := false
-var _alone := 0.0
 var _lobby_sent := 0.0
 var team_expected := 0       # the roster size; the teams are made when this many have joined (or after TEAM_WAIT_SECS)
 var teams_ready := false
-var team_config := ""        # Duos / Trios / Quads, picked at random when the teams are made
+var team_config := ""        # the team list (net/teams.gd): "2".."7" teams, Duos / Trios / Quads, Humans Vs Nations
+var team_players := 0        # FRONTLINE_TEAM_PLAYERS: the places a team room has before team_slots (0: team_expected as set)
+var team_force := ""         # the next team list, when the room's card already showed one (net/mp_node.gd); "" draws one
 var pending_party := {}     # peer -> party key named in its join (checked by party_valid)
 var party_valid := Callable()
 var party_size := Callable()
@@ -90,6 +115,8 @@ const PARTY_SEAT_SECONDS := 15_000
 var team_groups := {}        # peer -> party key (players who queued together stay on one team)
 var _team_wait := 0.0
 const TEAM_WAIT_SECS := 60.0
+## the match a party leader's browser hosts over WebRTC: no Stars, no Elo (the viewers read it in S_HELLO "p2p")
+var p2p := false
 var host_is_player := false  # a player's PC: nation 1 is played locally, remote people take the other slots
 const RESUME_GRACE_MS := 30_000
 var _crypto := Crypto.new()
@@ -108,6 +135,13 @@ func start_match(map_tab: int, map_i: int, bots: int, diff := 1) -> void:
 	g.map_tab = map_tab
 	g.map_i = map_i
 	g.bot_players = 0 if team_game else bots  # no bot players in a team game (tribes still exist)
+	if team_game:
+		pick_team_config()
+	else:
+		team_config = ""
+	# upstream MatchServer: Humans Vs Nations has as many of the map's nations as people (nation_limit), picked at
+	# random; every other team game has none (config.nations = false; tribes stay)
+	g.nation_limit = (team_expected if team_config == TeamsC.HVN else 0) if team_game else -1
 	g.team_mode = team_game
 	g.team_names = []
 	g.winner_team = 0
@@ -127,13 +161,12 @@ func start_match(map_tab: int, map_i: int, bots: int, diff := 1) -> void:
 	peers.clear()
 	_reservations.clear()
 	team_groups.clear()
-	died_tick.clear(); left_early.clear(); departed.clear()
+	died_tick.clear(); left_early.clear(); departed.clear(); peak_land.clear()
 	started_ms = Time.get_ticks_msec()
 	lobby = uses_lobby()
 	lobby_left = lobby_secs
 	_votes.clear()
 	_vote_locked = false
-	_alone = 0.0
 	# reserve a nation slot for every person that may join, so every viewer's nation list is complete from the start
 	slots = [int(g.PLAYER)]
 	for _i in range(1, max_humans):
@@ -186,7 +219,29 @@ func _admit_party(key: String) -> bool:
 
 
 ## A person arrives. Returns their nation id or -1 (full / match over).
-func join(peer: int, pname: String, account = 0) -> int:
+## Arsenal unlocks a joining person sent (C_JOIN "unlocked"), until join() gives them a nation.
+var pending_unlocked := {}
+## The account server pays Stars for this match (net/mp_node.gd with INTERNAL_KEY): viewers then don't ask for solo Stars.
+var awards_stars := false
+var peak_land := {}  # nid -> most tiles held this match (online Stars, game/strikes.gd online_stars)
+
+
+## The Arsenal ids a person owns: known ids only, plus the two every save starts with. For an account the match server
+## (net/mp_node.gd _gate_join) puts the account server's own list here (its wallet); a guest's is their browser's word.
+func clean_unlocked(v) -> Array:
+	var out: Array = ["mega", "reinf"]
+	if v is Array and v.size() <= 32:
+		for id in v:
+			var s := str(id)
+			if s in out: continue
+			for it in g.ARSENAL:
+				if str(it.id) == s:
+					out.append(s)
+					break
+	return out
+
+
+func join(peer: int, pname: String, account = 0, flag := "", skin := "") -> int:
 	if ended or peers.size() >= max_humans or peers.has(peer) or (team_game and teams_ready):
 		return -1
 	if uses_lobby() and (not lobby or (lobby_left < JOIN_CLOSE_SECS and not peers.is_empty())):
@@ -196,7 +251,7 @@ func join(peer: int, pname: String, account = 0) -> int:
 	if not _admit_party(key):
 		reject(peer, "party_too_big" if not key.is_empty() else "match_full")
 		return -2
-	var nm := _clean_name(pname)
+	var nm := _guest_number(_clean_name(pname))
 	var taken := {}
 	for p in peers.values():
 		taken[int(p.nid)] = true
@@ -214,6 +269,10 @@ func join(peer: int, pname: String, account = 0) -> int:
 	if nid != int(g.PLAYER):
 		g.nations[nid].color = Color.from_hsv(g.rng.randf(), g.rng.randf_range(0.6, 0.85), g.rng.randf_range(0.85, 0.97))
 	g.nations[nid]["human"] = true
+	g.nations[nid]["cflag"] = flag if CosmeticsRules.is_flag(flag) else ""
+	g.nations[nid]["cskin"] = skin if CosmeticsRules.is_skin(skin) else ""  # (upstream: the match's cosmetics map)
+	g.nations[nid]["unlocked"] = pending_unlocked.get(peer, clean_unlocked(null))  # this person's Arsenal (game/ui_build.gd unlocked_for)
+	pending_unlocked.erase(peer)
 	g.nations[nid].ai = false
 	g._rebuild_kind_cache()
 	if not key.is_empty():
@@ -240,7 +299,7 @@ func _broadcast_nation_info(new_peer: int) -> void:
 		if peer == new_peer:
 			continue
 		var my: int = peers[peer].nid
-		send.call(peer, _pack(S_NATION_INFO, [[NetRepC.swap_id(nid, my), str(n.name), "#" + Color(n.color).to_html(false), bool(n.alive), true]]))
+		send.call(peer, _pack(S_NATION_INFO, [[NetRepC.swap_id(nid, my), str(n.name), "#" + Color(n.color).to_html(false), bool(n.alive), true, g.flag_of(nid), g.skin_id_of(nid)]]))
 
 
 ## Events are small, server-originated and capped independently per recipient.
@@ -264,6 +323,51 @@ func emit_event(data: Dictionary, recipients := []) -> void:
 		if packet.size() <= 384:
 			player.event_budget -= 1.0
 			send.call(peer, packet)
+
+
+## Sounds a viewer already plays from its own events or its own click (net/mp_client.gd _play_event, game/economy.gd
+## _net_try_build): never sent again.
+const SOUND_SKIP := ["atom_launch", "hydrogen_launch", "mirv_launch", "nuke_warning", "atom_hit", "hydrogen_hit", "sam_hit",
+	"ally_suggest", "build", "build_warship", "warship", "spawn", "victory", "defeat", "click"]
+
+
+## A sound for the person who plays nation `nid` (game/state.gd sfx_to; on a dedicated server also nation 1's own).
+## Own budget, so a burst of shots never crowds out the events above.
+func emit_sound(nid: int, key: String, vol_db := 0.0, pitch := -1.0) -> void:
+	if key.length() > 32 or SOUND_SKIP.has(key):
+		return
+	var now := Time.get_ticks_msec()
+	for peer in peers:
+		var player: Dictionary = peers[peer]
+		if int(player.nid) != nid or player.has("disconnected_until"):
+			continue
+		var available := minf(8.0, float(player.get("sfx_budget", 8)) + (now - int(player.get("sfx_ms", now))) * 0.006)
+		player.sfx_ms = now
+		player.sfx_budget = available
+		if available < 1.0:
+			return
+		player.sfx_budget = available - 1.0
+		send.call(peer, _pack(S_EVENT, {"type": "sfx", "key": key, "vol": vol_db, "pitch": pitch}))
+		return
+
+
+## A note for the person who plays nation `nid` (game/state.gd notify_to). Own budget, like the sounds.
+func emit_note(nid: int, text: String, kind := "info") -> void:
+	if text.is_empty() or not kind in ["info", "good", "bad"]:
+		return
+	var now := Time.get_ticks_msec()
+	for peer in peers:
+		var player: Dictionary = peers[peer]
+		if int(player.nid) != nid or player.has("disconnected_until"):
+			continue
+		var available := minf(6.0, float(player.get("note_budget", 6)) + (now - int(player.get("note_ms", now))) * 0.004)
+		player.note_ms = now
+		player.note_budget = available
+		if available < 1.0:
+			return
+		player.note_budget = available - 1.0
+		send.call(peer, _pack(S_EVENT, {"type": "note", "text": text.substr(0, 160), "kind": kind}))
+		return
 
 
 func reject(peer: int, reason: String) -> void:
@@ -319,6 +423,7 @@ func _resume(peer: int, token: String) -> bool:
 func leave(peer: int) -> void:
 	_votes.erase(peer)
 	pending_party.erase(peer)
+	pending_unlocked.erase(peer)
 	team_groups.erase(peer)
 	if party_left.is_valid():
 		party_left.call(peer)
@@ -342,25 +447,53 @@ func _clean_name(n: String) -> String:
 	return out if out != "" else "Player"
 
 
+## A guest who joins without a numbered identity (no account guest fetched yet: the name is the client's bare
+## default "Guest" / "Player" / empty) gets "Guest_" and four digits here, the account service's guest name format
+## (server/accounts/accounts/service.py), so the waiting room, name tags and leaderboard can tell guests apart (owner
+## request 2026-12-02, "show guest numbers"). The number is the same everywhere for the match (it is the nation's
+## name). A numbered guest name already taken in this room gets a fresh number too.
+func _guest_number(nm: String) -> String:
+	var bare := nm.to_lower() in ["guest", "player", ""]
+	var taken := {}
+	for p in peers.values():
+		taken[str(p.name)] = true
+	if not bare and not (_GUEST_RE.search(nm) != null and taken.has(nm)):
+		return nm
+	if not _guest_rng_seeded:
+		_guest_rng.randomize()
+		_guest_rng_seeded = true
+	for _i in 200:
+		var cand := "Guest_%04d" % _guest_rng.randi_range(1000, 9999)
+		if not taken.has(cand):
+			return cand
+	return "Guest_%d" % (Time.get_ticks_usec() % 100000)
+
+
 func _client_nations(my: int) -> Array:
 	var out := []
 	for k in range(1, g.nations.size()):
 		var sid: int = NetRepC.swap_id(k, my)
 		var n: Dictionary = g.nations[sid]
-		out.append([str(n.name), "#" + Color(n.color).to_html(false), bool(n.get("ai", false)), bool(n.get("bot", false)), bool(n.get("human", false)), bool(n.get("prot", false)), bool(n.alive)])
+		out.append([str(n.name), "#" + Color(n.color).to_html(false), bool(n.get("ai", false)), bool(n.get("bot", false)), bool(n.get("human", false)), bool(n.get("prot", false)), bool(n.alive), g.flag_of(sid), g.skin_id_of(sid)])
 	return out
 
 
 func _send_hello(peer: int) -> void:
 	var my: int = peers[peer].nid
-	send.call(peer, _pack(S_HELLO, {"map_tab": g.map_tab, "map_i": g.map_i, "nations": _client_nations(my), "my": my, "resume": peers[peer].resume, "diff": g.diff_i, "team_game": team_game, "team_expected": team_expected}))
+	send.call(peer, _pack(S_HELLO, {"map_tab": g.map_tab, "map_i": g.map_i, "nations": _client_nations(my), "my": my, "resume": peers[peer].resume, "diff": g.diff_i, "team_game": team_game, "team_expected": team_expected, "awards": awards_stars, "ranked": ranked, "p2p": p2p}))
 
 
 func _send_full(peer: int) -> void:
 	var my: int = peers[peer].nid
 	send.call(peer, _pack_raw(S_SNAPSHOT, NetRepC.encode_snapshot(g, my)))
+	if g.nations[my].has("con"):  # a resumed owner: the console toggles still on for this nation, so the HUD mirrors them
+		send.call(peer, _pack(S_EVENT, {"type": "console", "text": "", "kind": "info", "flags": _console_flags(my)}))
+	if not g.fallout_list.is_empty():
+		send.call(peer, _pack_raw(S_FALLOUT, NetRepC.snapshot_fallout(g)))  # (a fresh viewer's glow starts at the next delta)
 	send.call(peer, _pack_raw(S_NATIONS, NetRepC.encode_nations(g, my)))
-	send.call(peer, _pack_raw(S_LISTS, NetRepC.encode_lists(g, my)))
+	peers[peer]["lists_empty"] = {}  # the full lists below are the viewer's new baseline (_send_lists_changed)
+	peers[peer]["sent"] = {}  # every ship route travels again with this full picture (net/rep.gd encode_lists)
+	send.call(peer, _pack_raw(S_LISTS, NetRepC.encode_lists(g, my, [], peers[peer].sent)))
 	send.call(peer, _pack(S_STATE, _state_dict(my)))
 
 
@@ -373,13 +506,25 @@ func _state_dict(my: int) -> Dictionary:
 	for k in g.allies:
 		var a := swap_pair(int(k) / 4096, int(k) % 4096, my)
 		al[a] = int(g.allies[k])
+	# renewal asks (game/state.gd ally_ext): bit 1 the lower id asked, bit 2 the higher, so a pair whose order flips
+	# in this viewer's id space swaps its bits
+	var ex := {}
+	for k in g.ally_ext:
+		var bits := int(g.ally_ext[k])
+		if bits == 0:
+			continue
+		var lo := int(k) / 4096
+		var hi := int(k) % 4096
+		if NetRepC.swap_id(lo, my) > NetRepC.swap_id(hi, my):
+			bits = ((bits & 1) << 1) | ((bits & 2) >> 1)
+		ex[swap_pair(lo, hi, my)] = bits
 	var rq := {}
 	for k in g.ally_requests:
 		rq[NetRepC.swap_id(int(k) / 1024, my) * 1024 + NetRepC.swap_id(int(k) % 1024, my)] = int(g.ally_requests[k])
 	var tr := {}
 	for id in g.traitor:
 		tr[NetRepC.swap_id(int(id), my)] = int(g.traitor[id])
-	return {"tick": g.sim_atk.tick, "elapsed": g.elapsed, "state": g.state, "deploy_t": g.deploy_t, "peace": g.peace, "shields": sh, "land_total": g.land_total, "fallout": g.fallout_count, "allies": al, "reqs": rq, "traitor": tr}
+	return {"tick": g.sim_atk.tick, "elapsed": g.elapsed, "state": g.state, "deploy_t": g.deploy_t, "peace": g.peace, "shields": sh, "land_total": g.land_total, "fallout": g.fallout_count, "allies": al, "ext": ex, "reqs": rq, "traitor": tr}
 
 
 static func swap_pair(a: int, b: int, my: int) -> int:
@@ -405,30 +550,67 @@ func on_tick() -> void:
 	_ntick += 1
 	var tiles: PackedInt32Array = g.net_dirty
 	g.net_dirty = PackedInt32Array()
+	var ftiles: PackedInt32Array = g.net_fdirty
+	g.net_fdirty = PackedInt32Array()
 	if peers.is_empty():
 		return
+	var fpkt := PackedByteArray()
+	if ftiles.size() > 0:
+		fpkt = _pack_raw(S_FALLOUT, NetRepC.encode_fallout(g, ftiles))
 	for p in peers.values():
 		var pn: int = p.nid
+		peak_land[pn] = maxi(int(peak_land.get(pn, 0)), int(g.nations[pn].land))
 		if not died_tick.has(pn) and (not g.nations[pn].alive or (g.state == "play" and int(g.nations[pn].land) <= 0)):
 			died_tick[pn] = g.ticks_done
 	var sv_changed: bool = g._sv != _sv_sent
 	_sv_sent = g._sv
+	var tpkt := PackedByteArray()
+	var tb := NetRepC.encode_struct_timers(g, _stimers)
+	if not tb.is_empty():
+		tpkt = _pack_raw(S_STIMERS, tb)
 	for peer in peers:
 		if peers[peer].has("disconnected_until"):
 			continue
+		if peer_open.is_valid() and not peer_open.call(peer):
+			skipped_closed += 1  # the socket is closing: transport_lost follows, a resume starts from a fresh snapshot
+			continue
 		var my: int = peers[peer].nid
+		if not fpkt.is_empty():
+			send.call(peer, fpkt)
 		if tiles.size() > 0:
 			send.call(peer, _pack_raw(S_DELTA, NetRepC.encode_tiles(g, tiles, my)))
+		if g.state != "pick":
+			send.call(peer, _pack_raw(S_MINE, NetRepC.encode_mine(g, my, int(peers[peer].get("ack", -1)))))
 		if _ntick % 3 == 0:
 			send.call(peer, _pack_raw(S_NATIONS, NetRepC.encode_nations(g, my)))
-		var names := ["boats", "traders", "warships", "missiles", "planes"]
+		var names := ["boats", "traders", "warships", "missiles", "planes", "munitions", "wshells", "samshots"]
 		if _ntick % 5 == 0:
 			names.append("attacks")  # 400+ light entries (~14 KB): twice a second is enough for the attack rows
 		if sv_changed:
 			names.append("structs")
-		send.call(peer, _pack_raw(S_LISTS, NetRepC.encode_lists(g, my, names)))
+		_send_lists_changed(peer, my, names)
+		if not tpkt.is_empty():
+			send.call(peer, tpkt)  # (after the lists: a structure built this tick is in the viewer's list first)
 		if _ntick % 5 == 0:
 			send.call(peer, _pack(S_STATE, _state_dict(my)))
+
+
+## The per-tick entity lists. A list that is empty now, and was empty in the last packet this peer got for it, has
+## nothing new to say (the viewer replaces a list with each packet), so a tick where every named list is like that
+## sends nothing. `lists_empty` is reset by _send_full, so a fresh snapshot always starts from "send".
+func _send_lists_changed(peer: int, my: int, names: Array) -> void:
+	var was: Dictionary = peers[peer].get("lists_empty", {})
+	var quiet := true
+	for nm in names:
+		if not (bool(was.get(nm, false)) and NetRepC.list_of(g, nm).is_empty()):
+			quiet = false
+			break
+	if quiet:
+		return
+	send.call(peer, _pack_raw(S_LISTS, NetRepC.encode_lists(g, my, names, peers[peer].get("sent", {}))))
+	for nm in names:
+		was[nm] = NetRepC.list_of(g, nm).is_empty()
+	peers[peer]["lists_empty"] = was
 
 
 ## Win check for a hosted match (replaces the solo "you win / you lose" in main.gd).
@@ -438,7 +620,7 @@ func check_end() -> void:
 	var winner := 0
 	var winner_team := 0
 	if team_game:
-		# the team's land together reaches 80% of the contestable land (upstream Sim._check_victory); players only
+		# the team's land together reaches WIN_SHARE (95%, owner custom) of the contestable land (upstream Sim._check_victory); players only
 		if teams_ready:
 			var sums := team_land()
 			for t in range(1, sums.size()):
@@ -452,6 +634,12 @@ func check_end() -> void:
 						live[int(g.nations[p.nid].get("team", 0))] = true
 				if host_is_player and g.nations[g.PLAYER].alive and int(g.nations[g.PLAYER].land) > 0:
 					live[int(g.nations[g.PLAYER].get("team", 0))] = true
+				if team_config == TeamsC.HVN:
+					# Humans Vs Nations: the Nations team lives while one of its nations does (all people out: it wins)
+					for id in _nation_ids():
+						if g.nations[id].alive and int(g.nations[id].land) > 0:
+							live[2] = true
+							break
 				if live.size() == 1 and g.ticks_done > 100:
 					winner_team = int(live.keys()[0])
 			if winner_team != 0:
@@ -501,13 +689,17 @@ func on_message(peer: int, pkt: PackedByteArray) -> void:
 				if not _resume(peer, resume):
 					reject(peer, "resume_expired")
 				return
+			var cb := BuildInfoC.clean(d.get("build", ""))
+			print("MPSERVER join peer=%d name=%s build=%s%s" % [peer, _clean_name(str(d.get("name", ""))), cb if cb != "" else "unknown",
+				"" if cb == build_id else " (server %s)" % build_id])
+			pending_unlocked[peer] = clean_unlocked(d.get("unlocked", null))
 			var pk := str(d.get("party", ""))
 			if pk != "" and party_valid.is_valid() and party_valid.call(pk):
 				pending_party[peer] = pk
 			if join_gate.is_valid():
 				join_gate.call(peer, d)
 			else:
-				join(peer, str(d.get("name", "")))
+				join(peer, str(d.get("name", "")), 0, str(d.get("flag", "")), str(d.get("skin", "")))
 		return
 	if t == C_VOTE:
 		if lobby and peers.has(peer) and d is Dictionary:
@@ -520,6 +712,10 @@ func on_message(peer: int, pkt: PackedByteArray) -> void:
 		return
 	if t != C_INTENT or not peers.has(peer) or peers[peer].has("disconnected_until") or not (d is Dictionary):
 		return
+	# the viewer's order number: whatever happens to the order below (applied, refused, rate limited), the next S_MINE
+	# already shows it, so the viewer drops its prediction of it there (MPClient._reconcile)
+	if d.get("seq") is int:
+		peers[peer]["ack"] = maxi(int(peers[peer].get("ack", -1)), int(d.seq))
 	if pkt.size() > (1024 if str(d.get("type", "")) == "console" else MAX_INTENT_BYTES):
 		return
 	var p: Dictionary = peers[peer]
@@ -530,47 +726,44 @@ func on_message(peer: int, pkt: PackedByteArray) -> void:
 		return  # rate limited: dropped
 	p.tokens = float(p.tokens) - 1.0
 	if str(d.get("type", "")) == "console":
-		_admin_console(p, d)
+		_admin_console(peer, p, d)
 		return
 	apply_intent(int(p.nid), d)
 
 
-## The owner's console online: a signed token (net/admin_console.gd) for this very account, then a short list of
-## commands on the sender's own nation or a named nation. Nothing here evaluates expressions.
-func _admin_console(p: Dictionary, d: Dictionary) -> void:
+## The owner's console online: a signed token (net/admin_console.gd) for this very account, then the match commands
+## (game/shop.gd console_sim: gold, troops, god, inf_gold, no_cd, mirv, peace, claim, spawn, nuke, nation) on the
+## sender's nation, aimed at the tile the sender points at. Nothing here evaluates expressions. The owner gets the
+## result line back as an S_EVENT {type: console, text, kind, flags} (an older client shows it as a note); anyone else
+## gets nothing.
+func _admin_console(peer: int, p: Dictionary, d: Dictionary) -> void:
 	var nid := int(p.nid)
-	if ended or int(p.get("account", 0)) <= 0 or nid <= 0 or nid >= g.nations.size() or g.state != "play":
+	if ended or int(p.get("account", 0)) <= 0 or nid <= 0 or nid >= g.nations.size():
 		return
 	var who := AdminConsoleC.check(str(d.get("payload", "")), str(d.get("sig", "")))
 	if who == "" or who != str(p.name).to_lower():
 		return
-	var words := str(d.get("cmd", "")).strip_edges().split(" ", false)
+	var cmd := str(d.get("cmd", "")).strip_edges().substr(0, 120)
+	var words := cmd.split(" ", false)
 	if words.is_empty():
 		return
-	var head := words[0].to_lower()
-	var n = g.nations[nid]
-	if head in ["gold", "troops"] and words.size() >= 2 and words[1].lstrip("+-").is_valid_float():
-		var v := clampf(float(words[1]), -1e15, 1e15)
-		n[head] = maxf(0.0, (float(n[head]) + v) if words[1].begins_with("+") else v)
-	elif head == "god":
-		n.gold = maxf(float(n.gold), 999e6)
-		n.troops = g.troop_cap(nid)
-	elif head == "claim":
-		var rad := int(words[1]) if words.size() >= 2 and words[1].is_valid_int() else 15
-		var t := int(d.get("tile", -1)) if d.get("tile") is int else -1
-		if t < 0 or t >= g.W * g.H:
-			return
-		g._claim_blob(nid, t, clampi(rad, 1, 120))
-	elif head == "nation" and words.size() >= 4 and words[2].to_lower() in ["gold", "troops"] and words[3].lstrip("+-").is_valid_float():
-		var q := words[1].to_lower()
-		var tid := int(q) if q.is_valid_int() else -1
-		if tid < 0:
-			for id in range(1, g.nations.size()):
-				if str(g.nations[id].name).to_lower().find(q) >= 0:
-					tid = id
-					break
-		if tid > 0 and tid < g.nations.size():
-			g.nations[tid][words[2].to_lower()] = clampf(float(words[3]), 0.0, 1e15)
+	var text := ""
+	if g.state != "play" and g.state != "pick":
+		text = "The console works once the match has started."
+	else:
+		var tile := int(d.get("tile", -1)) if d.get("tile") is int else -1
+		if tile < -1 or tile >= g.W * g.H:
+			tile = -1
+		text = g.console_sim(nid, words, tile, true)
+		if text == "":
+			text = "%s doesn't work in an online match. Type help." % words[0]
+	print("MPSERVER console %s nation=%d: %s" % [who, nid, cmd.c_escape()])
+	send.call(peer, _pack(S_EVENT, {"type": "console", "text": text.substr(0, 200), "kind": "info", "flags": _console_flags(nid)}))
+
+
+func _console_flags(nid: int) -> Dictionary:
+	return {"god": g.con_on(nid, "god"), "inf_gold": g.con_on(nid, "inf_gold"), "no_cd": g.con_on(nid, "no_cd"),
+		"mirv": bool(g.mirv_enabled)}
 
 
 ## Validates and applies one intent from the person who owns nation `nid`. Returns true when it was applied.
@@ -602,6 +795,8 @@ func apply_intent(nid: int, d: Dictionary) -> bool:
 		it["kind"] = String(d.kind)
 	if d.has("accept"):
 		it["accept"] = bool(d.accept)
+	if d.has("icbm"):
+		it["icbm"] = bool(d.icbm)
 	if it.has("tile") and (int(it.tile) < -1 or int(it.tile) >= g.W * g.H):
 		return false
 	if it.has("target") and (int(it.target) < 0 or int(it.target) >= g.nations.size()):
@@ -609,7 +804,7 @@ func apply_intent(nid: int, d: Dictionary) -> bool:
 	if it.has("target"):
 		it["target"] = NetRepC.swap_id(int(it.target), nid)  # the viewer's id space to the host's
 	if it.has("amount"):
-		it["amount"] = clampi(int(it.amount), 1, 10)
+		it["amount"] = clampi(int(it.amount), 1, MAX_AMOUNT)
 	# phases: spawning only in the spawn phase; everything else only in play
 	if ty == "spawn":
 		if g.state != "pick" or lobby:
@@ -711,21 +906,60 @@ func frame(dt: float) -> void:
 			make_teams()
 
 
-## Teams are made once, from whoever is in: a random team size (Duos / Trios / Quads), teams filled one by one,
-## a party kept together (upstream Core/Teams); each player gets the team's colour in a shade of their own.
+## The room's team list, drawn when it becomes a team game (upstream LobbyDirectory: LobbyRules.team_config, then
+## team_slots); team_force when the card already showed one. A ranked room never draws Humans Vs Nations.
+func pick_team_config() -> void:
+	var cfg := team_force
+	team_force = ""
+	if cfg == "" or (ranked and cfg == TeamsC.HVN):
+		var rng := RandomNumberGenerator.new()
+		rng.randomize()
+		cfg = TeamsC.team_config(g.UpstreamMaps.id_at(int(g.map_i)), rng.randf(), rng.randf(), ranked)
+	team_config = cfg
+	if team_players > 0:
+		var ts: Array = TeamsC.team_slots(team_players, cfg)
+		team_expected = int(ts[0])
+		team_config = str(ts[1])
+
+
+## The nations on the Nations team of Humans Vs Nations: the map's nations (not people, not tribes, not open places).
+func _nation_ids() -> Array:
+	var out := []
+	for id in range(1, g.nations.size()):
+		var n: Dictionary = g.nations[id]
+		if n.get("prot", false) and not n.get("human", false) and not n.get("tribe", false):
+			out.append(id)
+	return out
+
+
+## Teams are made once, from whoever is in, by the room's team list (upstream Sim.assign_teams): Duos / Trios /
+## Quads fill one by one, a number of teams evenly, a party kept together; Humans Vs Nations puts every person on
+## Humans and the map's nations on Nations. Each member gets the team's colour in a shade of their own.
 func make_teams() -> void:
 	if teams_ready or not team_game:
 		return
+	if team_config == "":
+		pick_team_config()
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
-	team_config = TeamsC.random_config(rng)
 	var players := []
 	if host_is_player:
 		players.append({"id": int(g.PLAYER), "group": ""})
 	for peer in peers:
 		players.append({"id": int(peers[peer].nid), "group": str(team_groups.get(peer, ""))})
-	g.team_names = TeamsC.resolve(team_config, players.size())
-	var out: Dictionary = TeamsC.assign(players, g.team_names.size(), true, rng)
+	var out := {}
+	var nats: Array = []
+	if team_config == TeamsC.HVN:
+		g.team_names = TeamsC.resolve(team_config, 0)
+		for p in players:
+			out[p.id] = 1
+		nats = _nation_ids()
+		for id in nats:
+			out[id] = 2
+			players.append({"id": id})
+	else:
+		g.team_names = TeamsC.resolve(team_config, players.size())
+		out = TeamsC.assign(players, g.team_names.size(), TeamsC.packs(team_config), rng)
 	var counts := {}
 	for p in players:
 		var t: int = out[p.id]
@@ -737,10 +971,16 @@ func make_teams() -> void:
 	g._rebuild_kind_cache()
 	for peer in peers:
 		_send_teams(peer)
+		var my: int = peers[peer].nid
+		var info := []
 		for q in peers:
-			var my: int = peers[peer].nid
 			var nq: Dictionary = g.nations[peers[q].nid]
-			send.call(peer, _pack(S_NATION_INFO, [[NetRepC.swap_id(int(peers[q].nid), my), str(nq.name), "#" + Color(nq.color).to_html(false), bool(nq.alive), true]]))
+			info.append([NetRepC.swap_id(int(peers[q].nid), my), str(nq.name), "#" + Color(nq.color).to_html(false), bool(nq.alive), true, g.flag_of(int(peers[q].nid)), g.skin_id_of(int(peers[q].nid))])
+		for id in nats:
+			var nn: Dictionary = g.nations[id]
+			info.append([NetRepC.swap_id(int(id), my), str(nn.name), "#" + Color(nn.color).to_html(false), bool(nn.alive), false])
+		for e in info:
+			send.call(peer, _pack(S_NATION_INFO, [e]))
 
 
 func _send_teams(peer: int) -> void:
@@ -750,7 +990,7 @@ func _send_teams(peer: int) -> void:
 		var t: int = int(g.nations[id].get("team", 0))
 		if t != 0:
 			teams[NetRepC.swap_id(id, my)] = t
-	send.call(peer, _pack(S_TEAMS, {"names": g.team_names, "config": team_config, "me_team": int(g.nations[my].get("team", 0)), "teams": teams}))
+	send.call(peer, _pack(S_TEAMS, {"names": g.team_names, "config": TeamsC.wire(team_config), "me_team": int(g.nations[my].get("team", 0)), "teams": teams}))
 
 
 ## Land per team (alive members): index 1..n.
@@ -784,20 +1024,23 @@ func _check_votes() -> void:
 	if _vote_locked or not lobby:
 		return
 	var c := _vote_counts()
-	var min_players := 1 if _alone >= VOTE_SOLO_AFTER else VOTE_MIN
-	if int(c[2]) >= min_players and int(c[0]) >= int(c[1]):
+	if int(c[2]) >= vote_min and int(c[0]) >= int(c[1]):
 		_vote_locked = true  # later joiners or changed votes don't cancel it
 		lobby_left = minf(lobby_left, VOTE_START_SECS)
 
 
 func _lobby_frame(dt: float) -> void:
 	var c := _vote_counts()
-	if int(c[2]) == 0:
-		lobby_left = lobby_secs  # the countdown starts when the first player is in
+	if int(c[2]) < vote_min:
+		# CUSTOM: the countdown starts when the second player is in (upstream: the first) and starts over if they leave
+		lobby_left = lobby_secs
 		_vote_locked = false
-		_alone = 0.0
+		if int(c[2]) > 0:
+			_lobby_sent += dt
+			if _lobby_sent >= 0.5:
+				_lobby_sent = 0.0
+				_send_lobby_all()
 		return
-	_alone = _alone + dt if int(c[2]) == 1 else 0.0
 	lobby_left -= dt
 	_check_votes()
 	if peers.size() >= max_humans:
@@ -829,11 +1072,11 @@ func _lobby_dict(peer: int) -> Dictionary:
 	var c := _vote_counts()
 	var names := []
 	for p in peers.values():
-		if names.size() < 3:
+		if names.size() < 16:  # (the queue card lists every player, as upstream's)
 			names.append(str(p.name))
 	return {"on": lobby, "left": maxf(0.0, lobby_left), "players": int(c[2]), "max": max_humans, "votes": int(c[0]), "need": int(c[1]),
-		"voted": _votes.has(peer), "names": names, "team": team_game, "teams": team_config,
-		"total": lobby_secs, "vote_min": 1 if _alone >= VOTE_SOLO_AFTER else VOTE_MIN, "spawn": SPAWN_SECS}
+		"voted": _votes.has(peer), "names": names, "team": team_game, "teams": TeamsC.wire(team_config),
+		"ranked": ranked, "total": lobby_secs, "vote_min": vote_min, "waiting": int(c[2]) < vote_min, "spawn": SPAWN_SECS, "vote_started": _vote_locked}
 
 
 func _send_lobby(peer: int) -> void:
@@ -849,8 +1092,12 @@ func _send_lobby_all() -> void:
 
 ## The spawn phase is over: anybody who didn't choose a start gets one on free land.
 func autoplace() -> void:
+	var nids: Array = []
 	for peer in peers:
-		var nid: int = int(peers[peer].nid)
+		nids.append(int(peers[peer].nid))
+	if host_is_player:
+		nids.append(int(g.PLAYER))  # the host's own nation too (a friend's pick starts the timer; the host may not have chosen)
+	for nid: int in nids:
 		if int(g.nations[nid].land) > 0:
 			continue
 		var t: int = g._random_start()

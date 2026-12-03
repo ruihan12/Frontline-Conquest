@@ -16,6 +16,8 @@ from argon2 import PasswordHasher
 from argon2.exceptions import VerificationError
 from pymysql.err import IntegrityError
 
+from .wallet import SOLO_DAILY_CAP, OP_ID_MAX, Wallets, clean_stars
+
 SESSION_SECONDS = 30 * 86400
 CODE_SECONDS = 600
 PROGRESS_LIMIT = 64 * 1024
@@ -77,6 +79,25 @@ def progress_json(value):
     if len(encoded.encode("utf-8")) > PROGRESS_LIMIT:
         raise ApiError(413, "too_large", "Progress exceeds 64 KB.")
     return encoded
+
+
+def worn_cosmetics(data):
+    """The skin and flag an account wears in a match (its saved Locker): an equipped id counts only when the
+    account owns it. The game server checks the ids against its catalog (game/cosmetics.gd)."""
+    try:
+        blob = json.loads(data) if isinstance(data, (str, bytes)) else data
+    except ValueError:
+        blob = None
+    co = blob.get("cosmetics") if isinstance(blob, dict) else None
+    out = {"skin": "", "flag": ""}
+    if not isinstance(co, dict):
+        return out
+    owned = co.get("owned")
+    for slot in out:
+        v = co.get(slot)
+        if isinstance(v, str) and 0 < len(v) <= 64 and isinstance(owned, (dict, list)) and v in owned:
+            out[slot] = v
+    return out
 
 
 def token_hash(token):
@@ -191,6 +212,7 @@ class Service:
         self.limits = Limits(clock)
         self.passwords = PasswordHasher()
         self.dummy_hash = self.passwords.hash(secrets.token_urlsafe(32))
+        self.wallets = Wallets(clock)
         self.routes = {
             ("POST", "/guest"): self.guest,
             ("POST", "/register"): self.register,
@@ -200,6 +222,8 @@ class Service:
             ("GET", "/admin/token"): self.admin_token,
             ("GET", "/progress"): self.get_progress,
             ("PUT", "/progress"): self.put_progress,
+            ("GET", "/wallet"): self.get_wallet,
+            ("POST", "/wallet"): self.wallet_op,
             ("POST", "/mc/link-code"): self.link_code,
             ("GET", "/mc/status"): self.mc_status,
             ("POST", "/mc/unlink"): self.unlink,
@@ -307,8 +331,11 @@ class Service:
             with self.store.transaction() as db:
                 aid = db.execute("INSERT INTO accounts (username,pass_hash) VALUES (%s,%s)", username, hashed)
                 db.execute("INSERT INTO ratings (account_id) VALUES (%s)", aid)
+                carried = json.loads(encoded) if encoded is not None else {}
+                # a guest's local Stars come along only up to one day's solo cap; unlocks start fresh (they were local)
+                self.wallets.create(db, aid, min(clean_stars(carried.get("stars")), SOLO_DAILY_CAP), [])
                 if encoded is not None:
-                    self._write_progress(db, aid, encoded)
+                    self._write_progress(db, aid, self._strip_wallet(carried))
                 return self._issue(db, aid, username)
         except DUPLICATE_ERRORS as exc:
             if not duplicate(exc):
@@ -372,13 +399,52 @@ class Service:
         with self.store.transaction() as db:
             aid = self._account(db, token)["account_id"]
             row = db.one("SELECT data,updated_at FROM progress WHERE account_id=%s", aid)
-        return {"data": json.loads(row["data"]), "updated_at": iso(row["updated_at"])} if row else {"data": {}, "updated_at": None}
+            wallet = self.wallets.view(self.wallets.get(db, aid))
+        if not row:
+            return {"data": {}, "updated_at": None, "wallet": wallet}
+        data = {**json.loads(row["data"]), "stars": wallet["stars"], "unlocked": wallet["unlocked"]}  # the wallet's, never the blob's
+        return {"data": data, "updated_at": iso(row["updated_at"]), "wallet": wallet}
 
     def put_progress(self, body, query, token, ip):
+        progress_json(body.get("data"))
         with self.store.transaction() as db:
             aid = self._account(db, token)["account_id"]
             self._lock_account(db, aid)
-            return self._write_progress(db, aid, progress_json(body.get("data")))
+            self.wallets.get(db, aid)  # (seeds an old account's wallet from its stored progress before that is replaced)
+            return self._write_progress(db, aid, self._strip_wallet(body["data"]))
+
+    @staticmethod
+    def _strip_wallet(data):
+        """Progress minus the wallet's fields: Stars and unlocks change only through /wallet and match results."""
+        return progress_json({k: v for k, v in data.items() if k not in ("stars", "unlocked")})
+
+    def get_wallet(self, body, query, token, ip):
+        with self.store.transaction() as db:
+            aid = self._account(db, token)["account_id"]
+            return self.wallets.view(self.wallets.get(db, aid))
+
+    def wallet_op(self, body, query, token, ip):
+        op_id = body.get("op_id")
+        if not isinstance(op_id, str) or not 8 <= len(op_id) <= OP_ID_MAX or not re.fullmatch(r"[A-Za-z0-9_-]+", op_id):
+            raise bad_request("Each wallet operation needs an op_id.")
+        if body.get("op") not in ("solo", "buy", "crates", "admin"):
+            raise bad_request()
+        self.limits.take(("wallet", token[:16]), 120)
+        with self.store.transaction() as db:
+            account = self._account(db, token)
+            aid = account["account_id"]
+            if body.get("op") == "admin" and account["username"].lower() not in self.admin_users:
+                # the owner console's stars / unlock / lock: only for the ADMIN_USERS accounts
+                raise ApiError(403, "forbidden", "Not available.")
+            self._lock_account(db, aid)
+            seen = db.one("SELECT result FROM wallet_ops WHERE account_id=%s AND op_id=%s", aid, op_id)
+            if seen:  # a retry of an operation that already went through: same answer, nothing applied twice
+                return {**self.wallets.view(self.wallets.get(db, aid)), "result": json.loads(seen["result"]), "repeat": True}
+            wallet, result = self.wallets.apply(db, aid, body)
+            db.execute("INSERT INTO wallet_ops (account_id,op_id,result,at) VALUES (%s,%s,%s,%s)",
+                       aid, op_id, json.dumps(result, separators=(",", ":")), utc(self.clock()))
+            db.execute("DELETE FROM wallet_ops WHERE account_id=%s AND at<%s", aid, utc(self.clock() - 7 * 86400))
+            return {**self.wallets.view(wallet), "result": result}
 
     def link_code(self, body, query, token, ip):
         with self.store.transaction() as db:
@@ -489,7 +555,10 @@ class Service:
                     return {"guest": True, "name": name}
                 raise invalid_session()
         with self.store.transaction() as db:
-            return {**self._account(db, token), "guest": False}
+            account = self._account(db, token)
+            wallet = self.wallets.get(db, account["account_id"])
+            row = db.one("SELECT data FROM progress WHERE account_id=%s", account["account_id"])
+            return {**account, "guest": False, "unlocked": wallet["unlocked"], "cosmetics": worn_cosmetics(row["data"] if row else None)}
 
     def mc_confirm(self, body, query, token, ip):
         code = body.get("code")
@@ -548,6 +617,9 @@ class Service:
                 raise bad_request("Team matches need a team for every player.")
             aid, placement, seconds, share, early = (player.get(key) for key in
                 ("account_id", "placement", "survival_secs", "tile_share", "left_early"))
+            stars = player.get("stars", 0)
+            if type(stars) is not int or not 0 <= stars <= 10**7:
+                raise bad_request()
             if (type(aid) is not int or not 0 < aid < 2**64 or aid in ids
                     or type(placement) is not int or not 0 < placement < 2**31
                     or type(seconds) is not int or not 0 <= seconds < 2**31
@@ -576,4 +648,7 @@ class Service:
                 if ranked:
                     db.execute("UPDATE ratings SET elo=%s,matches=matches+1,wins=wins+%s WHERE account_id=%s",
                                change["elo_after"], int(player["placement"] == 1), aid)
+                if player.get("stars", 0) > 0:
+                    change["stars"] = self.wallets.credit_match(db, aid, player["stars"])["stars"]
+                    change["earned"] = player["stars"]
         return {"match_id": mid, "changes": changes}

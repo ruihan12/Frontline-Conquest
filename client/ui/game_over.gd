@@ -357,7 +357,11 @@ func open(kind: String, winner: int, killer: int, stats: Dictionary, reason: int
 	var running: bool = s != null and s.phase == Defs.PHASE_PLAYING
 	var sess = ctx.session
 	set_award(sess.get("last_award") if sess != null else null)
-	_again.visible = solo
+	# a match on a server or a host's PC (the port's session reports solo for it too): no PLAY AGAIN, as
+	# upstream (MODE_MULTI); Return to title leaves the match
+	var gm = sess.get("g") if sess != null else null
+	var online: bool = gm != null and (bool(gm.net_remote) or gm.net_host != null)
+	_again.visible = solo and not online
 	_spec.visible = kind == "eliminated" and running
 	_spec.text = "Keep watching"
 	_home.text = "Return to title"
@@ -456,6 +460,25 @@ func _copy(kind: String, winner: int, killer: int, reason: int, secs: float) -> 
 	var red_top := Color(1.0, 0.85, 0.85)
 	var cyan_top := Color(0.92, 0.97, 1.0)
 	var c := {"kicker": "MATCH COMPLETE", "title": "GAME OVER", "sub": "", "top": cyan_top, "bottom": T.CYAN}
+	# a team game: the team won, together (upstream GameOver._copy, c422466)
+	var wt: int = int(s.winner_team) if s != null else 0
+	if kind != "eliminated" and wt != 0:
+		var tshare: String = T.fmt_pct(ctx.team_share(wt))
+		var tname: String = ctx.team_label(wt)
+		var the: String = tname if tname.begins_with("Team ") else "The " + tname
+		if reason == Defs.OVER_TIME:
+			c.kicker = "TIME LIMIT REACHED"
+		if kind == "victory":
+			c.title = "VICTORY"
+			c.top = gold_top
+			c.bottom = T.GOLD
+			c.sub = "Time! Your team holds the most land with %s." % tshare if reason == Defs.OVER_TIME else "Your team won with %s of the land." % tshare
+		else:
+			c.title = "DEFEAT" if kind == "defeat" else "MATCH OVER"
+			c.top = red_top if kind == "defeat" else cyan_top
+			c.bottom = T.RED if kind == "defeat" else T.CYAN
+			c.sub = "Time! %s holds the most land with %s." % [the, tshare] if reason == Defs.OVER_TIME else "%s won with %s of the land." % [the, tshare]
+		return c
 	if kind == "eliminated":
 		c.kicker = "YOUR NATION HAS FALLEN"
 		c.title = "ELIMINATED"

@@ -1,26 +1,38 @@
 #!/usr/bin/env python3
-"""Geography fixes applied on top of the decoded maps (user request 2026-11-09):
+"""Geography fixes on the upstream RoWorld maps in maps/upstream (owner custom; first done 2026-11-09 on the
+old 1792x1600 grids, dropped by the 1:1 decode on 2026-11-21, redone on the native grids 2026-11-29):
   - Suez Canal: 2-tile channel Port Said -> Suez (Mediterranean <-> Red Sea; Bab-el-Mandeb already open)
   - Panama Canal: 2-tile channel Colon -> Balboa (Caribbean <-> Pacific)
   - Hawaii: separate islands (Hawai'i, Maui, Molokai, Lanai, O'ahu, Kaua'i), redrawn from Natural Earth 10m
-    outlines where the map shows the chain as one blob (World: archipelago scaled x2.5 about its centre so
-    each island is playable; North America: the two islands upstream's 21-tile cleanup dropped are added)
+    outlines (simplified, embedded below) where the map shows the chain as one blob (World: archipelago scaled
+    about its centre so each island is playable; North America: the two islands upstream's 21-tile cleanup
+    dropped are added)
   - Hainan: Qiongzhou Strait opened (>= 2 tiles of water between Hainan and the Leizhou peninsula)
-Works on a boolean land mask through a lon/lat -> map tile function, so the same fixes run on the upstream
-maps (tools/convert_upstream_maps.py, before postprocess) and on sim/real_maps.gd (python3 tools/mapfix.py).
-Idempotent: running it on an already fixed map changes nothing.
+Each fix runs on every map (of the 10 in MapList; not the of_* OpenFront maps) whose window shows the place,
+through the map's own projection (upstream tools/maps/make_maps.py MAPS: equirectangular, ppd tiles per
+degree of latitude, ppd * cos(lat_std) per degree of longitude, from lon0 / lat_top).
+Water bodies, shore bits and water depth are then recomputed (numpy port of make_maps.postprocess: on an
+unedited map it gives back the upstream bytes exactly); codes.bin follows from the tile bytes.
+
+  python3 tools/mapfix.py            fix every map whose <id>.json has no "mapfix" entry yet (a map that has
+                                     one is left alone, so re-running is a no-op)
+tools/convert_upstream_maps.py calls fix_map() on each freshly decoded map (NO_MAPFIX=1 skips it).
+Natural Earth: public domain.
 """
-import base64, json, math, os, re, sys, zlib
+import json, math, os, sys, zlib
 import numpy as np
 from PIL import Image, ImageDraw
 from scipy import ndimage
 
 FOUR = [[0, 1, 0], [1, 1, 1], [0, 1, 0]]
 EIGHT = np.ones((3, 3), bool)
-W, H = 1792, 1600
+LAND, SHORE, OCEAN = 0x80, 0x40, 0x20
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+OUT = os.path.join(ROOT, "maps", "upstream")
+# The grid size of the map being fixed (set by apply(); the helpers below read it).
+W, H = 0, 0
 
-# Equirectangular windows of the upstream maps (roworld tools/maps/make_maps.py MAPS) and the bounding boxes
-# of the port's regional maps (/workspace/roworld_port/convert_maps2.py BB: lat0, lat1, lon0, lon1).
+# make_maps.py MAPS windows: lon0, lat_top, ppd (tiles per degree of latitude), lat_std
 SPEC = {
     "world": dict(lon0=-180.0 + 65 / (2000 / 360.0), lat_top=90.0 - 10 / (2000 / 360.0), ppd=2000 / 360.0, lat_std=0.0),
     "europe": dict(lon0=-25.0, lat_top=72.0, ppd=33.0, lat_std=52.0),
@@ -28,9 +40,11 @@ SPEC = {
     "southamerica": dict(lon0=-92.0, lat_top=14.0, ppd=20.0, lat_std=-20.0),
     "asia": dict(lon0=25.0, lat_top=78.0, ppd=15.0, lat_std=35.0),
     "africa": dict(lon0=-26.0, lat_top=38.0, ppd=18.0, lat_std=10.0),
+    "unitedstates": dict(lon0=-126.0, lat_top=51.0, ppd=34.0, lat_std=38.0),
+    "mediterranean": dict(lon0=-10.0, lat_top=47.0, ppd=42.0, lat_std=40.0),
+    "middleeast": dict(lon0=24.5, lat_top=42.5, ppd=32.0, lat_std=28.0),
+    "oceania": dict(lon0=94.5, lat_top=6.5, ppd=22.0, lat_std=-25.0),
 }
-BB = {"med": (26, 50, -7, 37), "mideast": (12, 44, 25, 63), "seasia": (-11, 24, 92, 128),
-      "brit": (48, 62, -12, 14), "carib": (4, 34, -100, -58), "aegean": (33, 49, 19, 44)}
 
 # canal centre lines (lon, lat), and a water seed at each end (the sea the end must open into)
 CANALS = {
@@ -51,28 +65,13 @@ HAWAII = {
 }
 HAWAII_CENTRE = (-157.3, 20.6)
 HAWAII_BOX = (-160.5, -154.5, 18.6, 22.6)  # lon0, lon1, lat0, lat1 of the real chain (Niihau and Kahoolawe left out)
-HAWAII_MIN_TILES = 20  # World: scale the chain until the smallest of Maui / O'ahu / Kaua'i has about this many tiles
+HAWAII_WORLD_SCALE = 1.25  # World: the chain redrawn x1.25 about its centre, every island kept (owner pick 2026-11-29)
 
 
-def src_xy(mid, lon, lat):
+def geo_native(mid):
+    """lon/lat -> tile (x, y) on the native upstream grid of map `mid` (make_maps.py Projection.project)"""
     s = SPEC[mid]; py = s["ppd"]; px = py * math.cos(math.radians(s["lat_std"]))
-    return (lon - s["lon0"]) * px, (s["lat_top"] - lat) * py
-
-
-def geo_upstream(mid, crop, placed):
-    """lon/lat -> tile of a map made by convert_upstream_maps (crop x0,y0,x1,y1 of the source; placed ox,oy,nw,nh)."""
-    x0, y0, x1, y1 = crop; ox, oy, nw, nh = placed
-    def f(lon, lat):
-        sx, sy = src_xy(mid, lon, lat)
-        return (sx - x0) * nw / (x1 - x0) + ox, (sy - y0) * nh / (y1 - y0) + oy
-    return f
-
-
-def geo_bbox(mid):
-    la0, la1, lo0, lo1 = BB[mid]
-    cl = math.cos(math.radians((la0 + la1) / 2)); wk = (lo1 - lo0) * cl; hk = la1 - la0
-    sc = min(W / wk, H / hk); nw, nh = int(wk * sc), int(hk * sc); ox, oy = (W - nw) // 2, (H - nh) // 2
-    return lambda lon, lat: ((lon - lo0) / (lo1 - lo0) * nw + ox, (la1 - lat) / (la1 - la0) * nh + oy)
+    return lambda lon, lat: ((lon - s["lon0"]) * px, (s["lat_top"] - lat) * py)
 
 
 def _inside(geo, lon, lat, pad=0):
@@ -300,6 +299,11 @@ def open_hainan(land, geo):
     near_isl = ndimage.binary_dilation(isl, EIGHT)
     # >= 2 water tiles across: drop the tiles of each side that touch (8-way) the other side
     cut = (isl & near_main) | (main & near_isl)
+    # a diagonal step can still leave the two only 1 water tile apart: also drop Hainan's tiles within 2
+    # (8-way) of what is left of the mainland, so every gap is >= 2 water tiles (chessboard distance >= 3)
+    if (main & ~cut).any():
+        dm = ndimage.distance_transform_cdt(~(main & ~cut), metric="chessboard")
+        cut |= isl & (dm <= 2)
     if not cut.any(): return land, np.zeros_like(land)
     new = land.copy(); new[y0:y1, x0:x1] &= ~cut
     return new, land & ~new
@@ -344,13 +348,9 @@ def _separate(masks, keep=None):
 
 
 def hawaii_scale(geo):
-    """World: smallest x0.25 step that gives Maui, O'ahu and Kaua'i >= HAWAII_MIN_TILES tiles each"""
-    scale = 1.0
-    while scale < 4.0:
-        ms = _island_masks(geo, scale, ["maui", "oahu", "kauai"])
-        if min(m.sum() for m in ms.values()) >= HAWAII_MIN_TILES: break
-        scale += 0.25
-    return scale
+    """World: the owner's scale for the redrawn chain (real scale gives Maui 5, O'ahu 4, Kaua'i 5, Moloka'i 3,
+    Lana'i 1 tiles; x1.25 gives 9, 8, 7, 4, 2 and the Big Island 45)"""
+    return HAWAII_WORLD_SCALE
 
 
 def hawaii(land, geo, mid):
@@ -382,8 +382,8 @@ def hawaii(land, geo, mid):
     box[max(0, int(min(cl[0][1], geo(lo0, la1)[1]))):int(max(cl[1][1], geo(lo1, la0)[1])) + 1,
         max(0, int(min(cl[0][0], geo(lo0, la1)[0]))):int(max(cl[1][0], geo(lo1, la0)[0])) + 1] = True
     newl = np.zeros((H, W), bool)
-    for nm in names:
-        if ms[nm].sum() >= 6: newl |= ms[nm]
+    for nm in names:  # every island kept, however small (owner pick: all six at x1.25)
+        newl |= ms[nm]
     out = (land & ~box) | newl
     return out, out & ~land, land & ~out, scale
 
@@ -398,6 +398,8 @@ def island_mag(newl):
 
 def apply(land, geo, mid):
     """land: HxW bool. Returns (new land, log list, added-land mask)."""
+    global W, H
+    H, W = land.shape
     log = []
     added = np.zeros_like(land)
     def bbox(m):
@@ -411,7 +413,9 @@ def apply(land, geo, mid):
     r = open_hainan(land, geo)
     if r is not None:
         land, rem = r
-        log.append({"fix": "hainan", "to_water": int(rem.sum()), "box_x0y0x1y1": bbox(rem)})
+        e = {"fix": "hainan", "to_water": int(rem.sum()), "box_x0y0x1y1": bbox(rem)}
+        if not rem.any(): e["note"] = "already its own island, >= 2 water tiles from the mainland"
+        log.append(e)
     r = hawaii(land, geo, mid)
     if r is not None:
         new, add, rem = r[:3]
@@ -422,69 +426,127 @@ def apply(land, geo, mid):
     return land, log, added
 
 
-# ---- sim/real_maps.gd (tab 0 maps): python3 tools/mapfix.py ----
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-RM_SRC = {"world": "src/shared/Data/Maps/World.luau", "europe": "src/server/MapData/Europe.luau", "asia": "src/server/MapData/Asia.luau",
-          "northamerica": "src/server/MapData/NorthAmerica.luau", "southamerica": "src/server/MapData/SouthAmerica.luau",
-          "africa": "src/server/MapData/Africa.luau"}
+def postprocess(tb):
+    """numpy port of make_maps.postprocess on HxW tile bytes: water bodies (4-connected; the ocean is the
+    largest body and every body that reaches the map's edge), the shoreline bit on land and water next to
+    each other, water magnitude = ceil(distance through water from the shoreline water / 2), capped at 31.
+    Land keeps its elevation magnitude (bits 0-4)."""
+    h, w = tb.shape
+    land = (tb & LAND) != 0
+    water = ~land
+    lab, n = ndimage.label(water, structure=FOUR)
+    oceans = set()
+    if n:
+        sizes = np.bincount(lab.ravel()); sizes[0] = 0
+        oceans.add(int(np.argmax(sizes)))
+        for e in (lab[0, :], lab[-1, :], lab[:, 0], lab[:, -1]): oceans |= set(np.unique(e).tolist())
+    oceans.discard(0)
+    def any_nb(m):
+        o = np.zeros_like(m)
+        o[1:, :] |= m[:-1, :]; o[:-1, :] |= m[1:, :]; o[:, 1:] |= m[:, :-1]; o[:, :-1] |= m[:, 1:]
+        return o
+    nb_water = any_nb(water); nb_land = any_nb(land)
+    out = np.zeros_like(tb)
+    out[land] = (tb[land] & (LAND | 0x1F)) | np.where(nb_water[land], SHORE, 0).astype(np.uint8)
+    is_ocean = np.isin(lab, sorted(oceans)) & water
+    v = np.where(is_ocean, OCEAN, 0) | np.where(water & nb_land, SHORE, 0)
+    dist = np.full((h, w), -1, np.int32)
+    front = water & nb_land
+    dist[front] = 0
+    d = 0
+    while front.any():
+        d += 1
+        nxt = any_nb(front) & water & (dist < 0)
+        dist[nxt] = d
+        front = nxt
+    mag = np.where(dist > 0, np.minimum((dist + 1) // 2, 31), 0)
+    out[water] = (v[water] | mag[water]).astype(np.uint8)
+    return out
 
 
-def geo_realmap(mid, src_root):
-    """convert_maps2.py placement: crop to the land bbox + 8 (World without rows >= 845), int(w * sc)."""
-    if mid in BB: return geo_bbox(mid)
-    import zstandard
-    s = open(os.path.join(src_root, RM_SRC[mid]), encoding="utf-8").read()
-    w = int(re.search(r"width = (\d+)", s).group(1)); h = int(re.search(r"height = (\d+)", s).group(1))
-    raw = zstandard.ZstdDecompressor().decompress(base64.b64decode(re.search(r'terrain = "([^"]+)"', s).group(1)), max_output_size=w * h)
-    a = np.frombuffer(raw, np.uint8).reshape(h, w)
-    land = ((a & 0x80) != 0) & (a != 0x9F)
-    if mid == "world": land[845:, :] = False
-    rows = np.where(land.any(1))[0]; cols = np.where(land.any(0))[0]
-    y0 = max(rows[0] - 8, 0); y1 = min(rows[-1] + 9, h); x0 = max(cols[0] - 8, 0); x1 = min(cols[-1] + 9, w)
-    hh, ww = y1 - y0, x1 - x0; sc = min(W / ww, H / hh); nw, nh = int(ww * sc), int(hh * sc)
-    ox, oy = (W - nw) // 2, (H - nh) // 2
-    def f(lon, lat):
-        sx, sy = src_xy(mid, lon, lat)
-        return (sx - x0) * nw / ww + ox, (sy - y0) * nh / hh + oy
-    return f
+def codes_of(tb):
+    """codes.bin values (0 water, 1 plains, 2 highland, 3 mountain) from tile bytes (convert_upstream_maps)"""
+    mag = tb & 0x1F
+    isl = (tb & LAND) != 0
+    return np.where(isl & (tb != 0x9F), np.where(mag < 10, 1, np.where(mag < 20, 2, 3)), 0).astype(np.uint8)
 
 
-def fix_realmaps(path, src_root, dry=False):
-    s = open(path, encoding="utf-8").read()
-    head, rest = s.split("const MAPS := ", 1)
-    maps_json, tail = rest.split("\nconst NATION_COLORS := ", 1)
-    maps = json.loads(maps_json)
+def fix_map(mid, tb, nations):
+    """tb: HxW upstream tile bytes of map `mid`, nations: [{name, x, y, ...}]. Returns (new tile bytes, log,
+    nations with any start that fell on new water moved to the nearest land tile). log is [] when no fix
+    applies to this map (tb is then returned unchanged)."""
+    if mid not in SPEC: return tb, [], nations
+    land = (tb & LAND) != 0
+    new, log, added = apply(land.copy(), geo_native(mid), mid)
+    if not log: return tb, [], nations
+    out = tb.copy()
+    gone = land & ~new
+    out[gone] = 0
+    if added.any():
+        out[added] = LAND | island_mag(added)[added]
+    out = postprocess(out)
+    moved = []
+    nn = []
+    for n in nations:
+        n = dict(n); x, y = int(n["x"]), int(n["y"])
+        if not out[y, x] & LAND:
+            yy, xx = np.nonzero(out & LAND)
+            k = int(np.argmin((yy - y) ** 2 + (xx - x) ** 2))
+            n["x"], n["y"] = int(xx[k]), int(yy[k]); n["moved_by_mapfix"] = [x, y]
+            moved.append(n["name"])
+        nn.append(n)
+    if moved: log.append({"fix": "spawns_moved", "names": moved})
+    return out, log, nn
+
+
+def update_meta(meta, tb, log):
+    """the <id>.json fields that follow from the tile bytes, plus the mapfix log"""
+    isl = (tb & LAND) != 0
+    codes = codes_of(tb)
+    rows = np.where(isl.any(1))[0]
+    meta["land_tiles"] = int((isl & (tb != 0x9F)).sum())
+    meta["code_counts"] = [int((codes == c).sum()) for c in range(4)]
+    meta["lake_tiles"] = int(((~isl) & ((tb & OCEAN) == 0)).sum())
+    meta["first_land_row"] = int(rows[0]) if len(rows) else -1
+    meta["last_land_row"] = int(rows[-1]) if len(rows) else -1
+    meta["mapfix"] = log
+    return codes
+
+
+def main():
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import convert_upstream_maps as conv
+    idx_path = os.path.join(OUT, "index.json")
+    index = json.load(open(idx_path, encoding="utf-8"))
+    rows = {r["id"]: r for r in index["maps"]}
     report = {}
-    for e in maps:
-        codes = np.frombuffer(zlib.decompress(base64.b64decode(e["b64"])), np.uint8).reshape(H, W).copy()
-        land = codes > 0
-        new, log, added = apply(land, geo_realmap(e["id"], src_root), e["id"])
-        if not log or (new == land).all():
-            if log: report[e["id"]] = {"fixes": log, "changed": False}
+    for mid in SPEC:
+        mp = os.path.join(OUT, mid + ".json")
+        meta = json.load(open(mp, encoding="utf-8"))
+        if meta.get("mapfix"):
+            report[mid] = "already fixed (mapfix in %s.json): left alone" % mid
             continue
-        mag = island_mag(added)
-        nc = np.where(new, codes, 0).astype(np.uint8)
-        nc[added] = np.where(mag[added] < 10, 1, np.where(mag[added] < 20, 2, 3))
-        moved = []
-        for n in e["nations"]:
-            x, y = int(n[2]), int(n[3])
-            if not nc[y, x]:
-                yy, xx = np.nonzero(nc)
-                k = int(np.argmin((yy - y) ** 2 + (xx - x) ** 2)); n[2], n[3] = int(xx[k]), int(yy[k])
-                moved.append([n[0], [x, y], [n[2], n[3]]])
-        e["b64"] = base64.b64encode(zlib.compress(nc.tobytes(), 6)).decode()
-        e["land"] = int((nc > 0).sum())
-        report[e["id"]] = {"fixes": log, "changed": True, "spawns_moved": moved, "land": e["land"]}
-    if not dry:
-        tmp = path + ".tmp"
-        note = "# tools/mapfix.py applied: Suez + Panama canals, Hawaii islands, Hainan strait (re-run is a no-op).\n"
-        if note not in head: head = head.replace("extends RefCounted\n", note + "extends RefCounted\n", 1)
-        open(tmp, "w", encoding="utf-8").write(head + "const MAPS := " + json.dumps(maps) + "\nconst NATION_COLORS := " + tail)
-        os.replace(tmp, path)
-    return report
+        w, h = int(meta["width"]), int(meta["height"])
+        tb = np.frombuffer(zlib.decompress(open(os.path.join(OUT, mid + ".tiles.bin"), "rb").read()), np.uint8).reshape(h, w).copy()
+        assert np.array_equal(postprocess(tb), tb), "%s: postprocess does not reproduce the upstream bytes" % mid
+        new, log, nations = fix_map(mid, tb, meta["nations"])
+        if not log:
+            report[mid] = "no fix applies"
+            continue
+        meta["nations"] = nations
+        codes = update_meta(meta, new, log)
+        open(os.path.join(OUT, mid + ".codes.bin"), "wb").write(zlib.compress(codes.tobytes(), 9))
+        open(os.path.join(OUT, mid + ".tiles.bin"), "wb").write(zlib.compress(new.tobytes(), 9))
+        json.dump(meta, open(mp, "w"), indent=1, ensure_ascii=False)
+        conv.preview(meta, new, os.path.join(conv.PREVIEW_FULL, mid + ".png"), os.path.join(OUT, "previews", mid + "_small.png"))
+        if mid in rows:
+            for k in ("land_tiles", "first_land_row", "last_land_row"): rows[mid][k] = meta[k]
+        report[mid] = {"tiles_changed": int((new != tb).sum()), "land_changed": int(((new & LAND) != (tb & LAND)).sum()), "fixes": log}
+    index["format"]["tiles"] = ("zlib(W*H u8) exact upstream tile bytes (bit7 land, bit6 shore, bit5 ocean, bits0-4 magnitude). "
+                                "No padding or crop; the maps listed in <id>.json mapfix carry the owner's geography fixes (tools/mapfix.py).")
+    json.dump(index, open(idx_path, "w"), indent=1, ensure_ascii=False)
+    print(json.dumps(report, indent=1))
 
 
 if __name__ == "__main__":
-    src = sys.argv[1] if len(sys.argv) > 1 and not sys.argv[1].startswith("-") else "/workspace/roworld_src"
-    rep = fix_realmaps(os.path.join(ROOT, "sim", "real_maps.gd"), src, dry="--dry" in sys.argv)
-    print(json.dumps(rep, indent=1))
+    main()

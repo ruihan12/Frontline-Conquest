@@ -28,5 +28,9 @@ func run(H) -> void:
 	# no capital / no ice: documented intentional; maps tests live with executor 2
 	H.section("intentional map deviations", "growth_rules.luau")
 	var maps_src = _read("res://sim/upstream_maps.gd") + preload("res://tests/upstream/_harness.gd").game_src()
-	H.intentional("Antarctica is ordinary land on the native World grid (bottom row); no impassable ice (0x9F); no capital; no custom snow colour", "maps are 1:1 with upstream tile bytes")
+	H.intentional("Antarctica is ordinary land on the native World grid (bottom row); no impassable ice (0x9F); no capital; no custom snow colour", "maps are upstream's tile bytes, but for the mapfix edits below")
+	H.intentional("map geography fixes (owner custom): Suez and Panama canals cut 2 tiles wide, Hainan its own island, Hawaii as separate islands, on every upstream map that shows them", "tools/mapfix.py; each map's json lists its edits; checked below and in tests/test_mapfix.gd")
+	var wfix: Array = []
+	for f in preload("res://sim/upstream_maps.gd").meta("world").get("mapfix", []): wfix.append(str(f.fix))
+	H.expect(wfix.has("suez") and wfix.has("panama") and wfix.has("hainan") and wfix.has("hawaii"), "World carries the mapfix edits (suez, panama, hainan, hawaii)", str(wfix))
 	H.expect(maps_src.find("2000") >= 0 and maps_src.find("1000") >= 0, "World native 2000x1000 size is in the port", "")

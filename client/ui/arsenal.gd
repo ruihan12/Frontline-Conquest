@@ -4,8 +4,8 @@
 #
 # Port: there are no purchases here, so the big green button is the Stars unlock (upstream: the
 # Robux button, with "or unlock with Stars" under it); the two-press confirm is kept. Prices are
-# this port's (game/state.gd ARSENAL). The preview shows the item's render; upstream's animated
-# demo (UI/ArsenalDemo.luau) is not ported.
+# this port's (game/state.gd ARSENAL). The preview plays what the item does in a match (ArsenalDemo,
+# client/ui/arsenal_demo.gd), with the item's render a sticker in its top left corner, as upstream.
 class_name Arsenal
 extends Control
 
@@ -60,7 +60,7 @@ var _list: VBoxContainer
 var _detail_host: Control
 var _detail: Control = null
 var _cta: VBoxContainer = null
-var _flash: ColorRect
+var _flash: Panel
 var _render_kick: Tween
 var _close_tween: Tween
 var _quiet := false
@@ -323,7 +323,7 @@ func _build_detail() -> void:
 	root.size = size_d
 	_detail_host.add_child(root)
 	_detail = root
-	# the preview: a ground in the item's colours, deepening to night, with its render on it
+	# the preview: what it does in a match (ArsenalDemo), its render a sticker in the corner
 	var top := c3(it.color[0])
 	var bottom := c3(it.color[1])
 	var ground := Panel.new()
@@ -333,21 +333,29 @@ func _build_detail() -> void:
 	ground.add_theme_stylebox_override("panel", UITheme.flat(Color.WHITE, 12))
 	ground.size = pv
 	root.add_child(ground)
-	var gr := Gradient.new()
-	gr.offsets = PackedFloat32Array([0.0, 1.0])
-	gr.colors = PackedColorArray([top.lerp(NIGHT, 0.42), bottom.lerp(NIGHT, 0.8)])
-	var gt := GradientTexture2D.new()
-	gt.gradient = gr
-	gt.width = 4
-	gt.height = 64
-	gt.fill_to = Vector2(0, 1)
-	var fill := TextureRect.new()
-	fill.texture = gt
-	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	fill.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	fill.stretch_mode = TextureRect.STRETCH_SCALE
-	fill.size = pv
-	ground.add_child(fill)
+	var demo := ArsenalDemo.make(it.key, pv, 1.0, 0.0)
+	if demo != null:
+		# (upstream: the gradient off, and the group's own ground clear when the map is the ground; here the
+		# rounded panel still clips, drawing nothing itself)
+		if demo.has_map():
+			ground.clip_children = CanvasItem.CLIP_CHILDREN_ONLY
+		ground.add_child(demo)
+	else:
+		var gr := Gradient.new()
+		gr.offsets = PackedFloat32Array([0.0, 1.0])
+		gr.colors = PackedColorArray([top.lerp(NIGHT, 0.42), bottom.lerp(NIGHT, 0.8)])
+		var gt := GradientTexture2D.new()
+		gt.gradient = gr
+		gt.width = 4
+		gt.height = 64
+		gt.fill_to = Vector2(0, 1)
+		var fill := TextureRect.new()
+		fill.texture = gt
+		fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		fill.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		fill.stretch_mode = TextureRect.STRETCH_SCALE
+		fill.size = pv
+		ground.add_child(fill)
 	var shot := ArsenalData.render(it.key)
 	var sticker := TextureRect.new()
 	sticker.name = "Render"
@@ -355,22 +363,23 @@ func _build_detail() -> void:
 	sticker.texture = shot if shot != null else UITheme.icon_texture(it.icon)
 	sticker.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	sticker.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	var sh := 0.8 * pv.y
+	var sh := (0.36 if demo != null else 0.8) * pv.y
 	var sw := sh * float(shot.get_width()) / float(shot.get_height()) if shot != null else sh * 0.6
-	var max_w := pv.x * 0.8
+	var max_w := pv.x * (0.28 if demo != null else 0.8)
 	if sw > max_w:
 		sh *= max_w / sw
 		sw = max_w
 	sticker.size = Vector2(sw, sh)
-	sticker.position = (pv - sticker.size) * 0.5
-	ground.add_child(sticker)
-	_animate_item(root, ground, sticker, pv)
-	_flash = ColorRect.new()
+	sticker.position = Vector2(8.0, 6.0) if demo != null else (pv - sticker.size) * 0.5
+	sticker.pivot_offset = sticker.size * 0.5
+	_flash = Panel.new()
 	_flash.name = "Flash"
-	_flash.color = Color(top, 0.0)
 	_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_flash.add_theme_stylebox_override("panel", UITheme.flat(top, 12))
+	_flash.modulate.a = 0.0
 	_flash.size = pv
-	ground.add_child(_flash)
+	root.add_child(sticker)
+	root.add_child(_flash)
 
 	var x0 := pv.x + 14.0 if side else 0.0
 	var y0 := 0.0 if side else pv.y + 12.0
@@ -402,34 +411,6 @@ func _build_detail() -> void:
 	var t_w := col.create_tween().set_parallel(true)
 	t_w.tween_property(col, "modulate:a", 1.0, 0.25).set_delay(0.08)
 	t_w.tween_property(col, "position:y", y0, 0.25).from(y0 + 8.0).set_delay(0.08).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-
-
-## Motion for a picked item: the render pops in and then drifts gently, a light sweep crosses the
-## preview once, and the words rise in. (Tweens live on the nodes, so rebuilding the detail ends them.)
-func _animate_item(root: Control, ground: Panel, sticker: TextureRect, pv: Vector2) -> void:
-	sticker.pivot_offset = sticker.size * 0.5
-	sticker.scale = Vector2(0.82, 0.82)
-	sticker.modulate.a = 0.0
-	var base_y := sticker.position.y
-	var t_in := sticker.create_tween().set_parallel(true)
-	t_in.tween_property(sticker, "scale", Vector2.ONE, 0.38).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	t_in.tween_property(sticker, "modulate:a", 1.0, 0.2)
-	var t_bob := sticker.create_tween().set_loops()
-	t_bob.tween_property(sticker, "position:y", base_y - 5.0, 1.8).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	t_bob.tween_property(sticker, "position:y", base_y + 3.0, 1.8).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	# light sweep
-	var shine := ColorRect.new()
-	shine.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	shine.color = Color(1, 1, 1, 0.12)
-	shine.size = Vector2(pv.x * 0.18, pv.y * 1.6)
-	shine.pivot_offset = shine.size * 0.5
-	shine.rotation_degrees = 18.0
-	shine.position = Vector2(-pv.x * 0.3, -pv.y * 0.3)
-	ground.add_child(shine)
-	var t_sh := shine.create_tween()
-	t_sh.tween_interval(0.15)
-	t_sh.tween_property(shine, "position:x", pv.x * 1.2, 0.8).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
-	t_sh.tween_callback(shine.queue_free)
 
 
 func _line(text: String, color: Color) -> void:
@@ -573,10 +554,10 @@ func _on_unlocked(key: String) -> void:
 	_say(str(ArsenalData.item(key).title).to_upper() + " UNLOCKED!", GOLD)
 	_refresh()
 	if key == _sel and _flash != null and is_instance_valid(_flash):
-		_flash.color.a = 0.85
+		_flash.modulate.a = 0.85
 		var t := _flash.create_tween()
-		t.tween_property(_flash, "color:a", 0.0, 0.7).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		var sticker := _detail.get_node("Preview/Render") as TextureRect
+		t.tween_property(_flash, "modulate:a", 0.0, 0.7).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		var sticker := _detail.get_node("Render") as TextureRect
 		if _render_kick != null and _render_kick.is_valid():
 			_render_kick.kill()
 		_render_kick = sticker.create_tween()

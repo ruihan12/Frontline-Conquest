@@ -7,14 +7,42 @@ extends "res://net/party_model.gd"
 const HostC := preload("res://net/mp_host.gd")
 const TransportC := preload("res://net/transport.gd")
 const RETRY_S := 6.0
+## a ping to the hub this often while connected (answered with S_PARTY: keeps this player in others' invite lists,
+## see net/party_service.gd AWAY_MS, and refreshes the list here)
+const PING_S := 5.0
+## no packet from the hub for this long while connected (it sends the public matches each second and answers each
+## ping): the link is dead, reconnect
+const SILENT_S := 20.0
+## how often the hub name is checked against name_source
+const NAME_CHECK_S := 1.0
 
 signal go(key: String, ranked: bool)
 var go_mode := "ffa"
+## the leader hosts the party's match in their own browser (S_GO with p2p): host_uid is the leader's hub uid (this
+## player's own `me` on the leader's PC), ice the WebRTC ICE servers
+signal p2p_go(key: String, host_uid: int, ice: Array, mode: String)
+## one WebRTC signaling message from a party member (S_RTC), for the match link (net/transport.gd rtc_in)
+signal rtc(from: int, kind: String, data: Variant)
 signal notice(text: String)
+## The hub's public-match list arrived (S_LOBBIES; the title's Quick Play cards, net/quick_play.gd).
+signal lobbies_changed
+
+## upstream LobbyDirectory's list: [{id, map, map_name, max, players, starts_in, joinable, mode, teams, ranked, live,
+## waiting}] (null: none heard yet) and the kinds of public match the server offers; ranked_kinds: the kinds it also
+## offers ranked (port's own, FRONTLINE_RANKED=pick; empty: no ranked rooms)
+var lobbies = null
+var kinds = null
+var ranked_kinds: Array = []
+var lobbies_msec := 0
 
 var main
 var url := ""
 var my_name := "Player"
+## () -> String: the name to be listed under (net/api.gd hub_name: account username, else guest name, else "" and the
+## hub numbers the guest); checked each NAME_CHECK_S, a change is sent as rename
+var name_source := Callable()
+## the name the hub lists this player under (S_PARTY name)
+var hub_name := ""
 var online := false
 var _t = null
 var _state := {"members": [], "leader": true, "invites": [], "max": 8}
@@ -23,6 +51,9 @@ var _code := ""
 var _retry := 0.0
 var _hello_sent := false
 var _waiting := false
+var _ping_t := 0.0
+var _name_t := 0.0
+var _heard_msec := 0
 
 
 func _init(m, hub_url: String, pname: String) -> void:
@@ -61,8 +92,12 @@ func _dropped() -> void:
 		_state = {"members": [], "leader": true, "invites": [], "max": 8}
 		_players = []
 		_code = ""
+		hub_name = ""
 		_retry = RETRY_S
+		lobbies = null
+		kinds = null
 		changed.emit()
+		lobbies_changed.emit()
 
 
 ## Called every frame by the PartyNet node.
@@ -73,13 +108,35 @@ func poll(dt: float) -> void:
 			connect_hub()
 		return
 	_t.poll()
-	if _t != null and _t.is_up() and not _hello_sent:
+	if _t != null and not _t.is_up() and _t.peer != null and _t.peer.get_connection_status() == MultiplayerPeer.CONNECTION_DISCONNECTED:
+		# the socket died before it ever connected (no peer_disconnected is sent then): retry instead of "connecting" forever
+		_t.close()
+		_dropped()
+		_retry = RETRY_S
+		return
+	if _t == null:
+		return
+	_name_t -= dt
+	if name_source.is_valid() and _name_t <= 0.0:
+		_name_t = NAME_CHECK_S
+		set_display_name(str(name_source.call()))
+	if _t.is_up() and not _hello_sent:
 		_hello_sent = true
+		_ping_t = PING_S
 		_send({"op": "hello", "name": my_name})
+	if online:
+		# (wall time, not dt: a tab back from the background gets one long frame, but its buffered packets came first)
+		if Time.get_ticks_msec() - _heard_msec > int(SILENT_S * 1000.0):
+			close_hub()  # (a half-open link: the retry makes a fresh one)
+			return
+		_ping_t -= dt
+		if _ping_t <= 0.0:
+			_ping_t = PING_S
+			_send({"op": "ping"})
 
 
 func set_display_name(display_name: String) -> void:
-	if display_name.is_empty() or my_name == display_name:
+	if display_name.is_empty() or my_name == display_name or display_name.to_lower() in ["commander", "player", "guest"]:
 		return
 	my_name = display_name
 	if _hello_sent:
@@ -97,6 +154,7 @@ func _on_packet(_id: int, data: PackedByteArray) -> void:
 	var d = bytes_to_var(data.slice(1))
 	if not (d is Dictionary):
 		return
+	_heard_msec = Time.get_ticks_msec()
 	match int(data[0]):
 		HostC.S_PARTY:
 			if d.get("state") is Dictionary:
@@ -104,14 +162,46 @@ func _on_packet(_id: int, data: PackedByteArray) -> void:
 				_state = d.state
 				_players = d.get("players", []) if d.get("players") is Array else []
 				_code = str(d.get("code", ""))
+				hub_name = str(d.get("name", ""))
 				online = true
 				_waiting = false
 				changed.emit()
 		HostC.S_GO:
 			go_mode = str(d.get("mode", "ffa"))
-			go.emit(str(d.get("key", "")), bool(d.get("ranked", false)))
+			if d.get("p2p", 0) is int and int(d.p2p) > 0:
+				var ice: Array = (d.get("ice") as Array).filter(func(e) -> bool: return e is Dictionary) if d.get("ice") is Array else []
+				p2p_go.emit(str(d.get("key", "")), int(d.p2p), ice, go_mode)
+			else:
+				go.emit(str(d.get("key", "")), bool(d.get("ranked", false)))
+		HostC.S_RTC:
+			if d.get("from", 0) is int:
+				rtc.emit(int(d.from), str(d.get("k", "")), d.get("d"))
 		HostC.S_NOTICE:
 			notice.emit(str(d.get("text", "")))
+		HostC.S_LOBBIES:
+			var ls = d.get("lobbies", [])
+			var ks = d.get("kinds", null)
+			lobbies = (ls as Array).slice(0, 8).filter(func(e) -> bool: return e is Dictionary) if ls is Array else []
+			kinds = (ks as Array).filter(func(k) -> bool: return k in ["ffa", "team", "world"]) if ks is Array else null
+			var rk = d.get("ranked_kinds", [])
+			ranked_kinds = (rk as Array).filter(func(k) -> bool: return k in ["ffa", "world", "team"]) if rk is Array else []
+			lobbies_msec = Time.get_ticks_msec()
+			lobbies_changed.emit()
+
+
+## The title card's server line (upstream Session.multiplayer_status): "connected", "connecting" or "offline".
+func hub_status() -> String:
+	if online:
+		return "connected"
+	if _t != null or _waiting:
+		return "connecting"
+	return "offline"
+
+
+## RETRY on the title card: try the hub again now.
+func retry_now() -> void:
+	if _t == null:
+		_retry = 0.0
 
 
 func state() -> Dictionary:
@@ -147,6 +237,18 @@ func join_code(c: String) -> void:
 ## The leader picks the match: the server tells every member to join it (S_GO), this PC included.
 func request_go(ranked: bool, mode := "ffa") -> void:
 	_send({"op": "go", "ranked": ranked, "mode": mode})
+
+
+## The leader hosts the party's match in this browser (player-hosted Casual over WebRTC): the hub tells every member,
+## this PC included, to connect (S_GO with p2p). No Stars, no Elo.
+func request_p2p(mode := "ffa") -> void:
+	_send({"op": "p2p", "mode": mode})
+
+
+## One WebRTC signaling message to a party member through the hub (C_RTC).
+func send_rtc(to: int, kind: String, data: Variant) -> void:
+	if _t != null and _t.is_up():
+		_t.send(1, HostC._pack(HostC.C_RTC, {"to": to, "k": kind, "d": data}))
 
 
 func act(action: String, uid: int = 0) -> String:

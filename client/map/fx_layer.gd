@@ -337,16 +337,21 @@ func _draw_pops(now: float, scale_px: float, k: float) -> void:
 		draw_texture_rect_region(_tex, dst, Rect2(int(BANNER.x) + frame * int(BANNER.w), BANNER.y, BANNER.w, BANNER.h), Color(p.col, a))
 		var fs := maxf(GOLD_MIN_PX, GOLD_SIZE / k * scale_px)
 		var gy := maxf(sw * GOLD_Y_OFFSET / FLAG_WORLD, sw * 0.42 + fs * 0.5)
-		_text_centred(Vector2(c.x, c.y + gy), p.text, int(minf(fs, 100.0)), 1.0 - t)
+		_text_centred(Vector2(c.x, c.y + gy), p.text, fs, 1.0 - t)
 	_pops = keep
 
 
-func _text_centred(at: Vector2, text: String, fs: int, alpha: float) -> void:
+## `px`: the text's size on screen; it is rasterised at UITheme.raster_px(px) and drawn scaled to px (see RASTER_PX).
+func _text_centred(at: Vector2, text: String, px: float, alpha: float) -> void:
+	var fs := UITheme.raster_px(px)
+	var sk := px / float(fs)
 	var sz := _font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
-	var pos := Vector2(at.x - sz.x * 0.5, at.y + (_font.get_ascent(fs) - _font.get_descent(fs)) * 0.5)
+	var pos := Vector2(at.x / sk - sz.x * 0.5, at.y / sk + (_font.get_ascent(fs) - _font.get_descent(fs)) * 0.5)
 	var stroke := maxi(2, int(round(maxf(1.5, fs * 0.12) * 2.0)))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2(sk, sk))
 	draw_string_outline(_font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, stroke, Color(0, 0, 0, alpha))
 	draw_string(_font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 1, 1, alpha))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
 func _draw_bursts(list: Array, now: float, scale_px: float, k: float) -> Array:

@@ -80,7 +80,7 @@ func _initialize() -> void:
 	if nm2 != null:
 		m.client.open_next_match("preview")
 		_check(nm2.is_open and nm2.visible, "open_next_match opens it")
-		_check(not nm2._cards[1].panel.visible, "ONLINE card hidden (no public matches)")
+		_check(nm2._cards[1].panel.visible, "ONLINE card shown (Quick Play into a public match)")
 		_check(nm2._solo_text.text.begins_with("Another war against the computer, on "), "solo copy names the map: " + nm2._solo_text.text)
 		nm2.close()
 		_check(not nm2.is_open, "closes")

@@ -51,7 +51,7 @@ const DEFENSE_POST_TARGET_FULL := 75.0
 const TRAITOR_DEFENSE_DEBUFF := 0.5
 const TRAITOR_SPEED_DEBUFF := 0.8
 const HOSTILE_TICKS := 600
-const WIN_SHARE := 0.8
+const WIN_SHARE := 0.95  # CUSTOM (owner request 2026-11-28 "make the new win goal 95%"); upstream 0.8
 const MAX_BOATS_PER_OWNER := 3
 const MAX_BOATS_PLAYER := 10
 const BOAT_ATTACK_FRACTION := 0.2
@@ -161,7 +161,7 @@ func max_troops(kind: int, tiles: int, cities: int, diff: int) -> float:
 static func land_share(tiles: int, contestable: int) -> float:
 	return float(tiles) / maxf(float(contestable), 1.0)
 
-## Progress toward victory: owned tiles / (contestable land minus fallout).
+## Progress toward victory: owned tiles / (contestable land minus fallout), fallout left out of both sides.
 ## UICtx.win_share (UICtx.luau:1324-1337); Sim._check_victory uses the same denominator (Sim.luau:1699).
 static func win_share(tiles: int, contestable: int, fallout: int) -> float:
 	return float(tiles) / maxf(float(contestable - fallout), 1.0)
@@ -266,7 +266,38 @@ func human_grace_ticks(diff: int) -> int:
 	return HUMAN_GRACE_TICKS[clampi(diff, 0, 2)]
 
 # ---- Stage 2: naval + placement ----
-const UPGRADABLE_K := [0, 1, 2, 4, 5]  # city, port, factory, SAM, silo (our build ids)
+# CUSTOM: (owner request 2026-12-02, "also add to customs: Defense post upgrading, railgun upgrading, airfield
+# upgrading, Artillery upgrading, Level cap should be 9999") defense post (3), artillery (10), airfield (14) and
+# railgun (15) level up too; upstream Rules.UPGRADABLE is city, port, factory, SAM, silo (UPGRADABLE_UPSTREAM, the
+# AI's list). What a level gives: every kind, one more full HP bar (damage_struct); SAM / silo / airfield / railgun,
+# one more loaded shot (ready_missiles); artillery, a gap between shells / level (artillery_gap); defense post, a wider
+# protection radius on the SAM range curve (defense_range_mult).
+const UPGRADABLE_K := [0, 1, 2, 3, 4, 5, 10, 14, 15]  # city, port, factory, post, SAM, silo, artillery, airfield, railgun
+const UPGRADABLE_UPSTREAM := [0, 1, 2, 4, 5]
+# CUSTOM: highest structure level (owner request 2026-12-02; was 1000 here, upstream has none).
+const LEVEL_CAP := 9999
+# Per-level rolls (ports' trade ships, factories' trains) roll one by one up to this many levels; past it the rest
+# collapse into one draw with the same chance, so a level-9999 structure costs no more than a level-1000 one.
+const LEVEL_ROLLS := 1000
+# Levels that load one more shot each (SimNukes.ready_missiles): SAM, silo, airfield, railgun.
+const SLOT_KINDS := [4, 5, 14, 15]
+
+## CUSTOM: defense post protection radius multiplier for `level` (the SAM range curve, 150 - 480 / (level + 5),
+## over its level-1 value 70): 1.0, 1.16, 1.29 ... up to 2.14.
+static func defense_range_mult(level: int) -> float:
+	if level <= 1: return 1.0
+	return (150.0 - 480.0 / float(level + 5)) / 70.0
+
+## CUSTOM: artillery gap between shells (ticks) at `level`: the level-1 gap / level, rounded up.
+static func artillery_gap(gap: int, level: int) -> int:
+	if level <= 1: return gap
+	return maxi(1, ceili(float(gap) / float(level)))
+
+## The tail of a per-level roll past LEVEL_ROLLS: the chance that `extra` more rolls of 1-in-`rate` hit at least once.
+static func roll_tail_p(rate: int, extra: int) -> float:
+	if extra <= 0: return 0.0
+	if rate <= 1: return 1.0
+	return 1.0 - pow(1.0 - 1.0 / float(rate), float(extra))
 const TRADE_SHORT_RANGE_FULL := 300.0
 const BOAT_SEARCHES_PER_S := 2
 
@@ -303,11 +334,16 @@ const NUKE_KIND_OF := {7: N_ATOM, 8: N_HYDROGEN, 9: N_MIRV, 11: N_MEGA, 12: N_SC
 const NUKE_COST := [750000.0, 5000000.0, 25000000.0, 0.0, 2500000.0, 3750000.0, 0.0, 0.0, 0.0]
 const MIRV_COST_STEP := 15000000.0  # applied: main.nuke_cost adds it per MIRV launched this match
 const NUKE_INNER_FULL := [12.0, 80.0, 0.0, 12.0, 24.0, 12.0, 0.0, 0.0, 0.0]
-const NUKE_OUTER_FULL := [30.0, 100.0, 0.0, 18.0, 60.0, 30.0, 1.5, 15.0, 5.0]
+# shell / air strike / slug radii x2.5 (owner custom 2026-11-28, STRIKE_BUFF); upstream 1.5, 15, 5
+const NUKE_OUTER_FULL := [30.0, 100.0, 0.0, 18.0, 60.0, 30.0, 3.75, 37.5, 12.5]
 const NUKE_INTERCEPT_P := [1.0, 1.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0]
 const NUKE_SPEED_FULL := [10.0, 10.0, 15.0, 22.0, 10.0, 10.0, 6.0, 8.0, 80.0]
 const NUKE_FLAT := [false, false, false, false, false, false, true, true, true]
 const MIRV_WARHEADS := 350
+# CUSTOM (owner, 2026-11-29, "Split earlier", "Two-thirds"): a MIRV bus splits two-thirds of the way along its
+# flight, at launch tick + mirv_split_k(flight) = round(flight x 2/3) (upstream SimNukes: on arrival at the aim).
+static func mirv_split_k(ft: int) -> int:
+	return (2 * maxi(1, ft) + 1) / 3
 const NUKE_ALLIANCE_BREAK_FULL := 100.0
 const NUKE_GRUDGE_TICKS := 3000
 const SAM_COOLDOWN_TICKS := 90
@@ -324,20 +360,24 @@ const RELOAD_TICKS := [0, 0, 0, 0, 90, 90, 0, 300, 250]
 # our build ids -> Defs.S_*
 const S_OF := {0: 0, 1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 10: 6, 14: 7, 15: 8}
 const RAPID_RELOAD_MULT := 0.5
-const ARTILLERY_RANGE_FULL := 45.0
+# Owner custom (2026-11-28, "Buff all 3 by 2.5x", excluding reloads): artillery, air strike and railgun troop
+# kills (per tile and % caps, the shell's min / max), structure damage, ranges and radii are upstream's x2.5.
+# Reloads, battery gaps, cost, HP, build time and projectile speed stay upstream's.
+const STRIKE_BUFF := 2.5
+const ARTILLERY_RANGE_FULL := 112.5  # owner custom 2026-11-28: x2.5 (STRIKE_BUFF), upstream 45
 const ARTILLERY_GAP_MIN := 40
 const ARTILLERY_GAP_MAX := 70
 const ARTILLERY_IDLE_TICKS := 20
 const ARTILLERY_SAMPLES := 24
-const SHELL_KILL_FRAC := 0.0288
-const SHELL_KILL_MIN := 1440.0
-const SHELL_KILL_MAX := 19200.0
-const AIRFIELD_RANGE_FULL := 156.0
-const AIRSTRIKE_KILL_PER_TILE := 60.0
-const AIRSTRIKE_KILL_FRAC := 0.06
-const SLUG_KILL_PER_TILE := 150.0
-const SLUG_KILL_FRAC := 0.04
-const STRIKE_DAMAGE := [0, 0, 0, 0, 0, 0, 150, 600, 1000]
+const SHELL_KILL_FRAC := 0.072  # owner custom 2026-11-28: x2.5 (STRIKE_BUFF), upstream 0.0288
+const SHELL_KILL_MIN := 3600.0  # owner custom 2026-11-28: x2.5 (STRIKE_BUFF), upstream 1440
+const SHELL_KILL_MAX := 48000.0  # owner custom 2026-11-28: x2.5 (STRIKE_BUFF), upstream 19200
+const AIRFIELD_RANGE_FULL := 390.0  # owner custom 2026-11-28: x2.5 (STRIKE_BUFF), upstream 156
+const AIRSTRIKE_KILL_PER_TILE := 150.0  # owner custom 2026-11-28: x2.5 (STRIKE_BUFF), upstream 60
+const AIRSTRIKE_KILL_FRAC := 0.15  # owner custom 2026-11-28: x2.5 (STRIKE_BUFF), upstream 0.06
+const SLUG_KILL_PER_TILE := 375.0  # owner custom 2026-11-28: x2.5 (STRIKE_BUFF), upstream 150
+const SLUG_KILL_FRAC := 0.1  # owner custom 2026-11-28: x2.5 (STRIKE_BUFF), upstream 0.04
+const STRIKE_DAMAGE := [0, 0, 0, 0, 0, 0, 375, 1500, 2500]  # owner custom 2026-11-28: x2.5 (STRIKE_BUFF), upstream 150, 600, 1000
 const SCATTER_MIN := 4
 const SCATTER_MAX := 6
 const SCATTER_NEAR_FULL := 28.0
@@ -468,8 +508,8 @@ static func nuke_cost_named(kind_name: String, mirvs_launched := 0) -> float:
 	return NUKE_COST[k]
 
 func launch_range(kind: int) -> float:
-	if kind == N_AIRSTRIKE: return 156.0 / k_lin
-	if kind == N_SHELL: return 45.0 / k_lin
+	if kind == N_AIRSTRIKE: return AIRFIELD_RANGE_FULL / k_lin
+	if kind == N_SHELL: return ARTILLERY_RANGE_FULL / k_lin
 	return 0.0
 
 

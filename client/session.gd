@@ -31,6 +31,10 @@ func move_warship(uid: int, tile: int) -> String:
 		if int(ws.get("uid", 0)) == uid:
 			if int(ws.o) != int(g.PLAYER):
 				return "Not your warship"
+			if g.net_client != null:
+				# online: the host moves it (the replicated list shows the new course); same uid on both sides
+				g.net_client.send_intent({"type": "move_warship", "uid": uid, "tile": tile})
+				return ""
 			return g.order_warship(ws, tile)
 	return "That warship is gone"
 
@@ -121,6 +125,19 @@ func crate_owned() -> Dictionary:
 
 
 func open_crate() -> bool:
+	if not _open_one():
+		return false
+	_charge_server(1)
+	return true
+
+
+## A registered account pays for crates on the server too (its wallet; the items rolled here stay cosmetic).
+func _charge_server(count: int) -> void:
+	if count > 0 and g.progress_sync != null:
+		g.progress_sync.wallet_op({"op": "crates", "count": count})
+
+
+func _open_one() -> bool:
 	var co: Dictionary = g.save.cosmetics
 	if int(g.save.stars) < CosmeticsRules.CRATE_COST:
 		return false
@@ -147,17 +164,19 @@ func open_crates(n: int) -> Array:
 		var paid := CosmeticsRules.PACK_COST
 		g.save.stars = int(g.save.stars) + CosmeticsRules.CRATE_COST * n - paid  # open_crate takes 3000 each: give the discount back first
 		for _i in n:
-			if not open_crate():
+			if not _open_one():
 				break
 			out.append(last_crate_item)
 		if out.size() < n:  # the items ran out: only the crates opened are paid for
 			g.save.stars = int(g.save.stars) - (CosmeticsRules.CRATE_COST * n - paid)  # no pack discount for a part pack
 			g.write_save()
+		_charge_server(out.size())  # (the server prices a full 10 as the pack, a part pack per crate)
 		return out
 	for _i in n:
-		if not open_crate():
+		if not _open_one():
 			break
 		out.append(last_crate_item)
+	_charge_server(out.size())
 	return out
 
 

@@ -1,7 +1,7 @@
 # Memory readout for phones and tablets (owner request 2026-11-26: iOS/iPadOS keeps killing the tab on memory).
 # One small line at the bottom left, once a second: engine memory in use / peak, texture + video memory, object and
 # node counts, sim tick. On the web it also stores the latest line in localStorage ("rf_memlog"), so after a crash and
-# reload the title screen shows the last values the tab reached ("last run: ..."). Touch devices only; ?nomem=1 hides it.
+# reload the title screen shows the last values the tab reached ("last run: ..."). Off by default since 2026-12-02: ?mem=1 (web) or --mem shows it.
 extends Label
 class_name MemOverlay
 
@@ -50,7 +50,10 @@ func line() -> String:
 	var objs := int(Performance.get_monitor(Performance.OBJECT_COUNT))
 	var nodes := int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT))
 	var tick: int = int(g.sim_atk.tick) if g.sim_atk != null else 0
-	return "mem %s/%s MB (peak) tex %s vid %s obj %d nodes %d t%d:%02d" % [_mb(used), _mb(peak), _mb(tex), _mb(vid), objs, nodes, tick / 600, (tick / 10) % 60]
+	var gv: String = (" " + g.gov.label()) if g.gov != null else ""
+	var fp: Dictionary = g._fp
+	var fr := " fps %d proc %.1fms sim %.1f paint %.1f draw %.1f" % [Engine.get_frames_per_second(), float(fp.get("process", 0)) / 1000.0, float(fp.get("sim", 0)) / 1000.0, float(fp.get("paint", 0)) / 1000.0, float(fp.get("draw", 0)) / 1000.0]
+	return "mem %s/%s MB (peak) tex %s vid %s obj %d nodes %d t%d:%02d%s%s" % [_mb(used), _mb(peak), _mb(tex), _mb(vid), objs, nodes, tick / 600, (tick / 10) % 60, gv, fr]
 
 func _refresh() -> void:
 	var cur := line()

@@ -58,13 +58,14 @@ var nuke_queue: Array = []  # [due_tick, kind, tile, owner]: bulk nukes waiting 
 func _clear_round_state() -> void:
 	nuke_queue.clear()
 	nations.clear(); nations.append({})
+	bonus_acc.clear(); bonus_rate.clear()
 	border.clear(); border.append({})
 	attacks.clear(); boats.clear(); missiles.clear(); warships.clear(); traders.clear()
 	structs.clear(); struct_at.clear(); _sv += 1
 	blasts.clear(); shells.clear(); notes.clear(); cap_fx.clear(); floats.clear(); trains.clear()
-	planes.clear(); beams.clear(); allies.clear()
+	planes.clear(); beams.clear(); wshells.clear(); samshots.clear(); allies.clear()
 	# everything the finished round cached (rails, paths, embargoes, fallout glow): a new world starts clean
-	rail_cache.clear(); _rail_nb_cache.clear(); path_cache.clear(); path_fail.clear(); embargoes.clear()
+	rail_cache.clear(); _rail_nb_cache.clear(); _rail_mst.clear(); path_cache.clear(); path_fail.clear(); embargoes.clear()
 	traitor.clear(); ally_warned.clear(); ally_ext.clear(); ally_extensions.clear()
 	if fallout_glow != null: fallout_glow.reset()
 	if sim_ars: sim_ars.reset()
@@ -79,6 +80,7 @@ func _clear_round_state() -> void:
 func _set_world_visible(on: bool) -> void:
 	for sp in chunk_sp:
 		if is_instance_valid(sp): sp.visible = on
+	if gpu_map != null: gpu_map.set_visible(on)
 	if fx_layer != null and fx_layer.get_parent() is CanvasLayer:
 		fx_layer.get_parent().visible = on
 
@@ -102,8 +104,24 @@ func _start_game_ui() -> void:
 		for ch in load_ov.get_children(): ch.visible = false
 	load_ov.visible = true; load_ov.move_to_front(); _load_progress(0.05)
 	var load_t0 := Time.get_ticks_msec()
-	# the finished round must not show through while the new map builds (old territory, buildings, names)
-	if nations.size() > 1: _clear_round_state()
+	# the finished round must not show through while the new map builds (old territory, buildings, names).
+	# The title's attract sim stops here: it ticked on through the load (state stays "menu"), and its attacks,
+	# still held in Luau, kept writing owners of nations the cleared list no longer had (web debug build:
+	# "Out of bounds get index" in _set_owner at every match start). Luau's lists are emptied too, as
+	# _clear_world_view (game/ui_anim.gd, later in the chain) does.
+	if attract_on:
+		attract_on = false
+		_tick_stage = 0
+		tick_acc = 0.0
+		_clear_round_state()
+		# the attract world's queued repaints point at owners the cleared list no longer has
+		_rp_clear(); _pend_paint.clear()
+		drops.clear()
+		if sim_atk != null: sim_atk.reset()
+		if sim_rails != null: sim_rails.luau_reset()
+		if luau_link != null: luau_link.reset_world(self)
+		if client != null and client.ctx != null and client.ctx.state != null: client.ctx.state.reset_caches()
+	elif nations.size() > 1: _clear_round_state()
 	_set_world_visible(false)
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -147,13 +165,14 @@ func _start_game() -> void:
 	supply_on = false; drops.clear(); _supply_next = 0
 	_ema_init = false
 	mirvs_launched = 0
+	winner_team = 0  # (a remote viewer keeps g across matches; the end screen reads it)
 	ally_requests.clear(); ally_req_last.clear(); ally_replies.clear()
 	if not _skip_gen: gen_map()
 	_load_tile_pop()
 	var gnz := FastNoiseLite.new(); gnz.seed = rng.randi(); gnz.frequency = 0.012; gnz.fractal_octaves = 2
 	grow_n = gnz.get_image(W, H, false, false, true).get_data()
-	nations.clear()
-	_air_cargo_t.clear(); planes.clear(); beams.clear(); air_t = 0.0; rail_cd = 0.0; shake_amp = 0.0; shake_t = 0.0; if cam: cam.offset = Vector2.ZERO
+	nations.clear(); bonus_acc.clear(); bonus_rate.clear()
+	_air_cargo_t.clear(); planes.clear(); beams.clear(); wshells.clear(); samshots.clear(); air_t = 0.0; rail_cd = 0.0; shake_amp = 0.0; shake_t = 0.0; if cam: cam.offset = Vector2.ZERO
 	stats = {"peak": 0.0, "maxtroops": 0.0, "elims": 0, "conq": 0, "peak_tiles": 0}
 	attacks.clear()
 	boats.clear()
@@ -162,8 +181,8 @@ func _start_game() -> void:
 	if sim_ws: sim_ws.reset()
 	sel_ws = null
 	struct_at.clear(); missiles.clear(); warships.clear(); traders.clear(); blasts.clear(); shells.clear(); notes.clear(); cap_fx.clear()
-	trains.clear(); floats.clear(); embargoes.clear(); embargo_all = false; donate_troop_cd = 0.0; donate_gold_cd = 0.0
-	allies.clear(); traitor.clear(); ally_warned.clear(); ally_ext.clear(); ally_extensions.clear(); path_cache.clear(); rail_cache.clear(); _rail_nb_cache.clear(); path_fail.clear()
+	trains.clear(); floats.clear(); embargoes.clear(); embargo_all = false
+	allies.clear(); traitor.clear(); ally_warned.clear(); ally_ext.clear(); ally_extensions.clear(); path_cache.clear(); rail_cache.clear(); _rail_nb_cache.clear(); _rail_mst.clear(); path_fail.clear()
 	if diplo_panel: diplo_panel.visible = false
 	if ally_card: ally_card.visible = false
 	build_sel = -1
@@ -182,6 +201,8 @@ func _start_game() -> void:
 			if bool(e[4]): nations[nid]["human"] = true
 			if bool(e[5]): nations[nid]["prot"] = true
 			nations[nid].alive = bool(e[6])
+			if e.size() > 7: nations[nid]["cflag"] = str(e[7])
+			if e.size() > 8: nations[nid]["cskin"] = str(e[8])
 		shield_until.clear()
 	else:
 		_new_nation("You", pc, false)
@@ -273,8 +294,18 @@ func _rw_spawn_all() -> void:
 	_spawn_tiles.clear(); _spawn_grid.clear()
 	var R := sim_rules
 	var list := []
-	if not real_nations.is_empty():
+	if nation_limit == 0:
+		pass  # upstream Sim cfg.nations = false: no map nations (an online team game that isn't Humans Vs Nations)
+	elif not real_nations.is_empty():
 		for e in real_nations: list.append(e)
+		# upstream Sim._create_nations nation_limit (Humans Vs Nations): as many nations as people, picked at random
+		if nation_limit >= 0 and nation_limit < list.size():
+			for i in range(list.size() - 1, 0, -1):
+				var j := rng.randi_range(0, i)
+				var tmp = list[i]
+				list[i] = list[j]
+				list[j] = tmp
+			list.resize(nation_limit)
 	else:
 		# generated maps have no manifest: same nation count rule as before, random starts
 		var base_prot := (5 + (map_i % 4) * 2) * 4
@@ -283,6 +314,7 @@ func _rw_spawn_all() -> void:
 		for k in np:
 			var nm: String = pool[k % pool.size()]
 			list.append([nm if k < pool.size() else "New " + nm, "", -1, -1])
+	nation_limit = -1
 	for k in list.size():
 		var e: Array = list[k]
 		var hex: String = RealMaps.NATION_COLORS.get(str(e[1]), "")
@@ -419,6 +451,8 @@ func add_bot_player(display_name: String, smart: bool) -> int:
 	var col := Color.from_hsv(rng.randf(), rng.randf_range(0.55, 0.85), rng.randf_range(0.8, 0.95))
 	var id := _new_nation(display_name, col, true)
 	nations[id].bot = true
+	nations[id]["cflag"] = CosmeticsRules.bot_flag()
+	nations[id]["cskin"] = CosmeticsRules.bot_skin()
 	nations[id].skill = SMART_SKILL if smart else NOVICE_SKILL
 	nations[id].troops = start_troops_of(id)
 	var t := _random_start()
@@ -449,9 +483,9 @@ func add_bot_players(n: int, names: Array = []) -> Array:
 func shielded(id: int) -> bool:
 	return id > 0 and sim_atk != null and int(shield_until.get(id, 0)) > sim_atk.tick
 
-func shield_text(id: int) -> String:
+func shield_text(id: int, to := PLAYER) -> String:
 	var s := maxi(1, ceili((int(shield_until.get(id, 0)) - sim_atk.tick) / 10.0))
-	return "%s has a spawn shield for %d s" % [_nname(id), s]
+	return "%s has a spawn shield for %d s" % [_nname_to(id, to), s]
 
 # Start of play: every person gets a spawn shield, unless the match is solo.
 func begin_shields() -> void:

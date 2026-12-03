@@ -5,7 +5,7 @@ func _pf_add(k: String, v: float) -> void: _pf[k] = _pf.get(k, 0.0) + v
 func _pf_line() -> String:
 	var f: float = maxf(1.0, _pf.get("frames", 0.0))
 	var out := "frames=%d ms/frame:" % int(f)
-	for k in ["process", "sim", "atk", "ai", "eco", "missiles", "fx", "boats", "paint", "draw", "wfx", "w_cap", "w_meta", "w_rail", "hud", "nv_bfs"]:
+	for k in ["process", "sim", "sim_wait", "atk", "ai", "eco", "missiles", "fx", "boats", "paint", "draw", "wfx", "w_cap", "w_meta", "w_rail", "hud", "nv_bfs"]:
 		out += " %s=%.1f" % [k, _pf.get(k, 0.0) / f / 1000.0]
 	out += " state=%s paused=%s tick=%d pland=%d" % [state, str(sim_paused), sim_atk.tick if sim_atk else -1, nations[PLAYER].land if nations.size() > PLAYER else -1]
 	out += " dt_avg=%.1f dt_max=%.1f fps=%d drawcalls=%d" % [_pf.get("dt", 0.0) / f * 1000.0, _pf.get("dt_max", 0.0) * 1000.0, Engine.get_frames_per_second(), int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))]
@@ -38,6 +38,12 @@ func _net_boot() -> void:
 		print("MPHOSTLOCAL ", "ok" if hn != null else "failed")
 	elif opt.has("server"):
 		Engine.max_fps = 30  # a dedicated server needs little more than the tick rate (10/s)
+		if LuauVM.available():
+			var lv := LuauVM.new()
+			var lok := lv.boot() and lv.require_module("Core/SimState") and lv.require_module("Core/Rules")
+			print("LUAU ", "ok" if lok else "boot failed: " + lv.last_error)
+		else:
+			print("LUAU missing (put libgdluau.linux.<arch>.so next to the godot binary)")
 		var port := int(OS.get_environment("FRONTLINE_PORT")) if OS.has_environment("FRONTLINE_PORT") else int(opt.get("port", 8070))
 		var bots := int(OS.get_environment("FRONTLINE_DEFAULT_BOTS")) if OS.has_environment("FRONTLINE_DEFAULT_BOTS") else int(opt.get("bots", 40))
 		var mp := str(opt.get("map", "0:0")).split(":")
@@ -48,7 +54,7 @@ func _net_boot() -> void:
 		print("MPCLIENT ", node.status, " err=", err2)
 
 ## Joins an online match (a dedicated server or a player's host). Returns the connection node, or null when it can't start.
-func net_join(url: String, pname: String, token := "", use_enet := false, party := "", mode := "") -> Node:
+func net_join(url: String, pname: String, token := "", use_enet := false, party := "", mode := "", ranked := false) -> Node:
 	var old := get_node_or_null("MPNode")
 	if old != null: old.free()
 	var node = preload("res://net/mp_node.gd").new()
@@ -57,6 +63,7 @@ func net_join(url: String, pname: String, token := "", use_enet := false, party 
 	node.token = token
 	node.party = party
 	node.requested_mode = mode
+	node.requested_ranked = ranked
 	if node.start_client(self, url, pname, use_enet) != OK:
 		node.queue_free()
 		return null
@@ -75,16 +82,166 @@ func net_host_local(port := 8070, bots := 40, max_humans := 8) -> Node:
 		return null
 	return node
 
+## Player-hosted Casual (WebRTC): this browser hosts its party's match and plays nation 1. signal_fn(to_hub_uid,
+## kind, data) sends the link's offers through the party hub. Returns the node or null (no WebRTC here).
+func net_host_p2p(ice: Array, signal_fn: Callable, bots := 40, max_humans := 8) -> Node:
+	var old := get_node_or_null("MPNode")
+	if old != null: old.free()
+	var node = preload("res://net/mp_node.gd").new()
+	node.name = "MPNode"
+	add_child(node)
+	if node.start_p2p_host(self, {"ice": ice, "signal": signal_fn}, bots, max_humans) != OK:
+		node.queue_free()
+		return null
+	return node
+
+## A party member joins the match its leader's browser hosts (net_host_p2p): me / host_uid are hub uids.
+func net_join_p2p(me: int, host_uid: int, ice: Array, signal_fn: Callable, pname: String) -> Node:
+	var old := get_node_or_null("MPNode")
+	if old != null: old.free()
+	var node = preload("res://net/mp_node.gd").new()
+	node.name = "MPNode"
+	add_child(node)
+	# (no session token: the host is another player's browser, it must never see this player's session)
+	if node.start_p2p_client(self, pname, {"me": me, "host": host_uid, "ice": ice, "signal": signal_fn}) != OK:
+		node.queue_free()
+		return null
+	return node
+
+# ---- auto quality (game/quality_governor.gd; owner ask 2026-12-01) ----
+# Slow frames step the cheap knobs down (name plate cadence, effect detail, then a smaller render size and an
+# optional 30 fps cap); fast frames step them back. Off in headless; turn it off with the Auto quality switch
+# (save.settings.quality_auto), ?autoq=0 on the web or --noautoq. The player's own quality setting is never changed.
+
+func _gov_wanted() -> bool:
+	return gov_auto_saved() and not gov_auto_forced_off()
+
+## The saved Auto quality switch (save.settings.quality_auto, on by default).
+func gov_auto_saved() -> bool:
+	return bool(save.get("settings", {}).get("quality_auto", true))
+
+## ?autoq=0 (web) or --noautoq: off for this run whatever the switch says (the switch shows off and greyed out).
+var _gov_forced: int = -1
+
+func gov_auto_forced_off() -> bool:
+	if _gov_forced < 0:
+		var off: bool = "--noautoq" in OS.get_cmdline_user_args()
+		if not off and OS.has_feature("web"):
+			off = str(JavaScriptBridge.eval("String(window.location.search || '')", true)).find("autoq=0") >= 0
+		_gov_forced = 1 if off else 0
+	return _gov_forced == 1
+
+func _gov_cap30_wanted() -> bool:
+	if bool(save.get("settings", {}).get("quality_cap30", false)):
+		return true
+	if OS.has_feature("web"):
+		return str(JavaScriptBridge.eval("String(window.location.search || '')", true)).find("cap30=1") >= 0
+	return "--cap30" in OS.get_cmdline_user_args()
+
+func _gov_tick(dt: float, work_us: int) -> void:
+	if _cap30_on:
+		_cap30_frame()
+	if DisplayServer.get_name() == "headless" or _loading:
+		return
+	if gov == null:
+		gov = QualityGovernor.new()
+		gov.enabled = _gov_wanted()
+	gov.set_frozen(_gov_in_match())
+	if gov.feed(dt, work_us):
+		_gov_apply(gov.level)
+
+## Apply a level (also called with 0 when the governor is turned off).
+func _gov_apply(level: int) -> void:
+	qual_cap = QualityGovernor.qual_cap(level)
+	if names != null:
+		names.set_lod(level)
+	var floor_on := level >= QualityGovernor.MAX_LEVEL
+	if gov != null:
+		gov.hold_floor = floor_on and _gov_cap30_wanted()
+	_gov_res(floor_on)
+	_gov_cap30(floor_on and _gov_cap30_wanted())
+	if overlay:
+		overlay.queue_redraw()
+
+## No level change while a match is played (owner, 2026-12-02: "auto quality shouldn't change during matches"):
+## from the spawn phase (state pick) through play the governor holds, so a match keeps the level the title screen,
+## menus or the last end screen measured (a slow machine already shows it on the title's attract sim). It moves
+## again on the end screen and the title. The Auto quality switch still acts at once when the player flips it.
+func _gov_in_match() -> bool:
+	return state == "pick" or state == "play"
+
+## The Auto quality switch (client/ui/pause_menu.gd, wired in client_hud.gd) and tests. Saves the switch; the
+## governor follows it unless ?autoq=0 / --noautoq forces it off for this run.
+func gov_set_auto(on: bool) -> void:
+	save.settings["quality_auto"] = on
+	if gov != null and gov.set_enabled(on and not gov_auto_forced_off()):
+		_gov_apply(gov.level)
+
+## A smaller render size at the floor: the root window switches to stretch mode viewport with the same base size and
+## factor, so the game renders at its logical size (1600x900 base, wider or taller with the aspect) and is scaled up
+## to the window, instead of rendering every window pixel. The logical size is the same in both modes, so the GUI keeps
+## its size and layout (owner, 2026-12-02: "auto quality changes GUI size"; it was 1280x720, which made every Control
+## 1.25x bigger). Only where the window has at least GOV_RES_MIN_GAIN window px per logical px (1920x1080 and up at the
+## 1600x900 base; a 2x-DPR laptop on the web); not on touch devices (map.gd _fit_scale already keeps those at 400-600
+## logical px).
+const GOV_RES_MIN_GAIN := 1.15
+var _gov_res_saved := []
+
+## Window px per logical px under the canvas_items stretch (what the floor's render size saves, per axis).
+func _gov_res_gain(w: Window) -> float:
+	var cs := w.content_scale_size
+	if cs.x <= 0 or cs.y <= 0 or w.content_scale_factor <= 0.0:
+		return 1.0
+	return minf(float(w.size.x) / cs.x, float(w.size.y) / cs.y) * w.content_scale_factor
+
+func _gov_res(on: bool, force := false) -> void:
+	var w := get_window()
+	if w == null or on == _gov_res_on or (DisplayServer.get_name() == "headless" and not force):
+		return
+	if on:
+		if not force and (_touch_short_css() > 0.0 or _gov_res_gain(w) < GOV_RES_MIN_GAIN):
+			return
+		_gov_res_saved = [w.content_scale_mode, w.content_scale_size, w.content_scale_factor]
+		w.content_scale_mode = Window.CONTENT_SCALE_MODE_VIEWPORT  # same size and factor: same logical size
+	else:
+		if _gov_res_saved.size() == 3:
+			w.content_scale_mode = _gov_res_saved[0]
+			w.content_scale_size = _gov_res_saved[1]
+			w.content_scale_factor = _gov_res_saved[2]
+		_fit_scale()
+	_gov_res_on = on
+	UITheme.on_resize()  # render px per logical px changed (AA feather, glyph raster sizes)
+	if client != null and client.has_method("layout"):
+		client.layout()
+
+## 30 fps drawing at the floor, only when asked for (setting quality_cap30, ?cap30=1, --cap30). Native: Engine.max_fps.
+## Web: Engine.max_fps does nothing there, so every other frame skips the render (RenderingServer.render_loop_enabled)
+## while input and the sim keep running at the full rate; the browser keeps showing the last drawn frame.
+var _cap30_odd := false
+
+func _gov_cap30(on: bool) -> void:
+	if on == _cap30_on:
+		return
+	_cap30_on = on
+	if not on:
+		RenderingServer.render_loop_enabled = true
+	if not OS.has_feature("web"):
+		Engine.max_fps = 30 if on else 0
+
+func _cap30_frame() -> void:
+	if not OS.has_feature("web"):
+		return
+	_cap30_odd = not _cap30_odd
+	RenderingServer.render_loop_enabled = _cap30_odd
+
 func _process(dt: float) -> void:
-	_rail_bfs_left = 40
-	_rail_calc_left = 40
-	_rail_frame += 1
 	var _t0 := Time.get_ticks_usec()
 	map_t += dt
 	if map_mat: map_mat.set_shader_parameter("t_anim", fmod(map_t, 1000.0))
 	_process_inner(dt)
 	_audio_diag_tick(dt)
 	_fp["process"] = Time.get_ticks_usec() - _t0
+	_gov_tick(dt, int(_fp["process"]))
 	_pf_add("frames", 1.0); _pf_add("process", _fp.process); _pf_add("dt", dt); _pf["dt_max"] = maxf(_pf.get("dt_max", 0.0), dt)
 	if _sfx_log and _fp.process > 60000: print("SLOW process ", _fp)
 	if _webprof_on:
@@ -172,6 +329,44 @@ func _pace_step() -> void:
 		if sim_atk.tick % 3000 == 0:
 			print("  t=%dmin lead=%.2f" % [sim_atk.tick / 600, float(best) / maxf(1.0, land_total)])
 
+## The sim ticks this frame owes (tick_acc), within `sim_budget` µs. On the main thread, or on a worker (SimThread)
+## while the frame draws; the main thread joins it before the next input / physics / process step.
+func _sim_ticks_run(sim_budget: int) -> void:
+	var nt := 0
+	var loop_t0 := Time.get_ticks_usec()
+	# frame budget: the sim gets a slice of the frame; a long attacks pass is time-sliced over frames
+	# (upstream runs a local step as a Coop job spread over frames), so the window never stalls and the
+	# sim simply runs slower than the chosen speed when it can't keep up
+	while (tick_acc >= 0.1 or _tick_stage > 0) and nt < MAX_TICKS_PER_FRAME:
+		if Time.get_ticks_usec() - loop_t0 > sim_budget: break
+		var a0 := Time.get_ticks_usec()
+		if _tick_stage == 0:
+			tick_acc -= 0.1
+			nt += 1
+			_sim_tick_begin()
+			_tick_stage = 1
+		if _tick_stage == 1:
+			var atk_done := sim_atk.run_slice(loop_t0 + sim_budget)
+			prof.atk += Time.get_ticks_usec() - a0
+			_fp["t_atk"] = Time.get_ticks_usec() - a0; _pf_add("atk", _fp.t_atk)
+			if not atk_done: break
+			_tick_stage = 2
+			_ai_place_budget = 24
+			sim_ai.begin_tick()
+		# the AI pass is spread over frames too (same nations, same order)
+		a0 = Time.get_ticks_usec()
+		var ai_done := sim_ai.run_slice(loop_t0 + sim_budget)
+		var e_ai := Time.get_ticks_usec() - a0
+		_fp["t_ai"] = e_ai; _pf_add("ai", e_ai)
+		prof.ai += e_ai; prof.ai_max = maxi(prof.ai_max, e_ai)
+		if not ai_done: break
+		_tick_stage = 0
+		a0 = Time.get_ticks_usec()
+		_sim_tick_end()
+		prof.eco += Time.get_ticks_usec() - a0
+		_fp["t_eco"] = Time.get_ticks_usec() - a0; _pf_add("eco", _fp.t_eco)
+	_fp["sim"] = Time.get_ticks_usec() - loop_t0; _fp["ticks"] = nt; _pf_add("sim", _fp.sim); _pf_add("ticks", nt)
+
 func _process_inner(dt: float) -> void:
 	var _qp := Time.get_ticks_usec()
 	_pump_previews()
@@ -218,6 +413,7 @@ func _process_inner(dt: float) -> void:
 	_animate_labels(rdt)
 	_pf_add("labels_anim", Time.get_ticks_usec() - _q0)
 	_attract_tick(rdt)
+	_boot_ready_tick()
 	dt *= sim_speed
 	if sim_paused: dt = 0.0
 	var _at := _attract_active()
@@ -225,73 +421,20 @@ func _process_inner(dt: float) -> void:
 		# RoWorld runs 10 ticks per second at 1x (SPEED_BASE only slows the visual unit motion)
 		var tdt := (0.0 if sim_paused else rdt) * sim_speed / SPEED_BASE
 		if _at: tdt *= _attract_boost()
-		elapsed += tdt
 		tick_acc += tdt
 		tick_acc = minf(tick_acc, 0.1 * MAX_TICKS_PER_FRAME)
-		var nt := 0
-		var loop_t0 := Time.get_ticks_usec()
-		var sim_budget := _sim_frame_budget_us()
-		# frame budget: the sim gets a slice of the frame; a long attacks pass is time-sliced over frames
-		# (upstream runs a local step as a Coop job spread over frames), so the window never stalls and the
-		# sim simply runs slower than the chosen speed when it can't keep up
-		while (tick_acc >= 0.1 or _tick_stage > 0) and nt < MAX_TICKS_PER_FRAME:
-			if Time.get_ticks_usec() - loop_t0 > sim_budget: break
-			var a0 := Time.get_ticks_usec()
-			if _tick_stage == 0:
-				tick_acc -= 0.1
-				nt += 1
-				_rebuild_def_posts()
-				sim_atk.begin_tick()
-				_tick_stage = 1
-			if _tick_stage == 1:
-				var atk_done := sim_atk.run_slice(loop_t0 + sim_budget)
-				prof.atk += Time.get_ticks_usec() - a0
-				_fp["t_atk"] = Time.get_ticks_usec() - a0; _pf_add("atk", _fp.t_atk)
-				if not atk_done: break
-				_tick_stage = 2
-				_ai_place_budget = 24
-				sim_ai.begin_tick()
-			# the AI pass is spread over frames too (same nations, same order)
-			a0 = Time.get_ticks_usec()
-			var ai_done := sim_ai.run_slice(loop_t0 + sim_budget)
-			var e_ai := Time.get_ticks_usec() - a0
-			_fp["t_ai"] = e_ai; _pf_add("ai", e_ai)
-			prof.ai += e_ai; prof.ai_max = maxi(prof.ai_max, e_ai)
-			if not ai_done: break
-			_tick_stage = 0
-			a0 = Time.get_ticks_usec()
-			sim_naval.defer_paths = Time.get_ticks_usec() - loop_t0 > sim_budget / 2
-			if not OS.has_environment("NO_TRADE"): sim_naval.tick()
-			sim_naval.defer_paths = false
-			prof["naval"] = prof.get("naval", 0) + Time.get_ticks_usec() - a0
-			_pf_add("naval", Time.get_ticks_usec() - a0)
-			ticks_done += 1
-			a0 = Time.get_ticks_usec()
-			_economy(0.1)
-			sim_ars.tick()
-			_tick_missiles(SimArsenal.DT_TICK)  # SimNukes.nukes_tick: flight is counted in sim ticks
-			_requests_tick()
-			sim_ws.tick()
-			_trains_tick()
-			prof.eco += Time.get_ticks_usec() - a0
-			_fp["t_eco"] = Time.get_ticks_usec() - a0; _pf_add("eco", _fp.t_eco)
-			if net_host != null: net_host.on_tick()
-		_fp["sim"] = Time.get_ticks_usec() - loop_t0; _fp["ticks"] = nt; _pf_add("sim", _fp.sim); _pf_add("ticks", nt)
+		if sim_thread != null and sim_thread.active():
+			sim_thread.request(_sim_frame_budget_us())  # the ticks run on a worker while this frame draws (game/sim_thread.gd)
+		else:
+			_sim_ticks_run(_sim_frame_budget_us())
 		var u0 := Time.get_ticks_usec()
-		_fp["missiles"] = 0; u0 = Time.get_ticks_usec()
-		_tick_trade(tdt); _fp["ships"] = Time.get_ticks_usec() - u0; u0 = Time.get_ticks_usec()
-		_fp["trains"] = Time.get_ticks_usec() - u0; u0 = Time.get_ticks_usec()
+		_fp["missiles"] = 0; _fp["ships"] = 0; _fp["trains"] = 0
 		_tick_fx(dt, tdt); _fp["fx"] = Time.get_ticks_usec() - u0; _pf_add("fx", _fp.fx); u0 = Time.get_ticks_usec()
 		_tick_meta(dt, tdt); _fp["meta"] = Time.get_ticks_usec() - u0
-		donate_troop_cd = maxf(0.0, donate_troop_cd - dt)
-		donate_gold_cd = maxf(0.0, donate_gold_cd - dt)
 		var _q1 := Time.get_ticks_usec()
-		if ai_timer == 0.0 or rng.randf() < 0.2: _tick_alliances()
+		# the alliance-expiry card (UI only): a few times a second, never from the sim's rng
+		if ai_timer == 0.0 or Engine.get_process_frames() % 5 == 0: _tick_alliances()
 		_pf_add("alliances", Time.get_ticks_usec() - _q1)
-		var b0 := Time.get_ticks_usec()
-		_tick_boats(tdt)
-		prof.boat += Time.get_ticks_usec() - b0
-		_pf_add("boats", Time.get_ticks_usec() - b0)
 		ai_timer += dt
 		# RoWorld win: Sim.luau:1699  tiles >= WIN_SHARE * (contestable_count - fallout_count)
 		var _q2 := Time.get_ticks_usec()
@@ -307,7 +450,7 @@ func _process_inner(dt: float) -> void:
 		elif ticks_done % 10 == 0:
 			for id in range(2, nations.size()):
 				if dominates(id):
-					notify("%s controls 80%% of the land" % nations[id].name, "bad")
+					notify("%s controls %d%% of the land" % [nations[id].name, roundi(SimRules.WIN_SHARE * 100.0)], "bad")
 					if spectating and client != null:
 						# the war ended while we watched: the result card, with no second award
 						spectating = false; state = "over"; client.show_over_watched(id)
@@ -315,6 +458,15 @@ func _process_inner(dt: float) -> void:
 						_game_over(false)
 					break
 		_pf_add("dominates", Time.get_ticks_usec() - _q2)
+	elif net_remote:
+		# a viewer never runs _tick_fx (the host's sim owns it), but its "Captured" floats are its own: age them
+		# on the same animation clock (sim_speed is the host's 1x here, set_speed_x)
+		_tick_floats((0.0 if sim_paused else rdt) * sim_speed / SPEED_BASE)
+		_tick_beams((0.0 if sim_paused else rdt) * sim_speed / SPEED_BASE)  # railgun flashes (net/rep.gd adds them)
+		# the alliance-renewal card is UI: a viewer raises its own from the host's allies / ally_ext (S_STATE)
+		if Engine.get_process_frames() % 5 == 0: _tick_alliances()
+	if (net_remote or net_host != null) and client != null:
+		_online_elim_tick(rdt)
 	dt = rdt
 	var _q3 := Time.get_ticks_usec()
 	_pan(dt)
@@ -326,7 +478,15 @@ func _process_inner(dt: float) -> void:
 	elif cam.offset != Vector2.ZERO:
 		shake_amp = 0.0
 		cam.offset = Vector2.ZERO
-	if dirty:
+	if gpu_map != null and gpu_map.active():
+		gpu_map.step(dt)  # palette, alliances and skin follow the nations
+	if dirty and _gpu_on():
+		# the territory shader: owner / fallout bytes of the changed blocks go to the GPU (client/map/gpu_map.gd)
+		var gp0 := Time.get_ticks_usec()
+		if not _pend_paint.is_empty(): _flush_paint_budget(0)
+		dirty = gpu_map.upload(8 if OS.has_feature("web") else 24)
+		_pf_add("paint", Time.get_ticks_usec() - gp0)
+	elif dirty:
 		var more := false
 		var p0 := Time.get_ticks_usec()
 		if _paint_pending(): more = _flush_paint_budget(_paint_budget_us())  # spread big repaints over frames (time budget)
@@ -1163,8 +1323,6 @@ func _draw_overlay_inner() -> void:
 				var inr := not silo_for(PLAYER, build_sel, tpw).is_empty()
 				var tgt := _tex("ui_icons/target.png")
 				if tgt: overlay.draw_texture_rect(tgt, Rect2(mp - Vector2(14, 14), Vector2(28, 28)), false, Color(1, 0.3, 0.25) if inr else Color(0.5, 0.5, 0.5, 0.8))
-				if icbm_mode:
-					overlay.draw_string(f_bold, mp + Vector2(18, -14), "ICBM  +10%%  (%s)  ·  20%% evade, +20%% speed, -20%% cooldown" % _fmt(nuke_cost(build_sel)), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1, 0.8, 0.5))
 			if build_sel == 2:
 				for st in structs:
 					if st.o == PLAYER and st.k == 2:
@@ -1298,10 +1456,11 @@ func _badge(p: Vector2, t: String, col: Color, left: bool, center := false) -> v
 func _pan(dt: float) -> void:
 	if console_panel != null and console_panel.visible: return
 	var v := Vector2.ZERO
-	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT): v.x -= 1
-	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): v.x += 1
-	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP): v.y -= 1
-	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): v.y += 1
+	# (letter or place on the keyboard: an IME or a non-Latin layout sends only the place, client/map/map_input.gd key_down)
+	if MapInput.key_down(KEY_A) or MapInput.key_down(KEY_LEFT): v.x -= 1
+	if MapInput.key_down(KEY_D) or MapInput.key_down(KEY_RIGHT): v.x += 1
+	if MapInput.key_down(KEY_W) or MapInput.key_down(KEY_UP): v.y -= 1
+	if MapInput.key_down(KEY_S) or MapInput.key_down(KEY_DOWN): v.y += 1
 	if _minput_on(): return  # (MapInput pans)
 	if _mcam_on():
 		if v != Vector2.ZERO: mcam.pan(v, dt)
@@ -1495,10 +1654,12 @@ func _unhandled_input(e: InputEvent) -> void:
 				_clamp_cam()
 	if console_panel != null and console_panel.visible and e is InputEventKey:
 		return
-	if e is InputEventKey and e.pressed and client != null and client.on_key(e.keycode, e.echo):
+	# (the hotkey a key means even with an IME or a non-Latin layout on: client/map/map_input.gd event_key)
+	var kc: Key = MapInput.event_key(e) if e is InputEventKey else KEY_NONE
+	if e is InputEventKey and e.pressed and client != null and client.on_key(kc, e.echo):
 		return
 	if e is InputEventKey and e.pressed and not e.echo:
-		match e.keycode:
+		match kc:
 			KEY_Q: _set_share(share_i - 1)
 			KEY_E: _set_share(share_i + 1)
 			KEY_SPACE:
@@ -1509,7 +1670,6 @@ func _unhandled_input(e: InputEvent) -> void:
 				for k in range(attacks.size() - 1, -1, -1):
 					if attacks[k].a == PLAYER:
 						retreat(attacks[k]); break
-			KEY_TAB: toggle_console()
 			KEY_M: hud_toggle_music()
 			KEY_HOME:
 				if client != null and state != "menu" and nations.size() > PLAYER: client.ctx.world.focus_owner(PLAYER)
@@ -1530,10 +1690,10 @@ func _unhandled_input(e: InputEvent) -> void:
 				elif hud != null and (state == "play" or state == "pick"): hud.open_menu()
 				else: _to_menu()
 			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9:
-				select_build(e.keycode - KEY_1)
+				select_build(kc - KEY_1)
 			KEY_0: select_build(9)
 			KEY_KP_1, KEY_KP_2, KEY_KP_3, KEY_KP_4, KEY_KP_5, KEY_KP_6, KEY_KP_7, KEY_KP_8, KEY_KP_9:
-				select_build(e.keycode - KEY_KP_1)
+				select_build(kc - KEY_KP_1)
 			KEY_KP_0: select_build(9)
 			KEY_R: select_build(13)
 			KEY_MINUS, KEY_KP_SUBTRACT: set_speed_x(sim_speed / SPEED_BASE - 0.5)
@@ -1571,7 +1731,7 @@ func _attract_allowed() -> bool:
 		and bool(save.get("settings", {}).get("attract_on", true)) and not _loading
 
 func _attract_active() -> bool:
-	return attract_on and state == "menu"
+	return attract_on and state == "menu" and not _loading
 
 func _attract_boost() -> float:
 	if _attract_t < 3.0: return 20.0  # fast opening so nations are visible within ~2 s
@@ -1590,11 +1750,29 @@ func _attract_tick(rdt: float) -> void:
 	if _attract_wait >= 0.6 and (client == null or not client.arsenal.is_open):
 		_attract_begin()
 
+## (port) The web loading page (release/loading_shell.html) stays up until the title's live map has drawn a few
+## frames: then this tells it once (window.fcBoot('ready')) and it fades out. With the attract map off, or when the
+## game started straight into another state, it goes after a second; the page also gives up waiting on its own.
+var _boot_sent := false
+
+func _boot_ready_tick() -> void:
+	if _boot_sent: return
+	if not OS.has_feature("web"):
+		_boot_sent = true
+		return
+	var up := false
+	if attract_on: up = _attract_t >= 0.3
+	elif state != "menu" or not _attract_allowed(): up = map_t >= 1.0
+	if up or map_t >= 12.0:
+		_boot_sent = true
+		JavaScriptBridge.eval("window.fcBoot && window.fcBoot('ready')", true)
+
 # A fresh AI-only world behind the title: no player nation, nobody to notify or make sounds for.
 func _attract_begin() -> void:
 	_attract_wait = 0.0
 	attract_on = true
 	_attract_t = 0.0
+	_clear_world_view()  # (nothing of the last world, match or attract, may be drawn over the new one)
 	attract_building = true
 	_start_game()  # (sets state "pick" and the pick UI: put the menu state back)
 	attract_building = false
@@ -1620,3 +1798,51 @@ func _attract_check() -> void:
 	for id in range(2, nations.size()):
 		if nations[id].alive and dominates(id):
 			_attract_begin(); return
+
+
+# ---- online elimination (upstream UIAdvisor.on_owner_eliminated / on_elim_timeout) ----
+## 0 alive, 1 fallen (the curtain waits net_elim_t), 2 the ELIMINATED screen was shown.
+var net_elim := 0
+var net_elim_t := 0.0
+## elapsed when our nation fell (the result's "duration_s"), -1 while alive
+var net_elim_s := -1.0
+
+## Online (a viewer of a hosted match, or the player on a host's PC): the host's sim marks our nation dead
+## (net/rep.gd nation scalars) while the war goes on, and the match only ends for everyone at S_END. Solo
+## opens the result at once (main.gd _process: land <= 0); online, as upstream, the ELIMINATED screen comes
+## 0.8 s after the fall ("let the last tiles fall on screen"), with Keep watching and Return to title, and the
+## match's result follows at the end. A viewer's sim never runs here, so its stats are tracked here too.
+func _online_elim_tick(rdt: float) -> void:
+	if nations.size() <= PLAYER or _attract_active():
+		return
+	if net_host != null and not net_remote and not net_host.host_is_player:
+		return
+	var me: Dictionary = nations[PLAYER]
+	if bool(me.get("alive", true)):
+		if net_elim != 0:
+			net_elim = 0; net_elim_s = -1.0
+		if state != "play":
+			spectating = false
+		elif net_remote:
+			# upstream UIAdvisor.track_stats: the viewer's own peak land and army (the host's _tick_meta does it there)
+			stats.peak = maxf(stats.peak, 100.0 * float(me.get("land", 0)) / maxf(1, land_total))
+			stats["peak_tiles"] = maxi(int(stats.get("peak_tiles", 0)), int(me.get("land", 0)))
+			stats.maxtroops = maxf(stats.maxtroops, float(me.get("troops", 0.0)))
+		return
+	if state != "play":
+		return
+	if net_elim == 0:
+		net_elim = 1
+		net_elim_t = 0.8
+		net_elim_s = elapsed
+		build_sel = -1
+		return
+	if net_elim == 1:
+		net_elim_t -= rdt
+		if net_elim_t > 0.0:
+			return
+		net_elim = 2
+		if spectating or client.over.is_open:
+			return
+		sfx("defeat")
+		client.show_eliminated(int(me.get("last_by", 0)), net_elim_s)

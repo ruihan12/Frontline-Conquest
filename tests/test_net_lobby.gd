@@ -29,7 +29,18 @@ func _init() -> void:
 	_ok(is_equal_approx(host.lobby_left, Host.LOBBY_SECS), "the countdown waits for the first player")
 	ca.join("Alice")
 	_ok(ha.m.net_lobby.get("on", false) and int(ha.m.net_lobby.players) == 1, "Alice is told the room is open (1 player)")
+	# CUSTOM (owner 2026-11-29 "Should be at least 2 people for matches"): alone, the countdown holds, the room says it
+	# is waiting, and no solo vote opens up however long she waits (upstream let one player start after 30 s)
+	for i in 20:
+		host.frame(5.0)
+	_ok(host.lobby and is_equal_approx(host.lobby_left, Host.LOBBY_SECS), "alone for 100 s: the countdown holds (%.1f s left)" % host.lobby_left)
+	_ok(bool(ha.m.net_lobby.get("waiting", false)) and int(ha.m.net_lobby.get("vote_min", 0)) == 2, "Alice is told it waits for another player, vote needs 2")
+	ca.send_vote(true)
+	host.frame(Host.LOBBY_SECS + 5.0)
+	_ok(host.lobby and is_equal_approx(host.lobby_left, Host.LOBBY_SECS), "her vote alone does not start it")
+	ca.send_vote(false)
 	cb.join("Bob")
+	_ok(not bool(ha.m.net_lobby.get("waiting", true)), "a second player in: no longer waiting")
 	_ok(int(ha.m.net_lobby.players) == 2 and int(hb.m.net_lobby.players) == 2, "both see 2 players")
 	_ok(ha.m.in_waiting_room() and host.apply_intent(1, {"type": "spawn", "tile": 5}) == false, "no spawn in the waiting room")
 	host.frame(10.0)
@@ -55,5 +66,22 @@ func _init() -> void:
 	_ok(hs.m.nations[nb].land == 0, "Bob has not")
 	host.autoplace()
 	_ok(hs.m.nations[nb].land > 0, "Bob gets a start chosen for him when the timer ends (%d tiles)" % hs.m.nations[nb].land)
+	# a PC that hosts and plays (party host, HOST ON THIS PC, a browser host over WebRTC): a friend's pick starts the
+	# timer, and a host who never clicked still gets a start when it ends
+	var hd = load("res://sim/headless_sim.gd").new(self)
+	var he = load("res://sim/headless_sim.gd").new(self)
+	await hd.ready_async(); await he.ready_async()
+	var pc_clients := {}
+	var pc := Host.new(hd.m, func(peer: int, pkt: PackedByteArray) -> void: pc_clients[peer].on_message(pkt))
+	pc.host_is_player = true
+	pc.start_match(0, 0, 8, 1)
+	var cf := Client.new(he.m, func(pkt: PackedByteArray) -> void: pc.on_message(7, pkt))
+	pc_clients[7] = cf
+	cf.join("Friend")
+	var nf: int = pc.peers[7].nid
+	cf.send_intent({"type": "spawn", "tile": hd.m._find_spawn_tile(hd.m.W / 2, hd.m.H / 2)})
+	_ok(hd.m.nations[nf].land > 0 and hd.m.nations[hd.m.PLAYER].land == 0, "the friend picked, the host has not")
+	pc.autoplace()
+	_ok(hd.m.nations[hd.m.PLAYER].land > 0, "the host gets a start chosen when the timer ends (%d tiles)" % hd.m.nations[hd.m.PLAYER].land)
 	print("net lobby: %d failures" % fails)
 	quit(1 if fails else 0)

@@ -110,10 +110,10 @@ def main():
     try:
         with store.transaction() as db:
             version = db.one("SELECT version FROM schema_version")
-            if not version or version["version"] != 5:
+            if not version or version["version"] != 6:
                 raise ValueError()
     except Exception:
-        raise SystemExit("Cannot open account database at schema version 5.") from None
+        raise SystemExit("Cannot open account database at schema version 6.") from None
     with Server(("127.0.0.1", 8071), Handler) as server:
         key_file = os.environ.get("ADMIN_KEY_FILE", "")
         key_pem = open(key_file, "rb").read() if key_file else None

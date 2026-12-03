@@ -21,8 +21,24 @@ func troop_cap(id: int) -> float:
 	return sim_rules.max_troops(troop_kind(id), nations[id].land, owned(id, 0), troop_diff(id))
 
 func gold_rate(id: int) -> float:
-	# passive goldAdditionRate x 10 per second (trade ships, trains and conquests come on top)
-	return sim_rules.gold_per_tick(kind_of(id)) * 10.0 if nations[id].land > 0 else 0.0
+	# upstream Sim (HUD): trunc(passive goldAdditionRate x 10 per second + o_bonus_rate, the averaged trade ship and
+	# train gold); owner request 2026-11-28 "Match upstream". Conquest gold stays out, as upstream.
+	var passive: float = sim_rules.gold_per_tick(kind_of(id)) * 10.0 if nations[id].land > 0 else 0.0
+	return floorf(passive + float(bonus_rate.get(id, 0.0)))
+
+# upstream SimState.add_bonus_gold's o_bonus_acc half: counts gold a trade ship or train already paid (display only)
+func note_bonus(id: int, amount: float) -> void:
+	if id <= 0 or id >= nations.size() or not nations[id].alive: return
+	bonus_acc[id] = float(bonus_acc.get(id, 0.0)) + amount
+
+# upstream Sim._economy_tick, once a second: o_bonus_rate = o_bonus_rate * 0.9 + o_bonus_acc * 0.1, o_bonus_acc = 0
+func _bonus_second() -> void:
+	for id in range(1, nations.size()):
+		if not nations[id].alive: continue
+		var r: float = float(bonus_rate.get(id, 0.0)) * 0.9 + float(bonus_acc.get(id, 0.0)) * 0.1
+		if r < 1e-6: bonus_rate.erase(id)
+		else: bonus_rate[id] = r
+	bonus_acc.clear()
 
 func build_cost(id: int, k: int) -> float:
 	var base: float = build_data[k][2]
@@ -57,21 +73,40 @@ func build_cost(id: int, k: int) -> float:
 
 func _rebuild_def_posts() -> void:
 	def_posts.clear()
+	def_r2.clear()
+	def_lv.clear()
+	var r := sim_rules.defense_range
 	for st in structs:
 		if st.k == 3 and float(st.get("bt", 0.0)) <= 0.0:
-			if not def_posts.has(st.o): def_posts[st.o] = PackedInt32Array()
+			if not def_posts.has(st.o):
+				def_posts[st.o] = PackedInt32Array()
+				def_r2[st.o] = PackedFloat64Array()
+				def_lv[st.o] = PackedInt32Array()
 			var arr: PackedInt32Array = def_posts[st.o]
 			arr.append(st.tile)
 			def_posts[st.o] = arr
+			# CUSTOM: a post's level widens its radius (SimRules.defense_range_mult; level 1 = r exactly)
+			var lv := int(st.get("level", 1))
+			var lvs: PackedInt32Array = def_lv[st.o]
+			lvs.append(lv)
+			def_lv[st.o] = lvs
+			var rr: float = r * SimRules.defense_range_mult(lv)
+			var r2s: PackedFloat64Array = def_r2[st.o]
+			r2s.append(rr * rr)
+			def_r2[st.o] = r2s
 
 func defended(i: int, o: int) -> bool:
 	if o <= 0 or not def_posts.has(o): return false
 	var x := i % W; var y := i / W
-	var r := sim_rules.defense_range
-	var r2 := r * r
-	for t in def_posts[o]:
+	var tiles: PackedInt32Array = def_posts[o]
+	var r2s: PackedFloat64Array = def_r2.get(o, PackedFloat64Array())
+	if r2s.size() != tiles.size():  # (def_posts filled by hand: every post at level 1)
+		var r := sim_rules.defense_range
+		r2s = PackedFloat64Array(); r2s.resize(tiles.size()); r2s.fill(r * r)
+	for j in tiles.size():
+		var t: int = tiles[j]
 		var dx: int = t % W - x; var dy: int = t / W - y
-		if dx * dx + dy * dy <= r2: return true
+		if dx * dx + dy * dy <= r2s[j]: return true
 	return false
 
 func _find_upgrade_target(k: int, tile: int, o: int) -> Dictionary:
@@ -88,10 +123,11 @@ func _find_upgrade_target(k: int, tile: int, o: int) -> Dictionary:
 
 func build_req(k: int, tile: int, o := PLAYER) -> String:
 	if k == 9 and not mirv_enabled: return "Not available in this prototype yet"
-	if o == PLAYER and (god_mode or no_cd):
+	if con_on(o, "god") or con_on(o, "no_cd"):
 		if tile >= 0 and k != 6 and not (k in NUKES or _is_strike_click(k, tile, o)) and owner_map[tile] != o: return "Must be on your own land"
 		return ""
-	if o == PLAYER and kind_locked(k) != "": return "Locked: unlock it in the Arsenal"
+	# the Arsenal unlocks: this PC's save for the player here, each person's own list on a host (ui_build.gd unlocked_for)
+	if (o == PLAYER or is_net_human(o)) and kind_locked_for(o, k) != "": return "Locked: unlock it in the Arsenal"
 	if _is_strike_click(k, tile, o):
 		var lk := k
 		var have := false
@@ -130,6 +166,8 @@ func build_req(k: int, tile: int, o := PLAYER) -> String:
 	if tile >= 0:
 		var site := sim_struct.place_site(o, k, tile)
 		if site.reason != "": return SimStructures.reason_text(site.reason)
+		if site.upgrade != null and int(site.upgrade.get("level", 1)) >= SimRules.LEVEL_CAP:
+			return "Already at the top level (%d)" % SimRules.LEVEL_CAP  # CUSTOM: level cap 9999
 	return ""
 
 func select_build(k: int) -> void:
@@ -156,8 +194,9 @@ func select_build(k: int) -> void:
 	build_sel = -1 if build_sel == k else k
 
 func try_build(k: int, tile: int, o := PLAYER) -> bool:
+	if net_remote and o == PLAYER: return _net_try_build(k, tile)
 	if not can_build(o): return false
-	if o != PLAYER and not (k in NUKES):
+	if o != PLAYER and not (k in NUKES) and not is_net_human(o):
 		if _ai_place_budget <= 0: return false
 		_ai_place_budget -= 1
 	var n = nations[o]
@@ -185,7 +224,7 @@ func try_build(k: int, tile: int, o := PLAYER) -> bool:
 		var add := SimRules.reinforce_troops(n.troops, troop_cap(o))
 		if add <= 0.0:
 			n.gold += cost
-			if o == PLAYER: notify("Your army is already at its cap", "info")
+			notify_to(o, "Your army is already at its cap", "info")
 			return false
 		n.troops += add
 		n.reinf_cd = SimRules.REINFORCE_COOLDOWN_TICKS / 10.0
@@ -194,7 +233,7 @@ func try_build(k: int, tile: int, o := PLAYER) -> bool:
 	if k == 6:
 		if not spawn_warship(o, tile):
 			n.gold += cost
-			if o == PLAYER: notify("No coastal water found near your Port", "bad")
+			notify_to(o, "No coastal water found near your Port", "bad")
 			return false
 		if o == PLAYER:
 			build_sel = -1
@@ -212,6 +251,48 @@ func try_build(k: int, tile: int, o := PLAYER) -> bool:
 		return true
 	_struct_add(k, int(site.tile), o)
 	if o == PLAYER: build_sel = -1; sfx("warship" if k == 6 else "build")
+	return true
+
+# An online viewer never changes the match itself: the order goes to the host as an intent (upstream: the
+# client's Session.send_intent; the server checks and applies it). Checked here first against the replicated
+# state so the UI can refuse at once, as it does offline; the structure appears when the host's list arrives.
+func _net_try_build(k: int, tile: int) -> bool:
+	if net_client == null or state != "play": return false
+	if k == 16:
+		return false
+	if strike_only and (k == 14 or k == 15) and not _is_strike_click(k, tile, PLAYER):
+		notify("Pick a target outside your own land", "info")
+		return false
+	var cost := build_cost(PLAYER, k)
+	var req := build_req(k, tile, PLAYER)
+	if req != "" or nations[PLAYER].gold < cost:
+		if k == 6: notify(req if req != "" else ("Need %s gold for Warship" % _fmt(cost)), "bad")
+		elif k == 13 and req == "" : notify("Not enough gold for Reinforcements", "info")
+		return false
+	if k == 13:
+		if SimRules.reinforce_troops(nations[PLAYER].troops, troop_cap(PLAYER)) <= 0.0:
+			notify("Your army is already at its cap", "info")
+			return false
+		net_client.send_intent({"type": "reinforce"})
+		nations[PLAYER].reinf_cd = SimRules.REINFORCE_COOLDOWN_TICKS / 10.0  # until the host's own number arrives
+		sfx("spawn")
+		return true
+	var kind := ""
+	for nm in RWGameState.BUILD_ID:
+		if int(RWGameState.BUILD_ID[nm]) == k:
+			kind = nm
+			break
+	if kind == "": return false
+	if k in NUKES:
+		if tile < 0 or tile >= W * H: return false
+		net_client.send_intent({"type": "nuke", "kind": kind, "tile": tile, "icbm": icbm_mode})
+		build_sel = -1
+		return true
+	net_client.send_intent({"type": "build", "kind": kind, "tile": tile})
+	if not _is_strike_click(k, tile, PLAYER):
+		build_sel = -1
+		sfx("build_warship" if k == 6 else "build")
+		if k == 6: notify("Warship deployed!", "good")
 	return true
 
 # Airfield / Railgun tool on land that isn't yours fires the munition (upstream: Air Strike / Slug buttons)
@@ -328,19 +409,19 @@ func _shares_land_border(a: int, b: int, click_tile: int = -1) -> bool:
 
 func launch_attack(a: int, t: int, share: float) -> bool:
 	if allied(a, t):
-		if a == PLAYER: notify("%s is your ally — right-click to manage alliance" % _nname(t), "info")
+		notify_to(a, "%s is your ally — right-click to manage alliance" % _nname_to(t, a), "info")
 		return false
 	if t == a or t < 0:
 		return false
 	if t > 0 and not nations[t].alive:
 		return false
 	if shielded(t):
-		if a == PLAYER: notify(shield_text(t), "info")
+		notify_to(a, shield_text(t, a), "info")
 		return false
 	if t > 0 and shielded(a) and kind_of(t) != SimRules.KIND_TRIBE:
 		# attacking a person or a nation ends one's own spawn shield
 		shield_until.erase(a)
-		if a == PLAYER: notify("You attacked %s, so your spawn shield is down" % _nname(t), "info")
+		notify_to(a, "You attacked %s, so your spawn shield is down" % _nname_to(t, a), "info")
 	var n = nations[a]
 	var troops: float = n.troops * clampf(share, 0.0, 1.0)
 	if troops < 1.0:
@@ -433,12 +514,12 @@ func launch_boat(a: int, click: int, share: float, max_nodes := 1000000) -> bool
 	if dest < 0: return false  # no coast to land on (vanilla has no transport planes)
 	# RoWorld launch_boat limits: boats at sea (10 for you, 3 for AI), 2 boat orders per second, floored troops
 	if sim_naval.boats_of(a) >= sim_naval.max_boats(a):
-		if a == PLAYER: notify("Too many transports at sea", "info")
+		notify_to(a, "Too many transports at sea", "info")
 		return false
 	var troops: float = floor(nations[a].troops * clampf(share, 0.01, 1.0))
 	if troops < 1.0: return false
 	if not sim_naval.take_token(a):
-		if a == PLAYER: notify("Too many boat orders at once — wait a moment", "info")
+		notify_to(a, "Too many boat orders at once — wait a moment", "info")
 		return false
 	var key := "%d:%d" % [a, dest]
 	if path_cache.has(key) and elapsed - path_cache[key][1] < 30.0:
@@ -515,8 +596,8 @@ func _spawn_boat(a: int, pts: PackedVector2Array, dest: int, troops: float) -> v
 	nations[a].troops -= troops
 	boat_uid += 1
 	boats.append({"a": a, "troops": troops, "pts": pts, "cum": cum, "d": 0.0, "dest": dest, "sid": rng.randi() % 10, "uid": boat_uid})
-	if a == PLAYER: sfx("transport")
-	if a != PLAYER and dest >= 0 and owner_map[dest] == PLAYER: notify("A transport from %s is heading to your coast" % _nname(a), "bad")
+	sfx_to(a, "transport")
+	if dest >= 0 and owner_map[dest] > 0 and owner_map[dest] != a: notify_to(owner_map[dest], "A transport from %s is heading to your coast" % _nname_to(a, owner_map[dest]), "bad")
 
 func _water_los(p0: Vector2, p1: Vector2) -> bool:
 	var n := int(p0.distance_to(p1) * 2.0) + 1
@@ -583,13 +664,13 @@ func _tick_boats(dt: float) -> void:
 			if not nations[a].alive: continue
 			if o == a:
 				nations[a].troops += floor(bt.troops * SimRules.RETREAT_KEEP)  # lands home: -25 %
-				if a == PLAYER: notify("Your transport returned its troops home", "info")
+				notify_to(a, "Your transport returned its troops home", "info")
 				continue
 			if not sim_naval.landable(a, dest):
 				var alt := sim_naval.alt_landing(a, dest, sim_naval.coast_body(dest))
 				if alt < 0:
 					nations[a].troops += floor(bt.troops * 0.5)
-					if a == PLAYER: notify("Your transport could not land", "bad")
+					notify_to(a, "Your transport could not land", "bad")
 					continue
 				dest = alt; o = owner_map[dest]
 			# RoWorld: the transport takes its landing tile, then attacks from that beachhead
@@ -598,10 +679,10 @@ func _tick_boats(dt: float) -> void:
 			if shielded(o):
 				# Sim._landing_allowed: no transport lands on a person under their spawn shield
 				nations[a].troops += floor(bt.troops * SimRules.RETREAT_KEEP)
-				if a == PLAYER: notify(shield_text(o), "info")
+				notify_to(a, shield_text(o, a), "info")
 				continue
 			_set_owner(dest, a)
-			if a == PLAYER: notify("Your transport landed on %s's coast" % _nname(o), "good")
+			notify_to(a, "Your transport landed on %s's coast" % _nname_to(o, a), "good")
 			sim_atk.start(a, o, bt.troops, dest)
 
 func retreat(at) -> void:
@@ -632,7 +713,7 @@ func _supply_tick() -> void:
 		_supply_next = tick + (SUPPLY_GAP_TICKS if t >= 0 else 50)
 		if t >= 0:
 			drops.append({"tile": t, "t0": tick})
-			notify("Supply drop landed: take the land to claim it", "info")
+			notify_each(func(_r: int) -> String: return "Supply drop landed: take the land to claim it", "info")
 			sfx("spawn")
 	for d in drops.duplicate():
 		var o: int = owner_map[d.tile]
@@ -667,8 +748,11 @@ func _supply_claim(o: int, d: Dictionary) -> void:
 	if o == PLAYER:
 		notify(msg, "good")
 		sfx("spawn")
-	elif allied(PLAYER, o):
-		notify("%s claimed a supply drop" % _nname(o), "info")
+	else:
+		notify_to(o, msg, "good")
+	for who in listeners():
+		if who != o and allied(who, o):
+			notify_to(who, "%s claimed a supply drop" % _nname_to(o, who), "info")
 
 # Bulk nuke launches: the 2nd, 3rd... bomb leave NUKE_GAP_TICKS (0.2 s) after the one before (owner request 2026-11-25).
 const NUKE_GAP_TICKS := 2
@@ -693,7 +777,11 @@ func _economy(dt: float) -> void:
 	fallout_count = fallout_list.size()
 	var city_lv := {}
 	for st in structs:
-		if st.k == 0: city_lv[st.o] = city_lv.get(st.o, 0) + mini(int(st.get("level", 1)), 1000)
+		if st.k == 0: city_lv[st.o] = city_lv.get(st.o, 0) + mini(int(st.get("level", 1)), SimRules.LEVEL_CAP)
+	# FALLBACK (docs/LUAU_PORT.md Step 6): when this returns no Luau, this module's GDScript code runs (no extension, NO_LUAU_SIM).
+	var lu_on := not net_remote and luau_link != null and luau_link.on and not OS.has_environment("NO_LUAU_SIM")
+	var lu_rows := PackedFloat64Array()
+	var payouts: Array = []  # [victim, killer, gold]: Sim._eliminate's _conquest_gold, paid after the growth (below)
 	for id in range(1, nations.size()):
 		var n = nations[id]
 		if not n.alive:
@@ -702,26 +790,99 @@ func _economy(dt: float) -> void:
 		if is_nan(n.gold) or is_inf(n.gold): n.gold = 0.0
 		if n.land <= 0 and (id != PLAYER or state == "play"):
 			n.alive = false
+			# upstream Sim._eliminate: the owner that took the last tile (o_killer = last_by here; capitulation and
+			# nukes set it too) takes conquer_gold of what is left (all of a nation's or tribe's, half of a human's).
+			# After an annex this is only the gold earned since (annex zeroed it); owner request 2026-11-28
+			# "Match upstream". Queued so the Luau growth, which writes gold back whole, can't drop it.
+			var kb: int = int(n.get("last_by", 0))
+			if kb > 0 and kb < nations.size():
+				payouts.append([id, kb, sim_rules.conquer_gold(kind_of(id), n.gold)])
+				n.gold = 0.0
 			if id != PLAYER and n.get("last_by", 0) == PLAYER:
 				stats.elims += 1; sfx("eliminate")  # upstream UIAdvisor.on_owner_eliminated: the kill sound, not the old 3 s conquer sting
 				if kind_of(id) != SimRules.KIND_TRIBE: stats["conq"] = int(stats.get("conq", 0)) + 1  # Stars: tribes don't count
-			if id != PLAYER and (is_prot(id) or rng.randf() < 0.15): notify("%s has been eliminated" % n.name, "info")
+			elif kb != PLAYER and kb != id: sfx_to(kb, "eliminate")  # a person in a hosted match
+			if id != kb and kb > 0 and is_net_human(kb) and kind_of(id) != SimRules.KIND_TRIBE:
+				nations[kb]["conq"] = int(nations[kb].get("conq", 0)) + 1  # online Stars (game/strikes.gd online_stars)
+			if id != PLAYER and (is_prot(id) or rng.randf() < 0.15): notify_each(func(_r: int) -> String: return "%s has been eliminated" % n.name, "info", [id])
+			elif id == PLAYER: notify_each(func(_r: int) -> String: return "%s has been eliminated" % n.name, "info", [id])  # (online: the others hear nation 1's end; no roll, as before)
 			continue
 		# floats run to 1e308: keep a runaway number finite (NaN reads 0, infinity stops at the largest value)
 		if is_nan(n.troops) or is_inf(n.troops): n.troops = 0.0 if is_nan(n.troops) else 1.0e300
 		if is_nan(n.gold) or is_inf(n.gold): n.gold = 0.0 if is_nan(n.gold) else 1.0e300
 		var kd := kind_of(id)
-		var tk := troop_kind(id); var tdf := troop_diff(id)  # novice bot players: Easy nation numbers
+		# novice bot players: Easy nation numbers (troop_kind / troop_diff, looked up once)
+		var nov := is_novice_bot(id)
+		var tk := SimRules.KIND_NATION if nov else kd
+		var tdf := NOVICE_SKILL if nov else diff_i
+		if lu_on:
+			# Step 5e: the growth runs in luau/sim/Core/SimEconomy.luau after this loop
+			lu_rows.append(id); lu_rows.append(n.troops); lu_rows.append(n.gold); lu_rows.append(n.land)
+			lu_rows.append(n.get("pop", 0.0)); lu_rows.append(city_lv.get(id, 0)); lu_rows.append(tk)
+			lu_rows.append(tdf); lu_rows.append(kd); lu_rows.append(n.reinf_cd)
+			continue
 		var cap := sim_rules.max_troops(tk, n.land, city_lv.get(id, 0), tdf) if tile_pop.is_empty() \
 			else sim_rules.max_troops_pop(tk, n.land, n.get("pop", 0.0), tile_pop_avg, city_lv.get(id, 0), tdf)
 		n.regen = sim_rules.troop_growth(tk, n.troops, cap, tdf) * 10.0
 		n.troops += sim_rules.troop_growth_applied(tk, n.troops, cap, tdf)
 		n.gold += sim_rules.gold_per_tick(kd)
 		n.reinf_cd = maxf(0.0, n.reinf_cd - dt)
-		if id == PLAYER:
-			if god_mode or inf_gold: n.gold = maxf(n.gold, 999e6)
-			if god_mode: n.troops = maxf(n.troops, cap)
-			if god_mode or no_cd: n.reinf_cd = 0.0; rail_cd = 0.0
+		if id == PLAYER or n.has("con"): _econ_console(id, n, cap)
+	if lu_on and not lu_rows.is_empty(): _economy_luau(lu_rows, dt, city_lv)
+	for p in payouts:
+		var vic: int = p[0]; var kb: int = p[1]; var gold: float = p[2]
+		nations[kb].gold += gold
+		# Ev.CONQUEST once per victim (the conqueror's "+ gold" popup); a payout after an annex is silent
+		if not nations[vic].get("conq_sent", false):
+			nations[vic]["conq_sent"] = true
+			_on_conquest(vic, kb, gold)
+	if ticks_done % 10 == 0: _bonus_second()
+
+# CUSTOM: the console's god mode, infinite gold and no cooldown (Tab / owner console) on the player's numbers, or
+# online on the owner's own nation (state.gd con_on)
+func _econ_console(id: int, n: Dictionary, cap: float) -> void:
+	var god := con_on(id, "god")
+	if god or con_on(id, "inf_gold"): n.gold = maxf(n.gold, 999e6)
+	if god: n.troops = maxf(n.troops, cap)
+	if god or con_on(id, "no_cd"):
+		n.reinf_cd = 0.0
+		if id == PLAYER: rail_cd = 0.0
+
+var econ_luau_calls := 0  # tests
+
+# The growth of the rows _economy collected, in Luau; written back in the same order and key order as the GDScript.
+# A failed call turns the link off and the same rows grow here.
+func _economy_luau(rows: PackedFloat64Array, dt: float, city_lv: Dictionary) -> void:
+	var vm: LuauVM = luau_link.vm
+	var out = null
+	if vm.require_module("Core/SimEconomy"):
+		var rf := PackedFloat64Array()
+		for k in SimAttacks.RULE_FIELDS: rf.append(float(sim_rules.get(k)))
+		var hdr := PackedFloat64Array([dt, 0.0 if tile_pop.is_empty() else 1.0, tile_pop_avg])
+		out = vm.call_fn("Core/SimEconomy", "tick", [rf.to_byte_array(), hdr.to_byte_array(), rows.to_byte_array()])
+	if out == null:
+		luau_link._fail(self, vm.last_error)
+		for j in range(0, rows.size(), 10):
+			var id := int(rows[j])
+			var n = nations[id]
+			var tk := int(rows[j + 6]); var tdf := int(rows[j + 7])
+			var cap := sim_rules.max_troops(tk, n.land, city_lv.get(id, 0), tdf) if tile_pop.is_empty() \
+				else sim_rules.max_troops_pop(tk, n.land, n.get("pop", 0.0), tile_pop_avg, city_lv.get(id, 0), tdf)
+			n.regen = sim_rules.troop_growth(tk, n.troops, cap, tdf) * 10.0
+			n.troops += sim_rules.troop_growth_applied(tk, n.troops, cap, tdf)
+			n.gold += sim_rules.gold_per_tick(int(rows[j + 8]))
+			n.reinf_cd = maxf(0.0, n.reinf_cd - dt)
+			if id == PLAYER or n.has("con"): _econ_console(id, n, cap)
+		return
+	econ_luau_calls += 1
+	var res: PackedFloat64Array = (out.rows as PackedByteArray).to_float64_array()
+	var o := 0
+	for j in range(0, rows.size(), 10):
+		var id := int(rows[j])
+		var n = nations[id]
+		n.regen = res[o + 2]; n.troops = res[o]; n.gold = res[o + 1]; n.reinf_cd = res[o + 3]
+		if id == PLAYER or n.has("con"): _econ_console(id, n, res[o + 4])
+		o += 5
 
 func _ai(_dt: float) -> void:
 	_ai_place_budget = 24
@@ -733,7 +894,8 @@ func is_prot(id: int) -> bool:
 	return id > 0 and id < nations.size() and (nations[id].get("prot", false) or nations[id].get("bot", false))
 
 func can_build(id: int) -> bool:
-	return id == PLAYER or is_prot(id)
+	return id == PLAYER or is_prot(id) or is_net_human(id)
+
 
 func sam_range(lvl: int) -> float:
 	return 150.0 - 480.0 / float(lvl + 5)  # OpenFront formula: Lv1=70, Lv2=81.4, Lv3=90, cap 150
@@ -754,19 +916,26 @@ func _struct_add(k: int, tile: int, o: int) -> void:
 	var st := {"k": k, "tile": tile, "o": o, "level": 1, "hits": 0, "cd": init_cd, "cmax": maxf(1.0, init_cd), "shots": [], "bt": dur, "bmax": maxf(0.1, dur), "trucks": 0, "last_spawn": -1000}
 	st["hp"] = sim_ars.struct_hp_full(st) if sim_ars else 1000
 	structs.append(st); struct_at[tile] = st; _sv += 1; _own_sv[o] = _own_sv.get(o, 0) + 1
+	if k in RAIL_KINDS: _rail_sv += 1
 
 func _upgrade_struct(st) -> void:
-	st.level = mini(int(st.get("level", 1)) + 1, 1000); _sv += 1
+	if int(st.get("level", 1)) >= SimRules.LEVEL_CAP: return
+	st.level = int(st.get("level", 1)) + 1; _sv += 1
 	if st.k == 4: st["up_tick"] = sim_atk.tick
-	if st.k in [4, 5]:
+	if st.k in SimRules.SLOT_KINDS:  # (CUSTOM: airfields and railguns too) the new level's shot starts reloading
 		var shots: Array = st.get("shots", [])
 		shots.append(sim_atk.tick); st["shots"] = shots
 	if st.o == PLAYER:
 		notify("%s upgraded to Lv%d" % [build_data[st.k][1], st.level], "good")
 		add_float(Vector2(st.tile % W + 0.5, st.tile / W + 0.5) * TS, "Lv%d!" % st.level, GOLD_C)
+	else:
+		notify_to(st.o, "%s upgraded to Lv%d" % [build_data[st.k][1], st.level], "good")
 
 # The local player conquered `victim` outright and took `gold`: a victory flag where its name was.
 func _on_conquest(victim: int, by: int, gold: float) -> void:
+	if SimThread.off_main():
+		call_deferred("_on_conquest", victim, by, gold)
+		return
 	if by != PLAYER or fx_layer == null: return
 	var loc = names.name_location(victim) if names != null else null
 	var n = nations[victim]
@@ -778,13 +947,21 @@ func _on_conquest(victim: int, by: int, gold: float) -> void:
 func _struct_remove(st) -> void:
 	if fx_layer != null: fx_layer.on_structure_removed(RWGameState.S_OF.get(int(st.k), -1), int(st.tile))
 	structs.erase(st); struct_at.erase(st.tile); _sv += 1; _own_sv[st.o] = _own_sv.get(st.o, 0) + 1
+	if st.k in RAIL_KINDS: _rail_sv += 1
 
 func add_float(world_pos: Vector2, text: String, col: Color = GOLD_C) -> void:
 	floats.append({"pos": world_pos, "text": text, "col": col, "t": 0.0})
 	if floats.size() > 24: floats.pop_front()
 
 func notify(text: String, kind := "info") -> void:
+	if SimThread.off_main():
+		call_deferred("notify", text, kind)  # (from the sim's worker: the toast is UI)
+		return
 	if attract_on and state == "menu": return  # the title's demo world is silent
+	if net_host != null and not net_remote and not net_host.host_is_player:
+		# a dedicated server shows nothing itself: nation 1 is a person there, whose messages go to them
+		net_host.emit_note(PLAYER, text, kind)
+		return
 	var col := {"good": GREEN, "bad": RED, "info": CYAN}[kind] as Color
 	notes.push_front({"text": text, "col": col, "kind": kind, "t": 0.0})
 	if notes.size() > 5: notes.resize(5)

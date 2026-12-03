@@ -32,7 +32,7 @@ RangeLayer, RoadLayer, NameLayer, FrontLayer) -> screens (TitleScreen, PauseMenu
 | src/client/UI/AlertBanner.luau | 260 | client/ui/alert_banner.gd | done, live |
 | src/client/UI/Arsenal.luau | 1368 | client/ui/arsenal.gd | done, live (replaces the old shop window; Stars only, no purchases; this port's prices) |
 | src/client/UI/ArsenalButton.luau | 304 | client/ui/arsenal_button.gd | done, live (title screen, opens the Arsenal window) |
-| src/client/UI/ArsenalDemo.luau | 1462 | - | not ported: the Arsenal preview shows the item's render instead of the animated demo |
+| src/client/UI/ArsenalDemo.luau | 1462 | client/ui/arsenal_demo.gd | done, live (the Arsenal detail's gameplay previews; map atlas by tools/make_arsenal_maps.py) |
 | src/client/UI/AttacksPanel.luau | 462 | client/ui/attacks_panel.gd | done, live |
 | src/client/UI/Banner.luau | 188 | client/ui/banner.gd | done, live (THE WAR BEGINS) |
 | src/client/UI/BorderTracker.luau | 327 | client/borders.gd | replaced: its surface answered by the game (no tracked border set) |
@@ -55,7 +55,7 @@ RangeLayer, RoadLayer, NameLayer, FrontLayer) -> screens (TitleScreen, PauseMenu
 | src/client/UI/GlobeNotice.luau | 251 | - | not applicable: Roblox EditableImage permission notice |
 | src/client/UI/HelpOverlay.luau | 712 | client/ui/help_overlay.gd | done, live (key list and credits are this port's) |
 | src/client/UI/HoldRing.luau | 71 | client/ui/hold_ring.gd | done (touch long-press ring; driven by MapInput, not ported yet) |
-| src/client/UI/Leaderboard.luau | 663 | client/ui/leaderboard.gd | done, live (head shots / cosmetic flags left out) |
+| src/client/UI/Leaderboard.luau | 663 | client/ui/leaderboard.gd | done, live (cosmetic flags shown; head shots left out, owner 2026-11-29 "Flags only") |
 | src/client/UI/Locker.luau | 964 | - | not applicable: cosmetics locker (accounts) |
 | src/client/UI/MapPicker.luau | 340 | client/ui/map_picker.gd | done, live (tabs are the port's three map tables; REROLL chip on Random) |
 | src/client/UI/NextMatch.luau | 161 | client/ui/next_match.gd | done, live (after a first solo match and from the title's game menu; solo only: the ONLINE card is hidden, no public matches) |
@@ -101,7 +101,7 @@ RangeLayer, RoadLayer, NameLayer, FrontLayer) -> screens (TitleScreen, PauseMenu
 | src/client/Map/MapInput.luau | 731 | client/map/map_input.gd | done, live (click / drag / long press / pinch / wheel; fed from main.gd's _unhandled_input; drives the HoldRing) |
 | src/client/Map/MapSurface.luau | 1517 | client/map/map_surface.gd | done, live (territory fill / border / fallout colours, hover highlight, ally border tint; the game's own terrain, chunk images and paint queue stay, the sweeps feed that queue; upstream's defended-tile checker is left out: nothing there switches it on) |
 | src/client/Map/MapView.luau | 985 | client/map/map_view.gd | done, live (the world API the UI calls: focus_tile / focus_owner framing, hover and selected owner with the 80 ms hover delay, set_aim into the range layer, selected unit, the surface's per-frame step, the breathing spawn ring; the layers, ScreenGuis and camera rig are main.gd's scene, the aim disk is main.gd's build preview) |
-| src/client/Map/NameLayer.luau | 762 | client/map/name_layer.gd | done, live (largest-rectangle placement on the nation's box, upstream sizing / cull / glide, owner-colour outline, crown; flags, faces and HUMAN badge not applicable) |
+| src/client/Map/NameLayer.luau | 762 | client/map/name_layer.gd | done, live (largest-rectangle placement on the nation's box, upstream sizing / cull / glide, owner-colour outline, crown, cosmetic flag left of the name; faces and HUMAN badge not applicable) |
 | src/client/Map/RangeLayer.luau | 717 | client/map/range_layer.gd | done, live (own SAM / post rings fading with zoom, hostile and hot SAMs while aiming a nuke, target owner's posts, hovered site, build ring, warship patrol / targeting rings; the port's silo-reach rings stay in main.gd) |
 | src/client/Map/RoadLayer.luau | 672 | client/map/road_layer.gd | done, live (fade-in lines, detailed track from zoom 6, coloured by the land under them; the game's own Manhattan rail paths are expanded to tiles) |
 | src/client/Map/StructureLayer.luau | 633 | client/map/structure_layer.gd | done, live (plate colours, zoom sizing and dots, level number, progress bar; drawn onto the overlay in place of the old loop) |

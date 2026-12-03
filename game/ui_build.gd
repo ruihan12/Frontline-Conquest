@@ -303,7 +303,7 @@ func _build_top() -> void:
 	_draw_ctl(p, Rect2(166, 14, 12, 12), func(c: Control):
 		c.draw_arc(Vector2(6, 6), 5, 0, TAU, 16, MUTED, 1.5, true); c.draw_line(Vector2(1, 6), Vector2(11, 6), MUTED, 1))
 	_head(p, "WORLD CONTROL", Vector2(184, 10), 12, MUTED)
-	_head(p, "GOAL 80%", Vector2(380, 10), 12, ORANGE_Y, 124, HORIZONTAL_ALIGNMENT_RIGHT)
+	_head(p, "GOAL %d%%" % roundi(SimRules.WIN_SHARE * 100.0), Vector2(380, 10), 12, ORANGE_Y, 124, HORIZONTAL_ALIGNMENT_RIGHT)
 	top_bar_ctl = _draw_ctl(p, Rect2(166, 34, 338, 10), func(c: Control):
 		var you: float = c.get_meta("you", 0.0); var lead: float = c.get_meta("lead", 0.0)
 		c.draw_style_box(_flat(Color(1, 1, 1, 0.10), 4), Rect2(0, 2, 338, 6))
@@ -512,13 +512,13 @@ func _build_bottom() -> void:
 		["7", "Warship", 250e3, "1,000 HP (+20% per veterancy, max 3). Shells transports and warships within 130 tiles, captures trade ships, repairs at your ports."],
 		["8", "Atom Bomb", 750e3, "Tactical nuclear strike (7-tile blast radius) that leaves radioactive fallout."],
 		["9", "Hydrogen Bomb", 5e6, "Strategic nuclear blast (25-tile radius) that wipes structures and troops."],
-		["0", "MIRV", 25e6, "Splits over the aim into up to 350 warheads on the target's land. SAMs can't stop the carrier."],
-		["", "Artillery", 150e3, "Shells enemy land and buildings within 45 tiles every 4-7 s: kills 2.88% of the army hit (1,440-19,200), 150 damage to buildings."],
+		["0", "MIRV", 25e6, "Splits two-thirds of the way to the aim into up to 350 warheads on the target's land. SAMs can't stop the carrier."],
+		["", "Artillery", 150e3, "Shells enemy land and buildings within 113 tiles every 4-7 s: kills 7.2% of the army hit (3,600-48,000), 375 damage to buildings."],
 		["", "Mega Nuke", 2.5e6, "Twice an Atom Bomb's blast radius: four times the ground."],
 		["", "Scattershot", 3.75e6, "An atom-sized crater at the aim plus 4-6 warheads 28-46 full-size tiles around it (never on your or an ally's land)."],
 		["", "Reinforcements", 100e3, "Adds a fifth of your troop cap (never past it). 30 s cooldown."],
-		["", "Airfield", 500e3, "Build on your land. Aim at enemy land within 156 tiles for a free Air Strike (15-tile circle, up to 6% of the army, 600 to buildings). Rearms in 30 s."],
-		["", "Railgun", 2.5e6, "Build on your land. Aim anywhere for a free slug (5-tile circle, up to 4% of the army, 1,000 to buildings). Reloads in 25 s."],
+		["", "Airfield", 500e3, "Build on your land. Aim at enemy land within 390 tiles for a free Air Strike (38-tile circle, up to 15% of the army, 1,500 to buildings). Rearms in 30 s."],
+		["", "Railgun", 2.5e6, "Build on your land. Aim anywhere for a free slug (13-tile circle, up to 10% of the army, 2,500 to buildings). Reloads in 25 s."],
 		["I", "ICBM", 0.0, "Upgrade toggle, not a warhead: while ON every bomb you launch costs +10% and has a 20% SAM evasion, +20% speed, 20% shorter silo cooldown."]]
 	build_data = builds
 	var sx := 16.0
@@ -565,7 +565,7 @@ func _build_help() -> void:
 	ui.add_child(help_panel)
 	var c := Control.new(); c.custom_minimum_size = Vector2(984, 624); help_panel.add_child(c)
 	_head(c, "HOW TO PLAY", Vector2(28, 18), 28, TEXT)
-	_T(c, "Grow from a single foothold to 80% of the world.", Vector2(28, 58), 15, MUTED)
+	_T(c, "Grow from a single foothold to %d%% of the world." % roundi(SimRules.WIN_SHARE * 100.0), Vector2(28, 58), 15, MUTED)
 	var x := _card_btn(c, Rect2(924, 16, 44, 44)); _close_x(x)
 	x.pressed.connect(func(): help_panel.visible = false)
 	var items := [
@@ -923,7 +923,7 @@ func _update_tooltip() -> void:
 		var hit := {}
 		var cx := t % W; var cy := t / W
 		for k in 200:
-			var pp := Vector2(cx, cy) + Vector2.from_angle(rng.randf() * TAU) * rng.randf() * r
+			var pp := Vector2(cx, cy) + Vector2.from_angle(fx_rng.randf() * TAU) * fx_rng.randf() * r
 			var xx := int(pp.x); var yy := int(pp.y)
 			if xx >= 0 and yy >= 0 and xx < W and yy < H and owner_map[yy * W + xx] > 0: hit[owner_map[yy * W + xx]] = true
 		var sam_risk := false
@@ -1053,6 +1053,22 @@ func kind_locked(k: int) -> String:
 	for it in ARSENAL:
 		if it.k == k and not unlocked(it.id): return it.name
 	return ""
+
+## Arsenal item `id` for nation `o`: this PC's save for the player played here; on a host, a person's own list
+## (sent when they joined, net/mp_host.gd join), as for nation 1 of a dedicated server; never an AI's.
+func unlocked_for(o: int, id: String) -> bool:
+	if net_host != null and not net_remote and not (o == PLAYER and net_host.host_is_player):
+		return o > 0 and o < nations.size() and bool(nations[o].get("human", false)) and id in nations[o].get("unlocked", [])
+	return o == PLAYER and unlocked(id)
+
+func kind_locked_for(o: int, k: int) -> String:
+	for it in ARSENAL:
+		if it.k == k and not unlocked_for(o, it.id): return it.name
+	return ""
+
+## Rapid Reload: structures of nation `o` reload twice as fast (sim/arsenal.gd shot_stamp, _battery_gap, Luau hdr)
+func rapid_reload(o: int) -> bool:
+	return unlocked_for(o, "reload")
 
 func is_avail(k: int) -> bool:
 	if god_mode: return k != 9 or mirv_enabled

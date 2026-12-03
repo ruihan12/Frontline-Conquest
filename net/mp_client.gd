@@ -6,6 +6,7 @@ extends RefCounted
 
 const NetRepC = preload("res://net/rep.gd")
 const HostC = preload("res://net/mp_host.gd")
+const BuildInfoC = preload("res://net/build_info.gd")
 
 var g  # main.gd
 var send: Callable
@@ -25,9 +26,13 @@ func _init(main, send_cb: Callable) -> void:
 	send = send_cb
 
 
-func join(pname: String, token := "", party := "", mode := "") -> void:
+func join(pname: String, token := "", party := "", mode := "", ranked := false) -> void:
 	my_name = pname
-	send.call(HostC._pack(HostC.C_JOIN, {"name": pname, "token": token, "party": party, "mode": mode}))
+	var unl: Array = []
+	for id in g.save.get("unlocked", []):
+		unl.append(str(id))
+	send.call(HostC._pack(HostC.C_JOIN, {"name": pname, "token": token, "party": party, "mode": mode, "ranked": ranked, "build": BuildInfoC.ID, "flag": str(g.save.get("cosmetics", {}).get("flag", "")),
+		"skin": str(g.save.get("cosmetics", {}).get("skin", "")), "unlocked": unl}))
 
 
 func resume() -> void:
@@ -35,7 +40,106 @@ func resume() -> void:
 
 
 func send_intent(intent: Dictionary) -> void:
-	send.call(HostC._pack(HostC.C_INTENT, intent))
+	_seq += 1
+	var it := intent.duplicate()
+	it["seq"] = _seq  # (an older server ignores it)
+	send.call(HostC._pack(HostC.C_INTENT, it))
+	if String(intent.get("type", "")) == "attack":
+		_predict_attack(intent)
+
+
+# ---- prediction (owner request 2026-12-02: "send per tick with prediction") ----
+# An attack takes its troops from the player's nation and starts a row at once; the server's own-state packet (S_MINE,
+# every tick) confirms it about one round trip later. Until then the shown troops are the server's minus the costs not
+# yet confirmed, and the row is a provisional one (aid < 0) that rep.gd keeps.
+# Every order carries a number (seq); S_MINE names the last number the server took (applied, refused or dropped), and
+# its troops already include that order, so a prediction ends exactly there (fix 2026-12-02, owner report "when you
+# spam armies sometimes it say troops not availiable then gives you troops": an order that merged into a running
+# attack was only dropped after PRED_TIMEOUT_MS, so for 1.5 s its cost came off the server's troops a second time,
+# the HUD fell to 0 and refused the next attack with "No troops available", then the troops came back).
+# An older server sends no number: then a provisional row ends when an own attack row with a new aid shows up, and
+# every prediction after PRED_TIMEOUT_MS whatever happens (refused, merged, lost).
+const PRED_TIMEOUT_MS := 1500
+var _pend: Array = []   # [{cost, at_ms, aid (provisional row aid, 0 for a merge), seq}]
+var _known_aids := {}   # own attack ids already seen from the server
+var _pred_aid := 0
+var _seq := 0           # number of the last order sent
+var _ack := -1          # number of the last order the server took (S_MINE); -1: none yet or an older server
+var _snap_done := false  # false from a snapshot until its first delta: the fallout that comes with it starts cool
+
+
+func _predict_attack(intent: Dictionary) -> void:
+	var me: int = g.PLAYER
+	var tile := int(intent.get("tile", -1))
+	if tile < 0 or tile >= g.owner_map.size() or me <= 0 or me >= g.nations.size():
+		return
+	var o: int = g.owner_map[tile]
+	var nn: Dictionary = g.nations[me]
+	if o < 0 or o == me or not bool(nn.get("alive", true)) or g.state != "play":
+		return
+	if (o > 0 and (g.allied(me, o) or not g.nations[o].alive)) or g.shielded(o):
+		return
+	var ratio: float = clampf(float(intent.get("ratio", 0.25)), 0.01, 1.0)
+	var cost: float = float(nn.troops) * ratio
+	if cost < 1.0:
+		return
+	nn.troops = float(nn.troops) - cost
+	_pred_aid -= 1
+	var existing = null
+	for a in g.attacks:
+		if int(a.a) == me and int(a.t) == o and int(a.aid) >= 0:
+			existing = a
+	if existing != null:
+		existing.troops = float(existing.troops) + cost
+		_pend.append({"cost": cost, "at": Time.get_ticks_msec(), "aid": 0, "seq": _seq})
+		return
+	var tgt: Vector2 = (Vector2(tile % int(g.W), tile / int(g.W)) + Vector2(0.5, 0.5)) * g.TS
+	g.attacks.append({"a": me, "t": o, "troops": cost, "aid": _pred_aid, "started": g.sim_atk.tick, "sent": int(cost), "last": -1,
+		"retreat_at": 0, "tgt": tgt, "disp": tgt, "front": {}, "hk": PackedInt64Array(), "ht": PackedInt32Array(), "head": -1,
+		"chew": 0.0, "frozen_from": 0, "counter": false, "vel": Vector2.ZERO, "pend": 0.0, "shown": cost})
+	_pend.append({"cost": cost, "at": Time.get_ticks_msec(), "aid": _pred_aid, "seq": _seq})
+
+
+## After a server packet: confirm or expire pending predictions, then show server troops minus what is still pending.
+func _reconcile() -> void:
+	if _pend.is_empty():
+		return
+	var me: int = g.PLAYER
+	var fresh := 0
+	var seen := {}
+	for a in g.attacks:
+		if int(a.a) == me and int(a.aid) >= 0:
+			seen[int(a.aid)] = true
+			if not _known_aids.has(int(a.aid)):
+				fresh += 1
+	_known_aids = seen
+	var now := Time.get_ticks_msec()
+	var keep: Array = []
+	for p in _pend:
+		var done: bool = now - int(p.at) > PRED_TIMEOUT_MS
+		if _ack >= 0:
+			done = done or int(p.seq) <= _ack
+		else:
+			done = done or (int(p.aid) < 0 and fresh > 0)
+		if done:
+			if int(p.aid) < 0:
+				_drop_row(int(p.aid))
+		else:
+			keep.append(p)
+	_pend = keep
+	var owed: float = 0.0
+	for p in _pend:
+		owed += float(p.cost)
+	if owed > 0.0 and me < g.nations.size():
+		g.nations[me].troops = maxf(0.0, float(g.nations[me].troops) - owed)
+
+
+
+
+func _drop_row(aid: int) -> void:
+	for i in range(g.attacks.size() - 1, -1, -1):
+		if int(g.attacks[i].aid) == aid:
+			g.attacks.remove_at(i)
 
 
 var _hello_wait := false
@@ -68,6 +172,9 @@ func on_message(pkt: PackedByteArray) -> void:
 			g.net_client = self
 			g.net_hello = d
 			g.net_lobby = {}
+			g.god_mode = false  # (the owner console's toggles are the server's, per match: net/mp_host.gd _admin_console)
+			g.inf_gold = false
+			g.no_cd = false
 			g.map_tab = int(d.map_tab)
 			g.map_i = int(d.map_i)
 			g.diff_i = int(d.get("diff", 1))
@@ -92,13 +199,27 @@ func on_message(pkt: PackedByteArray) -> void:
 				_held = []
 				for h2 in q2: on_message(h2)
 		HostC.S_SNAPSHOT:
+			NetRepC.clear_fallout(g)  # the S_FALLOUT after a snapshot lists every fallout tile (none when there is none)
 			NetRepC.apply_tiles(g, body)
+			_snap_done = false
 		HostC.S_DELTA:
 			NetRepC.apply_tiles(g, body)
+			_snap_done = true
+		HostC.S_FALLOUT:
+			NetRepC.apply_fallout(g, body, started and _snap_done)
+		HostC.S_STIMERS:
+			NetRepC.apply_struct_timers(g, body)
 		HostC.S_NATIONS:
 			NetRepC.apply_nations(g, body)
+			_reconcile()
+		HostC.S_MINE:
+			var ack := NetRepC.apply_mine(g, body, _motion.update)
+			if ack >= 0:
+				_ack = maxi(_ack, ack)
+			_reconcile()
 		HostC.S_LISTS:
 			NetRepC.apply_lists(g, body, _motion.update)
+			_reconcile()
 		HostC.S_LOBBY:
 			var lb = bytes_to_var(body)
 			if lb is Dictionary:
@@ -118,6 +239,9 @@ func on_message(pkt: PackedByteArray) -> void:
 				g.allies.clear()
 				for k in s.allies:
 					g.allies[int(k)] = int(s.allies[k])
+				g.ally_ext.clear()
+				for k in s.get("ext", {}):  # renewal asks (an older server sends none)
+					g.ally_ext[int(k)] = int(s.ext[k])
 				g.traitor.clear()
 				for k in s.traitor:
 					g.traitor[int(k)] = int(s.traitor[k])
@@ -138,6 +262,10 @@ func on_message(pkt: PackedByteArray) -> void:
 					g.nations[id].color = Color.html(str(e[2]))
 					g.nations[id].alive = bool(e[3])
 					if bool(e[4]): g.nations[id]["human"] = true
+					if e.size() > 5: g.nations[id]["cflag"] = str(e[5])
+					if e.size() > 6 and str(g.nations[id].get("cskin", "")) != str(e[6]):
+						g.nations[id]["cskin"] = str(e[6])
+						if g.surface != null: g.surface._sweep(id, true)  # (its land repaints in the new skin)
 			g._rebuild_kind_cache()
 		HostC.S_EVENT:
 			var event = bytes_to_var(body)
@@ -156,12 +284,15 @@ func on_message(pkt: PackedByteArray) -> void:
 				g.notify("You are on team %s" % g.team_names[mt - 1], "info")
 		HostC.S_RESULT:
 			result = bytes_to_var(body)
+			if int(result.get("stars", -1)) >= 0 and g.progress_sync != null:
+				g.progress_sync.refresh_wallet()  # the account server just paid this match's Stars
 		HostC.S_REJECT:
 			rejected = str(bytes_to_var(body).get("reason", "refused"))
 		HostC.S_END:
 			var e: Dictionary = bytes_to_var(body)
 			winner = int(e.winner)
 			ranks = e.ranks
+			g.winner_team = int(e.get("winner_team", 0))  # (the end screen's team copy reads it)
 			g._game_over(winner == 1 or (int(e.get("winner_team", 0)) != 0 and int(e.get("winner_team", 0)) == int(e.get("me_team", -1))))
 
 
@@ -175,8 +306,7 @@ func _play_event(event: Dictionary) -> void:
 			if actor == 1:
 				g.sfx("mirv_launch" if kind == 9 else ("hydrogen_launch" if kind in [8, 11] else "atom_launch"))
 			elif target == 1:
-				g.sfx("nuke_warning")
-				g.notify("%s launched a missile at you" % g._nname(actor), "bad")
+				g.sfx("nuke_warning")  # (the host sends the launch note itself: game/nukes.gd notify_to)
 		"nuke_hit":
 			var tile := int(event.get("tile", -1))
 			if tile < 0 or tile >= g.W * g.H:
@@ -189,11 +319,37 @@ func _play_event(event: Dictionary) -> void:
 			g.sfx("hydrogen_hit" if kind in [8, 11] and nk != SimRules.N_WARHEAD else "atom_hit",
 				0.0 if my_hit else -8.0, 0.04, 1 if my_hit else actor, world)
 		"sam":
-			var point: Vector2 = event.get("point", Vector2.ZERO)
-			if g.fx_layer != null:
-				g.fx_layer.burst("sam", point.x, point.y)
+			# the SAM's and the missile's owners only: the sound (the burst comes with the "samshots" list, for
+			# every viewer: net/rep.gd _new_sam_bursts; the host sends the intercept note itself)
 			g.sfx("sam_hit")
-			g.notify("Your SAM intercepted a missile" if actor == 1 else "Your missile was intercepted", "info")
+		"sfx":
+			# a sound of mine from the host's sim (net/mp_host.gd emit_sound)
+			var key := str(event.get("key", ""))
+			if key.length() <= 32:
+				g.sfx(key, clampf(float(event.get("vol", 0.0)), -40.0, 6.0), 0.04, g.PLAYER, Vector2(NAN, NAN), clampf(float(event.get("pitch", -1.0)), -1.0, 3.0))
+		"note":
+			var nt := str(event.get("text", ""))
+			if not nt.is_empty() and str(event.get("kind", "info")) in ["info", "good", "bad"]:
+				g.notify(nt, str(event.get("kind", "info")))
+		"console":
+			# the server's answer to the owner console (net/mp_host.gd _admin_console); its toggles mirror here so the
+			# HUD and build checks match what the server lets this nation do
+			var ct := str(event.get("text", ""))
+			var fl = event.get("flags", {})
+			if fl is Dictionary:
+				g.god_mode = bool(fl.get("god", false))
+				g.inf_gold = bool(fl.get("inf_gold", false))
+				g.no_cd = bool(fl.get("no_cd", false))
+				g.mirv_enabled = bool(fl.get("mirv", true))
+			if ct.is_empty():
+				g._refresh_arsenal()  # (flags only: a resumed match)
+				g._update_hud()
+			elif g.console_log != null and g.console_panel != null and g.console_panel.visible:
+				g._clog(ct)
+				g._refresh_arsenal()
+				g._update_hud()
+			elif not ct.is_empty():
+				g.notify(ct, "info")
 		"alliance_request":
 			# The replicated request list still delivers the alliance card and its sound.
 			g.notify("%s sent you an alliance request" % g._nname(actor), "info")

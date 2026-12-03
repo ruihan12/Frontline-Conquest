@@ -32,7 +32,7 @@ func run(H) -> void:
 	H.expect_eq(SimRules.RETREAT_DELAY_TICKS, 20, "cancelDelay 20 ticks")
 	H.expect_eq(SimRules.DEFENSE_POST_MAG, 5.0, "defense post magnitude ×5")
 	H.expect_eq(SimRules.DEFENSE_POST_COST, 3.0, "defense post tile cost ×3")
-	H.expect_eq(SimRules.WIN_SHARE, 0.8, "WIN_SHARE 0.8")
+	H.expect_eq(SimRules.WIN_SHARE, 0.95, "WIN_SHARE 0.95 (owner custom, upstream 0.8; see test_win_share)")
 
 	H.section("no organic borders (vanilla = upstream attackLogic)", "growth_rules.luau")
 	var atk = _read("res://sim/attacks.gd")
