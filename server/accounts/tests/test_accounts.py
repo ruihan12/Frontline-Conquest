@@ -386,3 +386,29 @@ def test_wallet_admin_op(service):
     assert (r["stars"], r["unlocked"]) == (7, ["mega", "reinf"])
     error(403, "forbidden", call, service, "POST", "/wallet", {"op_id": "op-00000004", "op": "admin", "stars": 9}, token=other)
     assert call(service, "GET", "/wallet", token=other)["stars"] == 0
+
+
+def test_admin_wallets_everyone_and_undo(service):
+    service.admin_users = {"owner_1"}
+    owner = signup(service, "Owner_1")["token"]
+    other = signup(service, "Player_2")["token"]
+    op(service, owner, 1, op="admin", stars=100)
+
+    def bulk(token, op_id, **body):
+        return call(service, "POST", "/admin/wallets", {"op_id": "bulk-%08d" % op_id, **body}, token=token)
+
+    def stars(token):
+        return call(service, "GET", "/wallet", token=token)["stars"]
+
+    error(403, "forbidden", bulk, other, 1, target="all", stars=5)
+    assert bulk(owner, 1, target="all", stars=5, dry=True) == {"accounts": 2, "dry": True} and stars(other) == 0
+    assert bulk(owner, 2, target="others", stars=50, add=True)["accounts"] == 1
+    assert (stars(owner), stars(other)) == (100, 50)
+    r = bulk(owner, 3, target="all", stars=7, unlock="all")
+    assert r["accounts"] == 2 and r["wallet"]["stars"] == 7 and "rail" in r["wallet"]["unlocked"]
+    assert (stars(owner), stars(other)) == (7, 7)
+    error(409, "repeat", bulk, owner, 3, target="all", stars=1)
+    assert bulk(owner, 4, undo="bulk-00000003")["accounts"] == 2
+    assert (stars(owner), stars(other)) == (100, 50)
+    assert "rail" not in call(service, "GET", "/wallet", token=other)["unlocked"]
+    error(400, "bad_request", bulk, owner, 5, target="everyone", stars=1)

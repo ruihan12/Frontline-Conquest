@@ -111,6 +111,19 @@ func _queue() -> Array:
 signal admin_failed(status: int)
 
 
+## Owner console: edit or undo every saved wallet (POST /admin/wallets). Adds the op_id to the answer and applies
+## this account's own new wallet.
+func admin_wallets(body: Dictionary) -> Dictionary:
+	var o := body.duplicate()
+	o["op_id"] = "%x-%x" % [Time.get_unix_time_from_system() * 1000.0, randi()]
+	var r: Dictionary = await api.admin_wallets(o)
+	r["op_id"] = o.op_id
+	var d = r.get("data", {})
+	if r.get("ok", false) and d is Dictionary and d.get("wallet") is Dictionary:
+		_apply_wallet(d.wallet)
+	return r
+
+
 func wallet_op(op: Dictionary) -> bool:
 	if not active():
 		return false

@@ -819,7 +819,10 @@ func _admin_console(peer: int, p: Dictionary, d: Dictionary) -> void:
 		var tile := int(d.get("tile", -1)) if d.get("tile") is int else -1
 		if tile < -1 or tile >= g.W * g.H:
 			tile = -1
-		text = g.console_sim(nid, words, tile, true)
+		for i in words.size():  # a "#id" target comes in the viewer's id space
+			if words[i].begins_with("#") and words[i].substr(1).is_valid_int():
+				words[i] = "#%d" % NetRepC.swap_id(int(words[i].substr(1)), nid)
+		text = g.console_run(nid, words, tile, true)
 		if text == "":
 			text = "%s doesn't work in an online match. Type help." % words[0]
 	print("MPSERVER console %s nation=%d: %s" % [who, nid, cmd.c_escape()])

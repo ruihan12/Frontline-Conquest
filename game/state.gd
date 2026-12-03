@@ -782,6 +782,7 @@ var console_fps_lbl: Label
 var console_unlocked := false
 const CONSOLE_PASS := "5516"
 var console_log: RichTextLabel
+var console_players = null  # client/ui/console_players.gd
 var console_in: LineEdit
 var console_hist := []
 var console_tile := -1  # tests: the tile console commands aim at instead of the mouse's (game/shop.gd _cons_tile)
