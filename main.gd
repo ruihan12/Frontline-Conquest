@@ -1728,7 +1728,8 @@ const ATTRACT_MAX_S := 300.0    # a demo world is replaced after this long
 
 func _attract_allowed() -> bool:
 	return not (DisplayServer.get_name() == "headless" or autoshot or bench) \
-		and bool(save.get("settings", {}).get("attract_on", true)) and not _loading
+		and bool(save.get("settings", {}).get("attract_on", true)) and not _loading \
+		and not LowMemC.on()  # (phones: no live demo match behind the title)
 
 func _attract_active() -> bool:
 	return attract_on and state == "menu" and not _loading

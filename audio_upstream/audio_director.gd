@@ -1279,10 +1279,8 @@ func _crossfade_to(stream: AudioStream, fade_s: float, looped: bool, file: Strin
 	if stream is AudioStreamWAV:
 		var wav := stream as AudioStreamWAV
 		wav.loop_mode = AudioStreamWAV.LOOP_FORWARD if looped else AudioStreamWAV.LOOP_DISABLED
-		var frame := 2 * (2 if wav.stereo else 1)
 		wav.loop_begin = 0
-		if frame > 0:
-			wav.loop_end = int(wav.data.size() / frame)
+		wav.loop_end = int(wav.get_length() * wav.mix_rate)  # (data is compressed: not 2 bytes a sample)
 	incoming.stream = stream
 	incoming.set_meta("music_file", file)
 	incoming.volume_db = SILENT_DB

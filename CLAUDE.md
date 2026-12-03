@@ -182,3 +182,7 @@ Owner ask: "Hyperthreading", "GPU based and CPU for others". No gameplay change 
 - The help screen's source button opens the GitHub repo.
 - Guest names are Guest_ + five of A-Z/2-9 (net/guest_name.gd, same set in the account service); old four-digit guest identities are dropped once on load. The party hub lists only the newest connection per browser (hello dev) and per account name.
 - The version also stays bottom right on every screen (own top CanvasLayer, client_hud.gd _add_version_tag) and on the loading page (tools/build_web.sh writes it in).
+
+## Phone memory (owner 2026-12-03)
+- Sound effects import as Quite OK Audio (compress/mode=2; loop_end comes from get_length). The web build loads each effect the first time it plays.
+- Low-memory mode (client/low_mem.gd; phones, ?lowmem=1/0): no live demo match behind the title, 1.5x DPR cap, solo games with 35% of the tribes.

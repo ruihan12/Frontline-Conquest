@@ -79,6 +79,9 @@ func _ensure_bus(nm: String) -> int:
 func _init_audio() -> void:
 	_ensure_bus("Music"); _ensure_bus("SFX")
 	for key in SFX_FILES:
+		if OS.has_feature("web"):
+			sfx_streams[key] = []  # web: loaded the first time it plays (memory; owner 2026-12-03)
+			continue
 		var arr := []
 		for fn in SFX_FILES[key]:
 			var s := _load_audio("res://sounds/" + fn)
@@ -228,6 +231,13 @@ func sfx(key: String, vol_db := 0.0, pitch_jitter := 0.04, who := PLAYER, at_wor
 	if p == null:  # steal the oldest-started voice
 		p = sfx_pool[0]; sfx_pool.remove_at(0); sfx_pool.append(p)
 	var arr: Array = sfx_streams[key]
+	if arr.is_empty():
+		for fn in SFX_FILES.get(key, []):
+			var s := _load_audio("res://sounds/" + fn)
+			if s: arr.append(s)
+		if arr.is_empty():
+			sfx_streams.erase(key)
+			return
 	p.stream = arr[fx_rng.randi() % arr.size()]
 	p.volume_db = vol_db
 	p.pitch_scale = (pitch if pitch > 0.0 else 1.0) * (1.0 + fx_rng.randf_range(-pitch_jitter, pitch_jitter))
@@ -250,8 +260,7 @@ func _play_music() -> void:
 		var wav := s as AudioStreamWAV
 		wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
 		wav.loop_begin = 0
-		var frame := 2 * (2 if wav.stereo else 1)
-		wav.loop_end = int(wav.data.size() / frame)
+		wav.loop_end = int(wav.get_length() * wav.mix_rate)  # (data is compressed: not 2 bytes a sample)
 	music_player.set_meta("music_file", MUSIC_FILE)
 	music_player.stream = s
 	music_player.play()

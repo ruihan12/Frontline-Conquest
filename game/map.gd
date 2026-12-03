@@ -15,6 +15,7 @@ const PHONE_PORTRAIT_MIN := 540.0
 ## Godot reads window.devicePixelRatio every frame (GodotDisplayScreen.getPixelRatio), and input maps through
 ## canvas.width / its CSS width, so capping the value is enough. ?dpr=3 (any number) sets the cap by hand.
 const TOUCH_DPR_CAP := 2.0
+const LowMemC := preload("res://client/low_mem.gd")
 
 
 func _cap_web_dpr() -> void:
@@ -28,7 +29,7 @@ func _cap_web_dpr() -> void:
 		if (!(cap > 0) || (real <= cap && !(q > 0))) { return real; }
 		Object.defineProperty(window, 'devicePixelRatio', {get: function(){ return cap; }, configurable: true});
 		return cap;
-	}catch(e){ return 0; }})()""" % TOUCH_DPR_CAP, true)
+	}catch(e){ return 0; }})()""" % (LowMemC.DPR_CAP if LowMemC.on() else TOUCH_DPR_CAP), true)
 
 
 func _fit_viewport() -> void:
@@ -342,6 +343,8 @@ func _tribes_for(tab: int, k: int) -> int:
 	var s := 1.0
 	if id != "" and FileAccess.file_exists(UpstreamMaps.DIR + id + ".json"):
 		s = float(UpstreamMaps.meta(id).get("scale", 1.0))
+	if LowMemC.on() and net_client == null and not net_remote and net_host == null:
+		s *= sqrt(LowMemC.TRIBE_SHARE)  # phones, solo only: online the server's world is what it is
 	return int(floor(SimRules.DEFAULT_TRIBES * s * s + 0.5))
 
 func _active_map_entry(k: int) -> Array:
