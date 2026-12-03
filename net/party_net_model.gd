@@ -168,7 +168,7 @@ func _on_packet(_id: int, data: PackedByteArray) -> void:
 				changed.emit()
 		HostC.S_GO:
 			go_mode = str(d.get("mode", "ffa"))
-			if d.get("p2p", 0) is int and int(d.p2p) > 0:
+			if d.get("p2p") is int and int(d.p2p) > 0:
 				var ice: Array = (d.get("ice") as Array).filter(func(e) -> bool: return e is Dictionary) if d.get("ice") is Array else []
 				p2p_go.emit(str(d.get("key", "")), int(d.p2p), ice, go_mode)
 			else:
