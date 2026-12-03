@@ -32,10 +32,16 @@ const BARE_NAMES := ["", "player", "guest", "commander"]
 const RTC_BURST := 80.0
 const RTC_RATE := 20.0
 const RTC_SDP_MAX := 12000
-## the ICE servers a p2p go hands out (FRONTLINE_ICE in server.env, a JSON array, replaces them; a TURN server there
-## lets friends behind strict NATs reach the host)
+## the ICE servers a p2p go hands out when no TURN key is set or Cloudflare doesn't answer (FRONTLINE_ICE in
+## server.env, a JSON array, replaces them; TURN: FRONTLINE_TURN_KEY_ID / _TOKEN, net/turn_ice.gd)
 const DEFAULT_ICE := [{"urls": ["stun:stun.cloudflare.com:3478", "stun:stun.l.google.com:19302"]}]
 var ice: Array = DEFAULT_ICE.duplicate(true)
+## (done: Callable) -> void, done(servers: Array): fresh TURN credentials for one p2p go (net/turn_ice.gd fetch, set
+## by net/mp_node.gd when the VM has a TURN key); [] means use `ice`. Unset: every go gets `ice`.
+var ice_source := Callable()
+## a leader can't ask for TURN credentials more often than this (each go mints a set at Cloudflare)
+const P2P_COOLDOWN_MS := 5000
+var _p2p_t := {}             # leader peer -> msec of its last p2p go with fresh credentials
 
 var party: PartyCore
 var send: Callable           # (peer: int, type: int, payload) -> void
@@ -199,6 +205,7 @@ func peer_left(peer: int) -> void:
 	if not peers.has(peer):
 		return
 	_codes.erase(peers[peer].code)
+	_p2p_t.erase(peer)
 	peers.erase(peer)  # (before the party notices: nothing is pushed to the closed connection)
 	party.removed(peer)
 	_push_all()
@@ -305,9 +312,28 @@ func _go_p2p(peer: int, mode: String) -> void:
 	if members.size() < 2:
 		_notice(peer, "Invite friends to your party first.")
 		return
+	if not ice_source.is_valid():
+		_send_p2p(peer, key, members, mode, ice)
+		return
+	var now: int = clock.call()
+	if _p2p_t.has(peer) and now - int(_p2p_t[peer]) < P2P_COOLDOWN_MS:
+		_notice(peer, "Wait a few seconds before hosting again.")
+		return
+	_p2p_t[peer] = now
+	# TURN credentials go only to this party's members, the ones in it when the answer comes back
+	ice_source.call(func(servers: Array) -> void:
+		if not peers.has(peer) or party.key_of(peer) != key or (key != "" and not party.is_leader(peer)) or _busy(peer):
+			return
+		var now_members: Array = party.members(peer) if key != "" else []
+		if now_members.size() < 2:
+			return
+		_send_p2p(peer, key, now_members, mode, servers if not servers.is_empty() else ice))
+
+
+func _send_p2p(peer: int, key: String, members: Array, mode: String, servers: Array) -> void:
 	for m: int in members:
 		if peers.has(m):
-			send.call(m, 14, {"key": key, "ranked": false, "mode": mode, "p2p": peer, "ice": ice})
+			send.call(m, 14, {"key": key, "ranked": false, "mode": mode, "p2p": peer, "ice": servers})
 
 
 func _notice(peer: int, text: String) -> void:

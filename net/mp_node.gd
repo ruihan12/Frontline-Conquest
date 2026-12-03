@@ -10,6 +10,7 @@ const ClientC = preload("res://net/mp_client.gd")
 const TransportC = preload("res://net/transport.gd")
 const PartyServiceC = preload("res://net/party_service.gd")
 const TeamsC = preload("res://net/teams.gd")
+const TurnIceC = preload("res://net/turn_ice.gd")
 
 var g
 var transport
@@ -149,6 +150,16 @@ func start_server(main, port: int, bots: int, map_tab: int, map_i: int, max_huma
 			party_service.ice = ice
 		else:
 			push_warning("FRONTLINE_ICE is not a JSON array: the default STUN servers are used")
+	var turn: Node = TurnIceC.new()
+	if turn.configure_from_env():
+		add_child(turn)
+		party_service.ice_source = turn.fetch
+		print("MPSERVER turn relay on (Cloudflare key %s..., credentials %d s)" % [turn.key_id.left(6), turn.ttl])
+	elif OS.has_environment("FRONTLINE_TURN_KEY_ID") or OS.has_environment("FRONTLINE_TURN_KEY_TOKEN"):
+		push_warning("FRONTLINE_TURN_KEY_ID needs 32 hex characters and FRONTLINE_TURN_KEY_TOKEN must be set: TURN is off")
+		turn.free()
+	else:
+		turn.free()
 	transport.packet.connect(func(id: int, data: PackedByteArray) -> void:
 		if data.size() > 1 and data[0] == HostC.C_PARTY:
 			if data.size() <= 512:

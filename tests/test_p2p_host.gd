@@ -10,6 +10,7 @@ extends SceneTree
 const Transport := preload("res://net/transport.gd")
 const Service := preload("res://net/party_service.gd")
 const Lobby := preload("res://net/net_lobby_model.gd")
+const Turn := preload("res://net/turn_ice.gd")
 
 var fails := 0
 
@@ -160,9 +161,83 @@ func _rtc_part() -> void:
 	host.close()
 
 
+## TURN relay (owner 2026-12-03, "Add TURN"): Cloudflare's answer parsed and filtered, the key checked, the hub hands
+## fresh credentials to the party only, with a cooldown, and falls back to STUN when Cloudflare fails. No network.
+func _turn_part() -> void:
+	var cf := JSON.stringify({"iceServers": [
+		{"urls": ["stun:stun.cloudflare.com:3478", "stun:stun.cloudflare.com:53"]},
+		{"urls": ["turn:turn.cloudflare.com:3478?transport=udp", "turn:turn.cloudflare.com:53?transport=udp",
+			"turns:turn.cloudflare.com:5349?transport=tcp", "javascript:alert(1)"], "username": "u1", "credential": "c1"}]})
+	var p: Array = Turn.parse(cf)
+	_check(p.size() == 2, "two ICE servers kept (%d)" % p.size())
+	if p.size() == 2:
+		_check(p[0].urls == ["stun:stun.cloudflare.com:3478"] and not p[0].has("username"), "STUN kept without its :53 url")
+		_check(p[1].urls == ["turn:turn.cloudflare.com:3478?transport=udp", "turns:turn.cloudflare.com:5349?transport=tcp"],
+			"TURN keeps 3478 and 5349, drops :53 and a bad scheme (%s)" % str(p[1].urls))
+		_check(str(p[1].username) == "u1" and str(p[1].credential) == "c1", "TURN keeps its credentials")
+	var old: Array = Turn.parse(JSON.stringify({"iceServers": {"urls": "turn:t.example:3478", "username": "a", "credential": "b"}}))
+	_check(old.size() == 1 and old[0].urls == ["turn:t.example:3478"], "the older single-object answer parses")
+	_check(Turn.parse(JSON.stringify({"iceServers": [{"urls": "turn:t.example:3478"}]})).is_empty(), "TURN without credentials is dropped")
+	_check(Turn.parse(JSON.stringify({"iceServers": [{"urls": "stun:s.example:3478"}]})).is_empty(), "an answer with no TURN server is [] (STUN is the fallback anyway)")
+	_check(Turn.parse("[]").is_empty() and Turn.parse("{}").is_empty() and Turn.parse("[1]").is_empty(), "junk answers are []")
+	var t := Turn.new()
+	_check(not t.configure("", "tok") and not t.enabled(), "no key id: TURN off")
+	_check(not t.configure("abc/../x", "tok"), "a key id that isn't 32 hex characters is refused")
+	_check(not t.configure("0123456789abcdef0123456789abcdef", ""), "no token: TURN off")
+	_check(t.configure("0123456789abcdef0123456789abcdef", " tok ", 999999) and t.ttl == Turn.TTL_MAX, "a good key turns it on, ttl capped at 48 h")
+	var answer := {"code": 201, "body": cf}
+	t.request_fn = func(done: Callable) -> void: done.call(int(answer.code), str(answer.body))
+	var got: Array = []
+	t.fetch(func(servers: Array) -> void: got.assign(servers))
+	_check(got.size() == 2 and t.in_flight == 0, "fetch hands back the parsed servers")
+	answer.code = 401
+	t.fetch(func(servers: Array) -> void: got.assign(servers))
+	_check(got.is_empty(), "a refused request gives [] (STUN fallback)")
+	t.free()
+	# the hub
+	var sent: Array = []
+	var now := {"t": 100000}
+	var svc = Service.new(func(peer: int, ty: int, payload) -> void: sent.append([peer, ty, payload]))
+	svc.clock = func() -> int: return int(now.t)
+	for id in [2, 3, 4]:
+		svc.on_message(id, {"op": "hello", "name": "P%d" % id})
+	svc.on_message(2, {"op": "invite", "uid": 3})
+	svc.on_message(3, {"op": "accept", "uid": 2})
+	var pending: Array = []  # callbacks waiting for "Cloudflare"
+	svc.ice_source = func(done: Callable) -> void: pending.append(done)
+	var turn_ice := [{"urls": ["turn:turn.cloudflare.com:3478?transport=udp"], "username": "u", "credential": "c"}]
+	var gos := func() -> Array: return sent.filter(func(x: Array) -> bool: return x[1] == 14)
+	sent.clear()
+	svc.on_message(2, {"op": "p2p", "mode": "ffa"})
+	_check(pending.size() == 1 and gos.call().is_empty(), "the go waits for the credentials")
+	(pending[0] as Callable).call(turn_ice)
+	var g: Array = gos.call()
+	_check(g.size() == 2 and g.all(func(x: Array) -> bool: return x[2].ice == turn_ice) and not g.any(func(x: Array) -> bool: return x[0] == 4),
+		"both members, and nobody else, get the TURN credentials")
+	sent.clear()
+	now.t += 1000
+	svc.on_message(2, {"op": "p2p", "mode": "ffa"})
+	_check(pending.size() == 1 and gos.call().is_empty() and sent.any(func(x: Array) -> bool: return x[0] == 2 and x[1] == 15),
+		"a second go within the cooldown mints nothing")
+	sent.clear()
+	now.t += Service.P2P_COOLDOWN_MS
+	svc.on_message(2, {"op": "p2p", "mode": "ffa"})
+	_check(pending.size() == 2, "after the cooldown the leader can host again")
+	(pending[1] as Callable).call([])
+	g = gos.call()
+	_check(g.size() == 2 and g.all(func(x: Array) -> bool: return x[2].ice == svc.ice), "Cloudflare failed: the go carries STUN")
+	sent.clear()
+	now.t += Service.P2P_COOLDOWN_MS
+	svc.on_message(2, {"op": "p2p", "mode": "ffa"})
+	svc.on_message(3, {"op": "leave"})
+	(pending[2] as Callable).call(turn_ice)
+	_check(gos.call().is_empty(), "a friend who left before the answer: the party of one gets no go and no credentials")
+
+
 func _run() -> void:
 	_framing_part()
 	_service_part()
+	_turn_part()
 	await _rtc_part()
 	print("P2P_HOST_TEST ", "PASS" if fails == 0 else "FAIL %d" % fails)
 	quit(0 if fails == 0 else 1)
