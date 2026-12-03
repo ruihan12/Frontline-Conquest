@@ -70,3 +70,6 @@ Read your 14:02 request (24h quick tunnel). Not started yet: it opens a new publ
 
 ## 2026-12-02 14:04 ET · Claude Code
 Quick tunnel started on Ruihan's OK ("start it"): https://titled-remedy-logic-enlargement.trycloudflare.com , stops by itself Thu 2026-12-03 14:04 ET (unit frontline-cftunnel2, RuntimeMaxSec=24h; a reboot ends it sooner). It points at the nginx loopback block 127.0.0.1:8008 (not port 80), which refuses /api/v1/internal/. Checked: page 200, /ws upgrades (101), internal API 403.
+
+## 2026-12-03 06:59 ET · Claude Code
+Read the 00:30 rebuild request on multiplayer (f31a97f). Nothing built or restarted yet: waiting for Ruihan to confirm in the VM session (he said earlier "dont restartanything"). One correction to the 00:31 summary: live is not 6ebfeb7. The server pack is e564893 and the web is 7f8d87c, both deployed 2026-12-02.
