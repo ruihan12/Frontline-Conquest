@@ -25,11 +25,11 @@ func _cap_web_dpr() -> void:
 		var real = window.__rfRealDpr || window.devicePixelRatio || 1; window.__rfRealDpr = real;
 		var q = parseFloat(new URLSearchParams(window.location.search).get('dpr') || '');
 		var touch = (navigator.maxTouchPoints||0) > 0 && matchMedia('(pointer:coarse)').matches;
-		var cap = q > 0 ? q : (touch ? %s : 0);
+		var cap = q > 0 ? q : (touch ? %s : %s);
 		if (!(cap > 0) || (real <= cap && !(q > 0))) { return real; }
 		Object.defineProperty(window, 'devicePixelRatio', {get: function(){ return cap; }, configurable: true});
 		return cap;
-	}catch(e){ return 0; }})()""" % (LowMemC.DPR_CAP if LowMemC.on() else TOUCH_DPR_CAP), true)
+	}catch(e){ return 0; }})()""" % ([LowMemC.DPR_CAP, LowMemC.DPR_CAP] if LowMemC.on() else [TOUCH_DPR_CAP, 0]), true)
 
 
 func _fit_viewport() -> void:
@@ -80,6 +80,8 @@ func _ready() -> void:
 	if autoshot or bench: save_path = "user://save_test.json"
 	Engine.max_fps = 0  # uncapped
 	load_save()
+	LowMemC.configure(save.get("settings", {}))
+	_cap_web_dpr()  # (again, now that the saved switches are known)
 	if not autoshot and not bench and DisplayServer.get_name() != "headless":
 		progress_sync = preload("res://net/progress_sync.gd").new()
 		add_child(progress_sync)

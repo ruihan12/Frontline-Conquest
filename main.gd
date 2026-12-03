@@ -152,6 +152,12 @@ func _gov_tick(dt: float, work_us: int) -> void:
 
 ## Apply a level (also called with 0 when the governor is turned off).
 func _gov_apply(level: int) -> void:
+	# a device that had to step down gets the memory changes too (client/low_mem.gd), now and on later loads
+	if level > 0 and gov != null and gov.enabled and not LowMemC.slow:
+		LowMemC.slow = true
+		save.settings["low_mem_slow"] = true
+		write_save_file()
+		_cap_web_dpr()
 	qual_cap = QualityGovernor.qual_cap(level)
 	if names != null:
 		names.set_lod(level)
@@ -174,6 +180,9 @@ func _gov_in_match() -> bool:
 ## governor follows it unless ?autoq=0 / --noautoq forces it off for this run.
 func gov_set_auto(on: bool) -> void:
 	save.settings["quality_auto"] = on
+	save.settings.erase("low_mem_slow")  # a fresh start: slow is found out again
+	LowMemC.configure(save.settings, not gov_auto_forced_off())
+	_cap_web_dpr()
 	if gov != null and gov.set_enabled(on and not gov_auto_forced_off()):
 		_gov_apply(gov.level)
 

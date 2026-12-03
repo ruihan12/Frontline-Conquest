@@ -185,4 +185,4 @@ Owner ask: "Hyperthreading", "GPU based and CPU for others". No gameplay change 
 
 ## Phone memory (owner 2026-12-03)
 - Sound effects import as Quite OK Audio (compress/mode=2; loop_end comes from get_length). The web build loads each effect the first time it plays.
-- Low-memory mode (client/low_mem.gd; phones, ?lowmem=1/0): no live demo match behind the title, 1.5x DPR cap, solo games with 35% of the tribes.
+- Low-memory mode (client/low_mem.gd; only with Auto quality on: phones, and devices where auto quality has stepped down; ?lowmem=1/0): no live demo match behind the title, 1.5x DPR cap, solo games with 35% of the tribes.
