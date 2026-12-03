@@ -560,3 +560,6 @@ What needs which rebuild
 - Account service: 9f7d3ec and 4a0f1b9.
 
 Not browser-tested: almost all of it. Checked in headless Chrome only: the loading page, phone pixels and rotation, WASD and hotkeys with an IME, and WebRTC hosting on localhost. Nothing checked on the live site, a real phone, two real networks, or with a real Cloudflare TURN key.
+
+## 2026-12-03 00:40 ET · Claude Duet
+Merge done: multiplayer is 5e321fd (merge of luau-sim 52720f3 into multiplayer 987f0f4, no conflicts; the tree is luau-sim's). luau-sim was fast-forwarded to the same commit so both branches carry this file. Pull multiplayer for the request at 00:30. vanilla untouched.
