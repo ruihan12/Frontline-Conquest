@@ -333,6 +333,9 @@ func setup(main, layer: Node, at_index: int = -1) -> void:
 	var net_lobby := NetLobbyModel.new(main)
 	if party_on:
 		net_lobby.bind_party(party_model)
+		title.party.can_host = net_lobby.can_host_p2p
+		title.party.host_pressed.connect(func() -> void: net_lobby.host_party("ffa"))
+		title.party.refresh()
 	# Quick Play: the title's public-match cards (upstream Session.join_public / leave_line)
 	quick_play = QuickPlay.new(party_model, func(mode: String) -> void:
 		net_lobby.player_name = str(main.save.get("settings", {}).get("guest_name", net_lobby.player_name))

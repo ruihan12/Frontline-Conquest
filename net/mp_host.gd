@@ -40,7 +40,10 @@ const TeamsC = preload("res://net/teams.gd")
 const C_JOIN := 1
 const C_PARTY := 3   # var {op, ...}: the party hub (net/party_service.gd)
 const S_PARTY := 13  # var {me, code, state, players}
-const S_GO := 14     # var {key, ranked}: the party leader chose a match, everyone joins it
+const S_GO := 14     # var {key, ranked, mode[, p2p, ice]}: the party leader chose a match, everyone joins it (p2p: the
+                     # leader's own browser hosts it; p2p is the leader's hub uid, ice the WebRTC ICE servers)
+const C_RTC := 5     # var {to, k, d}: WebRTC signaling to a party member through the hub (k offer / answer / cand)
+const S_RTC := 21    # var {from, k, d}: the same, relayed by the hub (net/party_service.gd on_rtc)
 const S_NOTICE := 15 # var {text}
 const C_INTENT := 2
 const C_VOTE := 4    # var {vote: bool}: wants the waiting match to start now
@@ -112,6 +115,8 @@ const PARTY_SEAT_SECONDS := 15_000
 var team_groups := {}        # peer -> party key (players who queued together stay on one team)
 var _team_wait := 0.0
 const TEAM_WAIT_SECS := 60.0
+## the match a party leader's browser hosts over WebRTC: no Stars, no Elo (the viewers read it in S_HELLO "p2p")
+var p2p := false
 var host_is_player := false  # a player's PC: nation 1 is played locally, remote people take the other slots
 const RESUME_GRACE_MS := 30_000
 var _crypto := Crypto.new()
@@ -474,7 +479,7 @@ func _client_nations(my: int) -> Array:
 
 func _send_hello(peer: int) -> void:
 	var my: int = peers[peer].nid
-	send.call(peer, _pack(S_HELLO, {"map_tab": g.map_tab, "map_i": g.map_i, "nations": _client_nations(my), "my": my, "resume": peers[peer].resume, "diff": g.diff_i, "team_game": team_game, "team_expected": team_expected, "awards": awards_stars, "ranked": ranked}))
+	send.call(peer, _pack(S_HELLO, {"map_tab": g.map_tab, "map_i": g.map_i, "nations": _client_nations(my), "my": my, "resume": peers[peer].resume, "diff": g.diff_i, "team_game": team_game, "team_expected": team_expected, "awards": awards_stars, "ranked": ranked, "p2p": p2p}))
 
 
 func _send_full(peer: int) -> void:

@@ -17,6 +17,10 @@ const LIST_CHROME := 190.0
 const LIST_CHROME_COMPACT := 165.0
 
 signal notice(text: String)
+## the leader's HOST: their own browser runs the party's match (net/net_lobby_model.gd host_party, WebRTC)
+signal host_pressed
+## () -> bool: this browser may host (a computer browser with WebRTC); unset: no HOST button
+var can_host := Callable()
 
 var ctx: UICtx
 var model: PartyModel
@@ -30,6 +34,7 @@ var _invites: VBoxContainer
 var _hint: Label
 var _invite_btn: Button
 var _leave_btn: Button
+var _host_btn: Button
 var _list: GlassPanel
 var _list_note: Label
 var _code_box: VBoxContainer
@@ -84,6 +89,14 @@ func _init(c: UICtx) -> void:
 	_leave_btn.pressed.connect(func() -> void: _act("leave"))
 	btns.add_child(_leave_btn)
 	v.add_child(btns)
+	# CUSTOM: player-hosted Casual (owner 2026-12-02, "Go"): the leader's browser hosts, friends connect straight to it
+	_host_btn = _small_button("HOST IN MY BROWSER", "PrimaryButton", "", 36.0, 12, 14)
+	_host_btn.tooltip_text = "Your browser runs the match for your party. Casual: no Stars, no Elo. Keep the tab in front."
+	_host_btn.pressed.connect(func() -> void:
+		ctx.sfx("click")
+		host_pressed.emit())
+	_host_btn.visible = false
+	v.add_child(_host_btn)
 
 	# phones: the button that opens / closes the panel
 	_pill = _small_button("PARTY", "GlassButton", "users", 40.0, 12, 16)
@@ -288,13 +301,14 @@ func refresh() -> void:
 	_count.text = "%d / %d" % [n, cap] if n >= 2 else ""
 	_leave_btn.visible = n >= 2
 	var online := model.is_online()
+	_host_btn.visible = n >= 2 and leader and online and can_host.is_valid() and bool(can_host.call())
 	_invite_btn.disabled = n >= cap or not online
 	if not online:
 		_hint.text = "Can't reach the server. Retrying…"
 	elif n < 2:
 		_hint.text = "Play public matches with friends: in a team game you're on the same team."
 	elif leader:
-		_hint.text = "You pick the match. Your party comes with you."
+		_hint.text = "You pick the match. Your party comes with you." + ("\nOr host it in your browser: no server, no Stars." if _host_btn.visible else "")
 	else:
 		_hint.text = "Your party leader picks the match."
 	var pending := _invites.get_child_count()

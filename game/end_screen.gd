@@ -58,6 +58,10 @@ func _build_end() -> void:
 
 func show_end(win: bool) -> void:
 	var earned := match_stars(win)
+	# a match a party leader's browser hosted (WebRTC) pays nobody: its host is a player's own page, nothing checks it
+	if (net_remote and bool(net_hello.get("p2p", false))) or (net_host != null and not net_remote and bool(net_host.p2p)):
+		earned = 0
+		star_lines = []
 	save.stars += earned
 	write_save()
 	# a registered account's Stars are the server's: a solo match asks for them (25k per UTC day); in a match the

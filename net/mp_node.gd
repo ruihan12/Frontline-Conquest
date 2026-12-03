@@ -46,6 +46,14 @@ var ranked := false
 var ranked_pick := false
 var requested_ranked := false  # client: ask for a ranked room (C_JOIN "ranked")
 var _spawn_wait := 0.0
+# player-hosted (WebRTC) viewer: the host's page is the server. A hidden tab stops its frames (browsers pause a
+# background page's game loop), so the match pauses for everyone; HOST_QUIET_MS without a packet says so, and
+# HOST_GONE_MS ends it as if the host had left.
+var _p2p := false
+var _heard_ms := 0
+var _host_quiet := false
+const HOST_QUIET_MS := 4000
+const HOST_GONE_MS := 90000
 var autospawn := false
 var _spawned := false
 var local_player := false
@@ -72,11 +80,15 @@ var _tele_quiet := 0
 const TELE_IDLE_EVERY := 6
 
 
-func start_server(main, port: int, bots: int, map_tab: int, map_i: int, max_humans: int, use_enet := false) -> int:
+func start_server(main, port: int, bots: int, map_tab: int, map_i: int, max_humans: int, use_enet := false, rtc := {}) -> int:
 	g = main
 	role = "server"
 	transport = TransportC.new()
-	var err: int = transport.listen_enet(port, max_humans) if use_enet else transport.listen_ws(port)
+	var err: int
+	if not rtc.is_empty():
+		err = transport.listen_rtc(rtc.ice, rtc.signal)
+	else:
+		err = transport.listen_enet(port, max_humans) if use_enet else transport.listen_ws(port)
 	if err != OK:
 		status = "listen failed (%d)" % err
 		return err
@@ -127,14 +139,23 @@ func start_server(main, port: int, bots: int, map_tab: int, map_i: int, max_huma
 	transport.peer_disconnected.connect(func(id: int) -> void:
 		server_peers.erase(id)
 		party_service.peer_left(id)
-		if use_enet:
+		if use_enet or not rtc.is_empty():  # (no reconnect on these links: the seat is freed now)
 			host.leave(id)
 		else:
 			host.transport_lost(id))
+	if OS.has_environment("FRONTLINE_ICE"):
+		var ice = JSON.parse_string(OS.get_environment("FRONTLINE_ICE"))
+		if ice is Array and not (ice as Array).is_empty():
+			party_service.ice = ice
+		else:
+			push_warning("FRONTLINE_ICE is not a JSON array: the default STUN servers are used")
 	transport.packet.connect(func(id: int, data: PackedByteArray) -> void:
 		if data.size() > 1 and data[0] == HostC.C_PARTY:
 			if data.size() <= 512:
 				party_service.on_message(id, bytes_to_var(data.slice(1)))
+		elif data.size() > 1 and data[0] == HostC.C_RTC:
+			if data.size() <= 16384:
+				party_service.on_rtc(id, bytes_to_var(data.slice(1)))
 		else:
 			host.on_message(id, data))
 	party_service.lobby_list = lobby_list
@@ -155,13 +176,41 @@ func start_local_host(main, port: int, bots: int, max_humans: int) -> int:
 	return OK
 
 
-func start_client(main, url: String, pname: String, use_enet := false) -> int:
+## A party leader's browser hosts a casual match over WebRTC (player-hosted Casual): this page runs the sim and plays
+## nation 1; party members connect straight to it (the hub only carried the offers). No Stars, no Elo.
+## rtc = {ice: [...], signal: (to_hub_uid, kind, data) -> void}; feed the hub's S_RTC to rtc_in.
+func start_p2p_host(main, rtc: Dictionary, bots: int, max_humans: int) -> int:
+	var err: int = start_server(main, 0, bots, int(main.map_tab), int(main.map_i), max_humans, false, rtc)
+	if err != OK:
+		return err
+	local_player = true
+	host.host_is_player = true
+	host.p2p = true
+	status = "hosting"
+	return OK
+
+
+## A party member's side of start_p2p_host: rtc = {me: my hub uid, host: the leader's hub uid, ice, signal}.
+func start_p2p_client(main, pname: String, rtc: Dictionary) -> int:
+	return start_client(main, "", pname, false, rtc)
+
+
+## One signaling message from the hub (S_RTC) for this match's link(s).
+func rtc_in(from: int, kind: String, data) -> void:
+	if transport != null:
+		transport.rtc_in(from, kind, data)
+
+
+func start_client(main, url: String, pname: String, use_enet := false, rtc := {}) -> int:
 	g = main
 	role = "client"
 	player_name = pname
 	transport = TransportC.new()
 	var err: int
-	if use_enet:
+	if not rtc.is_empty():
+		_p2p = true
+		err = transport.connect_rtc(int(rtc.me), int(rtc.host), rtc.ice, rtc.signal)
+	elif use_enet:
 		var parts := url.split(":")
 		err = transport.connect_enet(parts[0], int(parts[1]) if parts.size() > 1 else 8070)
 	else:
@@ -178,6 +227,7 @@ func start_client(main, url: String, pname: String, use_enet := false) -> int:
 
 func _wire_client() -> void:
 	transport.packet.connect(func(_id: int, data: PackedByteArray) -> void:
+		_heard_ms = Time.get_ticks_msec()
 		client.on_message(data)
 		if _retrying and not data.is_empty() and data[0] == HostC.S_HELLO:
 			_retrying = false
@@ -187,7 +237,12 @@ func _wire_client() -> void:
 
 
 func _lost_connection() -> void:
+	var was := status
 	status = "disconnected"
+	if _p2p:
+		if was != "disconnected" and _entered:
+			_host_gone()
+		return
 	if _ws_url.is_empty() or not _entered or client.resume_token.is_empty() or g.state != "play":
 		return
 	if not _retrying:
@@ -211,6 +266,33 @@ func _poll_reconnect() -> void:
 	joined = false
 	if transport.connect_ws(_ws_url) == OK:
 		_wire_client()
+
+
+func _exit_tree() -> void:
+	if transport != null and transport.kind == "rtc":
+		transport.close()  # (closes the data channels now: the other side hears "left" at once, not after a timeout)
+
+
+## Player-hosted viewer: tell the player when the host's page went quiet, and give up after HOST_GONE_MS.
+func _watch_host() -> void:
+	var quiet := Time.get_ticks_msec() - _heard_ms
+	if quiet >= HOST_GONE_MS:
+		status = "disconnected"
+		_host_gone()
+	elif quiet >= HOST_QUIET_MS and not _host_quiet:
+		_host_quiet = true
+		g.notify("The host's game is paused (their tab may be in the background).", "warn")
+	elif quiet < HOST_QUIET_MS and _host_quiet:
+		_host_quiet = false
+		g.notify("The host is back.", "good")
+
+
+func _host_gone() -> void:
+	g.notify("The host left the match.", "bad")
+	if g.state in ["pick", "play"]:
+		get_tree().create_timer(3.0).timeout.connect(func() -> void:
+			if is_instance_valid(self) and is_inside_tree() and g.state in ["pick", "play"]:
+				g._to_menu())
 
 
 ## The sim's cost so far in microseconds: the attack pass, the AI pass and the end of each tick (main.gd keeps these
@@ -440,6 +522,8 @@ func _process(dt: float) -> void:
 	transport.poll()
 	if role == "client" and joined and status == "connected" and not transport.is_up():
 		_lost_connection()
+	if _p2p and _entered and status == "connected" and g.state in ["pick", "play"]:
+		_watch_host()
 	if role == "server" and host != null:
 		host.frame(dt)
 		if tele_secs > 0.0 and not local_player:
