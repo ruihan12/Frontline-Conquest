@@ -188,6 +188,23 @@ static func key_down(k: Key) -> bool:
 	return Input.is_key_pressed(k) or Input.is_physical_key_pressed(k)
 
 
+## The key a key event means, for hotkeys: its keycode, or its physical keycode when the keycode is
+## missing (IME on: no keycode) or not a Latin character (Cyrillic, Greek, ...: the layout's own letter),
+## so Q/E, H, 1-9 work there as WASD does (owner request 2026-12-02). Special keys (Esc, F2, Tab,
+## arrows) and Latin letters keep their keycode. One more case: in a browser an IME (Chinese,
+## Japanese, Korean) sends every key as key "Process", which Godot's web build turns into keycode P
+## with no character (unicode 0; a real P has its "p"), so a P with no character and another place
+## is that place's key (checked in headless Chrome, 2026-12-03).
+static func event_key(e: InputEventKey) -> Key:
+	var k: Key = e.keycode
+	var foreign: bool = k == KEY_NONE or k == KEY_UNKNOWN or (int(k) > 0x7F and (int(k) & KEY_SPECIAL) == 0)
+	if k == KEY_P and e.unicode == 0 and e.physical_keycode != KEY_P and not (e.ctrl_pressed or e.meta_pressed or e.alt_pressed):
+		foreign = true
+	if foreign and e.physical_keycode != KEY_NONE:
+		return e.physical_keycode
+	return k
+
+
 static func _down(a: Key, b: Key) -> bool:
 	return key_down(a) or key_down(b)
 

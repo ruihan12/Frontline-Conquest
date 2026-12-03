@@ -1628,10 +1628,12 @@ func _unhandled_input(e: InputEvent) -> void:
 				_clamp_cam()
 	if console_panel != null and console_panel.visible and e is InputEventKey:
 		return
-	if e is InputEventKey and e.pressed and client != null and client.on_key(e.keycode, e.echo):
+	# (the hotkey a key means even with an IME or a non-Latin layout on: client/map/map_input.gd event_key)
+	var kc: Key = MapInput.event_key(e) if e is InputEventKey else KEY_NONE
+	if e is InputEventKey and e.pressed and client != null and client.on_key(kc, e.echo):
 		return
 	if e is InputEventKey and e.pressed and not e.echo:
-		match e.keycode:
+		match kc:
 			KEY_Q: _set_share(share_i - 1)
 			KEY_E: _set_share(share_i + 1)
 			KEY_SPACE:
@@ -1662,10 +1664,10 @@ func _unhandled_input(e: InputEvent) -> void:
 				elif hud != null and (state == "play" or state == "pick"): hud.open_menu()
 				else: _to_menu()
 			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9:
-				select_build(e.keycode - KEY_1)
+				select_build(kc - KEY_1)
 			KEY_0: select_build(9)
 			KEY_KP_1, KEY_KP_2, KEY_KP_3, KEY_KP_4, KEY_KP_5, KEY_KP_6, KEY_KP_7, KEY_KP_8, KEY_KP_9:
-				select_build(e.keycode - KEY_KP_1)
+				select_build(kc - KEY_KP_1)
 			KEY_KP_0: select_build(9)
 			KEY_R: select_build(13)
 			KEY_MINUS, KEY_KP_SUBTRACT: set_speed_x(sim_speed / SPEED_BASE - 0.5)
