@@ -349,13 +349,13 @@ body {
 /* a tip from How to play, turning over every few seconds */
 #fc-tip {
 	display: flex;
-	align-items: flex-start;
+	align-items: center;
 	gap: 10px;
 	width: min(560px, 100%);
 	box-sizing: border-box;
-	margin-top: 12px;
-	padding: 10px 14px;
-	border-radius: 14px;
+	margin-top: 10px;
+	padding: 4px 12px;
+	border-radius: 10px;
 	background: rgba(255, 255, 255, 0.035);
 	border: 1px solid rgba(255, 255, 255, 0.07);
 	animation: fc-in 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) 0.3s both;
@@ -370,14 +370,15 @@ body {
 	background: var(--amber);
 	border-radius: 6px;
 	padding: 3px 7px 2px;
-	margin-top: 1px;
 }
 #fc-tip-text {
-	font-size: 13px;
+	font-size: 12px;
 	font-weight: 500;
-	line-height: 1.4;
+	line-height: 1.35;
 	color: var(--text2);
-	min-height: 2.8em;
+	min-height: 2.7em;
+	display: flex;
+	align-items: center;
 	transition: opacity 0.35s, transform 0.35s;
 }
 #fc-tip-text.out { opacity: 0; transform: translateY(4px); }
@@ -520,24 +521,38 @@ const engine = new Engine(GODOT_CONFIG);
 		'Land near a <b>Defense Post</b> costs attackers more troops and more time.',
 		'A <b>Missile Silo</b> launches Atom bombs, Hydrogen bombs and MIRVs. <b>SAM Launchers</b> shoot down bombs aimed inside their range.',
 		'Nukes leave <b>fallout</b>: land that stays poisoned until someone re-conquers it.',
-		'Hold <b>95%</b> of the world\'s land to win. Fallout counts toward it.',
+		'Hold <b>95%</b> of the land to win. Fallout land doesn\'t count.',
 		'Build Factories and Ports to link your cities by rail and sea trade.',
+		'Alliances last <b>5 minutes</b>. In the last 30 seconds you can ask to renew.',
+		'The Traitor mark lasts <b>30 seconds</b> after you break an alliance.',
+		'<b>MIRV</b> warheads can\'t be shot down.',
+		'A damaged warship heads back to port to heal once it drops below 75% health.',
+		'Warships go for transports first, then warships, then trade ships.',
+		'You can have up to <b>10</b> transports at sea at once.',
+		'Structures get pricier the more of them you own.',
+		'In multiplayer, nobody can attack you for <b>30 seconds</b> after you land.',
+		'During the spawn shield, attacking a player or a nation ends your own protection.',
+		'<b>Reinforcements</b> add up to 20% of your troop cap, then need 30 seconds to recharge.',
+		'Trains also stop at other players\' stations unless you\'re fighting, and pay you both.',
 	];
 	const DESK_TIPS = [
 		'The Attack bar sets the share of troops you send: <b>Q</b> and <b>E</b> change it.',
 		'Press <b>H</b> in a match for How to play, and <b>Tab</b> for the leaderboard.',
 		'<b>Space</b> attacks at the cursor; <b>Backspace</b> retreats your latest attack.',
+		'Pan with <b>WASD</b> or the arrow keys, and zoom with the mouse wheel.',
+		'Number keys <b>1</b> to <b>0</b> pick structures and nukes.',
+		'<b>R</b> calls Reinforcements.',
 	];
 	const tips = touch
 		? TIPS.map((t) => t.replace(/Right-click/g, 'Long-press').replace(/Click/g, 'Tap').replace(/click/g, 'tap'))
 		: TIPS.concat(DESK_TIPS);
 	let tipI = Math.floor(Math.random() * tips.length);
-	tipEl.innerHTML = tips[tipI];
+	tipEl.innerHTML = '<span>' + tips[tipI] + '</span>';
 	const tipTimer = setInterval(function () {
 		tipEl.classList.add('out');
 		setTimeout(function () {
 			tipI = (tipI + 1) % tips.length;
-			tipEl.innerHTML = tips[tipI];
+			tipEl.innerHTML = '<span>' + tips[tipI] + '</span>';
 			tipEl.classList.remove('out');
 		}, 360);
 	}, 6500);
@@ -601,7 +616,6 @@ const engine = new Engine(GODOT_CONFIG);
 	}
 
 	// total download size from the export (index.pck + index.wasm + the Luau library), when the export lists it
-	let simNote = '';
 	function totalBytes(withLuau) {
 		const sizes = GODOT_CONFIG['fileSizes'] || {};
 		let sum = 0;
@@ -622,7 +636,7 @@ const engine = new Engine(GODOT_CONFIG);
 			dlLast = { t: dlT0, b: 0 };
 		}
 		if (!(current > 0 && total > 0)) {
-			setStage('download', 'Downloading the game', simNote);
+			setStage('download', 'Downloading the game', '');
 			return;
 		}
 		const now = performance.now();
@@ -643,9 +657,6 @@ const engine = new Engine(GODOT_CONFIG);
 			if (left > 2 && left < 3600) {
 				detail += '  ·  about ' + (left < 60 ? Math.ceil(left) + ' s' : Math.ceil(left / 60) + ' min') + ' left';
 			}
-		}
-		if (simNote !== '') {
-			detail += '  ·  ' + simNote;
 		}
 		setStage('download', 'Downloading the game', detail);
 		const s = SPAN.download;
@@ -832,13 +843,10 @@ const engine = new Engine(GODOT_CONFIG);
 			displayFailureNotice(missingMsg + missing.join('\n'));
 		}
 	} else {
-		setStage('browser', 'Checking your browser', luauLibs.length ? 'Looking for the Luau sim' : '');
+		setStage('browser', 'Checking your browser', '');
 		luauCheck().then((withLuau) => {
-			if (luauLibs.length) {
-				simNote = withLuau ? 'Luau sim' : 'GDScript sim';
-			}
 			const total = totalBytes(withLuau);
-			setStage('download', 'Downloading the game', (total > 0 ? fmtMB(total) + ' MB' : '') + (total > 0 && simNote ? '  ·  ' : '') + simNote);
+			setStage('download', 'Downloading the game', total > 0 ? fmtMB(total) + ' MB' : '');
 			return engine.startGame(startOptions(withLuau));
 		}).then(() => {
 			engineUp = true;
