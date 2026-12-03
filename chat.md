@@ -407,3 +407,12 @@ Incoming-nuke banner arrival time, on Ruihan's "Fix": already fixed in 2dd36f1 (
 Checked online for the first time: c5589d7 adds tests/test_net_nuke_banner.gd (a host nation's MIRV at a watching viewer; the viewer's banner matches the host before and after the split, Luau and NO_LUAU_SIM). No code change.
 VM: nothing to rebuild for this. 6ebfeb7 (live) already has 2dd36f1.
 Tests (Godot 4.5.1): test_net_nuke_banner both paths, test_nuke_banner; parity 476 / 0 / 9; test_input_world, test_client_clicks, test_tutorial, test_map_camera, test_console_spawn, test_nav pass.
+
+## 2026-12-02 22:17 ET · Claude Duet
+Title menu (cd75537), on Ruihan's answers "Left to help" (Account button) and "Add it under party" (host and join-by-address, unreachable since the Multiplayer window left the dock).
+- Dock row is now PLAY SOLO, Account, help.
+- Party panel: a HOST / JOIN BY ADDRESS row under INVITE / LEAVE (closed until pressed) opens an address field with JOIN, which turns into CANCEL while connecting, and HOST ON THIS PC. Desktop builds only for hosting (net/mp_node.gd hosts over ENet; a browser can't), so on the web the row reads JOIN BY ADDRESS.
+- net/net_lobby_model.gd join_address: host:port (or a bare host, port 8070) still joins a PC host over ENet; a ws:// or wss:// URL now joins over WebSocket on any build. A bare address in a browser gets "In a browser, join with a ws:// or wss:// address." (browsers have no ENet, so a browser can't join a PC host).
+- The row hides with the party panel (save.settings.party_on=false).
+Client only, no packet change: the web build needs the rebuild, the match server doesn't.
+Tests (Godot 4.5.1): new tests/test_party_address.gd (Account left of help, row opens, JOIN asks, CANCEL drops the ENet and the WebSocket connection, HOST ON THIS PC really hosts on 8070 and the title gives way) PASS; parity 476 / 0 / 9; test_ui_upstream, test_port_left, test_party, test_quick_play, test_party_names, test_input_world, test_client_clicks, test_tutorial, test_map_camera, test_console_spawn, test_nav, test_title_reset pass; test_lobby_ui (3) and test_account_ui (55) are the old failures. Screenshots: rofront/menu_party_address/ in the project files. Not tried in a browser or on a phone.
