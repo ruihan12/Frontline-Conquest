@@ -66,5 +66,22 @@ func _init() -> void:
 	_ok(hs.m.nations[nb].land == 0, "Bob has not")
 	host.autoplace()
 	_ok(hs.m.nations[nb].land > 0, "Bob gets a start chosen for him when the timer ends (%d tiles)" % hs.m.nations[nb].land)
+	# a PC that hosts and plays (party host, HOST ON THIS PC, a browser host over WebRTC): a friend's pick starts the
+	# timer, and a host who never clicked still gets a start when it ends
+	var hd = load("res://sim/headless_sim.gd").new(self)
+	var he = load("res://sim/headless_sim.gd").new(self)
+	await hd.ready_async(); await he.ready_async()
+	var pc_clients := {}
+	var pc := Host.new(hd.m, func(peer: int, pkt: PackedByteArray) -> void: pc_clients[peer].on_message(pkt))
+	pc.host_is_player = true
+	pc.start_match(0, 0, 8, 1)
+	var cf := Client.new(he.m, func(pkt: PackedByteArray) -> void: pc.on_message(7, pkt))
+	pc_clients[7] = cf
+	cf.join("Friend")
+	var nf: int = pc.peers[7].nid
+	cf.send_intent({"type": "spawn", "tile": hd.m._find_spawn_tile(hd.m.W / 2, hd.m.H / 2)})
+	_ok(hd.m.nations[nf].land > 0 and hd.m.nations[hd.m.PLAYER].land == 0, "the friend picked, the host has not")
+	pc.autoplace()
+	_ok(hd.m.nations[hd.m.PLAYER].land > 0, "the host gets a start chosen when the timer ends (%d tiles)" % hd.m.nations[hd.m.PLAYER].land)
 	print("net lobby: %d failures" % fails)
 	quit(1 if fails else 0)

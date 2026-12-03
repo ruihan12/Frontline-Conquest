@@ -1091,8 +1091,12 @@ func _send_lobby_all() -> void:
 
 ## The spawn phase is over: anybody who didn't choose a start gets one on free land.
 func autoplace() -> void:
+	var nids: Array = []
 	for peer in peers:
-		var nid: int = int(peers[peer].nid)
+		nids.append(int(peers[peer].nid))
+	if host_is_player:
+		nids.append(int(g.PLAYER))  # the host's own nation too (a friend's pick starts the timer; the host may not have chosen)
+	for nid: int in nids:
 		if int(g.nations[nid].land) > 0:
 			continue
 		var t: int = g._random_start()
