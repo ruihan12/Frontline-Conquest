@@ -17,6 +17,7 @@ func _ok(cond: bool, what: String) -> void:
 
 
 func _init() -> void:
+	OS.set_environment("NO_CAPITALS", "1")  # written before capitals; tests/test_capitals.gd covers them
 	var key := Crypto.new().generate_rsa(2048)
 	AdminConsoleC.test_pub = key.save_to_string(true)
 	var payload := "console|henry9149|%d" % int(Time.get_unix_time_from_system() + 3600.0)

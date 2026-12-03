@@ -33,6 +33,7 @@ func _frames(n: int) -> void:
 
 
 func _initialize() -> void:
+	OS.set_environment("NO_CAPITALS", "1")  # written before capitals; tests/test_capitals.gd covers them
 	# nation scalars: a fallen nation carries its killer (swapped into the receiver's ids) and an army of 0
 	var hm = load("res://sim/headless_sim.gd").new(self)
 	await hm.ready_async()

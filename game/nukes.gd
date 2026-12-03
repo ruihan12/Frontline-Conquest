@@ -241,6 +241,11 @@ func _scatter_warheads(o: int, k: int, from: Vector2, aim: int, flight: int, eva
 # counted in ticks.
 func _tick_missiles(_dt := 0.0) -> void:
 	if missiles.is_empty(): return
+	if sim_cap != null: sim_cap.before_missiles()
+	_fly_missiles()
+	if sim_cap != null: sim_cap.after_missiles()
+
+func _fly_missiles() -> void:
 	if sim_ars.luau_missiles(): return  # Step 5c: flight, SAM hits, MIRV split and detonation in Luau
 	var t: int = sim_atk.tick
 	for ms in missiles.duplicate():
@@ -373,9 +378,11 @@ func g_randi() -> int:
 # the outer radius destroyed (sim/arsenal.gd nuke_blast). Then upstream's effect (FxLayer.nuke): shockwave
 # ring, explosion burst, debris, and a small camera shake when the blast is on screen.
 func detonate(o: int, c: Vector2, r: float, _eff_mult := 1.0, nk := SimRules.N_ATOM) -> void:
-	var kept: Array = sim_cap.before_blast(c, r, o) if sim_cap != null else []
+	if sim_cap != null: sim_cap.before_blast(c, r)
 	sim_ars.nuke_blast(o, c, r, nk)
-	if sim_cap != null: sim_cap.after_blast(kept)
+	if sim_cap != null:
+		sim_cap.on_blast(c, r, o)
+		if not sim_cap.in_missiles: sim_cap.flush()  # (a console bomb: no missile tick around it)
 	var tile := clampi(int(c.y), 0, H - 1) * W + clampi(int(c.x), 0, W - 1)
 	if fx_layer != null: fx_layer.nuke(nk, tile, r)
 	_fx_shake_at(c, 0.9 if nk in [SimRules.N_HYDROGEN, SimRules.N_MEGA] else 0.5)

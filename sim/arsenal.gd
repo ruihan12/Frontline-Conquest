@@ -1048,6 +1048,7 @@ func _detonate_fx(ms: Dictionary, victim: int, tile: int) -> void:
 	var nk: int = int(ms.nk)
 	var to: Vector2 = ms.to
 	var r := float(ms.r)
+	if g.sim_cap != null: g.sim_cap.on_blast(to, r, int(ms.o))  # (a Luau detonation: sim/capitals.gd)
 	if g.fx_layer != null: g.fx_layer.nuke(nk, tile, r)
 	g._fx_shake_at(to, 0.9 if nk in [SimRules.N_HYDROGEN, SimRules.N_MEGA] else 0.5)
 	g._viewer_event({"type": "nuke_hit", "actor": ms.o, "target": victim, "kind": ms.k, "nk": nk, "tile": tile, "radius": ms.r})

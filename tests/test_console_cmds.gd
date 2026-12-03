@@ -13,6 +13,7 @@ func _ok(cond: bool, what: String) -> void:
 
 
 func _initialize() -> void:
+	OS.set_environment("NO_CAPITALS", "1")  # written before capitals; tests/test_capitals.gd covers them
 	_run()
 
 

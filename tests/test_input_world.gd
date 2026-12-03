@@ -126,6 +126,7 @@ func _player_boats() -> int:
 
 
 func _initialize() -> void:
+	OS.set_environment("NO_CAPITALS", "1")  # written before capitals; tests/test_capitals.gd covers them
 	m = load("res://main.tscn").instantiate()
 	if m.get_script() == null or not ("map_tab" in m):
 		print("INPUT_WORLD_TEST FAIL main scene script did not load")

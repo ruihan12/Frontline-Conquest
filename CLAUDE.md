@@ -172,7 +172,7 @@ Owner ask: "Hyperthreading", "GPU based and CPU for others". No gameplay change 
 - Map text (names, troop lines, gold pops, structure levels) is drawn at UITheme.raster_px sizes and scaled with draw_set_transform, never at a size that follows zoom or land directly: every font size keeps its own glyph textures, and continuous sizes ran an iPad 10 out of memory (2026-11-29). tests/test_font_cache.gd checks it.
 - Sim changes on luau-sim: change the Luau module and its GDScript fallback the same way (sim/*.gd facade, luau/sim/Core).
   tests/test_luau_* play the seeded match on both paths and must stay identical tick for tick; tests/sim_hash.gd
-  (whole and `-- --sliced`) must stay owner=3565286159 (since the cross-border roads, 2026-12-02; 2735449700 after the map fixes with Hawaii x1.25, 2026-11-29; 311663041 with Hawaii x2.25, 3683567526 before) unless the owner approves a gameplay change. Mark customs
+  (whole and `-- --sliced`) must stay owner=3715007327 on the capitals branch (SAMs 25% cheaper and capitals, owner rules 2026-12-03; luau-sim is 3565286159, since the cross-border roads, 2026-12-02; 2735449700 after the map fixes with Hawaii x1.25, 2026-11-29; 311663041 with Hawaii x2.25, 3683567526 before) unless the owner approves a gameplay change. Mark customs
   `-- CUSTOM:` / `# CUSTOM:` and list them in docs/LUAU_PORT.md.
 
 ## Version, RETRY, preview tunnels (owner request 2026-12-03)
@@ -191,3 +191,6 @@ Owner ask: "Hyperthreading", "GPU based and CPU for others". No gameplay change 
 ## Owner console (2026-12-03)
 - Two tabs (client/ui/console_players.gd + the terminal in game/shop.gd). Targets: * @others @humans @bots @ai @tribes @team #id (console_run); kill <target>.
 - Saved accounts: stars/unlock/lock with * or @others -> POST /api/v1/admin/wallets (ADMIN_USERS), confirm with yes, undo accounts (7 days).
+
+## Capitals (sim/capitals.gd, owner rules 2026-12-03, branch capitals)
+- Every match. Detonations from both sims reach on_blast; zones are restored after the missile tick. Older tests set NO_CAPITALS; parity with them on: tests/test_luau_arsenal.gd -- --capitals.

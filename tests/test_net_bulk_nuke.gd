@@ -35,6 +35,7 @@ func _launch(hs, ca, amount: int, target: int) -> Array:
 	return [first, _mine(m) - n0, roundi((g0 - float(m.nations[1].gold)) / cost), ticks]
 
 func _init() -> void:
+	OS.set_environment("NO_CAPITALS", "1")  # written before capitals; tests/test_capitals.gd covers them
 	var hs = load("res://sim/headless_sim.gd").new(self)
 	var ha = load("res://sim/headless_sim.gd").new(self)
 	await hs.ready_async(); await ha.ready_async()

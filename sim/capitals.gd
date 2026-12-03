@@ -30,9 +30,11 @@ func _init(main) -> void:
 
 
 func begin() -> void:
+	if OS.has_environment("NO_CAPITALS"): return  # tests of other things only (like NO_LUAU_SIM)
+	if OS.has_environment("NO_CAPITALS"): return  # TEMP
 	on = true
 	start = g.sim_atk.tick
-	caps.clear(); by_tile.clear(); fallen.clear(); _hit.clear()
+	caps.clear(); by_tile.clear(); fallen.clear(); _hit.clear(); _zones.clear(); _absorbed.clear()
 	winner = 0
 	_holders = 0
 	_assign()
@@ -94,36 +96,66 @@ func _spot(id: int) -> int:
 
 
 # ---------------- nukes ----------------
-## Before a blast at `c` radius `r`: what the shielded capitals in it must get back afterwards.
-func before_blast(c: Vector2, r: float, by: int) -> Array:
-	var saved := []
+# Both sims report every detonation to on_blast (GDScript: game/nukes.gd detonate; Luau: sim/arsenal.gd
+# _detonate_fx, after its blasts are applied). A shielded zone is saved before the bombs land and put back once all
+# of that tick's blasts are done, so the two sims stay identical.
+var in_missiles := false
+var _zones := {}      # owner id -> saved tiles of a zone a bomb is about to reach
+var _absorbed := {}   # owner id -> true: its shield took a blast, put the zone back
+
+
+## Before the missile tick: save the zones that a bomb landing this tick covers.
+func before_missiles() -> void:
+	in_missiles = true
 	if not on:
-		return saved
-	var cx := int(c.x)
-	var cy := int(c.y)
-	var W: int = g.W
+		return
+	var t: int = g.sim_atk.tick
+	for ms in g.missiles:
+		if ms.has("lt") and int(ms.nk) != SimRules.N_MIRV and t >= int(ms.lt) + g.due_k(ms):
+			before_blast(ms.to, float(ms.r))
+
+
+func after_missiles() -> void:
+	in_missiles = false
+	flush()
+
+
+func before_blast(c: Vector2, r: float) -> void:
+	if not on:
+		return
+	for id in caps:
+		if caps[id].shield and not _zones.has(id) and _covers(c, r, caps[id].tile):
+			var tiles := []
+			for tt in _disk(caps[id].tile, SAFE_RADIUS):
+				tiles.append([tt, g.owner_map[tt], int(g.fallout[tt]), g.struct_at.get(tt)])
+			_zones[id] = tiles
+
+
+func on_blast(c: Vector2, r: float, by: int) -> void:
+	if not on:
+		return
 	for id in caps:
 		var cap: Dictionary = caps[id]
-		var t: int = cap.tile
-		var dx := t % W - cx
-		var dy := t / W - cy
-		if float(dx * dx + dy * dy) > r * r:
+		if not _covers(c, r, cap.tile):
 			continue
-		if not cap.shield:
+		if cap.shield:
+			cap.shield = false
+			_absorbed[id] = true
+			g.notify_to(id, "Your capital absorbed a nuke. The next one destroys it", "bad")
+		else:
 			_hit[id] = by
-			continue
-		cap.shield = false
-		var tiles := []
-		for tt in _disk(t, SAFE_RADIUS):
-			tiles.append([tt, g.owner_map[tt], int(g.fallout[tt]), g.struct_at.get(tt)])
-		saved.append(tiles)
-		g.notify_to(id, "Your capital absorbed a nuke. The next one destroys it", "bad")
-	return saved
 
 
-func after_blast(saved: Array) -> void:
-	for tiles in saved:
-		for e in tiles:
+func _covers(c: Vector2, r: float, tile: int) -> bool:
+	var dx := tile % int(g.W) - int(c.x)
+	var dy := tile / int(g.W) - int(c.y)
+	return float(dx * dx + dy * dy) <= r * r
+
+
+## Puts back the zones whose shield was used.
+func flush() -> void:
+	for id in _absorbed:
+		for e in _zones.get(id, []):
 			var t: int = e[0]
 			if g.owner_map[t] != e[1]:
 				g._set_owner(t, e[1])
@@ -137,6 +169,8 @@ func after_blast(saved: Array) -> void:
 			if e[3] != null and not g.struct_at.has(t):
 				_put_back(e[3])
 			g._repaint(t)
+	_absorbed.clear()
+	_zones.clear()
 
 
 func _disk(center: int, r: int) -> PackedInt32Array:

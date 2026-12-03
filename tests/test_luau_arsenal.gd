@@ -14,12 +14,17 @@ const END_T := 2600
 
 
 func _check(ok: bool, what: String) -> void:
+	# with capitals on, nations get knocked out, so the scripted counts differ: only the parity lines apply
+	if "--capitals" in OS.get_cmdline_user_args() and not ("identical" in what or "same stats" in what):
+		return
 	if not ok:
 		fails += 1
 	print(("  ok   " if ok else "  FAIL ") + what)
 
 
 func _initialize() -> void:
+	if not "--capitals" in OS.get_cmdline_user_args():
+		OS.set_environment("NO_CAPITALS", "1")  # -- --capitals: the same parity with capitals on (launch counts differ then)
 	_run()
 
 
