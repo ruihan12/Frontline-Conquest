@@ -99,6 +99,7 @@ var _solo_v: VBoxContainer
 var _solo_open := false
 var _start: Button
 var _credits: Label
+var _version: Label  # bottom right (net/build_info.gd VERSION)
 var _arsenal_btn: ArsenalButton
 var _crates_btn: CrateButton
 var party: PartyPanel
@@ -192,6 +193,10 @@ func _init(c: UICtx, main) -> void:
 	_credits.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_credits.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_credits)
+	_version = UITheme.label(preload("res://net/build_info.gd").VERSION, 11, 600, UITheme.c(UITheme.TEXT_3, 0.9))
+	_version.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_version.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_version)
 	_arsenal_btn = ArsenalButton.new(c)
 	_arsenal_btn.pressed.connect(func() -> void: open_arsenal.emit())
 	add_child(_arsenal_btn)
@@ -543,15 +548,17 @@ func refresh_mp() -> void:
 	var text := ""
 	var join := "JOIN"
 	var clickable := true
+	# RETRY while connecting or offline; greyed out for a few seconds after a press (rate limit)
+	var wait: float = hub.retry_wait() if hub != null and hub.has_method("retry_wait") else 0.0
 	if status == "connecting":
 		dot = UITheme.AMBER
 		text = "Connecting…" if ctx.compact else "Connecting to server…"
-		join = ""
-		clickable = false
+		join = "RETRY"
+		clickable = wait <= 0.0
 	elif status != "connected":
 		text = "Offline" if ctx.compact else "Offline  ·  play solo for now"
 		join = "RETRY"
-		clickable = hub != null
+		clickable = hub != null and wait <= 0.0
 	else:
 		# (an older server that sends no list)
 		dot = UITheme.GREEN
@@ -848,6 +855,11 @@ func apply_layout() -> void:
 	_credits.offset_right = 0
 	_credits.offset_top = -(cb + ctx.insets.w + 14.0)
 	_credits.offset_bottom = -(cb + ctx.insets.w)
+	_version.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_version.offset_left = -(ctx.insets.z + 90.0)
+	_version.offset_right = -(ctx.insets.z + 8.0)
+	_version.offset_top = -(ctx.insets.w + 18.0)
+	_version.offset_bottom = -(ctx.insets.w + 2.0)
 	_place_arsenal_button(compact, head_top)
 	if party != null:
 		party.apply_layout()

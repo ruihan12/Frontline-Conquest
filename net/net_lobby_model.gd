@@ -5,6 +5,7 @@ class_name NetLobbyModel
 extends "res://net/lobby_model.gd"
 
 const DEFAULT_URL := "wss://frontline.henrymc.org/ws"
+const SiteC := preload("res://net/site.gd")
 const CONNECT_TIMEOUT := 12.0
 
 var main
@@ -24,7 +25,7 @@ func _init(m) -> void:
 
 
 func server_url() -> String:
-	return str(main.save.get("settings", {}).get("server_url", DEFAULT_URL))
+	return str(main.save.get("settings", {}).get("server_url", SiteC.ws_url(DEFAULT_URL)))
 
 
 ## The party hub (net/party_net_model.gd): its leader picks the match for everyone, and the server's go

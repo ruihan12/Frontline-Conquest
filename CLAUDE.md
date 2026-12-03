@@ -174,3 +174,9 @@ Owner ask: "Hyperthreading", "GPU based and CPU for others". No gameplay change 
   tests/test_luau_* play the seeded match on both paths and must stay identical tick for tick; tests/sim_hash.gd
   (whole and `-- --sliced`) must stay owner=3565286159 (since the cross-border roads, 2026-12-02; 2735449700 after the map fixes with Hawaii x1.25, 2026-11-29; 311663041 with Hawaii x2.25, 3683567526 before) unless the owner approves a gameplay change. Mark customs
   `-- CUSTOM:` / `# CUSTOM:` and list them in docs/LUAU_PORT.md.
+
+## Version, RETRY, preview tunnels (owner request 2026-12-03)
+- The title screen shows the version bottom right (net/build_info.gd VERSION). Scheme v1.<major update>.<minor update>.<patch>, starting at v1.0: raise one of the numbers in every build that gets deployed.
+- RETRY on the first public-match card (connecting or offline) and RETRY CONNECTION in the party panel reconnect the hub, at most once per 5 s (PartyNetModel.retry_now).
+- A web build served from *.trycloudflare.com uses that host for /ws and /api/v1 (net/site.gd); logins there are separate from the main site's.
+- The help screen's source button opens the GitHub repo.

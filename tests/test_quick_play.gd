@@ -155,7 +155,7 @@ func _run() -> void:
 	_ok(not (title._cards[1].btn as Button).visible, "only the first card without a list")
 	th.status = "connecting"
 	title.refresh_mp()
-	_ok((c0.status as Label).text.begins_with("Connecting") and (c0.btn as Button).disabled, "connecting: no button")
+	_ok((c0.status as Label).text.begins_with("Connecting") and (c0.pill_l as Label).text == "RETRY" and not (c0.btn as Button).disabled, "connecting: RETRY")
 	th.status = "connected"
 	var team := _room("team", 2, 45.0)
 	team["teams"] = "Duos"

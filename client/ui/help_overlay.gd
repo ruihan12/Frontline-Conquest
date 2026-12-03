@@ -308,8 +308,8 @@ func _legal() -> PanelContainer:
 	return card
 
 
-## "Source  [<GitHub mark> repo]", centred below the credits card; pressing the repo name pops up
-## where to find it (SOURCE_TIP).
+## "Source  [<GitHub mark> repo]", centred below the credits card; pressing the repo name opens it on GitHub
+## (owner 2026-12-03) and pops up where to find it (SOURCE_TIP), for when the browser blocks the new tab.
 func _source() -> HBoxContainer:
 	var T := UITheme
 	var row := T.hbox(4)
@@ -321,7 +321,9 @@ func _source() -> HBoxContainer:
 	b.add_theme_font_size_override("font_size", 13)
 	b.add_theme_constant_override("icon_max_width", 18)
 	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	b.pressed.connect(func() -> void: _show_source_tip(b))
+	b.pressed.connect(func() -> void:
+		_show_source_tip(b)
+		OS.shell_open("https://github.com/" + SOURCE_REPO))
 	row.add_child(b)
 	return row
 

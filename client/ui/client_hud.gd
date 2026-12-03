@@ -131,7 +131,7 @@ func setup(main, layer: Node, at_index: int = -1) -> void:
 	# listed under the account's username, else the guest name, else a number the hub gives (net/api.gd hub_name);
 	# rechecked each second, so a login, logout or guest name fetched later renames it
 	var hub_name := func() -> String: return ApiC.hub_name(main.save.get("settings", {}))
-	var party_model = PartyNetModel.new(main, str(main.save.get("settings", {}).get("server_url", NetLobbyModel.DEFAULT_URL)), str(hub_name.call()))
+	var party_model = PartyNetModel.new(main, str(main.save.get("settings", {}).get("server_url", NetLobbyModel.SiteC.ws_url(NetLobbyModel.DEFAULT_URL))), str(hub_name.call()))
 	party_model.name_source = hub_name
 	var party_on := bool(main.save.get("settings", {}).get("party_on", true))
 	if party_on:
@@ -380,7 +380,11 @@ func setup(main, layer: Node, at_index: int = -1) -> void:
 	title.leave_line.connect(func() -> void:
 		quick_play.leave_line()
 		title.refresh_mp())
-	title.retry_server.connect(func() -> void: party_model.retry_now())
+	title.retry_server.connect(func() -> void:
+		if party_model.retry_now():
+			title.refresh_mp()
+			# the card's RETRY comes back once the rate limit is over
+			title.get_tree().create_timer(party_model.retry_wait() + 0.1).timeout.connect(title.refresh_mp))
 	lobby = LobbyWindow.new(ctx, main, net_lobby)
 	root.add_child(lobby)
 	map_picker = MapPicker.new(ctx, main)

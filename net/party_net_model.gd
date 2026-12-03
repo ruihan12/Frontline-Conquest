@@ -7,6 +7,7 @@ extends "res://net/party_model.gd"
 const HostC := preload("res://net/mp_host.gd")
 const TransportC := preload("res://net/transport.gd")
 const RETRY_S := 6.0
+const MANUAL_RETRY_MS := 5000  # the RETRY buttons: at most one try per this long
 ## a ping to the hub this often while connected (answered with S_PARTY: keeps this player in others' invite lists,
 ## see net/party_service.gd AWAY_MS, and refreshes the list here)
 const PING_S := 5.0
@@ -49,6 +50,7 @@ var _state := {"members": [], "leader": true, "invites": [], "max": 8}
 var _players: Array = []
 var _code := ""
 var _retry := 0.0
+var _manual_msec := -MANUAL_RETRY_MS
 var _hello_sent := false
 var _waiting := false
 var _ping_t := 0.0
@@ -198,10 +200,22 @@ func hub_status() -> String:
 	return "offline"
 
 
-## RETRY on the title card: try the hub again now.
-func retry_now() -> void:
-	if _t == null:
-		_retry = 0.0
+## RETRY (title card and party panel): drop a socket that is still trying and connect again now. False when already
+## connected, or when the last manual try was under MANUAL_RETRY_MS ago.
+func retry_now() -> bool:
+	if online or retry_wait() > 0.0:
+		return false
+	_manual_msec = Time.get_ticks_msec()
+	if _t != null:
+		_t.close()
+		_dropped()
+	_retry = 0.0
+	return true
+
+
+## Seconds until RETRY works again (0 = now).
+func retry_wait() -> float:
+	return maxf(0.0, float(MANUAL_RETRY_MS - (Time.get_ticks_msec() - _manual_msec)) / 1000.0)
 
 
 func state() -> Dictionary:

@@ -4,6 +4,9 @@
 extends RefCounted
 
 const ID := "dev"
+## The version players see (title screen, bottom right). Scheme, owner 2026-12-03: v1.<major update>.<minor
+## update>.<patch>, starting at v1.0; every deployed build raises one of them.
+const VERSION := "v1.0"
 
 
 ## The id as the wire carries it: letters, digits, dot, dash, underscore, at most 24 characters.

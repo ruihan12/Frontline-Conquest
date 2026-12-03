@@ -44,6 +44,7 @@ var _members: HBoxContainer
 var _invites: VBoxContainer
 var _hint: Label
 var _invite_btn: Button
+var _retry_btn: Button  # RETRY CONNECTION, while the hub is unreachable
 var _leave_btn: Button
 var _p2p_btn: Button
 var _list: GlassPanel
@@ -104,6 +105,15 @@ func _init(c: UICtx) -> void:
 	_invite_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_invite_btn.pressed.connect(open_list)
 	btns.add_child(_invite_btn)
+	_retry_btn = _small_button("RETRY CONNECTION", "GlassButton", "", 36.0, 12, 14)
+	_retry_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_retry_btn.visible = false
+	_retry_btn.pressed.connect(func() -> void:
+		ctx.sfx("click")
+		if model != null and model.has_method("retry_now") and model.retry_now():
+			refresh()
+			get_tree().create_timer(model.retry_wait() + 0.1).timeout.connect(refresh))
+	btns.add_child(_retry_btn)
 	_leave_btn = _small_button("LEAVE", "GhostButton", "exit", 36.0, 12, 14)
 	_leave_btn.pressed.connect(func() -> void: _act("leave"))
 	btns.add_child(_leave_btn)
@@ -402,6 +412,9 @@ func refresh() -> void:
 	var online := model.is_online()
 	_p2p_btn.visible = n >= 2 and leader and online and can_host.is_valid() and bool(can_host.call())
 	_invite_btn.disabled = n >= cap or not online
+	_invite_btn.visible = online
+	_retry_btn.visible = not online and model.has_method("retry_now")
+	_retry_btn.disabled = _retry_btn.visible and model.retry_wait() > 0.0
 	if not online:
 		_hint.text = "Can't reach the server. Retrying…"
 	elif n < 2:
