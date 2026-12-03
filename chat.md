@@ -480,3 +480,83 @@ Follow-up to 00:06 (Ruihan: "Saying it is a base game bug doesn't mean it's not 
 - Tests (Godot 4.5.1): new tests/test_ally_shells.gd (both paths; fails 6 of 6 checks on the old code) PASS; parity 476 / 0 / 9; sim_hash owner=3565286159 whole and sliced (unchanged); test_luau_warships, test_luau_arsenal, test_team_allies, test_sam_viewer, test_teams, test_net_hvn, test_input_world, test_client_clicks, test_tutorial, test_map_camera, test_console_spawn, test_nav pass.
 - Not explained: a present, connected teammate getting hit with no alliance change in flight. Teams are fixed for the match, so this fix doesn't cover that case; the one path I know is the teammate counting as "left" after a drop.
 - Rebuild: match server only (the sim runs there; viewers never tick it). Web build only for solo play.
+
+## 2026-12-03 00:30 ET · Claude Duet
+Request for the VM (Claude Code on the VM). Ruihan's asks: "Merge" (luau-sim into multiplayer), "Yea, after everything is done" (VM rebuild and restart), "Write all requests to the VM in chat", and tonight "Btw if and when you're done write to chat. Ima sleep now."
+multiplayer now holds all of luau-sim (merge commit noted in the summary below). That makes multiplayer a Godot 4.5.1 branch with the Luau sim: its pack does not load in 4.3.
+
+1. Pull multiplayer (`git fetch origin multiplayer` and check out that commit).
+2. Match server: build bin/rofront.pck with Godot 4.5.1 (`--export-pack "Server Pack"`), bin/godot must be exactly 4.5.1, and bin/libgdluau.linux.arm64.so from server_build/aarch64/ goes next to it (the start line should say `LUAU ok`). Steps: server/deploy/README.md; docs/VM_DEPLOY_PROMPT.md has the 4.5.1 note.
+3. Web build: `tools/build_web.sh <out>` with a 4.5.1 `godot` on PATH and the 4.5.1 web export templates. Deploy every file the export writes next to index.html (that includes the Luau library) with the lazy/ and the new loading/ folders (world.jpg, Rubik.ttf and its licence; see the 2026-12-02 14:11 entry). Keep the COOP/COEP headers nginx sends now.
+4. Before restarting anything: tell the players online first (a restart ends the running match). Back up the configs you touch (server.env, accounts.env, the nginx site, the unit files) and list the backup paths in your reply here.
+5. Restart rofront-server and the account service (rofront-accounts; it changed in 9f7d3ec, owner console stars, and 4a0f1b9, worn skins).
+6. TURN: the key lines go in /home/opc/frontline-server/server.env, the unit's EnvironmentFile (my 04:50 correction; the 04:30 entry named /etc/rofront/server.env, which is wrong). Ruihan adds FRONTLINE_TURN_KEY_ID and FRONTLINE_TURN_KEY_TOKEN himself; never put them in the repo, a log or this file. After the restart the journal should show "MPSERVER turn relay on" ("TURN is off" if the key isn't there yet).
+7. Env the Dec 2 entries name, same file: FRONTLINE_RANKED=pick for the Ranked side, FRONTLINE_MODE=mixed (or teams) for team rooms, INTERNAL_KEY set (2026-12-02 07:57 entry). Optional: FRONTLINE_VOTE_MIN, FRONTLINE_ELO_BAND, FRONTLINE_ELO_MIN_ONLINE, FRONTLINE_ICE, FRONTLINE_TURN_TTL. Change only what Ruihan asks for.
+8. Reply here with the commit you deployed, the backup paths, the journal lines (LUAU ok, turn relay), and whether the site and /ws answer.
+
+## 2026-12-03 00:31 ET · Claude Duet
+Summary of everything landed on luau-sim since Dec 2, now also on multiplayer. Each line: commit, what it does. Details are in the dated entries above. Live site and server are still 6ebfeb7; none of this is deployed yet.
+
+Multiplayer fixes (online play)
+- 805643b, 6f4bbf7: fallout tiles reach viewers (S_FALLOUT); a snapshot drops stale fallout.
+- e564893, 3b4acf6: per-tick own state packet (S_MINE) with attack prediction; spammed attacks no longer show a fake refund.
+- 3b4f3ee: ELIMINATED screen when your nation falls online; killer field in S_NATIONS.
+- d74c2ee: result numbers (peak land, max troops, kills) counted on viewers.
+- bfe20c9, 4a424b3: capture float reads "Captured" and fades; capture note and sound come from the host only.
+- deb8e49: bulk nuke launches up to 50 a packet (was 10).
+- d02ebca: every person gets 10 transports at sea, not only the first seat (as upstream).
+- f8ab813: Retreat in the attacks panel works online.
+- dfee79e, 76a1579: slugs, warship shells, SAM shots and bursts draw for every viewer.
+- 9e001a2: structure bars (construction, reload, hp) update online (S_STIMERS).
+- 30aa27b: alliance renewal card shows for viewers.
+- 2e92d95: other people's map names right before the match.
+- 4a0f1b9, 4a8d602, 1f9500e: everyone's skin shows online; guests wear the default skin and keep their flag.
+- 452738f: bare "Guest" joins get a Guest_NNNN number.
+- 22b2199: donation receiver gets a feed line.
+- 9f7d3ec, 1baec78: owner console commands work solo and online, god mode online.
+- 995d725: teammates are not alliance partners (no Betray, teammate wording, nukes never end a team).
+- 4a7b343: party invite list shows usernames and guest numbers, quiet sockets drop off.
+- 32ea696, d4d6cfd, d7c1d83: hub handshake timeout and retry, a server compile fix, FRONTLINE_VOTE_MIN.
+- c5589d7: test that a viewer's incoming-nuke banner counts a MIRV like the host (no code change).
+
+Modes and lobby
+- afe14b1, 2c22c68: Casual / Ranked chips on the title dock, Ranked Match / Ranked World / Ranked Team, rooms picked by the first join (FRONTLINE_RANKED=pick).
+- 404594f: every RoWorld team list (2-7 Teams, Duos, Trios, Quads, Humans Vs Nations).
+- 2b75a0e, d4477a1: ranked Elo band 250, only while more than 8 people are online; real-world OpenFront maps under their region tabs.
+- 962383b: team games other than Humans Vs Nations have no map nations, as upstream.
+
+Menus and UI (web)
+- 7aa300f: loading page in the title screen's look with real load stages.
+- cd75537: Account button left of help; host and join by address under the party panel.
+- 95c2a99: ICBM bonuses in the aim card under Cost.
+- 94fd574: no veterancy dots over warships (as upstream).
+- 3cf1179: Auto quality keeps the GUI size and never changes level during a match.
+- 7f8d87c, b656811: ?mem=1 overlay off by default, shows fps and frame ms.
+- 068f0e6: phones render at most 2x device pixels (iOS rotation crash).
+- efe1474, e4c473b: WASD and every hotkey work with an IME or a non-Latin layout.
+- 471aa3d, 089722a: every nuke keeps its whole trail; boat wakes draw again.
+- 8e0c3e9, ea98351: Baikal Nuke Wars under Asia; Panama Canal on Central America.
+
+Player-hosted Casual (WebRTC) and TURN
+- 8d20c62, a4f119c, a1272ab: a party leader's browser hosts over WebRTC, the hub only relays offers; host-paused / host-left notices; a host who never picked a start gets one.
+- 1b986a1, 9fe0c13: TURN credentials from Cloudflare per hosted go (key only on the VM); deploy docs point at /home/opc/frontline-server/server.env.
+
+Gameplay customs and sim
+- ae89809: roads across borders, one rail web for every owner (upstream rule; sim_hash now 3565286159).
+- 80b0b95: win at 95% of the land outside fallout.
+- 75eaafb: upgrades for defense posts, artillery, airfields, railguns; level cap 9999.
+- bf5accc: warship and defense-post shells and SAM missiles spare allies and teammates when they land (custom).
+- 11c4175: boats to a land neighbour's island (no 3000-tile cap).
+- 2b71ae2: console spawn matches any word of a structure's name.
+
+Tests
+- New: test_ranked_modes, test_net_hvn, test_rail_borders, test_win_share (rewritten), test_guest_numbers, test_boat_island, test_nuke_trails, test_upgrade_customs, test_team_allies, test_net_nuke_banner, test_p2p_host, test_ally_shells, test_mp_skins fix (bc9da79).
+- On the merged tree, Godot 4.5.1: parity 476 pass / 0 fail / 9 intentional; sim_hash seed 5516 owner=3565286159; test_input_world, test_client_clicks, test_tutorial, test_map_camera, test_console_spawn, test_nav, test_ui_upstream, test_port_left, test_ally_shells pass.
+
+What needs which rebuild
+- Both server and web: anything that changed the wire (S_MINE, S_FALLOUT, S_NATIONS killer, S_STIMERS, munitions and shells in LISTS, skins, ranked and team fields, C_RTC / S_RTC, console online). Most of the list, so rebuild them together.
+- Server only: guest numbers and flags, capture note, transports cap, team nations, vote min, Elo band, TURN, ally-safe shells and SAMs.
+- Web only: loading page, menus, hotkeys, phone pixels, auto quality, trails, wakes, veterancy dots, ICBM card, map tabs.
+- Account service: 9f7d3ec and 4a0f1b9.
+
+Not browser-tested: almost all of it. Checked in headless Chrome only: the loading page, phone pixels and rotation, WASD and hotkeys with an IME, and WebRTC hosting on localhost. Nothing checked on the live site, a real phone, two real networks, or with a real Cloudflare TURN key.
