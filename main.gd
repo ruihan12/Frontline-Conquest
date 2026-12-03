@@ -82,6 +82,32 @@ func net_host_local(port := 8070, bots := 40, max_humans := 8) -> Node:
 		return null
 	return node
 
+## Player-hosted Casual (WebRTC): this browser hosts its party's match and plays nation 1. signal_fn(to_hub_uid,
+## kind, data) sends the link's offers through the party hub. Returns the node or null (no WebRTC here).
+func net_host_p2p(ice: Array, signal_fn: Callable, bots := 40, max_humans := 8) -> Node:
+	var old := get_node_or_null("MPNode")
+	if old != null: old.free()
+	var node = preload("res://net/mp_node.gd").new()
+	node.name = "MPNode"
+	add_child(node)
+	if node.start_p2p_host(self, {"ice": ice, "signal": signal_fn}, bots, max_humans) != OK:
+		node.queue_free()
+		return null
+	return node
+
+## A party member joins the match its leader's browser hosts (net_host_p2p): me / host_uid are hub uids.
+func net_join_p2p(me: int, host_uid: int, ice: Array, signal_fn: Callable, pname: String) -> Node:
+	var old := get_node_or_null("MPNode")
+	if old != null: old.free()
+	var node = preload("res://net/mp_node.gd").new()
+	node.name = "MPNode"
+	add_child(node)
+	# (no session token: the host is another player's browser, it must never see this player's session)
+	if node.start_p2p_client(self, pname, {"me": me, "host": host_uid, "ice": ice, "signal": signal_fn}) != OK:
+		node.queue_free()
+		return null
+	return node
+
 # ---- auto quality (game/quality_governor.gd; owner ask 2026-12-01) ----
 # Slow frames step the cheap knobs down (name plate cadence, effect detail, then a smaller render size and an
 # optional 30 fps cap); fast frames step them back. Off in headless; turn it off with the Auto quality switch
@@ -1628,10 +1654,12 @@ func _unhandled_input(e: InputEvent) -> void:
 				_clamp_cam()
 	if console_panel != null and console_panel.visible and e is InputEventKey:
 		return
-	if e is InputEventKey and e.pressed and client != null and client.on_key(e.keycode, e.echo):
+	# (the hotkey a key means even with an IME or a non-Latin layout on: client/map/map_input.gd event_key)
+	var kc: Key = MapInput.event_key(e) if e is InputEventKey else KEY_NONE
+	if e is InputEventKey and e.pressed and client != null and client.on_key(kc, e.echo):
 		return
 	if e is InputEventKey and e.pressed and not e.echo:
-		match e.keycode:
+		match kc:
 			KEY_Q: _set_share(share_i - 1)
 			KEY_E: _set_share(share_i + 1)
 			KEY_SPACE:
@@ -1662,10 +1690,10 @@ func _unhandled_input(e: InputEvent) -> void:
 				elif hud != null and (state == "play" or state == "pick"): hud.open_menu()
 				else: _to_menu()
 			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9:
-				select_build(e.keycode - KEY_1)
+				select_build(kc - KEY_1)
 			KEY_0: select_build(9)
 			KEY_KP_1, KEY_KP_2, KEY_KP_3, KEY_KP_4, KEY_KP_5, KEY_KP_6, KEY_KP_7, KEY_KP_8, KEY_KP_9:
-				select_build(e.keycode - KEY_KP_1)
+				select_build(kc - KEY_KP_1)
 			KEY_KP_0: select_build(9)
 			KEY_R: select_build(13)
 			KEY_MINUS, KEY_KP_SUBTRACT: set_speed_x(sim_speed / SPEED_BASE - 0.5)

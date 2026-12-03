@@ -954,6 +954,8 @@ small on today's maps (the warhead's new arc from the split point is close to th
 40 targets had the old time between 0.9 s early and 0.6 s late), but the banner now follows the rule. tests/
 test_nuke_banner.gd (estimate formula, the banner's text before and after the split, the aim warhead landing within
 its stagger, an atom bomb unchanged).
+Online (checked 2026-12-03 on the owner's "Fix"): a viewer's banner gives the same times, since the missile rows travel
+whole; tests/test_net_nuke_banner.gd (a host nation's MIRV at a viewer, Luau and NO_LUAU_SIM).
 
 ### Starting a match from the title stops the title's sim first
 

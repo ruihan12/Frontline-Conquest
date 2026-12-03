@@ -18,6 +18,11 @@ const NAME_CHECK_S := 1.0
 
 signal go(key: String, ranked: bool)
 var go_mode := "ffa"
+## the leader hosts the party's match in their own browser (S_GO with p2p): host_uid is the leader's hub uid (this
+## player's own `me` on the leader's PC), ice the WebRTC ICE servers
+signal p2p_go(key: String, host_uid: int, ice: Array, mode: String)
+## one WebRTC signaling message from a party member (S_RTC), for the match link (net/transport.gd rtc_in)
+signal rtc(from: int, kind: String, data: Variant)
 signal notice(text: String)
 ## The hub's public-match list arrived (S_LOBBIES; the title's Quick Play cards, net/quick_play.gd).
 signal lobbies_changed
@@ -163,7 +168,14 @@ func _on_packet(_id: int, data: PackedByteArray) -> void:
 				changed.emit()
 		HostC.S_GO:
 			go_mode = str(d.get("mode", "ffa"))
-			go.emit(str(d.get("key", "")), bool(d.get("ranked", false)))
+			if d.get("p2p", 0) is int and int(d.p2p) > 0:
+				var ice: Array = (d.get("ice") as Array).filter(func(e) -> bool: return e is Dictionary) if d.get("ice") is Array else []
+				p2p_go.emit(str(d.get("key", "")), int(d.p2p), ice, go_mode)
+			else:
+				go.emit(str(d.get("key", "")), bool(d.get("ranked", false)))
+		HostC.S_RTC:
+			if d.get("from", 0) is int:
+				rtc.emit(int(d.from), str(d.get("k", "")), d.get("d"))
 		HostC.S_NOTICE:
 			notice.emit(str(d.get("text", "")))
 		HostC.S_LOBBIES:
@@ -225,6 +237,18 @@ func join_code(c: String) -> void:
 ## The leader picks the match: the server tells every member to join it (S_GO), this PC included.
 func request_go(ranked: bool, mode := "ffa") -> void:
 	_send({"op": "go", "ranked": ranked, "mode": mode})
+
+
+## The leader hosts the party's match in this browser (player-hosted Casual over WebRTC): the hub tells every member,
+## this PC included, to connect (S_GO with p2p). No Stars, no Elo.
+func request_p2p(mode := "ffa") -> void:
+	_send({"op": "p2p", "mode": mode})
+
+
+## One WebRTC signaling message to a party member through the hub (C_RTC).
+func send_rtc(to: int, kind: String, data: Variant) -> void:
+	if _t != null and _t.is_up():
+		_t.send(1, HostC._pack(HostC.C_RTC, {"to": to, "k": kind, "d": data}))
 
 
 func act(action: String, uid: int = 0) -> String:

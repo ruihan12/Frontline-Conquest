@@ -32,6 +32,115 @@ func server_url() -> String:
 func bind_party(p) -> void:
 	party = p
 	p.go.connect(func(key: String, ranked: bool) -> void: _connect(ranked, key, p.go_mode))
+	if p.has_signal("p2p_go"):
+		p.p2p_go.connect(_p2p_go)
+		p.rtc.connect(_rtc_in)
+
+
+# ---- player-hosted Casual (WebRTC): the party leader's browser runs the match ----
+const P2P_TIMEOUT := 25.0
+const RTC_HOLD_MS := 15000
+var _rtc_held: Array = []  # [msec, from, kind, data]: offers that came before this side's node existed
+
+
+## A browser here can host or join a player-hosted match (WebRTC is in every web export; a native build needs the
+## webrtc-native library).
+static var _p2p_ok := -1
+
+static func p2p_available() -> bool:
+	if _p2p_ok < 0:
+		_p2p_ok = 0
+		if ClassDB.class_exists("WebRTCPeerConnection"):
+			if OS.has_feature("web"):
+				_p2p_ok = 1
+			else:
+				var c := WebRTCPeerConnection.new()
+				# (without the library, initialize answers OK from a stub and no data channel can be made)
+				if c.initialize({"iceServers": []}) == OK and c.create_data_channel("probe", {"negotiated": true, "id": 1}) != null:
+					_p2p_ok = 1
+				c.close()
+	return _p2p_ok == 1
+
+
+## Hosting needs a computer: a phone's or tablet's browser stops a background tab at once, and its CPU runs the whole
+## match for everyone.
+func can_host_p2p() -> bool:
+	var touch := false
+	if main.get("client") != null and main.client.get("ctx") != null:
+		touch = bool(main.client.ctx.get("touch_device"))
+	return p2p_available() and not touch
+
+
+## The leader's "Host": the hub tells every member, this PC included, to connect (S_GO with p2p).
+func host_party(mode := "ffa") -> void:
+	if party == null or not party.is_online():
+		main.notify("Can't reach the server.", "bad")
+	elif not party.in_party():
+		main.notify("Invite friends to your party first.", "bad")
+	elif not party.is_leader():
+		main.notify("Your party leader picks the match.", "bad")
+	elif not can_host_p2p():
+		main.notify("Hosting needs a computer browser.", "bad")
+	else:
+		party.request_p2p(mode)
+
+
+func _rtc_signal(to: int, kind: String, data) -> void:
+	if party != null:
+		party.send_rtc(to, kind, data)
+
+
+func _rtc_in(from: int, kind: String, data) -> void:
+	if _node != null and is_instance_valid(_node) and _node.has_method("rtc_in"):
+		_node.rtc_in(from, kind, data)
+	else:
+		var now := Time.get_ticks_msec()
+		_rtc_held = _rtc_held.filter(func(h: Array) -> bool: return now - int(h[0]) < RTC_HOLD_MS)
+		if _rtc_held.size() < 64:
+			_rtc_held.append([now, from, kind, data])
+
+
+func _flush_rtc() -> void:
+	var held := _rtc_held
+	_rtc_held = []
+	var now := Time.get_ticks_msec()
+	for h: Array in held:
+		if now - int(h[0]) < RTC_HOLD_MS:
+			_rtc_in(int(h[1]), str(h[2]), h[3])
+
+
+func _p2p_go(_key: String, host_uid: int, ice: Array, mode: String) -> void:
+	leave()
+	_entered = false
+	if host_uid == party.me:
+		_node = main.net_host_p2p(ice, _rtc_signal)
+		if _node == null:
+			_fail("Could not host the match in this browser.")
+			return
+		_flush_rtc()
+		_entered = true
+		main.notify("You're hosting. Keep this tab in front: the match pauses for everyone while it's hidden.", "info")
+		match_starting.emit({"ranked": false, "online": true, "map": "World", "host": "you", "mode": mode})
+		return
+	var gen := _generation
+	_node = main.net_join_p2p(party.me, host_uid, ice, _rtc_signal, party.hub_name if party.hub_name != "" else player_name)
+	if _node == null:
+		_fail("This browser can't join a match a friend hosts." if not p2p_available() else "Could not start the connection.")
+		return
+	_flush_rtc()
+	queue_state.emit(true, 0.0)
+	_node.entered.connect(func() -> void:
+		if gen != _generation:
+			return
+		_entered = true
+		queue_state.emit(false, 0.0)
+		match_starting.emit({"ranked": false, "online": true, "map": "World", "host": "party leader", "mode": mode}))
+	_node.rejected.connect(func(reason: String) -> void:
+		if gen == _generation: _fail(_reason_text(reason)))
+	await (Engine.get_main_loop() as SceneTree).create_timer(P2P_TIMEOUT).timeout
+	if gen == _generation and not _entered and _node != null:
+		var failed: bool = is_instance_valid(_node) and _node.transport != null and _node.transport.rtc_failed()
+		_fail("Couldn't reach your party leader's game: one of your networks blocks direct links." if failed else "Your party leader's game did not answer.")
 
 
 ## True when the party took over the join (a follower may not pick; a leader asks the server to send all in).
@@ -147,15 +256,21 @@ func host_local() -> void:
 	match_starting.emit({"ranked": false, "online": true, "map": "World", "host": "this PC"})
 
 
+## host:port (or a bare host, port 8070) is a player's PC over ENet (desktop builds); a ws:// or wss:// URL is
+## a server over WebSocket (any build; a browser has no ENet, so it takes only these).
 func join_address(addr: String) -> void:
 	leave()
 	var gen := _generation
 	var a := addr.strip_edges()
 	if a == "":
 		return
-	if not ":" in a:
+	var ws := a.begins_with("ws://") or a.begins_with("wss://")
+	if not ws and OS.has_feature("web"):
+		_fail("In a browser, join with a ws:// or wss:// address.")
+		return
+	if not ws and not ":" in a:
 		a += ":8070"
-	_node = main.net_join(a, player_name, "", true)
+	_node = main.net_join(a, player_name, "", not ws)
 	if _node == null:
 		_fail("Could not start the connection.")
 		return

@@ -2,8 +2,11 @@
 # connected, invite them or share a code, and the leader sends the whole party into a match together.
 # Rules live in net/party.gd (upstream Party.luau). Messages (net/mp_host.gd C_PARTY / S_PARTY / S_GO):
 #   C_PARTY var {op, ...}: hello {name} · invite {uid} · accept {uid} · decline {uid} · kick {uid} · leave
-#                          · join_code {code} · go {ranked} · rename {name} · ping
+#                          · join_code {code} · go {ranked} · rename {name} · ping · p2p {mode}
 #   S_PARTY var {me, name, code, state: Party.state, players: [{uid, name}]}      S_GO var {key, ranked}
+# Player-hosted Casual (p2p): the leader's own browser runs the match. The hub only sends every member S_GO with
+# p2p = the leader's uid and the ICE servers, then carries their WebRTC offers, answers and candidates between party
+# members (C_RTC / S_RTC, on_rtc); the match's packets never pass through here. No Stars, no Elo.
 # Who is listed (upstream PartyPanel lists Players:GetPlayers(), refreshed on PlayerAdded / PlayerRemoving): a client
 # that pings (every PartyNetModel.PING_S, answered with its S_PARTY) is listed while it was heard from in the last
 # AWAY_MS; a socket that went quiet (a closed phone tab whose close never reached the server, a dead network) drops
@@ -25,6 +28,14 @@ const RATE := 4.0
 const AWAY_MS := 15000
 const PING_MIN_MS := 1000
 const BARE_NAMES := ["", "player", "guest", "commander"]
+## signaling: a link's offer, answer and a dozen or two ICE candidates come in a burst
+const RTC_BURST := 80.0
+const RTC_RATE := 20.0
+const RTC_SDP_MAX := 12000
+## the ICE servers a p2p go hands out (FRONTLINE_ICE in server.env, a JSON array, replaces them; a TURN server there
+## lets friends behind strict NATs reach the host)
+const DEFAULT_ICE := [{"urls": ["stun:stun.cloudflare.com:3478", "stun:stun.l.google.com:19302"]}]
+var ice: Array = DEFAULT_ICE.duplicate(true)
 
 var party: PartyCore
 var send: Callable           # (peer: int, type: int, payload) -> void
@@ -120,7 +131,7 @@ func on_message(peer: int, d: Variant) -> void:
 		return
 	p.tokens = float(p.tokens) - 1.0
 	var uid := int(d.get("uid", 0)) if d.get("uid", 0) is int else 0
-	if op in ["invite", "accept", "join_code", "go"] and _busy(peer):
+	if op in ["invite", "accept", "join_code", "go", "p2p"] and _busy(peer):
 		_notice(peer, "You are already in a match.")
 		return
 	match op:
@@ -151,6 +162,37 @@ func on_message(peer: int, d: Variant) -> void:
 		"leave": party.leave(peer)
 		"join_code": _join_code(peer, str(d.get("code", "")))
 		"go": _go(peer, bool(d.get("ranked", false)), str(d.get("mode")) if d.get("mode") in ["teams", "world"] else "ffa")
+		"p2p": _go_p2p(peer, "world" if d.get("mode") == "world" else "ffa")
+
+
+## C_RTC: one WebRTC signaling message to a member of the sender's party (offer, answer or ICE candidate).
+func on_rtc(peer: int, d: Variant) -> void:
+	if not (d is Dictionary) or not peers.has(peer):
+		return
+	var p: Dictionary = peers[peer]
+	var real := Time.get_ticks_msec()
+	p.rtc_tokens = minf(RTC_BURST, float(p.get("rtc_tokens", RTC_BURST)) + float(real - int(p.get("rtc_t", real))) / 1000.0 * RTC_RATE)
+	p.rtc_t = real
+	if float(p.rtc_tokens) < 1.0:
+		return
+	p.rtc_tokens = float(p.rtc_tokens) - 1.0
+	var to := int(d.get("to", 0)) if d.get("to", 0) is int else 0
+	var k := str(d.get("k", ""))
+	var data = d.get("d")
+	var key := party.key_of(peer)
+	if to == peer or not peers.has(to) or key == "" or party.key_of(to) != key:
+		return
+	match k:
+		"offer", "answer":
+			if not (data is String) or (data as String).length() > RTC_SDP_MAX:
+				return
+		"cand":
+			if not (data is Array and data.size() == 3 and data[0] is String and data[1] is int and data[2] is String) \
+					or (data[0] as String).length() > 64 or (data[2] as String).length() > 1024:
+				return
+		_:
+			return
+	send.call(to, 21, {"from": peer, "k": k, "d": data})
 
 
 func peer_left(peer: int) -> void:
@@ -251,6 +293,21 @@ func _go(peer: int, ranked: bool, mode: String) -> void:
 	for m: int in party.members(peer):
 		if peers.has(m):
 			send.call(m, 14, {"key": key, "ranked": ranked, "mode": mode})
+
+
+## The leader hosts the party's match in their own browser: every member is told to connect to it (the leader's go
+## has p2p == its own uid, so it opens the host). A party of one has nobody to host for.
+func _go_p2p(peer: int, mode: String) -> void:
+	var key := party.key_of(peer)
+	if key != "" and not party.is_leader(peer):
+		return
+	var members: Array = party.members(peer) if key != "" else []
+	if members.size() < 2:
+		_notice(peer, "Invite friends to your party first.")
+		return
+	for m: int in members:
+		if peers.has(m):
+			send.call(m, 14, {"key": key, "ranked": false, "mode": mode, "p2p": peer, "ice": ice})
 
 
 func _notice(peer: int, text: String) -> void:

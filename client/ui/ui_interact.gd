@@ -614,7 +614,7 @@ func _key_repeat(delta: float) -> void:
 	if _held.is_empty():
 		return
 	for key in _held.keys():
-		if not Input.is_key_pressed(key):
+		if not MapInput.key_down(key):  # (letter or place: an IME sends only the place)
 			_held.erase(key)
 			continue
 		var h: Dictionary = _held[key]
