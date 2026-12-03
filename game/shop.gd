@@ -543,8 +543,22 @@ func _cons_wallet() -> void:
 	write_save()
 	_refresh_arsenal()
 	_update_hud()
-	if progress_sync != null and progress_sync.active():
-		progress_sync.wallet_op({"op": "admin", "stars": int(save.stars), "unlocked": save.unlocked.duplicate()})
+	if progress_sync == null or not progress_sync.active():
+		_clog("[color=#ffb347]Not signed in: this changed only this browser, not the server.[/color]")
+		return
+	if not progress_sync.wallet_changed.is_connected(_cons_wallet_saved):
+		progress_sync.wallet_changed.connect(_cons_wallet_saved)
+		progress_sync.admin_failed.connect(_cons_wallet_failed)
+	if not progress_sync.wallet_op({"op": "admin", "stars": int(save.stars), "unlocked": save.unlocked.duplicate()}):
+		_clog("[color=#ffb347]Not sent: too many changes are still waiting for the server.[/color]")
+
+func _cons_wallet_saved(result: Dictionary) -> void:
+	if str(result.get("op", "")) == "admin":
+		_clog("[color=#7dff9b]Server saved: %s Stars.[/color]" % _fmt_int(int(result.get("stars", 0))))
+
+func _cons_wallet_failed(status: int) -> void:
+	var why: String = {0: "no answer, will retry", 401: "sign in again", 403: "this account is not an admin", 429: "too fast, will retry"}.get(status, "error %d" % status)
+	_clog("[color=#ffb347]Server did not save it: %s.[/color]" % why)
 
 func run_console_cmd(raw: String) -> void:
 	var cmd := raw.strip_edges()

@@ -107,6 +107,10 @@ func _queue() -> Array:
 ## A registered account's Stars change: {"op": "solo", "stars": n} | {"op": "buy", "id": x} | {"op": "crates", "count": n}.
 ## The owner console sends {"op": "admin", "stars": n, "unlocked": [...]}; the server takes it from ADMIN_USERS only.
 ## False for a guest (their Stars stay local) or before the account's progress was loaded.
+## An owner console edit ("admin" op) did not go through: status 0 = no answer, else the server's HTTP status.
+signal admin_failed(status: int)
+
+
 func wallet_op(op: Dictionary) -> bool:
 	if not active():
 		return false
@@ -133,6 +137,8 @@ func _send_ops() -> void:
 	var r: Dictionary = await api.wallet_op(o)
 	_op_busy = false
 	var status := int(r.get("status", 0))
+	if str(o.get("op", "")) == "admin" and not r.get("ok", false):
+		admin_failed.emit(status)
 	if r.get("ok", false) or (status >= 400 and status < 500 and status != 401 and status != 429):
 		q.pop_front()  # answered (or refused for good: a bad request is not retried)
 		g.write_save_file()
