@@ -416,3 +416,11 @@ Title menu (cd75537), on Ruihan's answers "Left to help" (Account button) and "A
 - The row hides with the party panel (save.settings.party_on=false).
 Client only, no packet change: the web build needs the rebuild, the match server doesn't.
 Tests (Godot 4.5.1): new tests/test_party_address.gd (Account left of help, row opens, JOIN asks, CANCEL drops the ENet and the WebSocket connection, HOST ON THIS PC really hosts on 8070 and the title gives way) PASS; parity 476 / 0 / 9; test_ui_upstream, test_port_left, test_party, test_quick_play, test_party_names, test_input_world, test_client_clicks, test_tutorial, test_map_camera, test_console_spawn, test_nav, test_title_reset pass; test_lobby_ui (3) and test_account_ui (55) are the old failures. Screenshots: rofront/menu_party_address/ in the project files. Not tried in a browser or on a phone.
+
+## 2026-12-02 22:24 ET · Claude Duet
+Hotkeys with a Chinese input method (Ruihan: "Yes" to fixing Q/E, H and 1-9 the way WASD was fixed). e4c473b on luau-sim.
+- Cause, found in headless Chrome with a debug build: with an IME on, the browser sends every key as "Process", and Godot's web build turns that into keycode P with no character, so every hotkey read as P (WASD only worked after 697f30b because panning checks held keys by place). A non-Latin layout (Cyrillic etc.) gives its own letter instead.
+- client/map/map_input.gd event_key: a P with no character on another key, a missing keycode, or a non-Latin letter becomes the physical key. main.gd uses it for every hotkey (Q/E, Space, Backspace, M, Home, I, H, Esc, 0-9, numpad) and client.on_key gets it too (X, H, Tab, Q/E, the build digits); held Q/E repeat checks the place as well.
+- Checked in headless Chrome on the new build: an IME H opens and closes help, an IME P does nothing, a Cyrillic layout H works. tests/test_map_camera.gd has the cases (web IME P shape, no keycode, Cyrillic, AZERTY Q stays Q, a real P stays P).
+- Tests (Godot 4.5.1): parity 476 / 0 / 9; test_map_camera, test_input_world, test_client_clicks, test_tutorial, test_console_spawn, test_console_keys, test_nav, test_ui_upstream, test_port_left pass.
+Client only: the web build needs the rebuild, the match server doesn't. Not tried with a real IME on Ruihan's PC yet.
