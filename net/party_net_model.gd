@@ -44,6 +44,7 @@ var my_name := "Player"
 var name_source := Callable()
 ## the name the hub lists this player under (S_PARTY name)
 var hub_name := ""
+var device_id := ""  # ApiC.device_id: the hub lists only the newest connection of one browser
 var online := false
 var _t = null
 var _state := {"members": [], "leader": true, "invites": [], "max": 8}
@@ -125,7 +126,7 @@ func poll(dt: float) -> void:
 	if _t.is_up() and not _hello_sent:
 		_hello_sent = true
 		_ping_t = PING_S
-		_send({"op": "hello", "name": my_name})
+		_send({"op": "hello", "name": my_name, "dev": device_id})
 	if online:
 		# (wall time, not dt: a tab back from the background gets one long frame, but its buffered packets came first)
 		if Time.get_ticks_msec() - _heard_msec > int(SILENT_S * 1000.0):

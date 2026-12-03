@@ -73,6 +73,27 @@ func _store_token(data: Dictionary, guest_session: bool) -> bool:
 	return true
 
 
+## A guest identity from before the five-character names (Guest_0001) is dropped once, so a new one is made.
+static func drop_old_guest(s: Dictionary) -> bool:
+	var nm := str(s.get("guest_name", ""))
+	if not (nm.begins_with("Guest_") and nm.length() == 10 and nm.substr(6).is_valid_int()):
+		return false
+	s.erase("guest_name")
+	if bool(s.get("guest_session", false)):
+		s.erase("session_token")
+		s.erase("guest_session")
+	return true
+
+
+## This browser's / install's random id, sent to the party hub so only its newest connection is listed.
+static func device_id(s: Dictionary) -> String:
+	var id := str(s.get("device_id", ""))
+	if id.length() != 24:
+		id = Crypto.new().generate_random_bytes(12).hex_encode()
+		s.device_id = id
+	return id
+
+
 ## The name the party hub lists this player under (net/party_net_model.gd name_source): the account's username when
 ## signed in, else the account service's guest name (Guest_NNNN), else "" (the hub numbers bare guests itself).
 static func hub_name(s: Dictionary) -> String:

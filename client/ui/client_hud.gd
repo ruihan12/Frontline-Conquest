@@ -131,8 +131,14 @@ func setup(main, layer: Node, at_index: int = -1) -> void:
 	# listed under the account's username, else the guest name, else a number the hub gives (net/api.gd hub_name);
 	# rechecked each second, so a login, logout or guest name fetched later renames it
 	var hub_name := func() -> String: return ApiC.hub_name(main.save.get("settings", {}))
+	var st: Dictionary = main.save.get("settings", {})
+	var had_dev := st.has("device_id")
+	var dev := ApiC.device_id(st)
+	if ApiC.drop_old_guest(st) or not had_dev:
+		main.write_save()
 	var party_model = PartyNetModel.new(main, str(main.save.get("settings", {}).get("server_url", NetLobbyModel.SiteC.ws_url(NetLobbyModel.DEFAULT_URL))), str(hub_name.call()))
 	party_model.name_source = hub_name
+	party_model.device_id = dev
 	var party_on := bool(main.save.get("settings", {}).get("party_on", true))
 	if party_on:
 		title.party.bind(party_model)

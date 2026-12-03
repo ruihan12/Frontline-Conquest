@@ -1,3 +1,4 @@
+import re
 import json
 import os
 import sqlite3
@@ -200,14 +201,14 @@ def test_verify_wears_saved_cosmetics(service):
 
 def test_guest_verify(service, clock):
     guest = call(service, "POST", "/guest")
-    assert guest["name"] == "Guest_0001"
-    assert call(service, "POST", "/guest")["name"] == "Guest_0002"
+    assert re.fullmatch(r"Guest_[A-HJ-NP-Z2-9]{5}", guest["name"])
+    assert call(service, "POST", "/guest")["name"] != guest["name"]
     body = {"token": guest["token"]}
     error(403, "forbidden", call, service, "POST", "/internal/verify-session", body)
     error(403, "forbidden", call, service, "POST", "/internal/verify-session", body, key="wrong")
     error(403, "forbidden", call, service, "POST", "/internal/verify-session", body, key=KEY, peer="198.51.100.5")
-    assert call(service, "POST", "/internal/verify-session", body, key=KEY) == {"guest": True, "name": "Guest_0001"}
-    forged = guest["token"].replace("0001", "0002", 1)
+    assert call(service, "POST", "/internal/verify-session", body, key=KEY) == {"guest": True, "name": guest["name"]}
+    forged = guest["token"].replace(guest["name"], "Guest_AAAAA", 1)
     error(401, "invalid_session", call, service, "POST", "/internal/verify-session", {"token": forged}, key=KEY)
     clock[0] += 2592000
     error(401, "invalid_session", call, service, "POST", "/internal/verify-session", body, key=KEY)
@@ -292,7 +293,7 @@ def test_http_transport(service):
             connection = HTTPConnection(*server.server_address, timeout=3)
             connection.request("POST", "/api/v1/guest", "{}")
             response = connection.getresponse()
-            assert (response.status, json.load(response)["name"]) == (200, "Guest_0001")
+            assert response.status == 200 and re.fullmatch(r"Guest_[A-HJ-NP-Z2-9]{5}", json.load(response)["name"])
             connection.request("POST", "/api/v1/guest", headers={"Content-Length": "131073"})
             response = connection.getresponse()
             assert (response.status, json.load(response)["error"]) == (413, "too_large")

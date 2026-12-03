@@ -16,3 +16,4 @@ func _initialize() -> void:
 	ok = ok and m.retry_now() == false
 	print("RETRY_SITE_TEST ", "PASS" if ok else "FAIL")
 	quit(0 if ok else 1)
+# (stale invite entries are checked in test_stale_invites.gd)

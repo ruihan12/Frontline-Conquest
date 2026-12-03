@@ -47,8 +47,8 @@ func _service_part() -> void:
 	svc.on_message(4, {"op": "hello", "name": "Guest_4821"})  # the account service's guest name stays
 	var n2 := str(svc.peers[2].name)
 	var n3 := str(svc.peers[3].name)
-	_check(RegEx.create_from_string("^Guest_[0-9]{4}$").search(n2) != null, "Commander becomes a guest number (%s)" % n2)
-	_check(RegEx.create_from_string("^Guest_[0-9]{4}$").search(n3) != null, "empty name becomes a guest number (%s)" % n3)
+	_check(RegEx.create_from_string("^Guest_[A-Z2-9]{5}$").search(n2) != null, "Commander becomes a guest number (%s)" % n2)
+	_check(RegEx.create_from_string("^Guest_[A-Z2-9]{5}$").search(n3) != null, "empty name becomes a guest number (%s)" % n3)
 	_check(n2 != n3, "guest numbers differ")
 	_check(str(svc.peers[4].name) == "Guest_4821" and str(svc.peers[1].name) == "henry9149", "real names kept")
 	_check(str(last[2].get("name", "")) == n2, "S_PARTY tells the client its listed name")

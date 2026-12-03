@@ -180,3 +180,4 @@ Owner ask: "Hyperthreading", "GPU based and CPU for others". No gameplay change 
 - RETRY on the first public-match card (connecting or offline) and RETRY CONNECTION in the party panel reconnect the hub, at most once per 5 s (PartyNetModel.retry_now).
 - A web build served from *.trycloudflare.com uses that host for /ws and /api/v1 (net/site.gd); logins there are separate from the main site's.
 - The help screen's source button opens the GitHub repo.
+- Guest names are Guest_ + five of A-Z/2-9 (net/guest_name.gd, same set in the account service); old four-digit guest identities are dropped once on load. The party hub lists only the newest connection per browser (hello dev) and per account name.

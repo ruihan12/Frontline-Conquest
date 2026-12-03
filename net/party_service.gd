@@ -12,7 +12,7 @@
 # AWAY_MS; a socket that went quiet (a closed phone tab whose close never reached the server, a dead network) drops
 # out of everyone's list at the next tick() and comes back with its next ping. Its party and code stay meanwhile (a
 # background tab stops its frames). Clients that never pinged (older builds) are always listed, as before.
-# Names: a bare name ("", Player, Guest, or Commander, an older client's default) becomes Guest_ and four digits,
+# Names: a bare name ("", Player, Guest, or Commander, an older client's default) becomes Guest_ and five letters / digits,
 # unique in the hub, as the match server's guest numbers (net/mp_host.gd _guest_number).
 #   S_LOBBIES var {lobbies, kinds}: the public matches (title screen cards), on hello and about once a second
 class_name PartyService
@@ -28,6 +28,7 @@ const RATE := 4.0
 const AWAY_MS := 15000
 const PING_MIN_MS := 1000
 const BARE_NAMES := ["", "player", "guest", "commander"]
+const GuestName := preload("res://net/guest_name.gd")
 ## signaling: a link's offer, answer and a dozen or two ICE candidates come in a burst
 const RTC_BURST := 80.0
 const RTC_RATE := 20.0
@@ -109,7 +110,7 @@ func on_message(peer: int, d: Variant) -> void:
 		return
 	var op := str(d.get("op", ""))
 	if op == "hello":
-		_hello(peer, str(d.get("name", "")))
+		_hello(peer, str(d.get("name", "")), str(d.get("dev", "")).substr(0, 32))
 		return
 	if not peers.has(peer):
 		return
@@ -224,16 +225,16 @@ func _bare(nm: String) -> bool:
 	return nm.to_lower() in BARE_NAMES
 
 
-## A bare name gets "Guest_" and four digits not used by another hub peer.
+## A bare name gets "Guest_" and five letters / digits not used by another hub peer.
 func _guest_name() -> String:
 	var taken := {}
 	for o: int in peers:
 		taken[str(peers[o].name)] = true
 	for _i in 200:
-		var cand := "Guest_%04d" % rng.randi_range(1000, 9999)
+		var cand := GuestName.make(rng)
 		if not taken.has(cand):
 			return cand
-	return "Guest_%d" % (Time.get_ticks_usec() % 100000)
+	return GuestName.make(rng)
 
 
 ## Called about once a second by net/mp_node.gd: a pinging peer not heard from for AWAY_MS leaves everyone's list.
@@ -250,10 +251,39 @@ func tick() -> void:
 
 
 func _listed(o: int) -> bool:
-	return not bool(peers[o].away)
+	return not bool(peers[o].away) and not _stale(o)
 
 
-func _hello(peer: int, pname: String) -> void:
+## An older entry of somebody who is here again: the same browser (hello's `dev`: another tab, a reload, the guest one
+## was before logging in) or the same account name. Only the newest one is listed (owner 2026-12-03: "Invites have
+## stale guest").
+func _stale(o: int) -> bool:
+	var p: Dictionary = peers[o]
+	var dev := str(p.get("dev", ""))
+	var nm := str(p.name)
+	for n: int in peers:
+		var q: Dictionary = peers[n]
+		if n == o or bool(q.away) or int(q.seq) < int(p.seq):
+			continue
+		if (dev != "" and str(q.get("dev", "")) == dev) or (not nm.begins_with("Guest_") and str(q.name) == nm):
+			return true
+	return false
+
+
+var _seq := 0
+
+
+func _next_seq() -> int:
+	_seq += 1
+	return _seq
+
+
+func _same_dev(a: int, b: int) -> bool:
+	var dev := str(peers[a].get("dev", "")) if peers.has(a) else ""
+	return dev != "" and str(peers[b].get("dev", "")) == dev
+
+
+func _hello(peer: int, pname: String, dev := "") -> void:
 	if peers.has(peer) or peers.size() >= MAX_HUB:
 		return
 	var nm := _clean_name(pname)
@@ -265,7 +295,7 @@ func _hello(peer: int, pname: String) -> void:
 		for i in CODE_LEN:
 			code += CODE_CHARS[rng.randi() % CODE_CHARS.length()]
 	var now: int = clock.call()
-	peers[peer] = {"name": nm, "code": code, "tokens": BURST, "t": Time.get_ticks_msec(), "seen": now, "pings": false, "ping_t": -PING_MIN_MS, "away": false}
+	peers[peer] = {"name": nm, "code": code, "tokens": BURST, "t": Time.get_ticks_msec(), "seen": now, "pings": false, "ping_t": -PING_MIN_MS, "away": false, "dev": dev, "seq": _next_seq()}
 	_codes[code] = peer
 	party.names[peer] = nm
 	_push_all()
@@ -349,7 +379,7 @@ func _push(peer: int) -> void:
 	var mine := party.key_of(peer)
 	var players: Array = []
 	for o: int in peers:
-		if o != peer and _listed(o) and not _busy(o) and (mine == "" or party.key_of(o) != mine):
+		if o != peer and _listed(o) and not _same_dev(peer, o) and not _busy(o) and (mine == "" or party.key_of(o) != mine):
 			players.append({"uid": o, "name": peers[o].name})
 			if players.size() >= LISTED:
 				break

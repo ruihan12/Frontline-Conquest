@@ -26,7 +26,7 @@ func _init() -> void:
 	var cb := Client.new(hb.m, func(pkt: PackedByteArray) -> void: host.on_message(2, pkt))
 	clients[1] = ca
 	clients[2] = cb
-	var re := RegEx.create_from_string("^Guest_[0-9]{4}$")
+	var re := RegEx.create_from_string("^Guest_[A-Z2-9]{5}$")
 	ca.join("Guest")
 	cb.join("Guest")
 	var na := str(host.peers[1].name)

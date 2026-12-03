@@ -18,6 +18,7 @@ extends RefCounted
 
 const NetRepC = preload("res://net/rep.gd")
 const BuildInfoC = preload("res://net/build_info.gd")
+const GuestNameC = preload("res://net/guest_name.gd")
 const NetIntentsC = preload("res://net/intents.gd")
 const AdminConsoleC = preload("res://net/admin_console.gd")
 
@@ -79,7 +80,7 @@ var skipped_closed := 0   # per-tick packets not built because the peer's socket
 var peers := {}  # peer -> {nid, name, tokens, t}
 var _guest_rng := RandomNumberGenerator.new()  # guest numbers (_guest_number); not g.rng, so the sim's draws stay the same
 var _guest_rng_seeded := false
-var _GUEST_RE :=RegEx.create_from_string("^Guest_[0-9]{4,10}$")
+var _GUEST_RE :=RegEx.create_from_string("^Guest_[A-Z0-9]{4,10}$")
 var ended := false
 var max_humans := 8
 var slots: Array = []  # nation ids reserved for people (1 = PLAYER), in join order
@@ -448,7 +449,7 @@ func _clean_name(n: String) -> String:
 
 
 ## A guest who joins without a numbered identity (no account guest fetched yet: the name is the client's bare
-## default "Guest" / "Player" / empty) gets "Guest_" and four digits here, the account service's guest name format
+## default "Guest" / "Player" / empty) gets "Guest_" and five letters / digits here, the account service's guest name format
 ## (server/accounts/accounts/service.py), so the waiting room, name tags and leaderboard can tell guests apart (owner
 ## request 2026-12-02, "show guest numbers"). The number is the same everywhere for the match (it is the nation's
 ## name). A numbered guest name already taken in this room gets a fresh number too.
@@ -463,10 +464,10 @@ func _guest_number(nm: String) -> String:
 		_guest_rng.randomize()
 		_guest_rng_seeded = true
 	for _i in 200:
-		var cand := "Guest_%04d" % _guest_rng.randi_range(1000, 9999)
+		var cand := GuestNameC.make(_guest_rng)
 		if not taken.has(cand):
 			return cand
-	return "Guest_%d" % (Time.get_ticks_usec() % 100000)
+	return GuestNameC.make(_guest_rng)
 
 
 func _client_nations(my: int) -> Array:

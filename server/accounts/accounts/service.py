@@ -21,6 +21,7 @@ from .wallet import SOLO_DAILY_CAP, OP_ID_MAX, Wallets, clean_stars
 SESSION_SECONDS = 30 * 86400
 CODE_SECONDS = 600
 PROGRESS_LIMIT = 64 * 1024
+GUEST_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # as net/guest_name.gd
 USERNAME = re.compile(r"[A-Za-z0-9_]{3,16}", re.ASCII)
 TOKEN = re.compile(r"[A-Za-z0-9_-]{43}", re.ASCII)
 CODE = re.compile(r"[ABCDEFGHJKLMNPQRSTUVWXYZ]{4}-[23456789]{4}")
@@ -317,8 +318,8 @@ class Service:
 
     def guest(self, body, query, token, ip):
         with self.store.transaction() as db:
-            counter = db.execute("INSERT INTO guest_counter (issued_at) VALUES (%s)", utc(self.clock()))
-        name = f"Guest_{counter:04d}"
+            db.execute("INSERT INTO guest_counter (issued_at) VALUES (%s)", utc(self.clock()))
+        name = "Guest_" + "".join(secrets.choice(GUEST_CHARS) for _ in range(5))
         payload = f"guest.{name}.{int(self.clock()) + SESSION_SECONDS}.{secrets.token_urlsafe(32)}"
         return {"name": name, "token": payload + "." + self._sign(payload)}
 
@@ -551,7 +552,7 @@ class Service:
             parts = token.split(".")
             if len(parts) == 5 and parts[0] == "guest":
                 _, name, expiry, nonce, signature = parts
-                if (re.fullmatch(r"Guest_[0-9]{4,10}", name) and re.fullmatch(r"[0-9]{1,12}", expiry)
+                if (re.fullmatch(r"Guest_[A-Z0-9]{4,10}", name) and re.fullmatch(r"[0-9]{1,12}", expiry)
                         and TOKEN.fullmatch(nonce) and re.fullmatch(r"[0-9a-f]{64}", signature)
                         and hmac.compare_digest(signature, self._sign(".".join(parts[:-1])))
                         and int(expiry) > self.clock()):
