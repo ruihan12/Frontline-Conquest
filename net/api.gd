@@ -144,6 +144,10 @@ func get_wallet() -> Dictionary:
 
 
 ## One wallet operation ({op_id, op: "solo"|"buy"|"crates", ...}); answers the wallet plus {result}.
+func admin_wallets(body: Dictionary) -> Dictionary:
+	return await _request(HTTPClient.METHOD_POST, "/admin/wallets", true, body)
+
+
 func wallet_op(body: Dictionary) -> Dictionary:
 	return await _request(HTTPClient.METHOD_POST, "/wallet", true, body)
 

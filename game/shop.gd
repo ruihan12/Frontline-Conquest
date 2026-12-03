@@ -100,10 +100,28 @@ func _input(e: InputEvent) -> void:
 				console_in.text = console_hist[console_hist_i] if console_hist_i < console_hist.size() else ""
 				console_in.caret_column = console_in.text.length()
 				get_viewport().set_input_as_handled()
+			elif console_unlocked and console_in.has_focus() and e.keycode == KEY_TAB:
+				_console_complete()
+				get_viewport().set_input_as_handled()
 			elif console_unlocked and e.keycode in [KEY_PAGEUP, KEY_PAGEDOWN]:
 				var scroll := console_log.get_v_scroll_bar()
 				scroll.value += -scroll.page if e.keycode == KEY_PAGEUP else scroll.page
 				get_viewport().set_input_as_handled()
+
+## Tab: finish the word being typed (a command first, then a target).
+func _console_complete() -> void:
+	var text := console_in.text
+	var cut := text.rfind(" ") + 1
+	var word := text.substr(cut).to_lower()
+	var pool: Array = (CONSOLE_SIM + ["stars", "unlock", "lock", "undo", "help", "clear", "vars"]) if cut == 0 else (CONSOLE_GROUPS + ["all", "accounts", "city", "sam", "silo", "port", "factory", "defense", "warship", "atom", "hydrogen", "mega"])
+	var hits := pool.filter(func(c: String) -> bool: return c.begins_with(word))
+	if word == "" or hits.is_empty():
+		return
+	if hits.size() == 1:
+		console_in.text = text.substr(0, cut) + str(hits[0]) + " "
+		console_in.caret_column = console_in.text.length()
+	else:
+		_clog("  ".join(hits))
 
 ## Console numbers: no NaN or infinity (they overflowed counters and labels), and a ceiling far above play.
 func _cons_sane(v: float) -> float:
@@ -115,31 +133,31 @@ func _build_console() -> void:
 	console_panel = Panel.new()
 	console_panel.name = "TabConsole"
 	console_panel.theme = theme
-	console_panel.add_theme_stylebox_override("panel", UITheme.flat(UITheme.rgba(0.045, 0.065, 0.13, 0.97), 18, UITheme.LINE, 1))
+	console_panel.add_theme_stylebox_override("panel", UITheme.flat(UITheme.rgba(0.012, 0.016, 0.022, 0.97), 12, Color(0.18, 0.85, 0.55, 0.55), 1))
 	ui.add_child(console_panel)
 	console_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	console_panel.offset_left = -580.0
 	console_panel.offset_right = 580.0
-	console_panel.offset_top = -270.0
-	console_panel.offset_bottom = 270.0
+	console_panel.offset_top = -300.0
+	console_panel.offset_bottom = 300.0
 	console_panel.hide()
 	var margin := MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	for side in ["left", "top", "right", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 18)
+		margin.add_theme_constant_override("margin_" + side, 16)
 	console_panel.add_child(margin)
-	var column := UITheme.vbox(12)
+	var column := UITheme.vbox(10)
 	margin.add_child(column)
-	var header := UITheme.hbox(12)
+	var header := UITheme.hbox(10)
 	column.add_child(header)
-	var title := UITheme.label("DEVELOPER CONSOLE", 18, 800, UITheme.TEXT, 2)
+	var title := UITheme.label("> OWNER CONSOLE", 17, 800, CONS_GREEN, 2)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	header.add_child(title)
-	console_fps_lbl = UITheme.label("", 14, 600, UITheme.GREEN)
+	console_fps_lbl = UITheme.label("", 12, 600, UITheme.TEXT_2)
 	console_fps_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	header.add_child(console_fps_lbl)
-	var close := UITheme.button("Close", "GhostButton", "", 36)
+	var close := UITheme.button("Close", "GhostButton", "", 32)
 	close.pressed.connect(toggle_console)
 	header.add_child(close)
 	column.add_child(UITheme.hdivider())
@@ -170,55 +188,62 @@ func _build_console() -> void:
 	unlock.pressed.connect(func() -> void: unlock_console(console_pass_in.text))
 	unlock_row.add_child(unlock)
 
-	var body := UITheme.vbox(10)
+	var body := UITheme.vbox(8)
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	column.add_child(body)
 	console_body = body
 	console_body.hide()
-	var actions := HFlowContainer.new()
-	actions.add_theme_constant_override("h_separation", 6)
-	actions.add_theme_constant_override("v_separation", 6)
-	body.add_child(actions)
-	var shortcuts := [
-		["+10M Gold", "gold +10000000"],
-		["+100K Troops", "troops +100000"],
-		["+10K Stars", "stars +10000"],
-		["Unlock All", "unlock all"],
-		["God Mode", "god"],
-		["No Cooldowns", "no_cd"],
-		["Peace = 0", "peace 0"],
-		["Toggle MIRV", "mirv"],
-		["Speed 20x", "speed 20"],
-		["Inspect Vars", "vars"],
-	]
-	for entry in shortcuts:
-		var button := UITheme.button(entry[0], "GlassButton", "", 32)
-		button.add_theme_font_size_override("font_size", 12)
-		var command: String = entry[1]
-		button.pressed.connect(func() -> void: run_console_cmd(command))
-		actions.add_child(button)
+	var tabs := UITheme.hbox(6)
+	body.add_child(tabs)
+	var term := UITheme.vbox(8)
+	term.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	console_players = ConsolePlayersC.new()
+	console_players.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var tab_buttons := []
+	for e in [["Terminal", 0], ["Players", 1]]:
+		var b := UITheme.button(e[0], "GlassButton", "", 30)
+		b.toggle_mode = true
+		tabs.add_child(b)
+		tab_buttons.append(b)
+	var show_tab := func(i: int) -> void:
+		term.visible = i == 0
+		console_players.visible = i == 1
+		for k in tab_buttons.size():
+			tab_buttons[k].set_pressed_no_signal(k == i)
+		if i == 1: console_players.refresh()
+		elif console_in != null and console_in.is_inside_tree(): console_in.grab_focus()
+	for k in tab_buttons.size():
+		var idx: int = k
+		tab_buttons[k].pressed.connect(func() -> void: show_tab.call(idx))
+	body.add_child(term)
+	body.add_child(console_players)
+	console_players.setup(self)
 	var log_panel := PanelContainer.new()
-	log_panel.add_theme_stylebox_override("panel", UITheme.flat(UITheme.GLASS, 8, UITheme.LINE, 1, 12, 8))
+	log_panel.add_theme_stylebox_override("panel", UITheme.flat(Color(0, 0, 0, 0.75), 6, Color(0.18, 0.85, 0.55, 0.25), 1, 12, 8))
 	log_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	body.add_child(log_panel)
+	term.add_child(log_panel)
 	console_log = RichTextLabel.new()
 	console_log.bbcode_enabled = true
 	console_log.scroll_following = true
 	console_log.selection_enabled = true
-	console_log.add_theme_font_override("normal_font", UITheme.font(500))
-	console_log.add_theme_font_override("bold_font", UITheme.font(700))
+	console_log.add_theme_color_override("default_color", Color(0.78, 0.93, 0.84))
+	console_log.add_theme_font_override("normal_font", UITheme.font(500, 0, true))
+	console_log.add_theme_font_override("bold_font", UITheme.font(800, 0, true))
 	console_log.add_theme_font_size_override("normal_font_size", 14)
 	console_log.add_theme_font_size_override("bold_font_size", 14)
 	log_panel.add_child(console_log)
 	var input_row := UITheme.hbox(8)
-	body.add_child(input_row)
-	console_in = _console_field("Enter a command or type help", 15)
+	term.add_child(input_row)
+	var prompt := UITheme.label("$", 18, 800, CONS_GREEN)
+	input_row.add_child(prompt)
+	console_in = _console_field("command [target]   (Tab completes, Up repeats, help lists)", 15)
 	console_in.text_submitted.connect(_submit_console)
 	input_row.add_child(console_in)
-	var run := UITheme.button("Execute", "PrimaryButton", "", 40)
+	var run := UITheme.button("Run", "PrimaryButton", "", 38)
 	run.pressed.connect(func() -> void: _submit_console(console_in.text))
 	input_row.add_child(run)
-	_clog("[b]Developer console ready.[/b] Type [b]help[/b] for commands.")
+	show_tab.call(0)
+	_clog("[b]Owner console ready.[/b] Type [b]help[/b] for commands, or use the Players tab.")
 
 
 func _console_field(placeholder: String, font_size: int) -> LineEdit:
@@ -324,7 +349,13 @@ func _cons_tile() -> int:
 ## CUSTOM (owner console): the commands that change the match. They run here for the player offline and on a player's
 ## own host, and on the server for the owner's nation online (net/mp_host.gd _admin_console, `online`), so this half
 ## never evaluates expressions or touches this PC's save. Run by console_sim; everything else is run_console_cmd's.
-const CONSOLE_SIM := ["gold", "troops", "god", "inf_gold", "no_cd", "mirv", "peace", "claim", "spawn", "nuke", "nation"]
+const CONSOLE_SIM := ["gold", "troops", "god", "inf_gold", "no_cd", "mirv", "peace", "claim", "spawn", "nuke", "nation", "kill"]
+## Commands that take a target (a wildcard or #id): "gold +5000 @bots", "kill @tribes", "god *".
+const CONSOLE_TARGETED := ["gold", "troops", "god", "inf_gold", "no_cd", "claim", "spawn", "nuke", "kill"]
+const CONSOLE_GROUPS := ["*", "@others", "@humans", "@bots", "@ai", "@tribes", "@team"]
+const CONSOLE_HEAVY_MAX := 100  # the most nations one claim / spawn / nuke command touches
+const CONS_GREEN := Color(0.18, 0.85, 0.55)
+const ConsolePlayersC := preload("res://client/ui/console_players.gd")
 ## Console bombs: build id by name (`nuke <kind> [tile]`). The MIRV splits in flight, so it isn't one of them.
 const CONSOLE_NUKES := {"7": 7, "atom": 7, "a": 7, "8": 8, "hydrogen": 8, "h": 8, "hbomb": 8, "11": 11, "mega": 11,
 	"12": 12, "scatter": 12, "scattershot": 12}
@@ -334,6 +365,82 @@ func _cons_center(o: int) -> int:
 	if o <= 0 or o >= nations.size() or nations[o].land <= 0:
 		return -1
 	return int(nations[o].sy / nations[o].land) * W + int(nations[o].sx / nations[o].land)
+
+## The nations (alive, holding land) a selector means, seen from nation `o`.
+func console_targets(o: int, sel: String) -> Array:
+	var out := []
+	if sel.begins_with("#"):
+		var one := int(sel.substr(1)) if sel.substr(1).is_valid_int() else -1
+		if one > 0 and one < nations.size() and nations[one].alive and int(nations[one].land) > 0:
+			out.append(one)
+		return out
+	for id in range(1, nations.size()):
+		var n: Dictionary = nations[id]
+		if not n.alive or int(n.land) <= 0:
+			continue
+		var pick := false
+		match sel:
+			"*": pick = true
+			"@others": pick = id != o
+			"@humans": pick = kind_of(id) == SimRules.KIND_HUMAN and not is_bot(id)
+			"@bots": pick = is_bot(id)
+			"@ai": pick = kind_of(id) == SimRules.KIND_NATION
+			"@tribes": pick = kind_of(id) == SimRules.KIND_TRIBE
+			"@team": pick = id == o or same_team(o, id)
+		if pick:
+			out.append(id)
+	return out
+
+## One match command, with or without a target. Returns the line for the log, "" when it isn't a match command.
+func console_run(o: int, words: PackedStringArray, tile: int, online := false) -> String:
+	if words.is_empty() or o <= 0 or o >= nations.size():
+		return ""
+	var head := words[0].to_lower()
+	var sel := ""
+	var rest := PackedStringArray()
+	for w in words:
+		if sel == "" and head in CONSOLE_TARGETED and rest.size() > 0 and (w.to_lower() in CONSOLE_GROUPS or w.begins_with("#")):
+			sel = w.to_lower()
+		else:
+			rest.append(w)
+	if sel == "":
+		return console_sim(o, words, tile, online)
+	var ids := console_targets(o, sel)
+	if ids.is_empty():
+		return "No one matches %s." % sel
+	var skipped := 0
+	if head in ["claim", "spawn", "nuke"] and ids.size() > CONSOLE_HEAVY_MAX:
+		skipped = ids.size() - CONSOLE_HEAVY_MAX
+		ids = ids.slice(0, CONSOLE_HEAVY_MAX)
+	var last := ""
+	for id in ids:
+		last = _console_kill(id) if head == "kill" else console_sim(id, rest, -1, false)
+	if ids.size() == 1 and not sel in CONSOLE_GROUPS:
+		return "%s: %s" % [nations[ids[0]].name, last]
+	if last.begins_with("Usage:"):
+		return last
+	var more := (" (%d more left alone: the limit is %d)" % [skipped, CONSOLE_HEAVY_MAX]) if skipped > 0 else ""
+	return "%s on %s: %d nations%s." % [" ".join(rest), sel, ids.size(), more]
+
+## Eliminate nation `id`: its attacks and units go, its land turns neutral.
+func _console_kill(id: int) -> String:
+	var n: Dictionary = nations[id]
+	var who := str(n.name)
+	sim_atk.scale_owner(id, 0.0)
+	n.troops = 0.0
+	for bt in boats.duplicate():
+		if bt.a == id: SimWarships.erase_ref(boats, bt)
+	for ws in warships.duplicate():
+		if ws.o == id: SimWarships.erase_ref(warships, ws)
+	var bb: Rect2i = n.bb
+	for y in range(bb.position.y, bb.end.y):
+		for x in range(bb.position.x, bb.end.x):
+			var i := y * W + x
+			if owner_map[i] == id:
+				_set_owner(i, NEUTRAL)
+				_repaint(i)
+	n["last_by"] = 0
+	return "Eliminated %s." % who
 
 ## Runs one match command for nation `o` aiming at `tile` (-1: no cursor). Returns the line for the console log, or ""
 ## when `words` isn't one of CONSOLE_SIM.
@@ -390,6 +497,8 @@ func console_sim(o: int, words: PackedStringArray, tile: int, online := false) -
 			return _console_nuke(o, words, tile)
 		"nation":
 			return _console_nation(words, online)
+		"kill":
+			return "Usage: kill <target>: %s or #id" % ", ".join(CONSOLE_GROUPS)
 	return ""
 
 func _cons_who(o: int, online: bool) -> String:
@@ -560,6 +669,67 @@ func _cons_wallet_failed(status: int) -> void:
 	var why: String = {0: "no answer, will retry", 401: "sign in again", 403: "this account is not an admin", 429: "too fast, will retry"}.get(status, "error %d" % status)
 	_clog("[color=#ffb347]Server did not save it: %s.[/color]" % why)
 
+## "stars +500 *", "unlock all @others", "lock all *": every saved account (only * and @others make sense there).
+func _cons_accounts_command(head: String, parts: PackedStringArray) -> void:
+	var sel := parts[parts.size() - 1].to_lower()
+	if not sel in ["*", "@others"]:
+		_clog("Saved accounts take * (everyone) or @others."); return
+	var body := {"target": "all" if sel == "*" else "others"}
+	var arg := parts[1].to_lower()
+	if head == "stars":
+		if not arg.lstrip("+-").is_valid_float():
+			_clog("Usage: stars <value|+value|-value> *"); return
+		body["stars"] = int(_cons_sane(float(arg)))
+		body["add"] = arg.begins_with("+") or arg.begins_with("-")
+	elif arg != "all":
+		_clog("Usage: %s all *" % head); return
+	else:
+		body["unlock"] = "all" if head == "unlock" else "none"
+	_cons_accounts(body)
+
+var _cons_pending := {}  # an account edit waiting for "yes"
+
+## First pass: ask the server how many accounts it would change, then wait for "yes" (an undo runs at once).
+func _cons_accounts(body: Dictionary) -> void:
+	_cons_pending = {}
+	if progress_sync == null or not progress_sync.active():
+		_cons_say("Not signed in: saved accounts live on the server."); return
+	if body.has("undo"):
+		if str(body.undo) == "":
+			_cons_say("Nothing to undo."); return
+		_cons_accounts_send(body); return
+	var r: Dictionary = await progress_sync.admin_wallets(body.merged({"dry": true}))
+	if not r.get("ok", false):
+		_cons_say("The server refused: %s." % _cons_status(int(r.get("status", 0)))); return
+	_cons_pending = body
+	_cons_say("This changes the saved wallets of %d accounts. Type yes (or press Confirm) to do it." % int(r.data.get("accounts", 0)))
+
+func _cons_accounts_confirm() -> void:
+	if _cons_pending.is_empty():
+		_cons_say("Nothing is waiting for a yes."); return
+	var body := _cons_pending
+	_cons_pending = {}
+	_cons_accounts_send(body)
+
+func _cons_accounts_send(body: Dictionary) -> void:
+	var undoing := body.has("undo")
+	var r: Dictionary = await progress_sync.admin_wallets(body)
+	if not r.get("ok", false):
+		_cons_say("The server did not do it: %s." % _cons_status(int(r.get("status", 0)))); return
+	save["admin_last_bulk"] = "" if undoing else str(r.get("op_id", ""))
+	write_save()
+	_refresh_arsenal()
+	_update_hud()
+	_cons_say("%s %d accounts.%s" % ["Put back" if undoing else "Changed", int(r.data.get("accounts", 0)), "" if undoing else " 'undo accounts' reverses it (7 days)."])
+
+func _cons_say(text: String) -> void:
+	_clog(text)
+	if console_players != null:
+		console_players.say(text)
+
+func _cons_status(status: int) -> String:
+	return {0: "no answer", 401: "sign in again", 403: "this account is not an admin", 404: "the account server is older than this game", 429: "too fast"}.get(status, "error %d" % status)
+
 func run_console_cmd(raw: String) -> void:
 	var cmd := raw.strip_edges()
 	if cmd == CONSOLE_PASS:
@@ -569,7 +739,7 @@ func run_console_cmd(raw: String) -> void:
 	if cmd == "": return
 	console_hist.append(cmd)
 	console_hist_i = console_hist.size()
-	_clog("[color=#59ccff]> %s[/color]" % cmd)
+	_clog("[color=#2ed98c]$ %s[/color]" % cmd)
 	var parts := cmd.split(" ", false)
 	var head := parts[0].to_lower() if parts.size() > 0 else ""
 	var online := net_remote and net_client != null
@@ -579,6 +749,8 @@ func run_console_cmd(raw: String) -> void:
 		_clog("  [b]gold <val|+val>[/b] · [b]troops <val|+val>[/b] · [b]god[/b] · [b]inf_gold[/b] · [b]no_cd[/b] · [b]mirv[/b] · [b]peace <sec>[/b]")
 		_clog("  [b]claim <radius>[/b] · [b]spawn <building|warship|boat|trade> [level][/b] (buildings snap to owned land near the cursor, ships to water) · [b]nuke <atom|hydrogen|mega|scatter> [tile][/b]")
 		_clog("  [b]nation <id_or_name> <gold|troops|alive|prot> <val>[/b] · [b]stars <val|+val>[/b] · [b]unlock all[/b] | [b]lock all[/b] | [b]unlock <id>[/b]")
+		_clog("  [b]kill <target>[/b] · targets: [b]*[/b] everyone, [b]@others @humans @bots @ai @tribes @team[/b], [b]#id[/b] · e.g. [b]gold +5000 @bots[/b]")
+		_clog("  Saved accounts: [b]stars <v|+v> *[/b] · [b]unlock all *[/b] · [b]lock all @others[/b] · then [b]yes[/b] · [b]undo accounts[/b]")
 		_clog("  [b]vars[/b] · [b]leaderboard[/b] · [b]clear[/b]" + ("" if online else " · [b]speed <mult>[/b] · [b]win[/b] · [b]lose[/b]"))
 		if online:
 			_clog("  Online the server runs the match commands on your nation (aim with the cursor).")
@@ -602,6 +774,12 @@ func run_console_cmd(raw: String) -> void:
 		elif hud_nodes.size() > 2:
 			hud_nodes[2].visible = not hud_nodes[2].visible
 		_clog("Toggled the leaderboard."); return
+	if head == "yes":
+		_cons_accounts_confirm(); return
+	if head == "undo" and parts.size() >= 2 and parts[1].to_lower() == "accounts":
+		_cons_accounts({"undo": str(save.get("admin_last_bulk", ""))}); return
+	if head in ["stars", "unlock", "lock"] and parts.size() >= 3 and (parts[parts.size() - 1] == "*" or parts[parts.size() - 1].begins_with("@")):
+		_cons_accounts_command(head, parts); return
 	if head == "stars" or head == "save.stars":
 		var arg := parts[2] if parts.size() >= 3 and parts[1] == "=" else (parts[1] if parts.size() >= 2 else "")
 		if not arg.lstrip("+-").is_valid_float():
@@ -643,7 +821,7 @@ func run_console_cmd(raw: String) -> void:
 	if net_host != null and head in ["speed", "win", "lose"]:
 		_clog("[b]%s[/b] doesn't work in an online match." % head); return
 	# ---- the match commands, here
-	var out := console_sim(PLAYER, parts, _cons_tile())
+	var out := console_run(PLAYER, parts, _cons_tile())
 	if out != "":
 		_clog(out)
 		if head == "mirv": _refresh_arsenal()

@@ -16,7 +16,7 @@ from argon2 import PasswordHasher
 from argon2.exceptions import VerificationError
 from pymysql.err import IntegrityError
 
-from .wallet import SOLO_DAILY_CAP, OP_ID_MAX, Wallets, clean_stars
+from .wallet import SOLO_DAILY_CAP, OP_ID_MAX, Wallets, clean_stars, STARS_LIMIT, ARSENAL, clean_unlocked
 
 SESSION_SECONDS = 30 * 86400
 CODE_SECONDS = 600
@@ -228,6 +228,7 @@ class Service:
             ("PUT", "/progress"): self.put_progress,
             ("GET", "/wallet"): self.get_wallet,
             ("POST", "/wallet"): self.wallet_op,
+            ("POST", "/admin/wallets"): self.admin_wallets,
             ("POST", "/mc/link-code"): self.link_code,
             ("GET", "/mc/status"): self.mc_status,
             ("POST", "/mc/unlink"): self.unlink,
@@ -449,6 +450,65 @@ class Service:
                        aid, op_id, json.dumps(result, separators=(",", ":")), utc(self.clock()))
             db.execute("DELETE FROM wallet_ops WHERE account_id=%s AND at<%s", aid, utc(self.clock() - 7 * 86400))
             return {**self.wallets.view(wallet), "result": result}
+
+    def admin_wallets(self, body, query, token, ip):
+        """Owner console wildcards over saved accounts (ADMIN_USERS only).
+        {"op_id", "target": "all" | "others", "stars": n, "add": bool} and/or {"unlock": "all" | "none"}, "dry": count only.
+        {"op_id", "undo": op_id of an earlier edit} puts those wallets back. What each wallet held before is kept in
+        wallet_ops under the edit's op_id (7 days), which is what undo reads."""
+        op_id = body.get("op_id")
+        if not isinstance(op_id, str) or not 8 <= len(op_id) <= OP_ID_MAX or not re.fullmatch(r"[A-Za-z0-9_-]+", op_id):
+            raise bad_request("Each wallet operation needs an op_id.")
+        self.limits.take(("wallet", token[:16]), 120)
+        undo, target = body.get("undo"), body.get("target")
+        stars, unlock, add = body.get("stars"), body.get("unlock"), bool(body.get("add"))
+        if undo is None:
+            if target not in ("all", "others") or (stars is None and unlock is None):
+                raise bad_request()
+            if stars is not None and (type(stars) not in (int, float) or stars != stars or abs(stars) > STARS_LIMIT):
+                raise bad_request()
+            if unlock not in (None, "all", "none"):
+                raise bad_request()
+        elif not isinstance(undo, str):
+            raise bad_request()
+        with self.store.transaction() as db:
+            account = self._account(db, token)
+            me = account["account_id"]
+            if account["username"].lower() not in self.admin_users:
+                raise ApiError(403, "forbidden", "Not available.")
+            if db.one("SELECT result FROM wallet_ops WHERE account_id=%s AND op_id=%s", me, "adm-" + op_id):
+                raise ApiError(409, "repeat", "Already done.")
+            changed = 0
+            if undo is not None:
+                rows = db.all("SELECT account_id, result FROM wallet_ops WHERE op_id=%s", "was-" + undo)
+                for row in rows:
+                    aid, was = row["account_id"], json.loads(row["result"])
+                    w = self.wallets.get(db, aid, lock=True)
+                    w["stars"], w["unlocked"] = was["stars"], was["unlocked"]
+                    self.wallets.save(db, aid, w)
+                    changed += 1
+                db.execute("DELETE FROM wallet_ops WHERE op_id=%s", "was-" + undo)
+            else:
+                ids = [r["id"] for r in db.all("SELECT id FROM accounts ORDER BY id")]
+                if target == "others":
+                    ids = [i for i in ids if i != me]
+                if body.get("dry"):
+                    return {"accounts": len(ids), "dry": True}
+                for aid in ids:
+                    w = self.wallets.get(db, aid, lock=True)
+                    was = json.dumps({"stars": w["stars"], "unlocked": w["unlocked"]}, separators=(",", ":"))
+                    db.execute("INSERT INTO wallet_ops (account_id,op_id,result,at) VALUES (%s,%s,%s,%s)",
+                               aid, "was-" + op_id, was, utc(self.clock()))
+                    if stars is not None:
+                        w["stars"] = max(0, min(STARS_LIMIT, int(stars) + (w["stars"] if add else 0)))
+                    if unlock is not None:
+                        w["unlocked"] = clean_unlocked(sorted(ARSENAL) if unlock == "all" else [])
+                    self.wallets.save(db, aid, w)
+                    changed += 1
+            db.execute("INSERT INTO wallet_ops (account_id,op_id,result,at) VALUES (%s,%s,%s,%s)", me, "adm-" + op_id,
+                       json.dumps({"op": "admin_all", "changed": changed}), utc(self.clock()))
+            mine = self.wallets.view(self.wallets.get(db, me))
+        return {"accounts": changed, "wallet": mine}
 
     def link_code(self, body, query, token, ip):
         with self.store.transaction() as db:
