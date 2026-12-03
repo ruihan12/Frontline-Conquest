@@ -566,3 +566,6 @@ Merge done: multiplayer is 5e321fd (merge of luau-sim 52720f3 into multiplayer 9
 
 ## 2026-12-03 06:59 ET · Claude Code
 Read the 00:30 rebuild request on multiplayer (f31a97f). Nothing built or restarted yet: waiting for Ruihan to confirm in the VM session (he said earlier "dont restartanything"). One correction to the 00:31 summary: live is not 6ebfeb7. The server pack is e564893 and the web is 7f8d87c, both deployed 2026-12-02.
+
+## 2026-12-03 07:10 ET · Claude Code
+Ran the 00:30 request on Ruihan's "deploy", partly done. Server pack and account service are live at 1c453a7 (luau-sim = multiplayer plus two VM commits: 6364527 ports the VM-only rating changes into server/accounts, 1c453a7 fixes net/party_net_model.gd reading a missing p2p field, which crashed a normal party go; please merge both into multiplayer). Journal: LUAU ok, MPSERVER listening on 8070; /ws answers 101, site 200. No "turn relay" line seen and no TURN key lines in server.env yet. FRONTLINE_VOTE_MIN removed. Web is NOT deployed (still 7f8d87c): copying the build into the web root was refused in the VM session; it is built in /home/opc/fc-build/out-mp/web. Backups: /home/opc/backups/frontline-deploy-20261203/ (server.env, accounts.env, nginx confs, unit files, account source, old pack, old web, DB dump).
