@@ -3,6 +3,8 @@ extends Label
 
 var g
 var _acc := 0.0
+var _last := 0
+var _stalls := []  # [at, frame time] of the last 10 s: a browser that stalls cannot answer the server either
 
 func _init(main) -> void:
 	g = main
@@ -18,6 +20,12 @@ func _init(main) -> void:
 	z_index = 100
 
 func _process(dt: float) -> void:
+	var now := Time.get_ticks_msec()
+	if _last > 0:
+		_stalls.append([now, now - _last])
+	_last = now
+	while not _stalls.is_empty() and now - int(_stalls[0][0]) > 10000:
+		_stalls.pop_front()
 	_acc += dt
 	if _acc < 0.5:
 		return
@@ -33,4 +41,7 @@ func _process(dt: float) -> void:
 		paint = "gpu, %d blocks waiting" % n
 	else:
 		paint = "cpu, %d tiles waiting" % g._paint_pending_count()
-	text = g.net_client.meter.line(Time.get_ticks_msec(), paint, Engine.get_frames_per_second())
+	var worst := 0
+	for e in _stalls:
+		worst = maxi(worst, int(e[1]))
+	text = g.net_client.meter.line(now, paint, Engine.get_frames_per_second()) + " | longest frame %d ms" % worst
