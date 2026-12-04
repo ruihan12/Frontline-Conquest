@@ -53,6 +53,21 @@ func _initialize() -> void:
 	c.interact.on_click(neutral)
 	for _f in 80: await process_frame
 	_check(tut._i == 3, "step 3 (grow) after the first order (at %d)" % tut._i)
+	# Put the tutorial on its building step with only the free capital present.
+	m.begin_shields()
+	_check(m.sim_cap.has_capital(m.PLAYER), "the tutorial starts with a free capital")
+	var expected: float = m.build_cost(m.PLAYER, 0)
+	m.nations[m.PLAYER].gold = 0.0
+	tut._i = tut.step_index("city")
+	tut._shown = -1
+	tut._flash = 0.0
+	tut._process(0.1)
+	_check(tut.active and tut._i == tut.step_index("city"), "the free capital does not complete the City step")
+	_check(m.nations[m.PLAYER].gold == expected, "the City step grants the next City's price")
+	var capital_tile: int = m.sim_cap.caps[m.PLAYER].tile
+	m._upgrade_struct(m.struct_at[capital_tile])
+	tut._process(0.1)
+	_check(tut.active and tut._i == tut.step_index("city"), "upgrading the capital does not finish the step")
 	tut.stop("skipped")
 	_check(not tut.active and not c.coach.muted and c.ctx.ratio_max >= 1.0, "skip ends it and frees the bar")
 	_check(str(c.ctx.setting("tutorial", "")) == "skipped", "the outcome is remembered")

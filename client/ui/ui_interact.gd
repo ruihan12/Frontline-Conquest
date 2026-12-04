@@ -153,7 +153,11 @@ func hover_spec(tile: int, pinned: bool = false) -> Dictionary:
 		var st = ctx.structure_at(tile, 1)
 		if st != null and st.owner == own and st.kind >= 0:
 			var lv := " · Lv %d" % st.level if st.level > 1 else ""
-			rows.append(["Structure", Defs.STRUCT_TITLES[st.kind] + lv, Th.TEXT])
+			var capital: Dictionary = s.g.capital_markers().get(own, {})
+			var is_capital: bool = not capital.is_empty() and int(capital.tile) == int(st.tile)
+			rows.append(["Structure", ("Capital" if is_capital else Defs.STRUCT_TITLES[st.kind]) + lv, Th.TEXT])
+			if is_capital:
+				rows.append(["Nuke shield", "Ready" if capital.shield else "Spent", Th.GOLD if capital.shield else Th.TEXT_2])
 			if st.active_tick > s.tick:
 				# Under construction: it does nothing yet (no cap, trade, defense, interception, launch).
 				rows.append(["Building…", Th.fmt_time(ceil(float(st.active_tick - s.tick) / Defs.TICK_RATE)), Th.ORANGE])
@@ -186,7 +190,7 @@ func hover_spec(tile: int, pinned: bool = false) -> Dictionary:
 	var verb := "Tap" if ctx.touch else "Click"
 	var ty := str(act.type)
 	if ty == "spawn":
-		spec["hint"] = verb + " to place your capital here"
+		spec["hint"] = verb + " to start here with a free capital City"
 		spec["hint_color"] = Th.AMBER
 		spec["hint_icon"] = "target"
 		var crowd := _crowding(tile)

@@ -442,9 +442,10 @@ func _ask_leave() -> void:
 		leave_requested.emit()
 		return
 	var o = ctx.my()
-	var mp := ctx.mode() == UICtx.MODE_MULTI
+	var g = ctx.session.g
+	var mp: bool = g != null and g.net_remote
 	if o != null and o.alive and ctx.state != null and ctx.state.phase == Defs.PHASE_PLAYING:
-		_confirm_text.text = "Surrender and return to the title screen? " + ("Your nation stays on the map without a commander." if mp else "This campaign will end.")
+		_confirm_text.text = "Surrender and return to the title screen? " + ("A bot takes over. You cannot reclaim this seat." if mp else ("The match ends for everyone." if g != null and g.net_host != null else "This campaign will end."))
 	else:
 		_confirm_text.text = "Return to the title screen?"
 	_main.visible = false

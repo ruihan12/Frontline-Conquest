@@ -64,7 +64,7 @@ func _init(c: UICtx) -> void:
 	v.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_title = UITheme.label("CHOOSE YOUR STARTING LOCATION", TITLE_PX, 800, UITheme.TEXT, 1)
 	v.add_child(_title)
-	_sub = UITheme.label("Click any unclaimed land to place your capital.", 12, 500, UITheme.TEXT_2)
+	_sub = UITheme.label("Click unclaimed land for your free capital City.", 12, 500, UITheme.TEXT_2)
 	v.add_child(_sub)
 	# phones: the count is a third line under the text
 	_placed = UITheme.label("", 12, 600, UITheme.TEXT_3)
@@ -175,7 +175,7 @@ func refresh() -> void:
 		_sub.text = "You are spectating this match."
 	elif late and not placed:
 		_title.text = "DROP INTO THE WAR"
-		_sub.text = verb + " any unclaimed land to deploy your capital."
+		_sub.text = verb + " unclaimed land for your free capital City."
 	elif placed and solo and left >= 0.0:
 		_title.text = "DEPLOYING IN %d" % int(ceil(left))
 		_sub.text = verb + " elsewhere to relocate your capital."
@@ -184,7 +184,7 @@ func refresh() -> void:
 		_sub.text = verb + " elsewhere to relocate until the countdown ends."
 	else:
 		_title.text = "CHOOSE YOUR STARTING LOCATION"
-		_sub.text = "Click any unclaimed land to place your capital." if not ctx.touch else "Tap any unclaimed land to place your capital."
+		_sub.text = verb + " unclaimed land for your free capital City."
 	_refresh_players()
 	_place_panel()
 

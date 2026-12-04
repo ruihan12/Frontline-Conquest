@@ -24,8 +24,8 @@ const TIPS := {
 	},
 	"city": {
 		"icon": "city",
-		"desktop": "You can afford a City (1). Cities raise your troop cap: place one on your land.",
-		"touch": "You can afford a City. Open BUILD and place one on your land to raise your troop cap.",
+		"desktop": "Place a new City (1) on your land to raise your troop cap.",
+		"touch": "Open BUILD and place a new City to raise your troop cap.",
 	},
 	"contact": {
 		"icon": "alliance",

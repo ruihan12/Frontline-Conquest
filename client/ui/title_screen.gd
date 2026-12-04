@@ -50,7 +50,7 @@ const DIFF_BLURB := [
 ]
 ## (port) how many bot players join the match; 0 keeps it solo
 const BOT_OPTS := [0, 4, 9, 19, 29]
-const BOT_BLURB := "Bot players look and play like people: 2 play smart, the rest are novices. Any bot ends solo play, so everyone gets a 30 s spawn shield."
+const BOT_BLURB := "Bot players look and play like people: 2 play smart, the rest are novices. Bot matches also give players a 30 s spawn shield. Capital tiles have a separate 60 s capture protection."
 const INK := Color(0.01, 0.015, 0.05)
 ## A lobby card goes when its countdown here reaches this (the server closes joins at MPHost.JOIN_CLOSE_SECS = 6 s;
 ## the card's whole seconds round up).

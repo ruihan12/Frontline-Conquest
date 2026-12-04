@@ -12,7 +12,7 @@ signal closed
 
 const SECTIONS := [
 	{"icon": "target", "color": "amber", "title": "Pick your start",
-		"text": "Click any unclaimed land to place your capital. Solo games deploy 5 seconds after you choose; until then you can move it."},
+		"text": "Click unclaimed land to choose your start. It becomes a free level 1 City when play begins. You can upgrade it. Build other structures elsewhere. In solo play you have 5 seconds to move your start."},
 	{"icon": "attack", "color": "orange", "title": "Expand & attack",
 		"text": "Click neutral land beside you to expand, or a nation you border to attack it. The Attack bar sets the share of troops you send (Q / E). Troops regrow on their own, fastest well below your cap."},
 	{"icon": "boat", "color": "cyan", "title": "Boats",
@@ -23,8 +23,14 @@ const SECTIONS := [
 		"text": "Gold flows from your land, factories and trade. Structures get pricier the more you own and need room ({spacing} tiles apart); place them on your own land with the command bar (1 – 7). Land near a Defense Post costs attackers {def_mag}× the troops and {def_cost}× the time."},
 	{"icon": "atom", "color": "red", "title": "Nukes & SAMs",
 		"text": "A Missile Silo lets you launch Atom bombs, Hydrogen bombs and MIRVs. Blasts erase troops and structures and leave fallout: land that stays poisoned until someone re-conquers it, slowly and at a high cost. SAM Launchers shoot down bombs aimed inside their range ({sam_r} tiles); MIRV warheads can't be stopped."},
-	{"icon": "crown", "color": "gold", "title": "Win at {win}%",
-		"text": "Hold {win}% of the world's land to win (fallout doesn't count). Lose all your land and you're out."},
+	{"icon": "crown", "color": "gold", "title": "Protect your capital",
+		"text": "A gold crown means the nuke shield is up. A gray crown means it is spent. Click the threat banner to jump to your capital.\n\nThe shield absorbs one nuke and protects the capital and the land within 5 tiles. The next blast that reaches it knocks you out. One MIRV can do both. A SAM interception leaves the shield intact. Artillery, Air Strikes and Railguns spare the capital city."},
+	{"icon": "target", "color": "amber", "title": "Capture capitals",
+		"text": "Capitals cannot be captured in the first minute. A capture then knocks out the owner at once, even in team games. The fallen nation's remaining land goes neutral. The captor or nuker gets all of an AI nation's gold or half of a player's gold. A captured capital becomes an ordinary City."},
+	{"icon": "crown", "color": "gold", "title": "How to win",
+		"text": "From 10 minutes on, the last nation or team with a capital wins. If the last capitals fall together, the nation with the most land wins. Holding {win}% of the land still wins. Fallout doesn't count."},
+	{"icon": "alliance", "color": "violet", "title": "Leaving online",
+		"text": "If you disconnect during play, a bot takes over. Reconnect while your capital stands to reclaim the seat. Leaving on purpose gives up the seat for good. In Ranked, your placement can only stay the same or get worse after you leave."},
 ]
 
 ## The "Credits & licence" card, last: the AGPL's Appropriate Legal Notices and the credits.
@@ -144,7 +150,7 @@ func _build() -> void:
 	tv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	tv.add_child(T.label("HOW TO PLAY", 24 if not compact else 18, 800, T.TEXT, 3))
 	var paused := ctx.mode() == UICtx.MODE_SOLO and ctx.in_match()
-	tv.add_child(T.label("Conquer the real world in seven ideas." + ("  ·  Game paused" if paused else ""), 13, 500, T.TEXT_2))
+	tv.add_child(T.label("Game paused" if paused else "Match rules and controls", 13, 500, T.TEXT_2))
 	head.add_child(tv)
 	var close_b := T.button("", "GlassButton", "close", 44.0)
 	close_b.expand_icon = true

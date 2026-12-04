@@ -41,12 +41,12 @@ const RATIO_TOO_MUCH := "Too many! Tap 35%"
 const STEP_MAX_S := 75.0
 const NUDGE_S := 5.0
 const STEPS := [
-	{"id": "spawn", "touch": "Tap the map to start your nation", "desktop": "Click the map to start your nation"},
+	{"id": "spawn", "touch": "Tap the map to choose your capital", "desktop": "Click the map to choose your capital"},
 	{"id": "expand", "touch": "Tap the land next to you to take it", "desktop": "Click the land next to you to take it"},
 	{"id": "grow", "touch": "Tap empty land to expand", "desktop": "Click empty land to expand", "wait": "Now let your troops refill", "early": "Done! Next time, let the bar fill", "bar": true},
 	{"id": "attack", "touch": "Tap %s, then tap again to attack", "desktop": "Click %s's land to attack them"},
 	{"id": "ratio", "touch": "Tap 35% below. Keep troops home!", "desktop": "Click 35% on the Attack bar. Keep troops home!", "max_s": RATIO_MAX_S},
-	{"id": "city", "touch": "Open BUILD, pick City, tap your land", "desktop": "Pick City (1) and click your land", "note": "Here is gold for your first City"},
+	{"id": "city", "touch": "Open BUILD and place a new City", "desktop": "Pick City (1) and place a new City", "note": "Here is gold for a new City"},
 ]
 const FUNNEL := ["Started", "Spawned", "First Tap", "Grew", "Attacked", "Used Slider", "Built City", "Completed"]
 
@@ -430,7 +430,7 @@ func _process(delta: float) -> void:
 				_ratio_high = false
 			elif id == "city" and not _gold_given:
 				_gold_given = true
-				# the gold for the first City
+				# Give enough gold for the next new City.
 				var g = ctx.session.g
 				var cost: float = ctx.rules.cost("city")
 				if cost > 0 and float(g.nations[g.PLAYER].gold) < cost:
@@ -521,8 +521,9 @@ func _process(delta: float) -> void:
 			if _neighbour != 0:
 				point = ctx.tile_screen_pos(int(s.get_owner(_neighbour).label_tile))
 		elif id == "city":
+			var capital: Dictionary = s.g.capital_markers().get(ctx.me(), {})
 			for st in s.structures():
-				if st.owner == ctx.me() and st.kind == Defs.S_CITY:
+				if st.owner == ctx.me() and st.kind == Defs.S_CITY and st.tile != int(capital.get("tile", -1)):
 					_advance()
 					return
 			var cb = ui.bar.button("city")

@@ -33,7 +33,7 @@ const SHORT := {
 	"scatter": "Scatter", "airstrike": "Strike", "slug": "Slug", "reinforce": "Troops",
 }
 const BLURBS := {
-	"city": "Raises your troop cap by {city}. Joins the road network.",
+	"city": "Raises your troop cap by {city}. Your free capital keeps the next City at its base price.",
 	"port": "Coastal. Sends trade ships for gold and builds warships.",
 	"factory": "Road hub. Trucks pay gold at every stop they pass.",
 	"defense": "Land within {def_r} tiles costs attackers {def_mag}x the troops and {def_cost}x the time. Each level widens it.",
@@ -41,15 +41,15 @@ const BLURBS := {
 	"silo": "Required to launch nuclear weapons.",
 	"warship": "Patrols where you send it: sinks transports, then warships, and captures trade ships. Heals at your ports.",
 	"atom": "Small blast that wipes troops and structures, leaving fallout.",
-	"hydrogen": "Massive blast. Anything inside is erased.",
-	"mirv": "Splits into up to {mirv_n} warheads that rain over one nation.",
-	"artillery": "Shells every enemy within {art_r} tiles on its own: their troops, and the structures it reaches. Each level fires faster.",
+	"hydrogen": "Massive blast that leaves fallout. A capital shield absorbs one blast.",
+	"mirv": "Splits into up to {mirv_n} warheads. One MIRV can break a capital shield and destroy the capital.",
+	"artillery": "Shells enemy troops and structures within {art_r} tiles. Capital cities survive. Each level fires faster.",
 	"airfield": "Flies Air Strikes on any spot within {air_r} tiles. Rearms in {air_s} s. Each level holds one more.",
 	"railgun": "Fires at any spot on the map. Reloads in {rail_s} s. Each level holds one more shot.",
 	"mega": "Twice an Atom Bomb's radius: four times the ground, gone.",
 	"scatter": "An Atom Bomb with {scat_lo} to {scat_hi} warheads that come down around it.",
-	"airstrike": "Bombs a {air_blast}-tile circle: kills troops and wrecks structures. No SAM can stop it.",
-	"slug": "A slug that takes a level off every structure it hits. Nothing intercepts it.",
+	"airstrike": "Hits troops and structures in a {air_blast}-tile circle. SAMs cannot intercept it. Capital cities survive.",
+	"slug": "Takes a level off structures it hits. Capital cities are immune.",
 	"reinforce": "Brings a fifth of your troop cap at once. Ready again every {rein_s} s.",
 }
 ## Rules.NUKE_LAUNCHER: the structure a munition leaves from.
