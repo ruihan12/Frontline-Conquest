@@ -693,10 +693,12 @@ func _consider_nuke(id: int, age: int) -> void:
 		kind = K_MIRV
 	elif gold >= g.nuke_cost(K_HYDROGEN, id) and g.nations[best].land > 2500 * LA:
 		kind = K_HYDROGEN
-	var target: int
+	var target := -1
 	if g.sim_cap != null and g.sim_cap.has_capital(best):
-		target = int(g.sim_cap.caps[best].tile)
-	else:
+		var tile: int = g.sim_cap.caps[best].tile
+		if _nuke_site_safe(id, tile, kind):
+			target = tile
+	if target < 0:
 		target = _nuke_target(id, best, kind)
 	if target < 0: return
 	# (vanilla: silos reach the whole map, no range rule)
@@ -726,7 +728,7 @@ func _finish_exposed_capital(id: int, age: int) -> bool:
 			if int(missile.o) == id and int(destination.y) * g.W + int(destination.x) == int(capital.tile):
 				aimed = true
 				break
-		if not aimed and g.launch_nuke(id, K_ATOM, int(capital.tile)):
+		if not aimed and _nuke_site_safe(id, int(capital.tile), K_ATOM) and g.launch_nuke(id, K_ATOM, int(capital.tile)):
 			st[id].last_nuke = g.sim_atk.tick
 			stats.nukes += 1
 			g.nations[id].last_nuke = g.elapsed
@@ -745,11 +747,17 @@ func _nuke_target(id: int, p: int, kind: int) -> int:
 	var spt := _spawn_tile(p)
 	if spt >= 0 and g.owner_map[spt] == p: cands.append(spt)
 	if cands.is_empty(): return -1
-	var radius: float = float(g.NUKE_R.get(kind, 7.0))
 	for _k in mini(cands.size(), 6):
 		var c: int = cands[g.rng.randi() % cands.size()]
-		if kind == K_MIRV or _blast_safe(id, c, radius + 2.0 * _L()): return c
+		if _nuke_site_safe(id, c, kind): return c
 	return -1
+
+func _nuke_site_safe(id: int, tile: int, kind: int) -> bool:
+	if kind == K_MIRV:
+		return true
+	var radius: float = float(g.NUKE_R.get(kind, 7.0))
+	return _blast_safe(id, tile, radius + 2.0 * _L())
+
 
 # True when a blast of `radius` at `c` would not touch allies and would spare most own land.
 func _blast_safe(id: int, c: int, radius: float) -> bool:
