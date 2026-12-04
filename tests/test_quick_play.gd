@@ -216,7 +216,7 @@ func _run() -> void:
 	_ok(wr._title.text.begins_with("PUBLIC MATCH  ·  "), "titled PUBLIC MATCH · map (%s)" % wr._title.text)
 	m.net_lobby = {"on": true, "players": 3, "max": 8, "names": ["Alice", "Bob"], "left": 42.0, "waiting": false, "votes": 1, "need": 2, "vote_min": 2, "voted": false, "team": true, "teams": "Duos"}
 	wr.refresh()
-	_ok(wr._status.text == "Choose your capital in 0:42" and wr._players.text == "3 / 8 players:  Alice, Bob +1", "queue card: countdown and names (%s / %s)" % [wr._status.text, wr._players.text])
+	_ok(wr._status.text == "Match starts in 0:42" and wr._players.text == "3 / 8 players:  Alice, Bob +1", "queue card: countdown and names (%s / %s)" % [wr._status.text, wr._players.text])
 	_ok(wr._vote.text == "Vote to start  ·  1 / 2" and not wr._vote.disabled, "vote tally")
 	_ok(wr._title.text.begins_with("TEAM GAME  ·  DUOS  ·  "), "a team game says so (%s)" % wr._title.text)
 	m.net_lobby = {"on": true, "players": 3, "max": 8, "names": [], "left": 9.0, "waiting": false, "votes": 2, "need": 2, "vote_min": 2, "voted": true, "vote_started": true}

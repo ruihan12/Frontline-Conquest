@@ -124,7 +124,7 @@ func refresh() -> void:
 	elif started:
 		_status.text = "Voted to start  ·  starting in " + cd
 	else:
-		_status.text = "Choose your capital in " + cd
+		_status.text = "Match starts in " + cd
 	var names: Array = lb.get("names", []) if lb.get("names") is Array else []
 	var head := ("%d / %d players" % [n, maxp]) if maxp > 0 else ("%d players" % n)
 	var listed := ", ".join(names.map(func(x) -> String: return str(x)))
