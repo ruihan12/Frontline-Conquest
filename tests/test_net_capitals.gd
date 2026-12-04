@@ -90,17 +90,29 @@ func _init() -> void:
 				host.apply_intent(nid, {"type": "spawn", "tile": game._find_spawn_tile(game.W / 2, game.H / 2)})
 			var held: String = host.peers[50].resume
 			# Simulate the connection dropping before the match enters play.
-			host.transport_lost(50, Time.get_ticks_msec() - 120_000)
+			# in the waiting room the grace is still running when the room closes; in the spawn phase it is long past
+			host.transport_lost(50, Time.get_ticks_msec() - (0 if waiting else 120_000))
 			host.expire_disconnected(Time.get_ticks_msec())
 			if host.team_game:
 				host.make_teams()
 				check(int(game.nations[nid].get("team", 0)) > 0, "the disconnected seat keeps a team")
-			host.lobby = false
+			if waiting:
+				host._end_lobby()
+				host.expire_disconnected(Time.get_ticks_msec() + 3_600_000)
 			host.autoplace()
 			game.state = "play"
 			game.begin_shields()
 			host.expire_disconnected(Time.get_ticks_msec())
 			check(game.sim_cap.has_capital(nid) and game.is_bot(nid), "pre-play disconnect gets a bot with a capital (waiting=%s placed=%s)" % [waiting, placed])
 			check(host._resume(51, held) and not host.left_early.has(nid), "pre-play disconnect can rejoin without a ranked quit")
+	# a tab closed in the waiting room gives its seat back after the grace, or closed tabs would fill the room
+	host.team_game = false
+	host.lobby_enabled = true
+	host.start_match(0, 0, 0)
+	for i in 8:
+		host.join(100 + i, "Tab%d" % i)
+		host.transport_lost(100 + i, Time.get_ticks_msec())
+	host.expire_disconnected(Time.get_ticks_msec() + Host.RESUME_GRACE_MS + 1)
+	check(host.peers.is_empty() and host.join(500, "Newcomer") > 0, "closed tabs in the waiting room free their seats")
 	print("NET_CAPITALS ", "PASS" if failures == 0 else "FAIL")
 	quit(0 if failures == 0 else 1)

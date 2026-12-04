@@ -391,7 +391,8 @@ func transport_lost(peer: int, now := -1) -> void:
 	if now < 0:
 		now = Time.get_ticks_msec()
 	var nid: int = peers[peer].nid
-	if _capital_seats() or _holds_preplay_seats():
+	# the waiting room keeps a seat only for the grace: closed tabs must not fill it up
+	if not lobby and (_capital_seats() or _holds_preplay_seats()):
 		peers[peer]["disconnected_until"] = -1
 		if _capital_seats() and g.sim_cap.has_capital(nid):
 			_set_bot_control(nid, true)
@@ -1217,6 +1218,9 @@ func _end_lobby() -> void:
 	lobby = false
 	lobby_left = 0.0
 	g.deploy_t = SPAWN_SECS
+	for seat in peers.values():  # still within the grace as the match begins: held like any disconnect in it
+		if seat.has("disconnected_until") and _holds_preplay_seats():
+			seat["disconnected_until"] = -1
 	_send_lobby_all()
 	for peer in peers:
 		send.call(peer, _pack(S_STATE, _state_dict(int(peers[peer].nid))))
