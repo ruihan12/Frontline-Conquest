@@ -65,11 +65,13 @@ godot --headless --path . --import
 godot --headless --path . -s tests/test_capitals.gd
 godot --headless --path . -s tests/test_luau_arsenal.gd -- --capitals
 godot --headless --path . -s tests/test_sim_thread.gd
+godot --headless --path . -s tests/sim_hash.gd
+godot --headless --path . -s tests/sim_hash.gd -- --sliced
 (cd server/accounts && python -m pytest -q tests)
 ```
 
 - Tests written before capitals set `NO_CAPITALS=1` in their `_init`. New multiplayer behaviour needs its own tests with capitals on.
-- `test_sim_thread` expects owner hash 3715007327 on this branch (cheaper SAMs and capitals). Its `-- --sliced` run has not been checked since the change: run it.
+- The sim fingerprint on this branch is owner=3715007327 (cheaper SAMs and capitals; `luau-sim` is 3565286159). `tests/sim_hash.gd` gave it both whole and with `-- --sliced` on 2026-12-03, and `test_sim_thread` expects it. A change to sim behaviour moves it: tell the owner and get approval before recording a new one.
 - Run each test with a clean `user://` folder (for example a temporary `HOME`). Saves left by one test can make another fail.
 - Some tests print no PASS line: check the exit code and look for `FAIL` and `SCRIPT ERROR`.
 - These already fail on `luau-sim` without capitals; do not count them against your change: `test_account_ui`, `test_icbm_evade`, `test_lobby_ui`, `test_luau_rules`, `test_matchmaker`, `test_net_struct_timers`, `test_number_format`.
