@@ -71,6 +71,7 @@ func _init() -> void:
 		if int(at.aid) < 0: prov += 1
 	_ok(prov == 1, "prediction: a provisional attack row shows at once")
 	hs.step(80)
+	_ok(ca.meter.order_ms >= 0 and ca.meter.land_ms >= 0, "the delay readout measured that attack (order %d ms, land %d ms)" % [ca.meter.order_ms, ca.meter.land_ms])
 	# fallout: the host's sim sets it, the viewer must see the same tiles (and a late joiner's snapshot carries them)
 	# (a neutral tile with no owner within 12 tiles: a bot expanding onto it would clear it on both sides)
 	var ft := -1

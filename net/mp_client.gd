@@ -44,6 +44,8 @@ func send_intent(intent: Dictionary) -> void:
 	_seq += 1
 	var it := intent.duplicate()
 	it["seq"] = _seq  # (an older server ignores it)
+	var me: int = g.PLAYER
+	meter.order(_seq, String(intent.get("type", "")) == "attack", int(g.nations[me].land) if me < g.nations.size() else 0, Time.get_ticks_msec())
 	send.call(HostC._pack(HostC.C_INTENT, it))
 	if String(intent.get("type", "")) == "attack":
 		_predict_attack(intent)
@@ -65,6 +67,7 @@ var _pend: Array = []   # [{cost, at_ms, aid (provisional row aid, 0 for a merge
 var _known_aids := {}   # own attack ids already seen from the server
 var _pred_aid := 0
 var _seq := 0           # number of the last order sent
+var meter := preload("res://net/net_meter.gd").new()  # delay readout (?netmeter=1)
 var _ack := -1          # number of the last order the server took (S_MINE); -1: none yet or an older server
 var _snap_done := false  # false from a snapshot until its first delta: the fallout that comes with it starts cool
 
@@ -168,6 +171,7 @@ func on_message(pkt: PackedByteArray) -> void:
 		HostC.S_TICK:
 			if body.size() >= 4:  # everything of this tick is applied: say so (the host's flow control)
 				send.call(HostC._pack(HostC.C_ACK, {"t": body.decode_u32(0)}))
+				meter.tick(body.decode_u32(0), Time.get_ticks_msec())
 		HostC.S_HELLO:
 			var d: Dictionary = bytes_to_var(body)
 			resume_token = str(d.get("resume", ""))
@@ -177,6 +181,7 @@ func on_message(pkt: PackedByteArray) -> void:
 			g.net_hello = d
 			g.net_lobby = {}
 			g.remote_capitals.clear()
+			meter.reset()
 			g.god_mode = false  # (the owner console's toggles are the server's, per match: net/mp_host.gd _admin_console)
 			g.inf_gold = false
 			g.no_cd = false
@@ -221,6 +226,8 @@ func on_message(pkt: PackedByteArray) -> void:
 			var ack := NetRepC.apply_mine(g, body, _motion.update)
 			if ack >= 0:
 				_ack = maxi(_ack, ack)
+			if g.PLAYER < g.nations.size():
+				meter.mine(ack, int(g.nations[g.PLAYER].land), Time.get_ticks_msec())  # (before _reconcile: troops only)
 			_reconcile()
 		HostC.S_LISTS:
 			NetRepC.apply_lists(g, body, _motion.update)

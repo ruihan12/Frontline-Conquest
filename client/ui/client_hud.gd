@@ -153,6 +153,8 @@ func setup(main, layer: Node, at_index: int = -1) -> void:
 	# Off by default (owner 2026-12-02: "why is the bottom left debug list still there"); ?mem=1 or --mem brings it back.
 	if "--mem" in OS.get_cmdline_user_args() or (OS.has_feature("web") and bool(JavaScriptBridge.eval("String(window.location.search||'').indexOf('mem=1')>=0", true))):
 		root.add_child(MemOverlay.new(main))  # phones/tablets: memory readout (iOS tab kills), see client/ui/mem_overlay.gd
+	if "--netmeter" in OS.get_cmdline_user_args() or (OS.has_feature("web") and bool(JavaScriptBridge.eval("String(window.location.search||'').indexOf('netmeter=1')>=0", true))):
+		root.add_child(preload("res://client/ui/net_meter_overlay.gd").new(main))  # online delay readout
 	top = TopStatus.new(ctx)
 	root.add_child(top)
 	top.visible = false
