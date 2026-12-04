@@ -22,7 +22,7 @@ const SECTIONS := [
 	{"icon": "city", "color": "gold", "title": "Build your economy", "builds": true, "wide": true,
 		"text": "Gold flows from your land, factories and trade. Structures get pricier the more you own and need room ({spacing} tiles apart); place them on your own land with the command bar (1 – 7). Land near a Defense Post costs attackers {def_mag}× the troops and {def_cost}× the time."},
 	{"icon": "atom", "color": "red", "title": "Nukes & SAMs",
-		"text": "A Missile Silo lets you launch Atom bombs, Hydrogen bombs and MIRVs. Blasts erase troops and structures and leave fallout: land that stays poisoned until someone re-conquers it, slowly and at a high cost. SAM Launchers shoot down bombs aimed inside their range ({sam_r} tiles); MIRV warheads can't be stopped."},
+		"text": "A Missile Silo lets you launch Atom bombs, Hydrogen bombs and MIRVs. Blasts erase troops and structures and leave fallout: land that stays poisoned until someone re-conquers it, slowly and at a high cost. SAM Launchers shoot down bombs aimed inside their range ({sam_r} tiles). They can hit MIRV warheads, but not the carrier."},
 	{"icon": "crown", "color": "gold", "title": "Protect your capital",
 		"text": "A gold crown means the nuke shield is up. A gray crown means it is spent. Click the threat banner to jump to your capital.\n\nThe shield absorbs one nuke and protects the capital and the land within 5 tiles. The next blast that reaches it knocks you out. One MIRV can do both. A SAM interception leaves the shield intact. Artillery, Air Strikes and Railguns spare the capital city."},
 	{"icon": "target", "color": "amber", "title": "Capture capitals",

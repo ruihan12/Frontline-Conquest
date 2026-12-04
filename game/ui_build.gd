@@ -512,7 +512,7 @@ func _build_bottom() -> void:
 		["7", "Warship", 250e3, "1,000 HP (+20% per veterancy, max 3). Shells transports and warships within 130 tiles, captures trade ships, repairs at your ports."],
 		["8", "Atom Bomb", 750e3, "Tactical nuclear strike (7-tile blast radius) that leaves radioactive fallout."],
 		["9", "Hydrogen Bomb", 5e6, "Strategic nuclear blast (25-tile radius) that wipes structures and troops."],
-		["0", "MIRV", 25e6, "Splits two-thirds of the way to the aim into up to 350 warheads on the target's land. SAMs can't stop the carrier."],
+		["0", "MIRV", 25e6, "Splits two-thirds of the way to the aim into up to 350 warheads on the target's land. SAMs can shoot down the warheads, not the carrier."],
 		["", "Artillery", 150e3, "Shells enemy land and buildings within 113 tiles every 4-7 s: kills 7.2% of the army hit (3,600-48,000), 375 damage to buildings."],
 		["", "Mega Nuke", 2.5e6, "Twice an Atom Bomb's blast radius: four times the ground."],
 		["", "Scattershot", 3.75e6, "An atom-sized crater at the aim plus 4-6 warheads 28-46 full-size tiles around it (never on your or an ally's land)."],
