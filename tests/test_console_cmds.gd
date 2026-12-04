@@ -13,7 +13,6 @@ func _ok(cond: bool, what: String) -> void:
 
 
 func _initialize() -> void:
-	OS.set_environment("NO_CAPITALS", "1")  # written before capitals; tests/test_capitals.gd covers them
 	_run()
 
 
@@ -41,11 +40,11 @@ func _coasts(m, want: Callable, most := 40) -> Array:
 	var out := []
 	for t in range(0, m.W * m.H, 3):
 		var o: int = m.owner_map[t]
-		if o < 0 or not want.call(o):
+		if o < 0 or m.struct_at.has(t) or not want.call(o):
 			continue
 		for d in [1, -1, W, -W]:
 			var u: int = t + d
-			if u >= 0 and u < W * m.H and m.owner_map[u] < 0:
+			if u >= 0 and u < W * m.H and m.owner_map[u] == m.WATER and not (d == 1 and t % W == W - 1) and not (d == -1 and t % W == 0):
 				out.append(t)
 				break
 		if out.size() >= most:
@@ -133,7 +132,7 @@ func _run() -> void:
 		if k == 1:
 			var mine := _coasts(m, func(o: int) -> bool: return o == P, 1)
 			if mine.is_empty():  # (a landlocked start: take a bit of coast first)
-				var any := _coasts(m, func(o: int) -> bool: return o >= 0, 1)
+				var any := _coasts(m, func(o: int) -> bool: return o == m.NEUTRAL, 1)
 				m._claim_blob(P, int(any[0]), 3)
 				mine = [any[0]]
 			m.console_tile = int(mine[0])
@@ -153,6 +152,8 @@ func _run() -> void:
 	var ws0: int = m.warships.size()
 	_cmd(m, "spawn warship")
 	_ok(m.warships.size() == ws0 + 1, "spawn warship spawns a warship")
+	# Use a troop count for which the requested cargo is above the normal 1% minimum.
+	m.nations[P].troops = 95000.0
 	# a transport with free troops to someone's coast across the water
 	var tried := 0
 	var launched := false
