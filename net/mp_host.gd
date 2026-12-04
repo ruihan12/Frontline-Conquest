@@ -1144,6 +1144,12 @@ func team_land() -> Array:
 
 # ---------------- waiting room ----------------
 
+# A team game needs two people even where one may start a match (vote_min 1): with fewer the countdown ran out and
+# went back to 1 s forever (owner report 2026-12-03).
+func _min_players() -> int:
+	return maxi(vote_min, 2) if team_game else vote_min
+
+
 func _vote_counts() -> Array:
 	var players := 0
 	var votes := 0
@@ -1161,14 +1167,14 @@ func _check_votes() -> void:
 	if _vote_locked or not lobby:
 		return
 	var c := _vote_counts()
-	if int(c[2]) >= vote_min and int(c[0]) >= int(c[1]):
+	if int(c[2]) >= _min_players() and int(c[0]) >= int(c[1]):
 		_vote_locked = true  # later joiners or changed votes don't cancel it
 		lobby_left = minf(lobby_left, VOTE_START_SECS)
 
 
 func _lobby_frame(dt: float) -> void:
 	var c := _vote_counts()
-	if int(c[2]) < vote_min:
+	if int(c[2]) < _min_players():
 		# CUSTOM: the countdown starts when the second player is in (upstream: the first) and starts over if they leave
 		lobby_left = lobby_secs
 		_vote_locked = false
@@ -1213,7 +1219,7 @@ func _lobby_dict(peer: int) -> Dictionary:
 			names.append(str(p.name))
 	return {"on": lobby, "left": maxf(0.0, lobby_left), "players": int(c[2]), "max": max_humans, "votes": int(c[0]), "need": int(c[1]),
 		"voted": _votes.has(peer), "names": names, "team": team_game, "teams": TeamsC.wire(team_config),
-		"ranked": ranked, "total": lobby_secs, "vote_min": vote_min, "waiting": int(c[2]) < vote_min, "spawn": SPAWN_SECS, "vote_started": _vote_locked}
+		"ranked": ranked, "total": lobby_secs, "vote_min": _min_players(), "waiting": int(c[2]) < _min_players(), "spawn": SPAWN_SECS, "vote_started": _vote_locked}
 
 
 func _send_lobby(peer: int) -> void:
