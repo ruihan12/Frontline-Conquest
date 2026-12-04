@@ -41,13 +41,36 @@ func _init() -> void:
 	m.begin_shields()
 	hs.step(20)
 	m.nations[1].gold = 1.0e12
-	ca.send_intent({"type": "build", "kind": "silo", "tile": ta})
+	# The free capital occupies the spawn, and the starting claim is too small for
+	# a second structure. Give Alice room and aim at a valid tile outside that spacing.
+	var radius: int = ceili(m.sim_rules.struct_min_dist) * 3
+	m._claim_blob(1, ta, radius)
+	var capital: Dictionary = m.sim_cap.caps[1]
+	var width: int = m.W
+	var center := Vector2i(int(capital.tile) % width, int(capital.tile) / width)
+	var site := -1
+	for y in range(maxi(0, center.y - radius), mini(m.H, center.y + radius + 1)):
+		for x in range(maxi(0, center.x - radius), mini(width, center.x + radius + 1)):
+			var candidate := y * width + x
+			if m.owner_map[candidate] == 1 and Vector2i(x, y).distance_to(center) >= m.sim_rules.struct_min_dist and m.build_req(5, candidate) == "":
+				site = candidate
+				break
+		if site >= 0:
+			break
+	_ok(site >= 0, "Alice has a valid silo site away from her capital")
+	if site < 0:
+		quit(fails)
+		return
+	ca.send_intent({"type": "build", "kind": "silo", "tile": site})
 	var silo := {}
 	for st in m.structs:
 		if int(st.o) == 1 and int(st.k) == 5:
 			silo = st
 	_ok(not silo.is_empty(), "Alice built a silo")
-	var tile := int(silo.get("tile", ta))
+	if silo.is_empty():
+		quit(fails)
+		return
+	var tile := int(silo.tile)
 	hs.step(1)
 	var v := _view(ha, tile)
 	_ok(not v.is_empty() and float(v.get("bt", 0.0)) > 0.0, "the viewer holds the silo under construction (bt %.1f)" % float(v.get("bt", 0.0)))
