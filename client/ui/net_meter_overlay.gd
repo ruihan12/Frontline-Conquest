@@ -44,4 +44,4 @@ func _process(dt: float) -> void:
 	var worst := 0
 	for e in _stalls:
 		worst = maxi(worst, int(e[1]))
-	text = g.net_client.meter.line(now, paint, Engine.get_frames_per_second()) + " | longest frame %d ms" % worst
+	text = g.net_client.meter.line(now, paint, Engine.get_frames_per_second()) + " | longest frame %d ms\n" % worst + g.net_client.meter.poll_line().trim_prefix(" | ")

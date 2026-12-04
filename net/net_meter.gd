@@ -72,3 +72,22 @@ func _s(ms: int) -> String:
 func line(now: int, paint: String, fps: int) -> String:
 	return "order %s | attack to land %s | updates %d/s, longest gap %d ms, behind %d ms | repaint %s | fps %d" % [
 		_s(order_ms), _s(land_ms), rate(now), gap_ms, behind_ms(now), paint, fps]
+
+# Largest poll costs in the current reporting window. Read includes Godot's socket poll
+# and packet copies. Apply includes replication callbacks and C_ACK submission.
+var _poll_peak := [0, 0, 0, 0, 0]
+
+
+func poll_sample(read_us: int, apply_us: int, packets: int, queued: int, drops: int) -> void:
+	_poll_peak[0] = maxi(_poll_peak[0], read_us)
+	_poll_peak[1] = maxi(_poll_peak[1], apply_us)
+	_poll_peak[2] = maxi(_poll_peak[2], packets)
+	_poll_peak[3] = maxi(_poll_peak[3], queued)
+	_poll_peak[4] = drops
+
+
+func poll_line() -> String:
+	var line := " | poll read %.1f ms, apply + ACK %.1f ms, %d packets | sending %d B, %d drops" % [
+		_poll_peak[0] / 1000.0, _poll_peak[1] / 1000.0, _poll_peak[2], _poll_peak[3], _poll_peak[4]]
+	_poll_peak = [0, 0, 0, 0, 0]
+	return line

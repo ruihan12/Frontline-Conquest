@@ -594,7 +594,11 @@ func _process(dt: float) -> void:
 		print("MPSERVER match started state=", g.state, " speed=", g.sim_speed / g.SPEED_BASE)
 	if _retrying:
 		_poll_reconnect()
+	var measure: bool = role == "client" and g.client != null and g.client.root != null and g.client.root.get_node_or_null("NetMeter") != null
+	transport.measure_poll = measure
 	transport.poll()
+	if measure and client != null:
+		client.meter.poll_sample(transport.poll_read_us, transport.poll_apply_us, transport.poll_packets, transport.outbound_bytes(), transport.dropped_sends)
 	if role == "client" and joined and status == "connected" and not transport.is_up():
 		_lost_connection()
 	if _p2p and _entered and status == "connected" and g.state in ["pick", "play"]:

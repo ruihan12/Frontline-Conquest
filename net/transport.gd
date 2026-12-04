@@ -17,6 +17,18 @@ var kind := ""
 var sent_bytes := 0
 var sent_packets := 0
 var dropped_sends := 0
+var measure_poll := false
+var poll_read_us := 0
+var poll_apply_us := 0
+var poll_packets := 0
+var send_error := OK
+
+
+func outbound_bytes() -> int:
+	if kind != "ws" or not can_send(1):
+		return 0
+	var socket := (peer as WebSocketMultiplayerPeer).get_peer(1)
+	return socket.get_current_outbound_buffered_amount() if socket != null else 0
 var _ids := {}  # peers that are connected as far as the engine told us
 
 const BUF := 1 << 22  # 4 MB WebSocket buffers: a full snapshot of a busy map is well below this
@@ -264,14 +276,25 @@ func _attach(p: MultiplayerPeer, server: bool, k: String) -> void:
 func poll() -> void:
 	if peer == null:
 		return
+	var started := Time.get_ticks_usec() if measure_poll else 0
+	poll_packets = 0
+	poll_apply_us = 0
 	peer.poll()
-	while peer.get_available_packet_count() > 0:
+	poll_read_us = Time.get_ticks_usec() - started if measure_poll else 0
+	while peer != null and peer.get_available_packet_count() > 0:
+		var read_started := Time.get_ticks_usec() if measure_poll else 0
 		var id := peer.get_packet_peer()
 		var data := peer.get_packet()
+		var apply_started := Time.get_ticks_usec() if measure_poll else 0
+		if measure_poll:
+			poll_read_us += apply_started - read_started
+			poll_packets += 1
 		if kind == "rtc":
 			_rtc_unframe(id, data)
 		else:
 			packet.emit(id, data)
+		if measure_poll:
+			poll_apply_us += Time.get_ticks_usec() - apply_started
 
 
 ## True once a client is connected to the server (always true for a server).
@@ -300,7 +323,10 @@ func send(id: int, data: PackedByteArray) -> void:
 	if kind == "rtc":
 		_rtc_put(data)
 	else:
-		peer.put_packet(data)
+		send_error = peer.put_packet(data)
+		if send_error != OK:
+			dropped_sends += 1
+			return
 	sent_bytes += data.size()
 	sent_packets += 1
 
