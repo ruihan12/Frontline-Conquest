@@ -57,6 +57,8 @@ func _load_progress(v: float) -> void:
 var nuke_queue: Array = []  # [due_tick, kind, tile, owner]: bulk nukes waiting their 0.2 s turn (game/economy.gd)
 
 func _clear_round_state() -> void:
+	sim_cap = null
+	remote_capitals.clear()
 	nuke_queue.clear()
 	nations.clear(); nations.append({})
 	bonus_acc.clear(); bonus_rate.clear()

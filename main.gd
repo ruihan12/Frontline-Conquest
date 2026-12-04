@@ -56,7 +56,9 @@ func _net_boot() -> void:
 ## Joins an online match (a dedicated server or a player's host). Returns the connection node, or null when it can't start.
 func net_join(url: String, pname: String, token := "", use_enet := false, party := "", mode := "", ranked := false) -> Node:
 	var old := get_node_or_null("MPNode")
-	if old != null: old.free()
+	if old != null:
+		old.leave_match()
+		old.free()
 	var node = preload("res://net/mp_node.gd").new()
 	node.name = "MPNode"
 	add_child(node)
@@ -1278,6 +1280,49 @@ func _autoshot(dt: float) -> void:
 			get_tree().quit()
 	_step += 1
 
+func capital_markers() -> Dictionary:
+	if net_remote:
+		return remote_capitals
+	return sim_cap.caps if sim_cap != null else {}
+
+
+func _draw_capital_markers() -> void:
+	for cap in capital_markers().values():
+		var tile: int = cap.tile
+		var pos := _screen_of(Vector2(tile % W + 0.5, tile / W + 0.5) * TS) - Vector2(0, 17)
+		if not get_viewport_rect().grow(16).has_point(pos):
+			continue
+		var crown := PackedVector2Array([
+			pos + Vector2(-9, -5), pos + Vector2(-4, -1), pos + Vector2(0, -7),
+			pos + Vector2(4, -1), pos + Vector2(9, -5), pos + Vector2(7, 5),
+			pos + Vector2(-7, 5),
+		])
+		overlay.draw_colored_polygon(crown, Color("#ffd168") if cap.shield else Color("#a9b5c4"))
+		crown.append(crown[0])
+		overlay.draw_polyline(crown, Color("#201a22"), 1.5, true)
+
+
+func capital_threatened(tile: int) -> bool:
+	var center := Vector2i(tile % W, tile / W)
+	for y in range(maxi(0, center.y - 10), mini(H, center.y + 11)):
+		for x in range(maxi(0, center.x - 10), mini(W, center.x + 11)):
+			var owner: int = owner_map[y * W + x]
+			if Vector2i(x, y).distance_squared_to(center) <= 100 and _capital_enemy(owner):
+				return true
+	for boat in boats:
+		var target: int = boat.dest
+		if not boat.get("air", false) and _capital_enemy(int(boat.a)) and Vector2i(target % W, target / W).distance_squared_to(center) <= 100:
+			return true
+	for missile in missiles:
+		if _capital_enemy(int(missile.o)) and Vector2(missile.to).distance_squared_to(Vector2(center) + Vector2(0.5, 0.5)) <= 100.0:
+			return true
+	return false
+
+
+func _capital_enemy(owner: int) -> bool:
+	return owner > 0 and owner != PLAYER and not allied(PLAYER, owner)
+
+
 func _draw_overlay() -> void:
 	var _dt0 := Time.get_ticks_usec()
 	_draw_overlay_inner()
@@ -1307,6 +1352,7 @@ func _draw_overlay_inner() -> void:
 	# structures
 	var _w0 := Time.get_ticks_usec()
 	_draw_world_fx(z)
+	_draw_capital_markers()
 	_pf_add("wfx", Time.get_ticks_usec() - _w0)
 	if build_sel >= 0:
 		var mt := _mouse_tile()

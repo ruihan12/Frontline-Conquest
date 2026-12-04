@@ -1,0 +1,79 @@
+extends SceneTree
+
+const Host = preload("res://net/mp_host.gd")
+const Client = preload("res://net/mp_client.gd")
+var failures := 0
+
+
+func check(ok: bool, description: String) -> void:
+	print(("ok   " if ok else "FAIL ") + description)
+	if not ok:
+		failures += 1
+
+
+func _init() -> void:
+	var host_sim = load("res://sim/headless_sim.gd").new(self)
+	var viewer_sim = load("res://sim/headless_sim.gd").new(self)
+	await host_sim.ready_async()
+	await viewer_sim.ready_async()
+	var game = host_sim.m
+	var viewer = viewer_sim.m
+	var connections := {}
+	var host := Host.new(game, func(peer: int, packet: PackedByteArray) -> void:
+		if connections.has(peer):
+			connections[peer].on_message(packet))
+	host.lobby_enabled = false
+	host.start_match(0, 0, 8, 1)
+	var first := host.join(10, "Alice", 1)
+	var second := host.join(20, "Bob", 2)
+	host.ranked = true
+	var a: int = game._find_spawn_tile(game.W / 2, game.H / 2)
+	var b: int = game._find_spawn_tile(game.W / 4, game.H / 2)
+	host.apply_intent(first, {"type": "spawn", "tile": a})
+	host.apply_intent(second, {"type": "spawn", "tile": b})
+	game.state = "play"
+	game.begin_shields()
+	check(game.sim_cap.has_capital(first) and game.sim_cap.has_capital(second), "both human seats hold capitals")
+
+	var token: String = host.peers[10].resume
+	host.transport_lost(10, Time.get_ticks_msec() - 120_000)
+	host.expire_disconnected(Time.get_ticks_msec())
+	check(game.is_bot(first) and game.sim_ai.st.has(first), "disconnected nation is ready for AI control")
+	game.sim_ai.tick()
+	check(game.sim_ai.st[first].started, "the AI can command the first server seat")
+	check(host.peers.has(10) and not host.left_early.has(first), "disconnect stays resumable beyond the original grace period")
+
+	var fresh := Client.new(viewer, func(packet: PackedByteArray) -> void: host.on_message(30, packet))
+	connections[30] = fresh
+	fresh.resume_token = token
+	fresh.resume()
+	check(host.peers.has(30) and not game.is_bot(first) and not host.left_early.has(first), "a fresh client reclaims the same nation")
+	check(viewer.remote_capitals.get(1, {}).get("tile") == game.sim_cap.caps[first].tile, "viewer sees its own capital")
+	game.sim_cap.caps[first].shield = false
+	fresh.on_message(Host._pack(Host.S_STATE, host._state_dict(first)))
+	check(not viewer.remote_capitals[1].shield, "viewer sees the spent shield")
+
+	game.nations[first].land = 1
+	game.nations[second].land = 30
+	host.on_message(30, Host._pack(Host.C_LEAVE, {}))
+	check(game.is_bot(first) and host.left_early.has(first) and not host._resume(31, token), "deliberate leave gives control to a bot and revokes the seat")
+	for entry in host.placements(first):
+		if entry.nid == first:
+			check(entry.placement == 2, "a winning takeover cannot improve a quitter's rank")
+
+	var second_token: String = host.peers[20].resume
+	host.transport_lost(20)
+	connections[20] = fresh
+	check(host._resume(20, second_token), "a reconnect can reuse the same transport peer ID")
+	host.transport_lost(20)
+	game.sim_cap._drop(second)
+	game.nations[second].alive = false
+	check(not host._resume(40, str(host.peers[20].resume)), "the seat expires immediately when its capital falls")
+	host._send_full(20)
+	viewer._online_elim_tick(1.0)
+	viewer._online_elim_tick(1.0)
+	check(viewer.client.over.is_open, "the online viewer sees the defeat screen")
+	var state: Dictionary = host._state_dict(first)
+	check(not state.capitals.has(second), "capital knockout is visible in replicated state")
+	print("NET_CAPITALS ", "PASS" if failures == 0 else "FAIL")
+	quit(0 if failures == 0 else 1)

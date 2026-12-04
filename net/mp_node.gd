@@ -27,6 +27,7 @@ var joined := false
 var player_name := "Player"
 var connected_ok := false
 var _ws_url := ""
+var _enet_url := ""
 var _retrying := false
 var _retry_until := 0
 var _retry_at := 0
@@ -51,6 +52,7 @@ var _spawn_wait := 0.0
 # background page's game loop), so the match pauses for everyone; HOST_QUIET_MS without a packet says so, and
 # HOST_GONE_MS ends it as if the host had left.
 var _p2p := false
+var _rtc_match := {}
 var _heard_ms := 0
 var _host_quiet := false
 const HOST_QUIET_MS := 4000
@@ -141,7 +143,7 @@ func start_server(main, port: int, bots: int, map_tab: int, map_i: int, max_huma
 	transport.peer_disconnected.connect(func(id: int) -> void:
 		server_peers.erase(id)
 		party_service.peer_left(id)
-		if use_enet or not rtc.is_empty():  # (no reconnect on these links: the seat is freed now)
+		if (use_enet or not rtc.is_empty()) and not host._capital_seats():
 			host.leave(id)
 		else:
 			host.transport_lost(id))
@@ -221,26 +223,65 @@ func start_client(main, url: String, pname: String, use_enet := false, rtc := {}
 	var err: int
 	if not rtc.is_empty():
 		_p2p = true
-		err = transport.connect_rtc(int(rtc.me), int(rtc.host), rtc.ice, rtc.signal)
+		_rtc_match = rtc
+		err = _connect_match_transport()
 	elif use_enet:
-		var parts := url.split(":")
-		err = transport.connect_enet(parts[0], int(parts[1]) if parts.size() > 1 else 8070)
+		_enet_url = url
+		err = _connect_match_transport()
 	else:
 		_ws_url = url
-		err = transport.connect_ws(url)
+		err = _connect_match_transport()
 	if err != OK:
 		status = "connect failed (%d)" % err
 		return err
 	client = ClientC.new(g, func(pkt: PackedByteArray) -> void: transport.send(1, pkt))
+	_load_resume()
 	_wire_client()
 	status = "connecting"
 	return OK
+
+
+# A reload keeps the match credential in this browser tab only. The endpoint scopes it to one server.
+func _resume_storage(script: String):
+	if not OS.has_feature("web") or _ws_url.is_empty():
+		return null
+	return JavaScriptBridge.eval("(() => { try { const key = " + JSON.stringify("frontline.resume:" + _ws_url) + "; " + script + " } catch (_) {} })()")
+
+
+func _save_resume() -> void:
+	if bool(g.net_hello.get("capital_resume", false)):
+		_resume_storage("sessionStorage.setItem(key, " + JSON.stringify(client.resume_token) + ");")
+
+
+func _load_resume() -> void:
+	var saved = _resume_storage("return sessionStorage.getItem(key);")
+	if saved is String and saved.length() == 64:
+		client.resume_token = saved
+
+
+func _clear_resume() -> void:
+	_resume_storage("sessionStorage.removeItem(key);")
+
+
+func _connect_match_transport() -> int:
+	if not _rtc_match.is_empty():
+		return transport.connect_rtc(int(_rtc_match.me), int(_rtc_match.host), _rtc_match.ice, _rtc_match.signal)
+	if not _enet_url.is_empty():
+		var parts := _enet_url.split(":")
+		return transport.connect_enet(parts[0], int(parts[1]) if parts.size() > 1 else 8070)
+	return transport.connect_ws(_ws_url)
 
 
 func _wire_client() -> void:
 	transport.packet.connect(func(_id: int, data: PackedByteArray) -> void:
 		_heard_ms = Time.get_ticks_msec()
 		client.on_message(data)
+		if not data.is_empty():
+			match data[0]:
+				HostC.S_HELLO:
+					_save_resume()
+				HostC.S_REJECT, HostC.S_END:
+					_clear_resume()
 		if _retrying and not data.is_empty() and data[0] == HostC.S_HELLO:
 			_retrying = false
 			status = "connected"
@@ -251,11 +292,13 @@ func _wire_client() -> void:
 func _lost_connection() -> void:
 	var was := status
 	status = "disconnected"
-	if _p2p:
+	if _p2p and not bool(g.net_hello.get("capital_resume", false)):
 		if was != "disconnected" and _entered:
 			_host_gone()
 		return
-	if _ws_url.is_empty() or not _entered or client.resume_token.is_empty() or g.state != "play":
+	if not _entered or client.resume_token.is_empty() or g.state != "play":
+		return
+	if not _enet_url.is_empty() and not bool(g.net_hello.get("capital_resume", false)):
 		return
 	if not _retrying:
 		_retrying = true
@@ -266,18 +309,25 @@ func _lost_connection() -> void:
 
 func _poll_reconnect() -> void:
 	var now := Time.get_ticks_msec()
-	if now >= _retry_until:
+	if not bool(g.net_hello.get("capital_resume", false)) and now >= _retry_until:
 		_retrying = false
 		client.rejected = "resume_expired"
 		return
 	if now < _retry_at:
 		return
-	_retry_at = now + RETRY_INTERVAL_MS
+	_retry_at = now + (8000 if _p2p else RETRY_INTERVAL_MS)
 	transport.close()
 	transport = TransportC.new()
 	joined = false
-	if transport.connect_ws(_ws_url) == OK:
+	if _connect_match_transport() == OK:
 		_wire_client()
+
+
+func leave_match() -> void:
+	if client != null:
+		transport.send(1, HostC._pack(HostC.C_LEAVE, {}))
+		transport.poll()  # flush queued ENet traffic before the node releases the transport
+		_clear_resume()
 
 
 func _exit_tree() -> void:
@@ -591,7 +641,7 @@ func _process(dt: float) -> void:
 		connected_ok = true
 		status = "connected"
 		connected.emit()
-		if _retrying:
+		if not client.resume_token.is_empty():
 			client.resume()
 		else:
 			client.join(player_name, token, party, requested_mode, requested_ranked)

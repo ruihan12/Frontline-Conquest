@@ -35,6 +35,7 @@ const S_END := 8
 # missed as one batch. A viewer that never acks (an older build) is sent every tick, as before.
 const S_TICK := 22
 const C_ACK := 6
+const C_LEAVE := 7
 const LAG_TICKS := 10     # unanswered ticks before holding back
 const LAG_MS := 1500      # or the oldest unanswered tick being this old
 const S_FALLOUT := 19  # NetRep.encode_fallout: tiles whose fallout flag changed (the snapshot sends them all)
@@ -389,27 +390,57 @@ func transport_lost(peer: int, now := -1) -> void:
 		return
 	if now < 0:
 		now = Time.get_ticks_msec()
-	peers[peer]["disconnected_until"] = now + RESUME_GRACE_MS
+	var nid: int = peers[peer].nid
+	if _capital_seats():
+		peers[peer]["disconnected_until"] = -1
+		_set_bot_control(nid, true)
+	else:
+		peers[peer]["disconnected_until"] = now + RESUME_GRACE_MS
+
+
+func _capital_seats() -> bool:
+	return g.state == "play" and g.sim_cap != null and g.sim_cap.on
+
+
+func _set_bot_control(nid: int, enabled: bool) -> void:
+	g.nations[nid]["bot"] = enabled
+	g.nations[nid]["human"] = not enabled
+	g._rebuild_kind_cache()
+	if enabled and g.sim_ai != null:
+		g.sim_ai.prepare_seat(nid)
+		g.sim_ai.st[nid].next_think = g.sim_atk.tick
 
 
 func expire_disconnected(now: int) -> void:
 	for peer in peers.keys():
-		if peers[peer].has("disconnected_until") and now >= int(peers[peer].disconnected_until):
+		var seat: Dictionary = peers[peer]
+		if not seat.has("disconnected_until"):
+			continue
+		var until: int = seat.disconnected_until
+		if until >= 0 and now >= until:
 			leave(peer)
 
 
 func _resume(peer: int, token: String) -> bool:
-	if token.length() != 64 or peers.has(peer) or ended:
+	if token.length() != 64 or ended or (peers.has(peer) and not peers[peer].has("disconnected_until")):
 		return false
 	var now := Time.get_ticks_msec()
 	for former in peers.keys():
 		var seat: Dictionary = peers[former]
-		if not seat.has("disconnected_until") or now >= int(seat.disconnected_until):
+		if peers.has(peer) and former != peer:
+			continue
+		if not seat.has("disconnected_until"):
+			continue
+		var until: int = seat.disconnected_until
+		if (until >= 0 and now >= until) or (until < 0 and (not _capital_seats() or not g.sim_cap.has_capital(int(seat.nid)))):
 			continue
 		if not _crypto.constant_time_compare(token.to_utf8_buffer(), str(seat.resume).to_utf8_buffer()):
 			continue
 		seat.erase("disconnected_until")
+		if until < 0:
+			_set_bot_control(int(seat.nid), false)
 		seat.resume = _crypto.generate_random_bytes(32).hex_encode()
+		seat.erase("ack")
 		peers.erase(former)
 		peers[peer] = seat
 		var group := str(team_groups.get(former, ""))
@@ -419,7 +450,7 @@ func _resume(peer: int, token: String) -> bool:
 			team_groups[peer] = group
 			if party_joined.is_valid():
 				party_joined.call(peer, group)
-			if party_left.is_valid():
+			if former != peer and party_left.is_valid():
 				party_left.call(former)
 		_send_hello(peer)
 		_send_full(peer)
@@ -438,9 +469,18 @@ func leave(peer: int) -> void:
 		party_left.call(peer)
 	if peers.has(peer):
 		if not ended:
+			var nid: int = peers[peer].nid
 			if g.state == "play" or (team_game and teams_ready):
-				left_early[int(peers[peer].nid)] = true
-				g.nations[int(peers[peer].nid)]["left"] = true  # a team game: a leaver is no longer a teammate
+				left_early[nid] = true
+				if _capital_seats():
+					if ranked:
+						for entry in placements(0):
+							if int(entry.nid) == nid:
+								peers[peer]["quit_place"] = int(entry.placement)
+								break
+					_set_bot_control(nid, true)
+				else:
+					g.nations[nid]["left"] = true
 			if ranked:
 				departed.append(peers[peer])
 		peers.erase(peer)
@@ -489,7 +529,7 @@ func _client_nations(my: int) -> Array:
 
 func _send_hello(peer: int) -> void:
 	var my: int = peers[peer].nid
-	send.call(peer, _pack(S_HELLO, {"map_tab": g.map_tab, "map_i": g.map_i, "nations": _client_nations(my), "my": my, "resume": peers[peer].resume, "diff": g.diff_i, "team_game": team_game, "team_expected": team_expected, "awards": awards_stars, "ranked": ranked, "p2p": p2p}))
+	send.call(peer, _pack(S_HELLO, {"map_tab": g.map_tab, "map_i": g.map_i, "nations": _client_nations(my), "my": my, "resume": peers[peer].resume, "capital_resume": not OS.has_environment("NO_CAPITALS"), "diff": g.diff_i, "team_game": team_game, "team_expected": team_expected, "awards": awards_stars, "ranked": ranked, "p2p": p2p}))
 
 
 func _send_full(peer: int) -> void:
@@ -535,7 +575,12 @@ func _state_dict(my: int) -> Dictionary:
 	var tr := {}
 	for id in g.traitor:
 		tr[NetRepC.swap_id(int(id), my)] = int(g.traitor[id])
-	return {"tick": g.sim_atk.tick, "elapsed": g.elapsed, "state": g.state, "deploy_t": g.deploy_t, "peace": g.peace, "shields": sh, "land_total": g.land_total, "fallout": g.fallout_count, "allies": al, "ext": ex, "reqs": rq, "traitor": tr}
+	var capitals := {}
+	if g.sim_cap != null and g.sim_cap.on:
+		for id in g.sim_cap.caps:
+			var cap: Dictionary = g.sim_cap.caps[id]
+			capitals[NetRepC.swap_id(int(id), my)] = {"tile": int(cap.tile), "shield": bool(cap.shield)}
+	return {"capitals": capitals, "tick": g.sim_atk.tick, "elapsed": g.elapsed, "state": g.state, "deploy_t": g.deploy_t, "peace": g.peace, "shields": sh, "land_total": g.land_total, "fallout": g.fallout_count, "allies": al, "ext": ex, "reqs": rq, "traitor": tr}
 
 
 static func swap_pair(a: int, b: int, my: int) -> int:
@@ -681,7 +726,7 @@ func check_end() -> void:
 			for t in range(1, sums.size()):
 				if float(sums[t]) >= g.win_threshold_tiles():
 					winner_team = t
-			if winner_team == 0 and g.state == "play":
+			if winner_team == 0 and g.state == "play" and not _capital_seats():
 				# only one team still has a living human: it wins
 				var live := {}
 				for p in peers.values():
@@ -740,11 +785,13 @@ func on_message(peer: int, pkt: PackedByteArray) -> void:
 	var t: int = pkt[0]
 	var d = bytes_to_var(pkt.slice(1))  # no objects (allow_objects defaults to false in bytes_to_var)
 	if t == C_JOIN:
-		if d is Dictionary and not peers.has(peer):
+		if d is Dictionary and (not peers.has(peer) or peers[peer].has("disconnected_until")):
 			var resume := str(d.get("resume", ""))
 			if not resume.is_empty():
 				if not _resume(peer, resume):
 					reject(peer, "resume_expired")
+				return
+			if peers.has(peer):
 				return
 			var cb := BuildInfoC.clean(d.get("build", ""))
 			print("MPSERVER join peer=%d name=%s build=%s%s" % [peer, _clean_name(str(d.get("name", ""))), cb if cb != "" else "unknown",
@@ -757,6 +804,10 @@ func on_message(peer: int, pkt: PackedByteArray) -> void:
 				join_gate.call(peer, d)
 			else:
 				join(peer, str(d.get("name", "")), 0, str(d.get("flag", "")), str(d.get("skin", "")))
+		return
+	if t == C_LEAVE:
+		if peers.has(peer) and not peers[peer].has("disconnected_until"):
+			leave(peer)
 		return
 	if t == C_VOTE:
 		if lobby and peers.has(peer) and d is Dictionary:
@@ -903,8 +954,11 @@ func placements(winner: int) -> Array:
 		_add_placement(list, int(p.nid), str(p.name), p.get("account", 0), total)
 	for e in departed:
 		_add_placement(list, int(e.nid), str(e.name), e.get("account", 0), total)
+		list.back()["quit_place"] = int(e.get("quit_place", 1))
 	if team_game:
-		return _team_placements(list, winner)
+		list = _team_placements(list, winner)
+		_cap_quitter_places(list)
+		return list
 	list.sort_custom(func(a, b) -> bool:
 		if (a.nid == winner) != (b.nid == winner): return a.nid == winner
 		if a.alive != b.alive: return a.alive
@@ -912,7 +966,13 @@ func placements(winner: int) -> Array:
 		return a.died > b.died)
 	for i in list.size():
 		list[i].placement = i + 1
+	_cap_quitter_places(list)
 	return list
+
+
+func _cap_quitter_places(list: Array) -> void:
+	for entry in list:
+		entry.placement = maxi(int(entry.placement), int(entry.get("quit_place", 1)))
 
 
 ## Team games: every member shares the team's place. The winning team is first; the others by their land together

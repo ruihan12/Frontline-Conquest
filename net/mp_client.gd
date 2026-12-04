@@ -175,6 +175,7 @@ func on_message(pkt: PackedByteArray) -> void:
 			g.net_client = self
 			g.net_hello = d
 			g.net_lobby = {}
+			g.remote_capitals.clear()
 			g.god_mode = false  # (the owner console's toggles are the server's, per match: net/mp_host.gd _admin_console)
 			g.inf_gold = false
 			g.no_cd = false
@@ -229,6 +230,7 @@ func on_message(pkt: PackedByteArray) -> void:
 				g.net_lobby = lb
 		HostC.S_STATE:
 			var s: Dictionary = bytes_to_var(body)
+			g.remote_capitals = s.get("capitals", {})
 			g.sim_atk.tick = int(s.tick)
 			g.elapsed = float(s.elapsed)
 			g.deploy_t = float(s.deploy_t)

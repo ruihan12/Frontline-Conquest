@@ -151,7 +151,12 @@ func rtc_in(from: int, kind: String, data) -> void:
 		# a friend that offers again (its first try failed): start that link over
 		_rtc_conns.erase(id)
 		if (peer as WebRTCMultiplayerPeer).has_peer(id):
+			var was_open := can_send(id)
 			(peer as WebRTCMultiplayerPeer).remove_peer(id)
+			if was_open:
+				peer_disconnected.emit(id)
+		_rtc_rx.erase(id)
+		_rtc_drop.erase(id)
 		(c as WebRTCPeerConnection).close()
 		c = null
 	if c == null:

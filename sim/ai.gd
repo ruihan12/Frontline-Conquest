@@ -105,26 +105,32 @@ func setup() -> void:
 	_crowded = null; _body_src_size = -1
 	if g.sim_naval != null: _body_size(0)  # the water-body census (~100 ms) is paid at match setup, not inside the first AI think
 	for k in stats: stats[k] = 0
-	var rng: RandomNumberGenerator = g.rng
 	for id in range(2, g.nations.size()):
-		var s := {
-			"aggression": rng.randf_range(0.8, 1.25),
-			"naval": rng.randf_range(0.5, 1.5),
-			"next_think": id % NATION_THINK,
-			"grace_jitter": rng.randi_range(0, R.HUMAN_GRACE_JITTER),
-			"last_ally_ask": rng.randi_range(0, 600),
-			"trigger_r": rng.randi_range(50, 59) / 100.0,
-			"reserve_r": rng.randi_range(30, 39) / 100.0,
-			"expand_r": rng.randi_range(10, 19) / 100.0,
-			"started": false, "tribe_tn": true, "next_attack": 0, "attack_rate": 0, "attack_tick": 0,
-			"last_boat": 0, "last_nuke": -100000, "last_build": 0, "crowded_first": false, "port_wait": 0,
-			"last_defense": -100000, "last_delete": -1, "last_mop": 0, "last_inv": 0, "coast": -1,
-		}
-		if g.kind_of(id) == SimRules.KIND_TRIBE:
-			var rate := int(rng.randi_range(TRIBE_ATTACK_RATE[0], TRIBE_ATTACK_RATE[1]) * R.ai_rate_mult)
-			s.attack_rate = rate
-			s.attack_tick = rng.randi_range(0, rate - 1)
-		st[id] = s
+		prepare_seat(id)
+
+
+func prepare_seat(id: int) -> void:
+	if st.has(id):
+		return
+	var rng: RandomNumberGenerator = g.rng
+	var s := {
+		"aggression": rng.randf_range(0.8, 1.25),
+		"naval": rng.randf_range(0.5, 1.5),
+		"next_think": id % NATION_THINK,
+		"grace_jitter": rng.randi_range(0, R.HUMAN_GRACE_JITTER),
+		"last_ally_ask": rng.randi_range(0, 600),
+		"trigger_r": rng.randi_range(50, 59) / 100.0,
+		"reserve_r": rng.randi_range(30, 39) / 100.0,
+		"expand_r": rng.randi_range(10, 19) / 100.0,
+		"started": false, "tribe_tn": true, "next_attack": 0, "attack_rate": 0, "attack_tick": 0,
+		"last_boat": 0, "last_nuke": -100000, "last_build": 0, "crowded_first": false, "port_wait": 0,
+		"last_defense": -100000, "last_delete": -1, "last_mop": 0, "last_inv": 0, "coast": -1,
+	}
+	if g.kind_of(id) == SimRules.KIND_TRIBE:
+		var rate := int(rng.randi_range(TRIBE_ATTACK_RATE[0], TRIBE_ATTACK_RATE[1]) * R.ai_rate_mult)
+		s.attack_rate = rate
+		s.attack_tick = rng.randi_range(0, rate - 1)
+	st[id] = s
 
 func _troops(id: int) -> float: return g.nations[id].troops
 func _cap(id: int) -> float: return maxf(g.troop_cap(id), 1.0)
@@ -168,7 +174,7 @@ func begin_tick() -> void:
 	for k in pairs:
 		attackers_on[k % 4096] = attackers_on.get(k % 4096, 0) + 1
 	if not doomed.is_empty(): _delete_doomed()
-	_cursor = 2
+	_cursor = 1 if g.is_bot(g.PLAYER) else 2
 	pass_open = true
 
 ## Think for the nations from the cursor on; false when `deadline_us` (ticks_usec, 0 = none) ran out first.
@@ -187,7 +193,7 @@ func run_slice(deadline_us: int) -> bool:
 		var n = g.nations[cur]
 		if not n.alive or n.land <= 0 or not st.has(cur): continue
 		# people play their own nations: the AI never thinks for the local player or a remote human (Step A)
-		if cur == g.PLAYER or n.get("human", false): continue
+		if (cur == g.PLAYER and not g.is_bot(cur)) or n.get("human", false): continue
 		var s: Dictionary = st[cur]
 		if g.kind_of(cur) == SimRules.KIND_TRIBE:
 			if t % s.attack_rate == s.attack_tick:
@@ -453,7 +459,11 @@ func _defend(id: int) -> bool:
 	if g.sim_atk.tick - int(n.get("attacked_tick", -1000)) > 40: return false
 	var worst = null
 	for a in g.attacks:
-		if a.t == id and (worst == null or a.troops > worst.troops): worst = a
+		if a.t != id:
+			continue
+		var score := _defense_attack_score(id, a)
+		if worst == null or score > _defense_attack_score(id, worst):
+			worst = a
 	if worst == null: return false
 	var x: int = worst.a
 	var tile := -1

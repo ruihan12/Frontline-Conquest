@@ -171,6 +171,20 @@ func setup(main, layer: Node, at_index: int = -1) -> void:
 	root.add_child(feed)
 	alert = AlertBanner.new(ctx)
 	root.add_child(alert)
+	_capital_alert = UITheme.button("Capital under threat  ·  View capital", "GlassButton", "", 40.0)
+	_capital_alert.add_theme_color_override("font_color", Color("#ffb8b9"))
+	root.add_child(_capital_alert)
+	_capital_alert.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_capital_alert.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_capital_alert.offset_top = -154
+	_capital_alert.offset_bottom = -114
+	_capital_alert.offset_left = -145
+	_capital_alert.offset_right = 145
+	_capital_alert.hide()
+	_capital_alert.pressed.connect(func() -> void:
+		var capital: Dictionary = g.capital_markers().get(g.PLAYER, {})
+		if not capital.is_empty() and g.mcam != null:
+			g.mcam.focus_tile(int(capital.tile), g.mcam.scale, 0.35))
 	topbar = ClientTopbar.new(self)
 	root.add_child(topbar)
 	over = GameOver.new(ctx)
@@ -1038,9 +1052,31 @@ func status_bottom() -> float:
 	return top.bottom_edge() if top.visible else 0.0
 
 
+var _capital_alert: Button
+var _capital_alert_next := 0
+var _capital_alert_until := 0
+
+
+func _update_capital_alert() -> void:
+	var now := Time.get_ticks_msec()
+	var capital: Dictionary = g.capital_markers().get(g.PLAYER, {})
+	if g.state != "play" or capital.is_empty():
+		_capital_alert.hide()
+		_capital_alert_next = 0
+		return
+	if _capital_alert.visible and now >= _capital_alert_until:
+		_capital_alert.hide()
+	if now >= _capital_alert_next and Engine.get_process_frames() % 10 == 0 and g.capital_threatened(capital.tile):
+		_capital_alert_next = now + 15000
+		_capital_alert_until = now + 4500
+		_capital_alert.show()
+		g.sfx("nuke_warning")
+
+
 func process(dt: float) -> void:
 	if root == null:
 		return
+	_update_capital_alert()
 	var in_match: bool = (g.state == "play" or g.state == "pick" or g.state == "over") and g.nations.size() > g.PLAYER
 	if _next_at > 0 and Time.get_ticks_msec() >= _next_at:
 		_next_at = 0
