@@ -281,8 +281,10 @@ func _poll_reconnect() -> void:
 
 
 func _exit_tree() -> void:
-	if transport != null and transport.kind == "rtc":
-		transport.close()  # (closes the data channels now: the other side hears "left" at once, not after a timeout)
+	# close the link on every kind: the other side hears "left" at once. A WebSocket or ENet transport is never freed
+	# by itself (its signal lambdas hold it), so leaving kept the socket open and the server kept the seat for good.
+	if transport != null:
+		transport.close()
 
 
 ## Player-hosted viewer: tell the player when the host's page went quiet, and give up after HOST_GONE_MS.
