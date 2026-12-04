@@ -253,9 +253,17 @@ func on_message(pkt: PackedByteArray) -> void:
 			for id in s.shields:
 				g.shield_until[int(id)] = int(s.shields[id])
 			if s.has("allies"):
+				var previous: Dictionary = g.allies.duplicate() if g.surface != null and not g._gpu_on() else {}
 				g.allies.clear()
 				for k in s.allies:
 					g.allies[int(k)] = int(s.allies[k])
+				if g.surface != null and not g._gpu_on():
+					for key in previous:
+						if not g.allies.has(key):
+							g.surface.repaint_between(int(key) / 4096, int(key) % 4096)
+					for key in g.allies:
+						if not previous.has(key):
+							g.surface.repaint_between(int(key) / 4096, int(key) % 4096)
 				g.ally_ext.clear()
 				for k in s.get("ext", {}):  # renewal asks (an older server sends none)
 					g.ally_ext[int(k)] = int(s.ext[k])
@@ -276,13 +284,17 @@ func on_message(pkt: PackedByteArray) -> void:
 				var id := int(e[0])
 				if id > 0 and id < g.nations.size():
 					g.nations[id].name = str(e[1])
-					g.nations[id].color = Color.html(str(e[2]))
+					var color := Color.html(str(e[2]))
+					var repaint: bool = color != g.nations[id].color
+					g.nations[id].color = color
 					g.nations[id].alive = bool(e[3])
 					if bool(e[4]): g.nations[id]["human"] = true
 					if e.size() > 5: g.nations[id]["cflag"] = str(e[5])
 					if e.size() > 6 and str(g.nations[id].get("cskin", "")) != str(e[6]):
 						g.nations[id]["cskin"] = str(e[6])
-						if g.surface != null: g.surface._sweep(id, true)  # (its land repaints in the new skin)
+						repaint = true
+					if repaint and g.surface != null:
+						g.surface._sweep(id, true)
 			g._rebuild_kind_cache()
 		HostC.S_EVENT:
 			var event = bytes_to_var(body)
@@ -291,11 +303,16 @@ func on_message(pkt: PackedByteArray) -> void:
 				_play_event(event)
 		HostC.S_TEAMS:
 			var td: Dictionary = bytes_to_var(body)
+			var teams_changed: bool = not g.team_mode
 			g.team_mode = true
 			g.team_names = td.names
 			for k in td.teams:
 				if int(k) < g.nations.size():
+					teams_changed = teams_changed or int(g.nations[int(k)].get("team", 0)) != int(td.teams[k])
 					g.nations[int(k)]["team"] = int(td.teams[k])
+			if teams_changed and g.surface != null and not g._gpu_on():
+				for id in range(1, g.nations.size()):
+					g.surface._sweep(id, false)
 			var mt := int(td.me_team)
 			if mt > 0 and mt <= g.team_names.size():
 				g.notify("You are on team %s" % g.team_names[mt - 1], "info")

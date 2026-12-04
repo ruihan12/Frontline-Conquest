@@ -705,7 +705,7 @@ func _tile_color(i: int) -> Color:
 
 func _tile_color_rgb(i: int) -> Color:
 	var o := owner_map[i]
-	if _qual() >= 2: return _rw_tile_rgb(i, o)
+	if surface != null or _qual() >= 2: return _rw_tile_rgb(i, o)
 	if o <= 0:
 		if o == NEUTRAL and fallout.size() > i and fallout[i] == 1:
 			var h := (i * 2654435761) % 7
@@ -850,8 +850,7 @@ func _flush_paint_budget(budget_us: int) -> bool:
 		_pend_paint.clear(); _rp_clear()
 		return false
 	var deadline := Time.get_ticks_usec() + budget_us if budget_us > 0 else -1
-	var q := _qual()
-	var surf = surface if q >= 2 else null
+	var surf = surface
 	var om := owner_map
 	var Wl := W
 	var N := W * H
