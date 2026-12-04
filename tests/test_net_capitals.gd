@@ -141,8 +141,29 @@ func _init() -> void:
 	check(not host.ended, "the 2 minutes start over after somebody was back")
 	host.frame(2.0)
 	host.check_end()
-	check(host.ended and game.state == "over" and results.size() == 1, "nobody connected for 2 minutes: the match ends once")
+	check(host.ended and game.state == "over" and results.is_empty(), "nobody connected for 2 minutes: the match ends once")
 	host.start_match(0, 0, 8, 1)
 	check(not host.ended and not host.abandoned, "the next match starts clean")
+	for scenario in ["spawn", "play", "mixed", "player host"]:
+		host.host_is_player = scenario == "player host"
+		host.start_match(0, 0, 0)
+		host.join(10, "Alice")
+		if scenario == "mixed":
+			host.join(20, "Bob")
+		if scenario != "spawn":
+			host.autoplace()
+			game.state = "play"
+			game.begin_shields()
+		if scenario == "mixed":
+			host.transport_lost(10)
+			host.leave(20)
+		else:
+			host.on_message(10, Host._pack(Host.C_LEAVE, {}))
+		host.frame(Host.ABANDON_SECS - 1)
+		check(not host.ended, "%s: still open before the deadline" % scenario)
+		host.frame(1)
+		check(host.ended == (scenario != "player host"), "%s: only the empty dedicated match ends" % scenario)
+		if host.ended:
+			check(host.result_winner == 0 and results.is_empty(), "%s: abandonment records no winner or results" % scenario)
 	print("NET_CAPITALS ", "PASS" if failures == 0 else "FAIL")
 	quit(0 if failures == 0 else 1)

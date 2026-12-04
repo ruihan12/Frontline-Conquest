@@ -786,7 +786,7 @@ func check_end() -> void:
 	for p in peers.values():
 		if g.nations[p.nid].alive and int(g.nations[p.nid].land) > 0:
 			humans_alive += 1
-	if winner == 0 and not abandoned and (humans_alive > 0 or g.state != "play" or (peers.is_empty() and not host_is_player)):
+	if winner == 0 and (humans_alive > 0 or g.state != "play" or (peers.is_empty() and not host_is_player)):
 		return
 	ended = true
 	g.state = "over"
@@ -1052,10 +1052,17 @@ func _add_placement(list: Array, nid: int, pname: String, account, total: float)
 ## Called every frame by the node: waits for the roster, then makes the teams anyway after TEAM_WAIT_SECS.
 func frame(dt: float) -> void:
 	expire_disconnected(Time.get_ticks_msec())
-	if not ended and not host_is_player and g.state == "play" and not peers.is_empty() \
+	if not ended and not host_is_player and not lobby and g.state in ["pick", "play"] \
 			and peers.values().all(func(seat: Dictionary) -> bool: return seat.has("disconnected_until")):
 		_empty_t += dt
-		abandoned = _empty_t >= ABANDON_SECS
+		if _empty_t >= ABANDON_SECS:
+			abandoned = true
+			ended = true
+			g.state = "over"
+			g.winner_team = 0
+			result_winner = 0
+			result_capital_win = false
+			return
 	else:
 		_empty_t = 0.0
 	if lobby and not ended:
