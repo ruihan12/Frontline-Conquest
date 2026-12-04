@@ -14,6 +14,7 @@ var my_name := "Player"
 var started := false
 var resume_token := ""
 var winner := -1
+var capital_win := false
 var ranks := []
 var rejected := ""
 var result := {}
@@ -231,6 +232,8 @@ func on_message(pkt: PackedByteArray) -> void:
 		HostC.S_STATE:
 			var s: Dictionary = bytes_to_var(body)
 			g.remote_capitals = s.get("capitals", {})
+			if s.get("capital_fell", false):
+				g.capital_knockouts[1] = true
 			g.sim_atk.tick = int(s.tick)
 			g.elapsed = float(s.elapsed)
 			g.deploy_t = float(s.deploy_t)
@@ -296,6 +299,9 @@ func on_message(pkt: PackedByteArray) -> void:
 		HostC.S_END:
 			var e: Dictionary = bytes_to_var(body)
 			winner = int(e.winner)
+			capital_win = bool(e.get("capital_win", false))
+			if e.get("capital_fell", false):
+				g.capital_knockouts[1] = true
 			ranks = e.ranks
 			g.winner_team = int(e.get("winner_team", 0))  # (the end screen's team copy reads it)
 			g._game_over(winner == 1 or (int(e.get("winner_team", 0)) != 0 and int(e.get("winner_team", 0)) == int(e.get("me_team", -1))))

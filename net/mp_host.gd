@@ -580,7 +580,7 @@ func _state_dict(my: int) -> Dictionary:
 		for id in g.sim_cap.caps:
 			var cap: Dictionary = g.sim_cap.caps[id]
 			capitals[NetRepC.swap_id(int(id), my)] = {"tile": int(cap.tile), "shield": bool(cap.shield)}
-	return {"capitals": capitals, "tick": g.sim_atk.tick, "elapsed": g.elapsed, "state": g.state, "deploy_t": g.deploy_t, "peace": g.peace, "shields": sh, "land_total": g.land_total, "fallout": g.fallout_count, "allies": al, "ext": ex, "reqs": rq, "traitor": tr}
+	return {"capital_fell": g.capital_knockouts.has(my), "capitals": capitals, "tick": g.sim_atk.tick, "elapsed": g.elapsed, "state": g.state, "deploy_t": g.deploy_t, "peace": g.peace, "shields": sh, "land_total": g.land_total, "fallout": g.fallout_count, "allies": al, "ext": ex, "reqs": rq, "traitor": tr}
 
 
 static func swap_pair(a: int, b: int, my: int) -> int:
@@ -714,11 +714,16 @@ func _send_lists_changed(peer: int, my: int, names: Array) -> void:
 
 
 ## Win check for a hosted match (replaces the solo "you win / you lose" in main.gd).
+var result_winner := 0
+var result_capital_win := false
+
+
 func check_end() -> void:
 	if ended or g.ticks_done % 10 != 0:
 		return
 	var winner := 0
 	var winner_team := 0
+	var capital_win := false
 	if team_game:
 		# the team's land together reaches WIN_SHARE (95%, owner custom) of the contestable land (upstream Sim._check_victory); players only
 		if teams_ready:
@@ -744,6 +749,7 @@ func check_end() -> void:
 					winner_team = int(live.keys()[0])
 			if winner_team == 0 and g.sim_cap != null and g.sim_cap.winner > 0:
 				winner_team = int(g.nations[g.sim_cap.winner].get("team", 0))
+				capital_win = winner_team != 0
 			if winner_team != 0:
 				var bt := -1
 				for id in range(1, g.nations.size()):
@@ -754,6 +760,7 @@ func check_end() -> void:
 		for id in range(1, g.nations.size()):
 			if g.dominates(id) or (g.sim_cap != null and g.sim_cap.winner == id):
 				winner = id
+				capital_win = not g.dominates(id)
 				break
 	var humans_alive := 0
 	if host_is_player and g.nations[g.PLAYER].alive and int(g.nations[g.PLAYER].land) > 0:
@@ -766,6 +773,8 @@ func check_end() -> void:
 	ended = true
 	g.state = "over"
 	g.winner_team = winner_team
+	result_winner = winner
+	result_capital_win = capital_win
 	if on_end.is_valid():
 		on_end.call(placements(winner))
 	if host_is_player:
@@ -775,7 +784,7 @@ func check_end() -> void:
 		var ranks := []
 		for id in range(1, g.nations.size()):
 			ranks.append([NetRepC.swap_id(id, my), int(g.nations[id].land), bool(g.nations[id].alive)])
-		send.call(peer, _pack(S_END, {"winner": NetRepC.swap_id(winner, my) if winner > 0 else 0, "ranks": ranks, "winner_team": winner_team, "me_team": int(g.nations[my].get("team", 0))}))
+		send.call(peer, _pack(S_END, {"winner": NetRepC.swap_id(winner, my) if winner > 0 else 0, "ranks": ranks, "winner_team": winner_team, "me_team": int(g.nations[my].get("team", 0)), "capital_win": capital_win, "capital_fell": g.capital_knockouts.has(my)}))
 
 
 ## One packet from `peer`.

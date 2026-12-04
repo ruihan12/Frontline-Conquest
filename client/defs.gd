@@ -69,6 +69,7 @@ const OVER_DOMINATION := 0
 const OVER_TIME := 1
 const OVER_DEFEATED := 2
 const OVER_ABANDONED := 3
+const OVER_CAPITAL := 4
 
 
 ## Godot round(): half away from zero.

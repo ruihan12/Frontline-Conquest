@@ -59,6 +59,7 @@ var nuke_queue: Array = []  # [due_tick, kind, tile, owner]: bulk nukes waiting 
 func _clear_round_state() -> void:
 	sim_cap = null
 	remote_capitals.clear()
+	capital_knockouts.clear()
 	nuke_queue.clear()
 	nations.clear(); nations.append({})
 	bonus_acc.clear(); bonus_rate.clear()

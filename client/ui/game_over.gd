@@ -327,13 +327,13 @@ func open(kind: String, winner: int, killer: int, stats: Dictionary, reason: int
 	visible = true
 	modulate.a = 1.0
 	_kind = kind
-	var copy := _copy(kind, winner, killer, reason, float(stats.get("duration_s", 0.0)))
+	var copy := _copy(kind, winner, killer, reason, float(stats.get("duration_s", 0.0)), bool(stats.get("capital_fell", false)))
 	_kicker.text = copy.kicker
 	_title.set_text(copy.title)
 	_sub.text = copy.sub
 	_title.set_colors(copy.top, copy.bottom)
 	# The pill: the winner when the match was decided (domination / time), else the current leader.
-	var real_winner: bool = (kind == "victory" or kind == "defeat" or kind == "result") and winner != 0 and (reason == Defs.OVER_DOMINATION or reason == Defs.OVER_TIME)
+	var real_winner: bool = (kind == "victory" or kind == "defeat" or kind == "result") and winner != 0 and (reason in [Defs.OVER_DOMINATION, Defs.OVER_TIME, Defs.OVER_CAPITAL])
 	var pill_id := winner if real_winner else _leader_id()
 	_pill_domination = real_winner and reason == Defs.OVER_DOMINATION and _dominated
 	_pill_live = not real_winner
@@ -445,7 +445,7 @@ func _leader_id() -> int:
 
 
 ## {kicker, title, sub, top, bottom}
-func _copy(kind: String, winner: int, killer: int, reason: int, secs: float) -> Dictionary:
+func _copy(kind: String, winner: int, killer: int, reason: int, secs: float, capital_fell := false) -> Dictionary:
 	var T := UITheme
 	var s = ctx.state
 	var wname: String = s.owner_name(winner) if (s != null and winner != 0) else "Nobody"
@@ -462,6 +462,21 @@ func _copy(kind: String, winner: int, killer: int, reason: int, secs: float) -> 
 	var c := {"kicker": "MATCH COMPLETE", "title": "GAME OVER", "sub": "", "top": cyan_top, "bottom": T.CYAN}
 	# a team game: the team won, together (upstream GameOver._copy, c422466)
 	var wt: int = int(s.winner_team) if s != null else 0
+	if capital_fell and kind != "victory" and (kind == "eliminated" or reason != Defs.OVER_CAPITAL):
+		c.title = "ELIMINATED" if kind == "eliminated" else "DEFEAT"
+		c.top = red_top
+		c.bottom = T.RED
+		c.sub = "Your capital fell at %s." % T.fmt_time(secs) if kind == "eliminated" else "Your capital fell."
+		return c
+	if reason == Defs.OVER_CAPITAL:
+		c.title = "VICTORY" if kind == "victory" else ("DEFEAT" if kind == "defeat" else "MATCH OVER")
+		c.top = gold_top if kind == "victory" else red_top
+		c.bottom = T.GOLD if kind == "victory" else T.RED
+		var side: String = ("Your team" if wt != 0 else "You") if kind == "victory" else (ctx.team_label(wt) if wt != 0 else wname)
+		c.sub = "%s won by holding the last capital%s." % [side, "s" if wt != 0 else ""]
+		if capital_fell:
+			c.sub = "Your capital fell. " + c.sub
+		return c
 	if kind != "eliminated" and wt != 0:
 		var tshare: String = T.fmt_pct(ctx.team_share(wt))
 		var tname: String = ctx.team_label(wt)

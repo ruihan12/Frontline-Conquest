@@ -171,7 +171,7 @@ func setup(main, layer: Node, at_index: int = -1) -> void:
 	root.add_child(feed)
 	alert = AlertBanner.new(ctx)
 	root.add_child(alert)
-	_capital_alert = UITheme.button("Capital under threat  ·  View capital", "GlassButton", "", 40.0)
+	_capital_alert = UITheme.button("Capital threatened  ·  View", "GlassButton", "", 40.0)
 	_capital_alert.add_theme_color_override("font_color", Color("#ffb8b9"))
 	root.add_child(_capital_alert)
 	_capital_alert.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
@@ -527,7 +527,19 @@ func show_over(win: bool, eliminated: bool, leader: int, earned: int) -> void:
 		kind = "result"
 	var killer := int(g.nations[me].get("last_by", 0)) if eliminated else 0
 	var winner := me if win else leader
-	var reason := Defs.OVER_DOMINATION if (winner > 0 and ctx.win_share(winner) >= SimRules.WIN_SHARE - 0.0005) else -1
+	var capital_win := false
+	if g.net_remote and g.net_client != null:
+		winner = g.net_client.winner
+		capital_win = g.net_client.capital_win
+	elif g.net_host != null:
+		winner = g.net_host.result_winner
+		capital_win = g.net_host.result_capital_win
+	elif g.sim_cap != null and g.sim_cap.winner > 0:
+		var holder: int = g.sim_cap.winner
+		if not g.dominates(holder) and (not eliminated or win):
+			winner = holder
+			capital_win = true
+	var reason := Defs.OVER_CAPITAL if capital_win else (Defs.OVER_DOMINATION if winner > 0 and ctx.win_share(winner) >= SimRules.WIN_SHARE - 0.0005 else -1)
 	var fell_s := float(g.get("net_elim_s")) if g.get("net_elim_s") != null else -1.0
 	g.spectating = false
 	over.open(kind, winner, killer, {
@@ -536,6 +548,7 @@ func show_over(win: bool, eliminated: bool, leader: int, earned: int) -> void:
 		"kills": int(st.get("elims", 0)),
 		"duration_s": fell_s if fell_s >= 0.0 else float(g.elapsed),
 		"match_s": float(g.elapsed),
+		"capital_fell": g.capital_knockouts.has(me),
 	}, reason)
 	over.move_to_front()
 
@@ -559,6 +572,7 @@ func show_eliminated(killer: int, fell_s: float) -> void:
 		"max_troops": float(st.get("maxtroops", 0.0)),
 		"kills": int(st.get("elims", 0)),
 		"duration_s": fell_s,
+		"capital_fell": g.capital_knockouts.has(g.PLAYER),
 	})
 	over.move_to_front()
 
@@ -746,7 +760,7 @@ func _keep_watching() -> void:
 ## main.gd: someone won while the player was watching.
 func show_over_watched(winner: int) -> void:
 	var st: Dictionary = g.stats
-	var reason := Defs.OVER_DOMINATION if ctx.win_share(winner) >= SimRules.WIN_SHARE - 0.0005 else -1
+	var reason := Defs.OVER_CAPITAL if g.sim_cap != null and g.sim_cap.winner == winner and not g.dominates(winner) else (Defs.OVER_DOMINATION if ctx.win_share(winner) >= SimRules.WIN_SHARE - 0.0005 else -1)
 	over.open("defeat", winner, 0, {
 		"peak_share": float(st.get("peak", 0.0)) / 100.0,
 		"max_troops": float(st.get("maxtroops", 0.0)),

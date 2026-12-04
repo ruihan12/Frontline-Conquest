@@ -140,7 +140,7 @@ func on_blast(c: Vector2, r: float, by: int) -> void:
 		if cap.shield:
 			cap.shield = false
 			_absorbed[id] = true
-			g.notify_to(id, "Your capital absorbed a nuke. The next one destroys it", "bad")
+			g.notify_to(id, "Capital shield spent. Another blast reaching it knocks you out.", "bad")
 		else:
 			_hit[id] = by
 
@@ -282,9 +282,10 @@ func _wipe(id: int, by: int) -> void:
 				g._set_owner(i, g.NEUTRAL)
 				g._repaint(i)
 	n["last_by"] = by if by != id else 0
-	g.notify_to(id, "Your capital has fallen", "bad")
+	g.capital_knockouts[id] = true
+	g.notify_to(id, "Your capital fell. You are out.", "bad")
 	if by > 0 and by != id:
-		g.notify_to(by, "You destroyed the capital of %s" % g._nname_to(id, by), "good")
+		g.notify_to(by, "You knocked out %s. Their capital fell." % g._nname_to(id, by), "good")
 
 
 func _check_winner() -> void:
