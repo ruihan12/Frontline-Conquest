@@ -1463,6 +1463,7 @@ func layout() -> void:
 func process(dt: float) -> void:
 	if root == null: return
 	if replaced and spawn.visible: spawn.visible = false
+	if speed: speed.visible = not (m.net_remote or m.net_host != null)  # online the server sets the speed
 	_shop_t += dt
 	var ws := Vector2i(m.get_window().size) if m.get_window() else Vector2i.ZERO
 	if ws != _last_ws:
