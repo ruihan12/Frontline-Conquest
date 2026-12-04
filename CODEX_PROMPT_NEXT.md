@@ -8,7 +8,9 @@ For each bug, first write a test that fails the way described, then fix it. If y
 
 ## Owner test results
 
-(The owner will add these. Treat anything listed here as the first priority.)
+Full Godot 4.5.1 sweep on `8e0d1b7` (2026-12-04): 105 of 109 scripts passed after a retest, import, `test_luau_arsenal -- --capitals` and the 22 account tests passed, and the sim fingerprint was 2201680604 whole, sliced, `NO_LUAU_SIM=1` and threaded. `test_net_struct_timers` was a fixture problem, fixed in `09d958b`. The four failures also happen on `luau-sim` with the same messages, so they are not Capitals regressions: `test_account_ui`, `test_icbm_evade`, `test_lobby_ui`, `test_number_format`. Nothing from this sweep needs fixing for Capitals.
+
+Many commits landed after that sweep, so run the whole suite again once your tasks are done and report it.
 
 ## 1. A match with nobody in it keeps running
 
@@ -77,7 +79,7 @@ godot --headless --path . -s tests/test_sim_thread.gd
 
 - Run each with a clean `user://` folder. Look for `FAIL` and `SCRIPT ERROR`, and check the exit code.
 - The sim fingerprint on this branch is owner=2201680604 (whole, sliced, threaded and `NO_LUAU_SIM=1`). None of these tasks should move it.
-- These already fail on `luau-sim` too: `test_account_ui`, `test_icbm_evade`, `test_lobby_ui`, `test_luau_rules`, `test_matchmaker`, `test_number_format`.
+- These already fail on `luau-sim` too: `test_account_ui`, `test_icbm_evade`, `test_lobby_ui`, `test_number_format`. `test_luau_rules` (a last-digit float difference) and `test_matchmaker` (a time limit) passed in the sweep but fail on a slower ARM machine.
 
 ## Delivering
 
