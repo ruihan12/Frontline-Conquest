@@ -385,17 +385,22 @@ func reject(peer: int, reason: String) -> void:
 
 
 func transport_lost(peer: int, now := -1) -> void:
-	if not peers.has(peer) or ended or g.state != "play" or lobby:
+	if not peers.has(peer) or ended or (g.state != "play" and not _holds_preplay_seats()):
 		leave(peer)
 		return
 	if now < 0:
 		now = Time.get_ticks_msec()
 	var nid: int = peers[peer].nid
-	if _capital_seats():
+	if _capital_seats() or _holds_preplay_seats():
 		peers[peer]["disconnected_until"] = -1
-		_set_bot_control(nid, true)
+		if _capital_seats() and g.sim_cap.has_capital(nid):
+			_set_bot_control(nid, true)
 	else:
 		peers[peer]["disconnected_until"] = now + RESUME_GRACE_MS
+
+
+func _holds_preplay_seats() -> bool:
+	return g.state == "pick" and not OS.has_environment("NO_CAPITALS")
 
 
 func _capital_seats() -> bool:
@@ -417,7 +422,11 @@ func expire_disconnected(now: int) -> void:
 		if not seat.has("disconnected_until"):
 			continue
 		var until: int = seat.disconnected_until
-		if until >= 0 and now >= until:
+		if until < 0 and _capital_seats():
+			var nid: int = seat.nid
+			if g.sim_cap.has_capital(nid) and not g.is_bot(nid):
+				_set_bot_control(nid, true)
+		elif until >= 0 and now >= until:
 			leave(peer)
 
 
@@ -432,12 +441,12 @@ func _resume(peer: int, token: String) -> bool:
 		if not seat.has("disconnected_until"):
 			continue
 		var until: int = seat.disconnected_until
-		if (until >= 0 and now >= until) or (until < 0 and (not _capital_seats() or not g.sim_cap.has_capital(int(seat.nid)))):
+		if (until >= 0 and now >= until) or (until < 0 and not _holds_preplay_seats() and (not _capital_seats() or not g.sim_cap.has_capital(int(seat.nid)))):
 			continue
 		if not _crypto.constant_time_compare(token.to_utf8_buffer(), str(seat.resume).to_utf8_buffer()):
 			continue
 		seat.erase("disconnected_until")
-		if until < 0:
+		if until < 0 and g.is_bot(int(seat.nid)):
 			_set_bot_control(int(seat.nid), false)
 		seat.resume = _crypto.generate_random_bytes(32).hex_encode()
 		seat.erase("ack")
@@ -456,6 +465,8 @@ func _resume(peer: int, token: String) -> bool:
 		_send_full(peer)
 		if teams_ready:
 			_send_teams(peer)
+		if uses_lobby():
+			_send_lobby(peer)
 		return true
 	return false
 

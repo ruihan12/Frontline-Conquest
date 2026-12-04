@@ -143,7 +143,7 @@ func start_server(main, port: int, bots: int, map_tab: int, map_i: int, max_huma
 	transport.peer_disconnected.connect(func(id: int) -> void:
 		server_peers.erase(id)
 		party_service.peer_left(id)
-		if (use_enet or not rtc.is_empty()) and not host._capital_seats():
+		if (use_enet or not rtc.is_empty()) and not host._capital_seats() and not host._holds_preplay_seats():
 			host.leave(id)
 		else:
 			host.transport_lost(id))
@@ -306,7 +306,7 @@ func _lost_connection() -> void:
 		if was != "disconnected" and _entered:
 			_host_gone()
 		return
-	if not _entered or client.resume_token.is_empty() or g.state != "play":
+	if not _entered or client.resume_token.is_empty() or (g.state != "play" and not (g.state == "pick" and bool(g.net_hello.get("capital_resume", false)))):
 		return
 	if not _enet_url.is_empty() and not bool(g.net_hello.get("capital_resume", false)):
 		return

@@ -79,5 +79,28 @@ func _init() -> void:
 	check(copy.sub == "Your capital fell at %s." % UITheme.fmt_time(12.0), "elimination copy identifies the fallen capital")
 	var state: Dictionary = host._state_dict(first)
 	check(not state.capitals.has(second), "capital knockout is visible in replicated state")
+	for waiting in [true, false]:
+		for placed in [true, false]:
+			host.team_game = waiting or not placed
+			host.lobby_enabled = waiting
+			host.start_match(0, 0, 0)
+			var nid := host.join(50, "Carol", 3)
+			host.join(60, "Dave", 4)
+			if placed:
+				host.apply_intent(nid, {"type": "spawn", "tile": game._find_spawn_tile(game.W / 2, game.H / 2)})
+			var held: String = host.peers[50].resume
+			# Simulate the connection dropping before the match enters play.
+			host.transport_lost(50, Time.get_ticks_msec() - 120_000)
+			host.expire_disconnected(Time.get_ticks_msec())
+			if host.team_game:
+				host.make_teams()
+				check(int(game.nations[nid].get("team", 0)) > 0, "the disconnected seat keeps a team")
+			host.lobby = false
+			host.autoplace()
+			game.state = "play"
+			game.begin_shields()
+			host.expire_disconnected(Time.get_ticks_msec())
+			check(game.sim_cap.has_capital(nid) and game.is_bot(nid), "pre-play disconnect gets a bot with a capital (waiting=%s placed=%s)" % [waiting, placed])
+			check(host._resume(51, held) and not host.left_early.has(nid), "pre-play disconnect can rejoin without a ranked quit")
 	print("NET_CAPITALS ", "PASS" if failures == 0 else "FAIL")
 	quit(0 if failures == 0 else 1)

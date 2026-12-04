@@ -409,6 +409,8 @@ func _process_inner(dt: float) -> void:
 			if net_host != null and not net_remote: net_host.autoplace()
 			state = "play"
 			begin_shields()
+			if net_host != null and not net_remote:
+				net_host.expire_disconnected(Time.get_ticks_msec())
 			if audio_dir != null: audio_dir.begin_match(); audio_dir.set_music_mood("calm")
 			_play_music()
 			_focus_player_smooth(2.6)
