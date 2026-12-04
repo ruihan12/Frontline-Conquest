@@ -188,7 +188,7 @@ Owner ask: "Hyperthreading", "GPU based and CPU for others". No gameplay change 
 - Low-memory mode (client/low_mem.gd; only with Auto quality on: phones, and devices where auto quality has stepped down; ?lowmem=1/0): no live demo match behind the title, 1.5x DPR cap, solo games with 35% of the tribes.
 - Flow control (net/mp_host.gd S_TICK/C_ACK): a viewer with LAG_TICKS unanswered ticks (or one older than LAG_MS) is held and then gets one catch-up batch; telemetry held= counts held peer-ticks.
 
-- Phones start the engine with a 1.5 DPR cap and smaller thread pools (release/loading_shell.html saveMemory, 2026-12-04; ?phonemem=0 off). Not measured on a phone.
+- Phones start the engine with a 1.5 DPR cap and smaller thread pools (release/loading_shell.html saveMemory, 2026-12-04; ?phonemem=0 off). Owner: loads on an iPhone 13 Pro, iOS 27, where the build before needed ?luau=0.
 
 ## Owner console (2026-12-03)
 - Two tabs (client/ui/console_players.gd + the terminal in game/shop.gd). Targets: * @others @humans @bots @ai @tribes @team #id (console_run); kill <target>.
