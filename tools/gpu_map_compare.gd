@@ -50,8 +50,10 @@ func _initialize() -> void:
 		if c is CanvasLayer: c.visible = false
 	var shots := [[m.PLAYER, 3.0], [m.PLAYER, 2.37], [m.PLAYER, 1.0], [m.PLAYER, 0.45], [a1, 1.6], [small, 4.0], [-1, 5.0]]
 	var res := {}
-	for mode in ["cpu", "gpu"]:
+	var lite_only := "--lite-only" in OS.get_cmdline_user_args()
+	for mode in (["gpu", "lite"] if lite_only else ["cpu", "gpu"]):
 		m.map_force_cpu = mode == "cpu"
+		m.gpu_map.set_lite(mode == "lite")
 		m._redraw_all()
 		print("mode ", mode, " gpu_on=", m._gpu_on())
 		for k in shots.size():
@@ -71,7 +73,6 @@ func _initialize() -> void:
 			for f in 400:
 				m.surface.step()
 				m._flush_paint()
-				m.dirty = true
 				await process_frame
 				if m.surface.pending_sweeps() == 0 and not m._paint_pending() and not m.dirty and f > 4: break
 			for f in 3: await process_frame
@@ -80,8 +81,8 @@ func _initialize() -> void:
 			res["%s_%d" % [mode, k]] = img
 	var total := 0
 	for k in shots.size():
-		var a: Image = res["cpu_%d" % k]
-		var b: Image = res["gpu_%d" % k]
+		var a: Image = res["%s_%d" % ["gpu" if lite_only else "cpu", k]]
+		var b: Image = res["%s_%d" % ["lite" if lite_only else "gpu", k]]
 		var n := 0; var mx := 0; var n2 := 0
 		var dimg := Image.create(a.get_width(), a.get_height(), false, Image.FORMAT_RGB8)
 		for y in a.get_height():

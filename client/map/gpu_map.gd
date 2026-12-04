@@ -26,6 +26,13 @@ const PAL_KEYS := ["fill", "fill_hi", "border", "border_hi", "border_ally", "bor
 const PAL_SKIN := 8
 const NOISE_W := 1024
 
+const LITE_FRAGMENT := """
+void fragment() {
+	vec2 p = UV * vec2(textureSize(TEXTURE, 0));
+	COLOR = vec4(tile_col(ivec2(floor(p))), 1.0);
+}
+"""
+
 const SHADER := """
 shader_type canvas_item;
 render_mode unshaded;
@@ -150,7 +157,15 @@ var uploads := 0
 func _init(main) -> void:
 	g = main
 	shader = Shader.new()
-	shader.code = SHADER
+	var lite := "--litemap" in OS.get_cmdline_user_args()
+	if OS.has_feature("web"):
+		lite = lite or bool(JavaScriptBridge.eval("new URLSearchParams(location.search).get('litemap') === '1'", true))
+	set_lite(lite)
+
+
+func set_lite(enabled: bool) -> void:
+	# Share every tile-color rule. Only the final screen-pixel sampling differs.
+	shader.code = SHADER.substr(0, SHADER.find("void fragment()")) + LITE_FRAGMENT if enabled else SHADER
 
 
 func active() -> bool:
