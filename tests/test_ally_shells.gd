@@ -15,6 +15,7 @@ func _ok(cond: bool, what: String) -> void:
 
 
 func _initialize() -> void:
+	OS.set_environment("NO_CAPITALS", "1")  # a nation can be knocked out before the shell lands
 	_run()
 
 

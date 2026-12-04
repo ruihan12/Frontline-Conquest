@@ -14,6 +14,7 @@ func _ok(cond: bool, what: String) -> void:
 	print(("  ok   " if cond else "  FAIL ") + what)
 
 func _init() -> void:
+	OS.set_environment("NO_CAPITALS", "1")  # the 30 s grace rule is for matches without capitals; tests/test_net_capitals.gd covers the rest
 	var hs = load("res://sim/headless_sim.gd").new(self)
 	var ha = load("res://sim/headless_sim.gd").new(self)
 	var hb = load("res://sim/headless_sim.gd").new(self)
