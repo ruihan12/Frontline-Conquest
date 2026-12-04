@@ -727,19 +727,10 @@ const engine = new Engine(GODOT_CONFIG);
 	}
 
 	// Luau sim fallback (docs/LUAU_PORT.md "Web fallback"). The game starts without the Luau library, so the GDScript
-	// sim runs, when the address has ?luau=0, on phones, when the library file is missing on the server (Godot would stop the load
+	// sim runs, when the address has ?luau=0, when the library file is missing on the server (Godot would stop the load
 	// there), or when the last start with it aborted in this tab (it then reloads once without it).
 	const LUAU_FAILED = 'fc_luau_failed';
 	const luauLibs = GODOT_CONFIG['gdextensionLibs'] || [];
-
-	// Phones start without it too (owner 2026-12-04: a phone ran out of memory starting the engine and loads with
-	// ?luau=0); ?luau=1 loads it anyway. Same phone rule as client/low_mem.gd.
-	function isPhone() {
-		const touch = (navigator.maxTouchPoints || 0) > 0 && window.matchMedia('(pointer: coarse)').matches;
-		const short = Math.min(window.screen.width, window.screen.height);
-		const mem = navigator.deviceMemory || 0;
-		return touch && ((short > 0 && short < 600) || (mem > 0 && mem <= 3));
-	}
 
 	function luauCheck() {
 		if (luauLibs.length === 0) {
@@ -752,13 +743,8 @@ const engine = new Engine(GODOT_CONFIG);
 		let why = '';
 		if (failed) {
 			why = 'it aborted on the last start';
-		} else {
-			const asked = new URLSearchParams(window.location.search).get('luau');
-			if (asked === '0') {
-				why = '?luau=0';
-			} else if (asked !== '1' && isPhone()) {
-				why = 'phone: saving memory';
-			}
+		} else if (new URLSearchParams(window.location.search).get('luau') === '0') {
+			why = '?luau=0';
 		}
 		const found = why !== '' ? Promise.resolve(false) : Promise.all(luauLibs.map((lib) =>
 			fetch(lib, { method: 'HEAD', cache: 'no-store' }).then((r) => r.ok, () => false)
