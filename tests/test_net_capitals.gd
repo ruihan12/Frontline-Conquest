@@ -114,5 +114,35 @@ func _init() -> void:
 		host.transport_lost(100 + i, Time.get_ticks_msec())
 	host.expire_disconnected(Time.get_ticks_msec() + Host.RESUME_GRACE_MS + 1)
 	check(host.peers.is_empty() and host.join(500, "Newcomer") > 0, "closed tabs in the waiting room free their seats")
+	# nobody connected for 2 minutes ends the match (bots would otherwise play it out and keep newcomers waiting)
+	host.team_game = false
+	host.lobby_enabled = false
+	host.start_match(0, 0, 8, 1)
+	var results := []
+	host.on_end = func(list: Array) -> void: results.append(list)
+	for who in [[10, "Alice"], [20, "Bob"]]:
+		host.apply_intent(host.join(who[0], who[1]), {"type": "spawn", "tile": game._find_spawn_tile(game.W / (2 if who[0] == 10 else 4), game.H / 2)})
+	game.state = "play"
+	game.begin_shields()
+	var back: String = host.peers[10].resume
+	host.transport_lost(10)
+	host.frame(300.0)
+	host.check_end()
+	check(not host.ended, "one player still connected: no time limit")
+	host.transport_lost(20)
+	host.frame(Host.ABANDON_SECS - 1.0)
+	host.check_end()
+	check(not host.ended, "nobody connected for under 2 minutes: the match goes on")
+	check(host._resume(11, back), "a player is back")
+	host.frame(5.0)
+	host.transport_lost(11)
+	host.frame(Host.ABANDON_SECS - 1.0)
+	host.check_end()
+	check(not host.ended, "the 2 minutes start over after somebody was back")
+	host.frame(2.0)
+	host.check_end()
+	check(host.ended and game.state == "over" and results.size() == 1, "nobody connected for 2 minutes: the match ends once")
+	host.start_match(0, 0, 8, 1)
+	check(not host.ended and not host.abandoned, "the next match starts clean")
 	print("NET_CAPITALS ", "PASS" if failures == 0 else "FAIL")
 	quit(0 if failures == 0 else 1)

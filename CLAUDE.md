@@ -194,3 +194,4 @@ Owner ask: "Hyperthreading", "GPU based and CPU for others". No gameplay change 
 
 ## Capitals (sim/capitals.gd, owner rules 2026-12-03, branch capitals)
 - Every match. Detonations from both sims reach on_blast; zones are restored after the missile tick. Older tests set NO_CAPITALS; parity with them on: tests/test_luau_arsenal.gd -- --capitals.
+- An online match with nobody connected ends after 2 minutes (MPHost.ABANDON_SECS, owner 2026-12-04). A waiting-room seat is held 30 s only.

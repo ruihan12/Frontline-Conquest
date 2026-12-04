@@ -36,6 +36,10 @@ const S_END := 8
 const S_TICK := 22
 const C_ACK := 6
 const C_LEAVE := 7
+# CUSTOM (owner 2026-12-04): a match nobody is connected to ends after this long (held seats would keep it running)
+const ABANDON_SECS := 120.0
+var abandoned := false
+var _empty_t := 0.0
 const LAG_TICKS := 10     # unanswered ticks before holding back
 const LAG_MS := 1500      # or the oldest unanswered tick being this old
 const S_FALLOUT := 19  # NetRep.encode_fallout: tiles whose fallout flag changed (the snapshot sends them all)
@@ -164,6 +168,8 @@ func start_match(map_tab: int, map_i: int, bots: int, diff := 1) -> void:
 	g.net_rec = true
 	g.net_dirty = PackedInt32Array()
 	ended = false
+	abandoned = false
+	_empty_t = 0.0
 	_sv_sent = -1
 	if party_left.is_valid():
 		for peer: int in peers:
@@ -780,7 +786,7 @@ func check_end() -> void:
 	for p in peers.values():
 		if g.nations[p.nid].alive and int(g.nations[p.nid].land) > 0:
 			humans_alive += 1
-	if winner == 0 and (humans_alive > 0 or g.state != "play" or (peers.is_empty() and not host_is_player)):
+	if winner == 0 and not abandoned and (humans_alive > 0 or g.state != "play" or (peers.is_empty() and not host_is_player)):
 		return
 	ended = true
 	g.state = "over"
@@ -1046,6 +1052,12 @@ func _add_placement(list: Array, nid: int, pname: String, account, total: float)
 ## Called every frame by the node: waits for the roster, then makes the teams anyway after TEAM_WAIT_SECS.
 func frame(dt: float) -> void:
 	expire_disconnected(Time.get_ticks_msec())
+	if not ended and not host_is_player and g.state == "play" and not peers.is_empty() \
+			and peers.values().all(func(seat: Dictionary) -> bool: return seat.has("disconnected_until")):
+		_empty_t += dt
+		abandoned = _empty_t >= ABANDON_SECS
+	else:
+		_empty_t = 0.0
 	if lobby and not ended:
 		_lobby_frame(dt)
 		return
