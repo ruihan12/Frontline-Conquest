@@ -190,3 +190,13 @@ func _wallet_part() -> void:
 	w_stars += 4000
 	await s.refresh_wallet()
 	_check(m.save.stars == 20000, "wallet: refresh after an online match")
+	# a gift from the owner console changes the server's wallet while this player is just sitting there
+	w_stars += 500
+	s._process(31.0)
+	for i in 10: await process_frame
+	_check(m.save.stars == 20500, "wallet: an outside change shows within half a minute (%d)" % m.save.stars)
+	w_stars += 100
+	s._notification(Node.NOTIFICATION_WM_WINDOW_FOCUS_IN)
+	s._process(0.1)
+	for i in 10: await process_frame
+	_check(m.save.stars == 20600, "wallet: and at once when the player comes back to the tab (%d)" % m.save.stars)
