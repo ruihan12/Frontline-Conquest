@@ -851,14 +851,14 @@ func _structure_due(id: int, kind: int, cities: int, age: int) -> bool:
 				and age > NUKE_AGE[d] - 900 and int(rank.get(id, 999)) <= SILO_TOP_RANK
 	return false
 
-func _save_up() -> float:
-	return float(g.build_data[K_MIRV][2]) + SimRules.MIRV_COST_STEP * g.mirvs_launched + float(g.build_data[K_HYDROGEN][2])
+func _save_up(id: int) -> float:
+	return float(g.build_data[K_MIRV][2]) + SimRules.MIRV_COST_STEP * g.mirvs_of(id) + float(g.build_data[K_HYDROGEN][2])
 
 func _spawn_structure(id: int, kind: int, cities: int, threat: int) -> bool:
 	var gold: float = g.nations[id].gold
 	var cost: float = g.build_cost(id, kind)
 	var perceived := cost
-	if kind != K_DEFENSE and cities >= CITIES_BEFORE_SAVING and gold < _save_up():
+	if kind != K_DEFENSE and cities >= CITIES_BEFORE_SAVING and gold < _save_up(id):
 		perceived = cost * (1.0 + float(PERCEIVED_COST_STEP.get(kind, 1.0)) * g.owned(id, kind))
 	if gold < perceived: return false
 	# (the AI upgrades upstream's kinds only: the posts and the Arsenal's structures leveling up is a player custom)

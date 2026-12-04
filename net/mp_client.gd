@@ -239,6 +239,8 @@ func on_message(pkt: PackedByteArray) -> void:
 		HostC.S_STATE:
 			var s: Dictionary = bytes_to_var(body)
 			g.remote_capitals = s.get("capitals", {})
+			if s.has("mirvs"):
+				g.mirvs_launched = int(s.mirvs)  # my own count: the price of my next MIRV
 			if s.get("capital_fell", false):
 				g.capital_knockouts[1] = true
 			g.sim_atk.tick = int(s.tick)

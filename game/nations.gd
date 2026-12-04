@@ -168,7 +168,6 @@ func _start_game_ui() -> void:
 func _start_game() -> void:
 	supply_on = false; drops.clear(); _supply_next = 0
 	_ema_init = false
-	mirvs_launched = 0
 	winner_team = 0  # (a remote viewer keeps g across matches; the end screen reads it)
 	# the server starts its next match here, without _clear_round_state: the last match's capitals go now, not at
 	# the next start of play (its crowns showed on the "choose your start" screen)

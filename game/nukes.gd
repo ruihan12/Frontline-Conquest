@@ -59,7 +59,7 @@ func nuke_outer(k: int, nk: int) -> float:
 # (o < 0: the HUD asking for the player's price).
 func nuke_cost(k: int, o := -1) -> float:
 	var nk: int = SimRules.NUKE_KIND_OF.get(k, SimRules.N_ATOM)
-	var base: float = SimRules.NUKE_COST[nk] + (SimRules.MIRV_COST_STEP * mirvs_launched if nk == SimRules.N_MIRV else 0.0)
+	var base: float = SimRules.NUKE_COST[nk] + (SimRules.MIRV_COST_STEP * mirvs_of(PLAYER if o < 0 else o) if nk == SimRules.N_MIRV else 0.0)
 	var fee := icbm_on(o)
 	return base * ((1.0 + ICBM_FEE_PCT) if fee else 1.0)
 
@@ -209,7 +209,7 @@ func launch_nuke(o: int, k: int, tile: int) -> bool:
 		if nk == SimRules.N_SCATTER:
 			_scatter_warheads(o, k, from, tile, int(ms.ft), bool(ms.evade), icbm)
 	if nk == SimRules.N_MIRV:
-		mirvs_launched += 1
+		count_mirv(o)
 	if victim > 0:
 		nations[victim]["grudge_" + str(o)] = sim_atk.tick + SimRules.NUKE_GRUDGE_TICKS
 		nations[victim]["attacked_tick"] = sim_atk.tick

@@ -598,7 +598,7 @@ func _state_dict(my: int) -> Dictionary:
 		for id in g.sim_cap.caps:
 			var cap: Dictionary = g.sim_cap.caps[id]
 			capitals[NetRepC.swap_id(int(id), my)] = {"tile": int(cap.tile), "shield": bool(cap.shield)}
-	return {"capital_fell": g.capital_knockouts.has(my), "capitals": capitals, "tick": g.sim_atk.tick, "elapsed": g.elapsed, "state": g.state, "deploy_t": g.deploy_t, "peace": g.peace, "shields": sh, "land_total": g.land_total, "fallout": g.fallout_count, "allies": al, "ext": ex, "reqs": rq, "traitor": tr}
+	return {"mirvs": g.mirvs_of(my), "capital_fell": g.capital_knockouts.has(my), "capitals": capitals, "tick": g.sim_atk.tick, "elapsed": g.elapsed, "state": g.state, "deploy_t": g.deploy_t, "peace": g.peace, "shields": sh, "land_total": g.land_total, "fallout": g.fallout_count, "allies": al, "ext": ex, "reqs": rq, "traitor": tr}
 
 
 static func swap_pair(a: int, b: int, my: int) -> int:

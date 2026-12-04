@@ -537,7 +537,19 @@ const ICBM_FEE_PCT := 0.10  # ICBM toggle (key I, kept custom): +10% of the play
 const ICBM_EVADE_P := 0.20  # ...and each bomb the player launches with it on has a 20% chance to ignore SAMs (also +20% speed, -20% silo cooldown: game/nukes.gd)
 var icbm_mode := false
 var _land_w := -1.0
-var mirvs_launched := 0  # Rules.nuke_cost: MIRV +15M per MIRV already launched in the match (Rules.luau 785-789)
+# CUSTOM (owner 2026-12-04): a MIRV costs +15M for each one its BUYER already launched (upstream: anyone's in the match).
+# The count is nations[o].mirvs; this name is the local player's, for the HUD and the aim card.
+var mirvs_launched: int:
+	get:
+		return mirvs_of(PLAYER)
+	set(v):
+		if PLAYER < nations.size(): nations[PLAYER]["mirvs"] = v
+
+func mirvs_of(o: int) -> int:
+	return int(nations[o].get("mirvs", 0)) if o >= 0 and o < nations.size() else 0
+
+func count_mirv(o: int) -> void:
+	if o >= 0 and o < nations.size(): nations[o]["mirvs"] = mirvs_of(o) + 1
 const RAIL_KINDS := [0, 1, 2]  # city, port, factory: upstream stations are only these (kind > S_FACTORY never is)
 var _rail_edges_cache := []
 var _rail_edges_t := -1.0
