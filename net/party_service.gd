@@ -42,6 +42,8 @@ var ice: Array = DEFAULT_ICE.duplicate(true)
 var ice_source := Callable()
 ## a leader can't ask for TURN credentials more often than this (each go mints a set at Cloudflare)
 const P2P_COOLDOWN_MS := 5000
+var _rtc_tickets := {}  # secret -> {host, viewer, key, mode, ice}
+var _rtc_crypto := Crypto.new()
 var _p2p_t := {}             # leader peer -> msec of its last p2p go with fresh credentials
 
 var party: PartyCore
@@ -170,6 +172,7 @@ func on_message(peer: int, d: Variant) -> void:
 		"join_code": _join_code(peer, str(d.get("code", "")))
 		"go": _go(peer, bool(d.get("ranked", false)), str(d.get("mode")) if d.get("mode") in ["teams", "world"] else "ffa")
 		"p2p": _go_p2p(peer, "world" if d.get("mode") == "world" else "ffa")
+		"rtc_resume": _resume_p2p(peer, str(d.get("ticket", "")))
 
 
 ## C_RTC: one WebRTC signaling message to a member of the sender's party (offer, answer or ICE candidate).
@@ -187,7 +190,9 @@ func on_rtc(peer: int, d: Variant) -> void:
 	var k := str(d.get("k", ""))
 	var data = d.get("d")
 	var key := party.key_of(peer)
-	if to == peer or not peers.has(to) or key == "" or party.key_of(to) != key:
+	if to == peer or not peers.has(to):
+		return
+	if (key == "" or party.key_of(to) != key) and not _can_signal_resume(peer, to):
 		return
 	match k:
 		"offer", "answer":
@@ -207,6 +212,7 @@ func peer_left(peer: int) -> void:
 		return
 	_codes.erase(peers[peer].code)
 	_p2p_t.erase(peer)
+	_clear_host_tickets(peer)
 	peers.erase(peer)  # (before the party notices: nothing is pushed to the closed connection)
 	party.removed(peer)
 	_push_all()
@@ -361,9 +367,40 @@ func _go_p2p(peer: int, mode: String) -> void:
 
 
 func _send_p2p(peer: int, key: String, members: Array, mode: String, servers: Array) -> void:
+	_clear_host_tickets(peer)
 	for m: int in members:
-		if peers.has(m):
-			send.call(m, 14, {"key": key, "ranked": false, "mode": mode, "p2p": peer, "ice": servers})
+		if not peers.has(m):
+			continue
+		var payload := {"key": key, "ranked": false, "mode": mode, "p2p": peer, "ice": servers}
+		if m != peer:
+			var ticket := _rtc_crypto.generate_random_bytes(32).hex_encode()
+			_rtc_tickets[ticket] = {"host": peer, "viewer": m, "key": key, "mode": mode, "ice": servers}
+			payload["rtc_ticket"] = ticket
+		send.call(m, 14, payload)
+
+
+func _clear_host_tickets(host: int) -> void:
+	for ticket in _rtc_tickets.keys():
+		if int(_rtc_tickets[ticket].host) == host:
+			_rtc_tickets.erase(ticket)
+
+
+func _resume_p2p(peer: int, ticket: String) -> void:
+	var route: Dictionary = _rtc_tickets.get(ticket, {}) if ticket.length() == 64 else {}
+	if route.is_empty() or not peers.has(int(route.host)) or (int(route.viewer) != peer and peers.has(int(route.viewer))):
+		send.call(peer, 14, {"rtc_resume_expired": true})
+		return
+	route.viewer = peer
+	route["redeemed"] = true
+	send.call(peer, 14, {"key": route.key, "ranked": false, "mode": route.mode, "p2p": route.host,
+		"ice": route.ice, "rtc_ticket": ticket, "rtc_rejoin": true})
+
+
+func _can_signal_resume(a: int, b: int) -> bool:
+	for route in _rtc_tickets.values():
+		if bool(route.get("redeemed", false)) and ((route.host == a and route.viewer == b) or (route.host == b and route.viewer == a)):
+			return true
+	return false
 
 
 func _notice(peer: int, text: String) -> void:

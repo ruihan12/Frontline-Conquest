@@ -250,16 +250,26 @@ func _resume_storage(script: String):
 
 func _save_resume() -> void:
 	if bool(g.net_hello.get("capital_resume", false)):
+		var persist: Callable = _rtc_match.get("persist", Callable())
+		if persist.is_valid():
+			persist.call(client.resume_token)
 		_resume_storage("sessionStorage.setItem(key, " + JSON.stringify(client.resume_token) + ");")
 
 
 func _load_resume() -> void:
+	if _p2p:
+		client.resume_token = str(_rtc_match.get("resume", ""))
+		_rtc_match.erase("resume")
+		return
 	var saved = _resume_storage("return sessionStorage.getItem(key);")
 	if saved is String and saved.length() == 64:
 		client.resume_token = saved
 
 
 func _clear_resume() -> void:
+	var persist: Callable = _rtc_match.get("persist", Callable())
+	if persist.is_valid():
+		persist.call("")
 	_resume_storage("sessionStorage.removeItem(key);")
 
 

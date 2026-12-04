@@ -19,6 +19,9 @@ const NAME_CHECK_S := 1.0
 
 signal go(key: String, ranked: bool)
 var go_mode := "ffa"
+var rtc_ticket := ""
+var rtc_rejoin := false
+var _rtc_resume_requested := false
 ## the leader hosts the party's match in their own browser (S_GO with p2p): host_uid is the leader's hub uid (this
 ## player's own `me` on the leader's PC), ice the WebRTC ICE servers
 signal p2p_go(key: String, host_uid: int, ice: Array, mode: String)
@@ -169,7 +172,18 @@ func _on_packet(_id: int, data: PackedByteArray) -> void:
 				online = true
 				_waiting = false
 				changed.emit()
+				if not _rtc_resume_requested:
+					_rtc_resume_requested = true
+					var saved := load_rtc_resume()
+					if not saved.is_empty():
+						_send({"op": "rtc_resume", "ticket": str(saved.get("ticket", ""))})
 		HostC.S_GO:
+			if bool(d.get("rtc_resume_expired", false)):
+				save_rtc_resume("", "")
+				notice.emit("This browser-hosted match seat is no longer available.")
+				return
+			rtc_ticket = str(d.get("rtc_ticket", ""))
+			rtc_rejoin = bool(d.get("rtc_rejoin", false))
 			go_mode = str(d.get("mode", "ffa"))
 			if d.get("p2p") is int and int(d.p2p) > 0:
 				var ice: Array = (d.get("ice") as Array).filter(func(e) -> bool: return e is Dictionary) if d.get("ice") is Array else []
@@ -258,6 +272,30 @@ func request_go(ranked: bool, mode := "ffa") -> void:
 ## this PC included, to connect (S_GO with p2p). No Stars, no Elo.
 func request_p2p(mode := "ffa") -> void:
 	_send({"op": "p2p", "mode": mode})
+
+
+# The hub ticket permits signaling only. The separate seat token is sent directly to the host.
+func load_rtc_resume() -> Dictionary:
+	var raw = _rtc_resume_storage("return sessionStorage.getItem(key);")
+	if raw is String:
+		var saved = JSON.parse_string(raw)
+		if saved is Dictionary:
+			return saved
+	return {}
+
+
+func save_rtc_resume(match_token: String, ticket: String) -> void:
+	if match_token.is_empty() or ticket.is_empty():
+		_rtc_resume_storage("sessionStorage.removeItem(key);")
+	else:
+		var value := JSON.stringify({"token": match_token, "ticket": ticket})
+		_rtc_resume_storage("sessionStorage.setItem(key, " + JSON.stringify(value) + ");")
+
+
+func _rtc_resume_storage(script: String):
+	if not OS.has_feature("web"):
+		return null
+	return JavaScriptBridge.eval("(() => { try { const key = " + JSON.stringify("frontline.rtc:" + url) + "; " + script + " } catch (_) {} })()")
 
 
 ## One WebRTC signaling message to a party member through the hub (C_RTC).

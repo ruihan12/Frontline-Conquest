@@ -106,6 +106,35 @@ func _service_part() -> void:
 	var n: int = rtc_to.call(2).size()
 	_check(n >= 50 and n <= int(Service.RTC_BURST), "signaling is rate limited (%d of 500)" % n)
 
+	var ticket := ""
+	for g in gos:
+		if g[0] == 3:
+			ticket = str(g[2].get("rtc_ticket", ""))
+		else:
+			_check(not g[2].has("rtc_ticket"), "the host gets no viewer ticket")
+	_check(ticket.length() == 64, "the viewer receives a private signaling ticket")
+	sent.clear()
+	svc.on_message(4, {"op": "rtc_resume", "ticket": ticket})
+	_check(not sent.any(func(s: Array) -> bool: return s[0] == 4 and s[1] == 14 and s[2].get("rtc_rejoin", false)),
+		"the ticket cannot replace a viewer still connected to the hub")
+	svc.peer_left(3)
+	sent.clear()
+	svc.on_message(4, {"op": "rtc_resume", "ticket": ticket})
+	_check(sent.any(func(s: Array) -> bool: return s[0] == 4 and s[1] == 14 and s[2].get("rtc_rejoin", false)),
+		"a reloaded viewer can signal the original host under a fresh peer ID")
+	sent.clear()
+	svc.on_rtc(4, {"to": 2, "k": "offer", "d": "v=0 resume"})
+	svc.on_rtc(2, {"to": 4, "k": "answer", "d": "v=0 resume"})
+	svc.on_rtc(4, {"to": 5, "k": "offer", "d": "v=0 unrelated"})
+	_check(rtc_to.call(2).size() == 1 and rtc_to.call(4).size() == 1 and rtc_to.call(5).is_empty(),
+		"reloaded signaling is limited to the original host")
+	svc.peer_left(2)
+	sent.clear()
+	svc.on_message(4, {"op": "rtc_resume", "ticket": ticket})
+	_check(sent.any(func(s: Array) -> bool: return s[0] == 4 and s[1] == 14 and s[2].get("rtc_resume_expired", false)),
+		"the ticket expires when the host leaves")
+
+
 
 func _rtc_part() -> void:
 	if not Lobby.p2p_available():

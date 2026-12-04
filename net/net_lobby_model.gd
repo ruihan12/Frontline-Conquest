@@ -124,7 +124,9 @@ func _p2p_go(_key: String, host_uid: int, ice: Array, mode: String) -> void:
 		match_starting.emit({"ranked": false, "online": true, "map": "World", "host": "you", "mode": mode})
 		return
 	var gen := _generation
-	_node = main.net_join_p2p(party.me, host_uid, ice, _rtc_signal, party.hub_name if party.hub_name != "" else player_name)
+	var resume := str(party.load_rtc_resume().get("token", "")) if party.rtc_rejoin else ""
+	var persist := Callable(party, "save_rtc_resume").bind(party.rtc_ticket)
+	_node = main.net_join_p2p(party.me, host_uid, ice, _rtc_signal, party.hub_name if party.hub_name != "" else player_name, resume, persist)
 	if _node == null:
 		_fail("This browser can't join a match a friend hosts." if not p2p_available() else "Could not start the connection.")
 		return

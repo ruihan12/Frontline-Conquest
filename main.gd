@@ -98,14 +98,14 @@ func net_host_p2p(ice: Array, signal_fn: Callable, bots := 40, max_humans := 8) 
 	return node
 
 ## A party member joins the match its leader's browser hosts (net_host_p2p): me / host_uid are hub uids.
-func net_join_p2p(me: int, host_uid: int, ice: Array, signal_fn: Callable, pname: String) -> Node:
+func net_join_p2p(me: int, host_uid: int, ice: Array, signal_fn: Callable, pname: String, resume := "", persist := Callable()) -> Node:
 	var old := get_node_or_null("MPNode")
 	if old != null: old.free()
 	var node = preload("res://net/mp_node.gd").new()
 	node.name = "MPNode"
 	add_child(node)
 	# (no session token: the host is another player's browser, it must never see this player's session)
-	if node.start_p2p_client(self, pname, {"me": me, "host": host_uid, "ice": ice, "signal": signal_fn}) != OK:
+	if node.start_p2p_client(self, pname, {"me": me, "host": host_uid, "ice": ice, "signal": signal_fn, "resume": resume, "persist": persist}) != OK:
 		node.queue_free()
 		return null
 	return node
