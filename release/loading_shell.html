@@ -556,7 +556,7 @@ const engine = new Engine(GODOT_CONFIG);
 
 	function showNextTip() {
 		if (forceRareTip || Math.random() < 0.01) {
-			tipEl.textContent = 'This message is very rare';
+			tipEl.textContent = 'This message is very rare.';
 			return;
 		}
 		tipEl.textContent = tips[tipI];
