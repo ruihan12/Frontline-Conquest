@@ -175,14 +175,27 @@ func join_ranked(mode := "ffa") -> void:
 		_connect(true, "", mode)
 
 
-func _connect(ranked: bool, party_key := "", mode := "ffa") -> void:
+func _saved_match_token() -> String:
+	return MPNode.saved_resume(server_url())
+
+
+func resume_from_title() -> void:
+	if main.state != "menu" or _node != null:
+		return
+	var resume := _saved_match_token()
+	if not resume.is_empty():
+		_connect(false, "", "", resume)
+
+
+func _connect(ranked: bool, party_key := "", mode := "ffa", resume := "") -> void:
 	leave()
 	_entered = false
 	var gen := _generation
 	var token := str(main.save.get("settings", {}).get("session_token", ""))
-	_node = main.net_join(server_url(), player_name, token, false, party_key, mode, ranked)
+	_node = main.net_join(server_url(), player_name, token, false, party_key, mode, ranked, resume)
 	if _node == null:
-		_fail("Could not start the connection.")
+		if resume.is_empty():
+			_fail("Could not start the connection.")
 		return
 	queue_state.emit(true, 0.0)
 	_node.entered.connect(func() -> void:
@@ -192,9 +205,12 @@ func _connect(ranked: bool, party_key := "", mode := "ffa") -> void:
 		queue_state.emit(false, 0.0)
 		if quick_play != null:
 			quick_play.entered()
-		match_starting.emit({"ranked": ranked, "online": true, "map": "World", "host": "server"}))
+		match_starting.emit({"ranked": bool(main.net_hello.get("ranked", ranked)), "online": true, "map": "World", "host": "server"}))
 	_node.rejected.connect(func(reason: String) -> void:
 		if gen != _generation:
+			return
+		if not resume.is_empty() and reason == "resume_expired":
+			leave()
 			return
 		if quick_play != null and quick_play.refused(reason):
 			leave()

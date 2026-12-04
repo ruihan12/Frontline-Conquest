@@ -395,6 +395,7 @@ func setup(main, layer: Node, at_index: int = -1) -> void:
 			net_lobby.join_casual(str(ja[0])))
 	net_lobby.quick_play = quick_play
 	title.quick = quick_play
+	net_lobby.resume_from_title.call_deferred()
 	title.join_public.connect(func(mode: String) -> void:
 		quick_play.join(mode)
 		title.refresh_mp())

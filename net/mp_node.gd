@@ -215,7 +215,7 @@ func rtc_in(from: int, kind: String, data) -> void:
 		transport.rtc_in(from, kind, data)
 
 
-func start_client(main, url: String, pname: String, use_enet := false, rtc := {}) -> int:
+func start_client(main, url: String, pname: String, use_enet := false, rtc := {}, resume := "") -> int:
 	g = main
 	role = "client"
 	player_name = pname
@@ -235,7 +235,8 @@ func start_client(main, url: String, pname: String, use_enet := false, rtc := {}
 		status = "connect failed (%d)" % err
 		return err
 	client = ClientC.new(g, func(pkt: PackedByteArray) -> void: transport.send(1, pkt))
-	_load_resume()
+	client.resume_token = str(_rtc_match.get("resume", resume))
+	_rtc_match.erase("resume")
 	_wire_client()
 	status = "connecting"
 	return OK
@@ -243,9 +244,18 @@ func start_client(main, url: String, pname: String, use_enet := false, rtc := {}
 
 # A reload keeps the match credential in this browser tab only. The endpoint scopes it to one server.
 func _resume_storage(script: String):
-	if not OS.has_feature("web") or _ws_url.is_empty():
+	return _web_resume_storage(_ws_url, script)
+
+
+static func _web_resume_storage(url: String, script: String):
+	if not OS.has_feature("web") or url.is_empty():
 		return null
-	return JavaScriptBridge.eval("(() => { try { const key = " + JSON.stringify("frontline.resume:" + _ws_url) + "; " + script + " } catch (_) {} })()")
+	return JavaScriptBridge.eval("(() => { try { const key = " + JSON.stringify("frontline.resume:" + url) + "; " + script + " } catch (_) {} })()")
+
+
+static func saved_resume(url: String) -> String:
+	var saved = _web_resume_storage(url, "return sessionStorage.getItem(key);")
+	return saved if saved is String and saved.length() == 64 else ""
 
 
 func _save_resume() -> void:
@@ -254,16 +264,6 @@ func _save_resume() -> void:
 		if persist.is_valid():
 			persist.call(client.resume_token)
 		_resume_storage("sessionStorage.setItem(key, " + JSON.stringify(client.resume_token) + ");")
-
-
-func _load_resume() -> void:
-	if _p2p:
-		client.resume_token = str(_rtc_match.get("resume", ""))
-		_rtc_match.erase("resume")
-		return
-	var saved = _resume_storage("return sessionStorage.getItem(key);")
-	if saved is String and saved.length() == 64:
-		client.resume_token = saved
 
 
 func _clear_resume() -> void:
@@ -334,7 +334,7 @@ func _poll_reconnect() -> void:
 
 
 func leave_match() -> void:
-	if client != null:
+	if client != null and client.started:
 		transport.send(1, HostC._pack(HostC.C_LEAVE, {}))
 		transport.poll()  # flush queued ENet traffic before the node releases the transport
 		_clear_resume()
