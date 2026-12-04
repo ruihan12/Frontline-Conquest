@@ -829,10 +829,38 @@ const engine = new Engine(GODOT_CONFIG);
 		});
 	}
 
+	// Phones start the engine with less memory (owner 2026-12-04: a phone ran out at engine start): the screen
+	// capped at 1.5 device px per CSS px before the engine allocates its buffers (the game caps it again once running,
+	// game/map.gd _cap_web_dpr), and fewer threads started up front. ?phonemem=0 turns both off. Same phone rule as
+	// client/low_mem.gd.
+	const PHONE_DPR = 1.5;
+	function isPhone() {
+		const touch = (navigator.maxTouchPoints || 0) > 0 && window.matchMedia('(pointer: coarse)').matches;
+		const short = Math.min(window.screen.width, window.screen.height);
+		const mem = navigator.deviceMemory || 0;
+		return touch && ((short > 0 && short < 600) || (mem > 0 && mem <= 3));
+	}
+	function saveMemory() {
+		return new URLSearchParams(window.location.search).get('phonemem') !== '0' && isPhone();
+	}
+	function capDpr() {
+		const real = window.devicePixelRatio || 1;
+		if (new URLSearchParams(window.location.search).get('dpr') || real <= PHONE_DPR) {
+			return;
+		}
+		window.__rfRealDpr = real;
+		Object.defineProperty(window, 'devicePixelRatio', { get: () => PHONE_DPR, configurable: true });
+	}
+
 	function startOptions(withLuau) {
 		const opts = {
 			'onProgress': onDownload,
 		};
+		if (saveMemory()) {
+			capDpr();
+			opts['emscriptenPoolSize'] = 6;
+			opts['godotPoolSize'] = 2;
+		}
 		if (!withLuau) {
 			opts['gdextensionLibs'] = [];
 			return opts;
