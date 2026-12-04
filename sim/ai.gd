@@ -478,6 +478,17 @@ func _defend(id: int) -> bool:
 	var ratio := clampf(worst.troops * 1.25 / maxf(mine, 1.0), 0.05, 0.4)
 	return g.intent_attack(id, tile, ratio)
 
+# CUSTOM: Prioritize counterattacks near the capital.
+func _defense_attack_score(id: int, attack) -> float:
+	var score: float = attack.troops
+	if g.sim_cap != null and g.sim_cap.has_capital(id) and int(attack.last) >= 0:
+		var tile: int = g.sim_cap.caps[id].tile
+		var last: int = attack.last
+		if Vector2i(last % g.W, last / g.W).distance_squared_to(Vector2i(tile % g.W, tile / g.W)) <= 100:
+			score *= 3.0
+	return score
+
+
 func _land_share(id: int) -> float:
 	# SimAI.luau uses sim:land_share — tiles / contestable_count, not excluding fallout.
 	return g.land_share(id)
@@ -506,6 +517,8 @@ func _consider_war(id: int, fill: float, age: int) -> bool:
 		if _grudge_of(id, p): sc *= 1.35
 		if at_war: sc *= 1.2
 		if p == runaway_human: sc *= 1.4
+		if g.sim_cap != null and g.sim_cap.has_capital(p):
+			sc *= 1.5
 		if _great_powers(my_share, _land_share(p)): sc *= 1.5
 		sc *= s.aggression * (0.8 + 0.2 * minf(sc_count[p] / (20.0 * L), 1.0))
 		if sc > best_s:
@@ -648,6 +661,8 @@ func _consider_nuke(id: int, age: int) -> void:
 	var s: Dictionary = st[id]
 	var d := _diff()
 	if age < NUKE_AGE[d] or g.elapsed < g.peace or g.owned_count(id, K_SILO) == 0: return
+	if _finish_exposed_capital(id, age):
+		return
 	var t: int = g.sim_atk.tick
 	if t - int(s.last_nuke) < NUKE_GAP: return
 	var gold: float = g.nations[id].gold
@@ -678,7 +693,11 @@ func _consider_nuke(id: int, age: int) -> void:
 		kind = K_MIRV
 	elif gold >= g.nuke_cost(K_HYDROGEN, id) and g.nations[best].land > 2500 * LA:
 		kind = K_HYDROGEN
-	var target := _nuke_target(id, best, kind)
+	var target: int
+	if g.sim_cap != null and g.sim_cap.has_capital(best):
+		target = int(g.sim_cap.caps[best].tile)
+	else:
+		target = _nuke_target(id, best, kind)
 	if target < 0: return
 	# (vanilla: silos reach the whole map, no range rule)
 	s.last_nuke = t
@@ -688,6 +707,32 @@ func _consider_nuke(id: int, age: int) -> void:
 		g.nations[id].last_nuke = g.elapsed
 		if sc_count.get(best, 0) > 0 and _troops(id) > _troops(best) * 0.6:
 			g.intent_attack(id, sc_tile[best], 0.3)
+
+# CUSTOM: AI decisions run here for both the GDScript and Luau simulations.
+func _finish_exposed_capital(id: int, age: int) -> bool:
+	if g.sim_cap == null:
+		return false
+	for foe in g.sim_cap.caps:
+		var capital: Dictionary = g.sim_cap.caps[foe]
+		if foe == id or capital.shield or g.allied(id, foe):
+			continue
+		if g.kind_of(foe) == SimRules.KIND_HUMAN and not _may_attack_human(id, foe, age - HUMAN_NUKE_EXTRA):
+			continue
+		if not _grudge_of(id, foe) and sc_count.get(foe, 0) == 0 and g.sim_atk.attack_between(id, foe) == null:
+			continue
+		var aimed := false
+		for missile in g.missiles:
+			var destination: Vector2 = missile.to
+			if int(missile.o) == id and int(destination.y) * g.W + int(destination.x) == int(capital.tile):
+				aimed = true
+				break
+		if not aimed and g.launch_nuke(id, K_ATOM, int(capital.tile)):
+			st[id].last_nuke = g.sim_atk.tick
+			stats.nukes += 1
+			g.nations[id].last_nuke = g.elapsed
+			return true
+	return false
+
 
 func _nuke_target(id: int, p: int, kind: int) -> int:
 	var cands := []
@@ -846,6 +891,15 @@ func _consider_build(id: int, age: int) -> void:
 	if g.nations[id].gold < 100000.0: return
 	var cities: int = g.owned(id, K_CITY)
 	var threat := _defense_threat(id)
+	if g.sim_cap != null and g.sim_cap.has_capital(id):
+		var tile: int = g.sim_cap.caps[id].tile
+		if threat > 0 and _guard_capital(id, K_DEFENSE, tile, minf(10.0, R.defense_range)):
+			s.last_defense = t
+			s.last_build = t
+			return
+		if age > NATION_WAR_AGE and _guard_capital(id, K_SAM, tile, minf(10.0, R.sam_range(1))):
+			s.last_build = t
+			return
 	if cities > 0 and threat > 0 and g.owned_count(id, K_DEFENSE) < _defense_cap(id) \
 			and t - int(s.last_defense) >= DEFENSE_GAP and g.rng.randf() < 0.35:
 		if _spawn_structure(id, K_DEFENSE, cities, threat):
@@ -868,6 +922,13 @@ func _consider_build(id: int, age: int) -> void:
 			return
 	if _spawn_structure(id, K_CITY, cities, threat):
 		s.last_build = t
+
+func _guard_capital(id: int, kind: int, tile: int, radius: float) -> bool:
+	if g.nations[id].gold < g.build_cost(id, kind) or own_struct_dist2(id, kind, tile, radius) >= 0.0:
+		return false
+	var site := find_site(id, kind, tile, floori(radius / sqrt(2.0)), 16)
+	return site >= 0 and _build_at(id, kind, site)
+
 
 func _defense_cap(id: int) -> int:
 	if g.kind_of(id) == SimRules.KIND_TRIBE: return 1

@@ -31,7 +31,6 @@ func _init(main) -> void:
 
 func begin() -> void:
 	if OS.has_environment("NO_CAPITALS"): return  # tests of other things only (like NO_LUAU_SIM)
-	if OS.has_environment("NO_CAPITALS"): return  # TEMP
 	on = true
 	start = g.sim_atk.tick
 	caps.clear(); by_tile.clear(); fallen.clear(); _hit.clear(); _zones.clear(); _absorbed.clear()

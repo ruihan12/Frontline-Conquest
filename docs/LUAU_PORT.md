@@ -1252,3 +1252,11 @@ war, the road stays after a capture; Luau and GDScript give the same results.
    in a browser first, tests reduced to hashes, parity checks moved), or keep it and do only Step 6's doc updates
    (PARITY.md, MULTIPLAYER.md, CLAUDE.md) with the fallback-only code marked? Until answered, nothing is deleted.
    Answer (Ruihan, Nov 27 2026): keep it as the fallback. Step 6 is docs only; nothing is deleted.
+
+
+### Capitals AI
+
+The AI decision pass in `sim/ai.gd` serves both simulation kernels. When capitals are present, it gives more
+weight to counterattacks near its own capital and wars against capital holders. It places defense posts and SAMs
+near its capital and aims nuclear strikes at an enemy capital. It can follow up on an exposed enemy capital once a
+silo is ready. The GDScript and Luau kernels retain the same rules for launch, interception, damage and conquest.
