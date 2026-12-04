@@ -29,6 +29,9 @@ var _last_sent := ""
 var _op_busy := false
 var _op_wait := 0.0
 var _has_wallet := false  # the server answered with a wallet (an older server without one keeps the old behaviour)
+# Stars can change from outside (the owner console's "stars +N *"): read the wallet again this often and on coming back.
+const WALLET_EVERY := 30.0
+var _wallet_t := 0.0
 
 
 func setup(main, transport := Callable()) -> void:
@@ -173,10 +176,13 @@ func _send_ops() -> void:
 func refresh_wallet() -> void:
 	if not active():
 		return
+	_wallet_t = 0.0
 	var r: Dictionary = await api.get_wallet()
 	if r.get("ok", false):
+		var before := [g.save.get("stars"), JSON.stringify(g.save.get("unlocked"))]
 		_apply_wallet(r.get("data", {}))
-		applied.emit()
+		if [g.save.get("stars"), JSON.stringify(g.save.get("unlocked"))] != before:
+			applied.emit()  # (only on a change: this runs every half minute)
 
 
 ## After startup or a login: the account's stored progress replaces this browser's. Offline: keep playing locally,
@@ -245,6 +251,10 @@ func _process(dt: float) -> void:
 		_op_wait -= dt
 		if _op_wait <= 0.0:
 			_send_ops()
+	if _has_wallet and _pulled and active():
+		_wallet_t += dt
+		if _wallet_t >= WALLET_EVERY:
+			refresh_wallet()
 	if not _dirty or not _pulled or _busy or api == null:
 		return
 	_wait -= dt
@@ -277,5 +287,7 @@ func _push() -> void:
 
 
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_WINDOW_FOCUS_IN or what == NOTIFICATION_APPLICATION_RESUMED:
+		_wallet_t = WALLET_EVERY
 	if what == NOTIFICATION_WM_WINDOW_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST:
 		flush()
