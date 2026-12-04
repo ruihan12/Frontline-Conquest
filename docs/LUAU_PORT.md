@@ -1260,3 +1260,7 @@ The AI decision pass in `sim/ai.gd` serves both simulation kernels. When capital
 weight to counterattacks near its own capital and wars against capital holders. It places defense posts and SAMs
 near its capital and aims nuclear strikes at an enemy capital. It can follow up on an exposed enemy capital once a
 silo is ready. The GDScript and Luau kernels retain the same rules for launch, interception, damage and conquest.
+
+### Capitals fingerprint (new hash 2201680604)
+
+sim_hash on `capitals` moves from 3715007327 to 2201680604: the AI defends and targets capitals and checks capital nuke sites for friendly land. Whole, sliced, threaded and NO_LUAU_SIM runs agreed. Approved by the owner 2026-12-04.
