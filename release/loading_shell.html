@@ -382,7 +382,6 @@ body {
 	transition: opacity 0.35s, transform 0.35s;
 }
 #fc-tip-text.out { opacity: 0; transform: translateY(4px); }
-#fc-tip-text b { color: var(--text); font-weight: 700; }
 
 #fc-foot {
 	position: absolute;
@@ -519,7 +518,7 @@ const engine = new Engine(GODOT_CONFIG);
 		'Breaking an alliance brands you a Traitor: everyone knows, and attacks against you get cheaper.',
 		'Gold flows from your land, factories and trade.',
 		'Land near a Defense Post costs attackers more troops and more time.',
-		'A Missile Silo launches Atom bombs, Hydrogen bombs and MIRVs. SAM Launchers shoot down bombs aimed inside their range.',
+		'Build a Missile Silo to launch nukes.',
 		'Nukes leave fallout: land that stays poisoned until someone re-conquers it.',
 		'Your starting spot becomes a free level 1 City. Look for the crown.',
 		'Capital tiles cannot be captured in the first minute. After that, losing one knocks out its owner.',
@@ -539,6 +538,22 @@ const engine = new Engine(GODOT_CONFIG);
 		'In multiplayer, nobody can attack you for 30 seconds after you land.',
 		'During the spawn shield, attacking a player or a nation ends your own protection.',
 		'Reinforcements add up to 20% of your troop cap, then need 30 seconds to recharge.',
+		'Your free capital leaves the next City at its base price.',
+		'A capital shield protects the land within 5 tiles from one blast.',
+		'Artillery, Air Strikes and Railguns spare capital cities.',
+		'A captured capital becomes an ordinary City.',
+		'When a capital falls, the rest of its nation’s land goes neutral.',
+		'SAMs protect targets in range. An intercept leaves the capital shield intact.',
+		'If an ICBM launch evades SAMs, so do its warheads.',
+		'Spend Stars in the Arsenal to unlock new options.',
+		'Build a Port before building a Warship.',
+		'Click your warship, then the sea, to move it.',
+		'Allies can donate troops and gold.',
+		'Trade ships earn gold on routes between Ports.',
+		'In teams, losing a capital knocks out only its owner.',
+		'A bot takes over if you disconnect during play.',
+		'Leaving a match on purpose gives up your seat.',
+		'In Ranked, leaving early caps your final placement.',
 		'Trains also stop at other players\' stations unless you\'re fighting, and pay you both.',
 	];
 	const DESK_TIPS = [
@@ -548,17 +563,28 @@ const engine = new Engine(GODOT_CONFIG);
 		'Pan with WASD or the arrow keys, and zoom with the mouse wheel.',
 		'Number keys 1 to 0 pick structures and nukes.',
 		'R calls Reinforcements.',
+		'I toggles ICBM mode.'
 	];
 	const tips = touch
 		? TIPS.map((t) => t.replace(/Right-click/g, 'Long-press').replace(/Click/g, 'Tap').replace(/click/g, 'tap'))
 		: TIPS.concat(DESK_TIPS);
+	const forceRareTip = new URLSearchParams(window.location.search).get('raretip') === '1';
 	let tipI = Math.floor(Math.random() * tips.length);
-	tipEl.innerHTML = '<span>' + tips[tipI] + '</span>';
+
+	function showNextTip() {
+		if (forceRareTip || Math.random() < 0.01) {
+			tipEl.textContent = 'This message is very rare';
+			return;
+		}
+		tipEl.textContent = tips[tipI];
+		tipI = (tipI + 1) % tips.length;
+	}
+
+	showNextTip();
 	const tipTimer = setInterval(function () {
 		tipEl.classList.add('out');
 		setTimeout(function () {
-			tipI = (tipI + 1) % tips.length;
-			tipEl.innerHTML = '<span>' + tips[tipI] + '</span>';
+			showNextTip();
 			tipEl.classList.remove('out');
 		}, 360);
 	}, 6500);
