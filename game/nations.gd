@@ -170,6 +170,11 @@ func _start_game() -> void:
 	_ema_init = false
 	mirvs_launched = 0
 	winner_team = 0  # (a remote viewer keeps g across matches; the end screen reads it)
+	# the server starts its next match here, without _clear_round_state: the last match's capitals go now, not at
+	# the next start of play (its crowns showed on the "choose your start" screen)
+	sim_cap = null
+	remote_capitals.clear()
+	capital_knockouts.clear()
 	ally_requests.clear(); ally_req_last.clear(); ally_replies.clear()
 	if not _skip_gen: gen_map()
 	_load_tile_pop()
