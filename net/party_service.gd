@@ -54,6 +54,8 @@ var peers := {}              # peer -> {name, code, tokens, t, seen, pings, ping
 var clock: Callable = Time.get_ticks_msec
 ## () -> {lobbies, kinds}: the public-match list for the title's cards (net/mp_node.gd lobby_list); sent as S_LOBBIES
 var lobby_list := Callable()
+var commander_lookup := Callable()
+const COMMANDER_REFRESH_MS := 30_000
 var _match_parties := {}
 var _codes := {}             # code -> peer
 
@@ -112,7 +114,10 @@ func on_message(peer: int, d: Variant) -> void:
 		return
 	var op := str(d.get("op", ""))
 	if op == "hello":
-		_hello(peer, str(d.get("name", "")), str(d.get("dev", "")).substr(0, 32))
+		if not peers.has(peer):
+			_hello(peer, str(d.get("name", "")), str(d.get("dev", "")).substr(0, 32))
+			if peers.has(peer):
+				_refresh_commander(peer, d.get("commander_session", ""))
 		return
 	if not peers.has(peer):
 		return
@@ -123,6 +128,7 @@ func on_message(peer: int, d: Variant) -> void:
 		if now - int(p.ping_t) < PING_MIN_MS:
 			return
 		p.ping_t = now
+		_refresh_commander(peer, d.get("commander_session", ""))
 		var first := not bool(p.pings)
 		p.pings = true
 		if bool(p.away):
@@ -407,6 +413,53 @@ func _notice(peer: int, text: String) -> void:
 	send.call(peer, 15, {"text": text})
 
 
+func _refresh_commander(peer: int, session) -> void:
+	if not commander_lookup.is_valid():
+		return
+	var seat: Dictionary = peers[peer]
+	var now: int = clock.call()
+	if not session is String or session.is_empty() or session.length() > 200:
+		seat.erase("commander_request")
+		seat.erase("commander_identity")
+		if seat.erase("commander"):
+			_push_all()
+		return
+	var identity: String = session.sha256_text()
+	if identity != seat.get("commander_identity", ""):
+		seat["commander_identity"] = identity
+		seat.erase("commander_request")
+		if seat.erase("commander"):
+			_push_all()
+	if now < int(seat.get("commander_next", -1)):
+		return
+	seat["commander_next"] = now + COMMANDER_REFRESH_MS
+	var request := _next_seq()
+	seat["commander_request"] = request
+	commander_lookup.call(session, func(ok: bool, row: Dictionary) -> void:
+		if not peers.has(peer) or int(peers[peer].get("commander_request", -1)) != request:
+			return
+		var public_stats := {}
+		if ok and row.get("username") is String and not str(row.username).is_empty() and row.has("wins") and row.has("matches"):
+			public_stats = {"username": row.username, "wins": int(row.wins), "matches": int(row.matches)}
+		if public_stats != peers[peer].get("commander", {}):
+			peers[peer]["commander"] = public_stats
+			_push_all())
+
+
+func top_commander() -> Dictionary:
+	var best := {}
+	for seat: Dictionary in peers.values():
+		if seat.away:
+			continue
+		var row: Dictionary = seat.get("commander", {})
+		if row.is_empty():
+			continue
+		if best.is_empty() or row.wins > best.wins or (row.wins == best.wins and (
+				row.matches < best.matches or (row.matches == best.matches and str(row.username) < str(best.username)))):
+			best = row
+	return best
+
+
 func _push_all() -> void:
 	for peer: int in peers:
 		_push(peer)
@@ -420,7 +473,7 @@ func _push(peer: int) -> void:
 			players.append({"uid": o, "name": peers[o].name})
 			if players.size() >= LISTED:
 				break
-	send.call(peer, 13, {"me": peer, "name": peers[peer].name, "code": peers[peer].code, "state": party.state(peer), "players": players})
+	send.call(peer, 13, {"me": peer, "name": peers[peer].name, "code": peers[peer].code, "state": party.state(peer), "players": players, "top_commander": top_commander()})
 
 
 ## Every hub peer gets the public-match list (S_LOBBIES), called about once a second by net/mp_node.gd.

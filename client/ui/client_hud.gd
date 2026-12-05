@@ -139,6 +139,11 @@ func setup(main, layer: Node, at_index: int = -1) -> void:
 		main.write_save()
 	var party_model = PartyNetModel.new(main, str(main.save.get("settings", {}).get("server_url", NetLobbyModel.SiteC.ws_url(NetLobbyModel.DEFAULT_URL))), str(hub_name.call()))
 	party_model.name_source = hub_name
+	# Only the configured first-party hub receives account sessions.
+	if party_model.url == NetLobbyModel.SiteC.ws_url(NetLobbyModel.DEFAULT_URL):
+		party_model.commander_session_source = func() -> String:
+			var settings: Dictionary = main.save.get("settings", {})
+			return "" if bool(settings.get("guest_session", false)) else str(settings.get("session_token", ""))
 	party_model.device_id = dev
 	var party_on := bool(main.save.get("settings", {}).get("party_on", true))
 	if party_on:
@@ -147,6 +152,7 @@ func setup(main, layer: Node, at_index: int = -1) -> void:
 	party_model.notice.connect(func(t: String) -> void: main.notify(t, "bad"))
 	main.add_child(PartyNet.new(party_model))
 	title.hub = party_model
+	party_model.changed.connect(func() -> void: title.set_top_commander(party_model.top_commander))
 	title.open_account.connect(func() -> void: account.open())
 	title.open_multiplayer.connect(func() -> void: lobby.open())
 

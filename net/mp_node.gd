@@ -173,6 +173,9 @@ func start_server(main, port: int, bots: int, map_tab: int, map_i: int, max_huma
 		else:
 			host.on_message(id, data))
 	party_service.lobby_list = lobby_list
+	if not internal_key.is_empty() and not use_enet and rtc.is_empty():
+		party_service.commander_lookup = func(session: String, done: Callable) -> void:
+			_api("/internal/verify-session", {"token": session, "hub_stats": true}, done)
 	_pending = [map_tab, map_i, bots]
 	_last_args = [map_tab, map_i, bots]
 	status = "listening on %d" % port

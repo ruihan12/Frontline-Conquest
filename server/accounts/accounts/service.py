@@ -620,6 +620,10 @@ class Service:
                 raise invalid_session()
         with self.store.transaction() as db:
             account = self._account(db, token)
+            if body.get("hub_stats") is True:
+                rating = db.one("SELECT matches,wins FROM ratings WHERE account_id=%s", account["account_id"])
+                return {"username": account["username"], "wins": int(rating["wins"]) if rating else 0,
+                        "matches": int(rating["matches"]) if rating else 0}
             wallet = self.wallets.get(db, account["account_id"])
             row = db.one("SELECT data FROM progress WHERE account_id=%s", account["account_id"])
             rating = db.one("SELECT elo FROM ratings WHERE account_id=%s", account["account_id"])

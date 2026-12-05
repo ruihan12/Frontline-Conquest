@@ -47,6 +47,8 @@ var my_name := "Player"
 var name_source := Callable()
 ## the name the hub lists this player under (S_PARTY name)
 var hub_name := ""
+var top_commander := {}
+var commander_session_source := Callable()
 var device_id := ""  # ApiC.device_id: the hub lists only the newest connection of one browser
 var online := false
 var _t = null
@@ -99,6 +101,7 @@ func _dropped() -> void:
 		_players = []
 		_code = ""
 		hub_name = ""
+		top_commander.clear()
 		_retry = RETRY_S
 		lobbies = null
 		kinds = null
@@ -129,7 +132,7 @@ func poll(dt: float) -> void:
 	if _t.is_up() and not _hello_sent:
 		_hello_sent = true
 		_ping_t = PING_S
-		_send({"op": "hello", "name": my_name, "dev": device_id})
+		_send_presence({"op": "hello", "name": my_name, "dev": device_id})
 	if online:
 		# (wall time, not dt: a tab back from the background gets one long frame, but its buffered packets came first)
 		if Time.get_ticks_msec() - _heard_msec > int(SILENT_S * 1000.0):
@@ -138,7 +141,7 @@ func poll(dt: float) -> void:
 		_ping_t -= dt
 		if _ping_t <= 0.0:
 			_ping_t = PING_S
-			_send({"op": "ping"})
+			_send_presence({"op": "ping"})
 
 
 func set_display_name(display_name: String) -> void:
@@ -147,6 +150,14 @@ func set_display_name(display_name: String) -> void:
 	my_name = display_name
 	if _hello_sent:
 		_send({"op": "rename", "name": my_name})
+
+
+func _send_presence(d: Dictionary) -> void:
+	if commander_session_source.is_valid():
+		var session := str(commander_session_source.call())
+		if not session.is_empty():
+			d["commander_session"] = session
+	_send(d)
 
 
 func _send(d: Dictionary) -> void:
@@ -169,6 +180,7 @@ func _on_packet(_id: int, data: PackedByteArray) -> void:
 				_players = d.get("players", []) if d.get("players") is Array else []
 				_code = str(d.get("code", ""))
 				hub_name = str(d.get("name", ""))
+				top_commander = d.get("top_commander", {}) if d.get("top_commander") is Dictionary else {}
 				online = true
 				_waiting = false
 				changed.emit()

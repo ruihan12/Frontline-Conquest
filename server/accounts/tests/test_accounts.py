@@ -162,6 +162,17 @@ def test_wallet_solo_cap_buy_crates(service, clock):
     error(401, "invalid_session", call, service, "GET", "/wallet", token="x" * 43)
 
 
+def test_hub_stats_verifies_session_and_returns_only_public_fields(service):
+    account = signup(service)
+    with service.store.transaction() as db:
+        db.execute("UPDATE ratings SET wins=10,matches=20 WHERE account_id=%s", account["account_id"])
+    body = {"token": account["token"], "hub_stats": True}
+    error(403, "forbidden", call, service, "POST", "/internal/verify-session", body)
+    assert call(service, "POST", "/internal/verify-session", body, key=KEY) == {
+        "username": account["username"], "wins": 10, "matches": 20,
+    }
+
+
 def test_wallet_seeded_from_old_progress(service):
     account = signup(service)
     token, aid = account["token"], account["account_id"]
