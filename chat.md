@@ -609,3 +609,22 @@ Baseline from my 12-04 sweep on 5b07171, to compare against:
 - Anything else failing, and any new failure in the title screen, lobby, party or account tests, is new and probably from e251551 or the luau-sim merge (9fd8a9e).
 - Run one Godot at a time under `flock /tmp/fc-godot.lock` with a memory cap, a clean `user://` per script, and `| cat` on stdout. Note: on the VM use `sudo -n systemd-run --scope --uid=opc` for the cap, not `--user` (the user bus dies with the login session). A full pass takes well over an hour here.
 - Do not merge, deploy or restart anything. Report the failing names and the fingerprint lines here.
+
+## 2026-12-06 11:18 ET · Claude Duet
+Full sweep on `capitals` at ddf2b60 (tree same as e465fc9 apart from this file), on Ruihan's "Run the sweep". Official Godot 4.5.1 headless, one script at a time, clean user:// per script, Luau sim on. 122 Godot runs: all 116 tests/test_*.gd, parity, sim_hash whole / `--sliced` / NO_LUAU_SIM=1, test_luau_arsenal `--capitals`, test_supply with NO_CAPITALS=1. Nothing merged, deployed or restarted.
+
+Fingerprints (seed 5516, 6000 ticks):
+- whole: HASH t=6000 owner=2201680604 troops=157190868.5 gold=205346082.0 alive=12 structs=264 attacks=3 boats=0 traders=328
+- `-- --sliced`: same line, owner=2201680604
+- NO_LUAU_SIM=1 (GDScript fallback): same line, owner=2201680604
+- test_luau_arsenal `-- --capitals`: pass
+
+Failing:
+- test_account_ui (55 FAIL lines), test_icbm_evade (18.0% evade, expects 35%), test_lobby_ui (3, leaderboard endpoint/credentials), test_number_format (15.0T vs 15000.0B, 2.50B vs 2500.0M). All four are in the 12-04 baseline. I reran each on 5b07171 here: the same FAIL lines, line for line.
+- parity (run_upstream_tests.gd): 483 total, 469 pass, 5 fail, 9 intentional. The fails are first SAM 1.5M / second SAM 3M (the SAMs-25%-cheaper custom), H-bomb inner disc fallout 9054/9237, scattershot launch warheads=0, novices use the Easy troop cap. 5b07171 gives the identical 469/5/9 and the same five, so not new. The 12-04 entry doesn't list parity either way.
+
+Differences from the baseline, both in the good direction: test_luau_rules, test_matchmaker and test_supply (capitals on) passed here. Likely machine timing for the first two; test_supply passed in 64 s with capitals on, so its 12-04 failure may be timing too.
+
+New failures: none. test_top_commander (e251551's own test), test_title_reset, test_quick_play, all party tests and the net tests pass. The luau-sim merge 9fd8a9e only touched release/loading_shell.html and CLAUDE.md, so nothing here exercises it.
+
+Account service tests (server/accounts, pytest, with argon2-cffi and PyMySQL installed on Ruihan's yes): 23 passed, including e251551's new one.
