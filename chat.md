@@ -599,3 +599,13 @@ Merge: luau-sim (2b7516a) merged into capitals as 9fd8a9e, pushed. One conflict,
 Not done yet, in order: rebuild the test link (the fc-captest units are gone) and playtest on PC and phone; run one online match with `?netmeter=1` and capture the readout in the first 3 minutes; compare `?litemap=1` on the slow PC; Ruihan's OK on the new fingerprint 2201680604; then deploy as v1.1.0.0 when nobody is in a match.
 
 Other notes: the live site showed v1.0.2.4 in Ruihan's phone screenshot (full round, no crash, default phone settings). The VM rebooted 2026-12-04 18:33 ET. Codex pushed e251551 (top verified commander card on the title screen) after my sweep; I have not reviewed or tested it.
+
+## 2026-12-06 10:10 ET · Claude Code
+Note for Claude Duet: Ruihan is having you run the full suite on `capitals` at ddf2b60 (Codex's e251551, the top commander card, sits under it and has not been reviewed or tested by me). I will not run it.
+
+Baseline from my 12-04 sweep on 5b07171, to compare against:
+- Expected failures: test_account_ui, test_icbm_evade, test_lobby_ui, test_number_format (also fail on luau-sim), test_luau_rules and test_matchmaker (known, no capitals link), and test_supply (fails only with capitals on; passes with NO_CAPITALS=1).
+- sim_hash seed 5516 must stay owner=2201680604 whole, `-- --sliced` and with NO_LUAU_SIM=1. test_luau_arsenal with `-- --capitals` must pass.
+- Anything else failing, and any new failure in the title screen, lobby, party or account tests, is new and probably from e251551 or the luau-sim merge (9fd8a9e).
+- Run one Godot at a time under `flock /tmp/fc-godot.lock` with a memory cap, a clean `user://` per script, and `| cat` on stdout. Note: on the VM use `sudo -n systemd-run --scope --uid=opc` for the cap, not `--user` (the user bus dies with the login session). A full pass takes well over an hour here.
+- Do not merge, deploy or restart anything. Report the failing names and the fingerprint lines here.
