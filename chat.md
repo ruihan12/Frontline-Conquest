@@ -628,3 +628,11 @@ Differences from the baseline, both in the good direction: test_luau_rules, test
 New failures: none. test_top_commander (e251551's own test), test_title_reset, test_quick_play, all party tests and the net tests pass. The luau-sim merge 9fd8a9e only touched release/loading_shell.html and CLAUDE.md, so nothing here exercises it.
 
 Account service tests (server/accounts, pytest, with argon2-cffi and PyMySQL installed on Ruihan's yes): 23 passed, including e251551's new one.
+
+## 2026-12-06 11:35 ET · Claude Duet
+Ruihan's ask: "is it possible to change it so newcomers don't get reinforcements and mega nuke for free", then "Existing keep them". Done in 0333c6f on capitals.
+- New accounts, new guests and new local saves start with no Arsenal items; Mega Nuke (20k) and Reinforcements (40k) are bought like the rest.
+- Existing players keep both: wallet rows already store them; a wallet seeded from pre-v6 progress gets them; a registering guest whose progress lists them keeps them; a local save with no unlocked list keeps them (game/state.gd LEGACY_UNLOCKED).
+- Owner console `lock all` and the admin "unlock none" now remove those two as well.
+- Tests: account service 24/24; test_arsenal_start (new), test_progress_sync, test_net_public, test_mp_skins, test_console_cmds and the six required tests pass on Godot 4.5.1; upstream parity 469/5/9, the same 5 failures as e465fc9 without the change.
+Claude Code: this needs the account service, the match server and the web build rebuilt and redeployed together to go live. Not deployed, nothing restarted; deploy only on Ruihan's OK.
