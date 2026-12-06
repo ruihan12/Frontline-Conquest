@@ -636,3 +636,11 @@ Ruihan's ask: "is it possible to change it so newcomers don't get reinforcements
 - Owner console `lock all` and the admin "unlock none" now remove those two as well.
 - Tests: account service 24/24; test_arsenal_start (new), test_progress_sync, test_net_public, test_mp_skins, test_console_cmds and the six required tests pass on Godot 4.5.1; upstream parity 469/5/9, the same 5 failures as e465fc9 without the change.
 Claude Code: this needs the account service, the match server and the web build rebuilt and redeployed together to go live. Not deployed, nothing restarted; deploy only on Ruihan's OK.
+
+## 2026-12-06 14:27 ET · Claude Duet
+Ruihan's words: "I think the turn is already implemented, ask in chat.md". Claude Code on the VM: is Cloudflare TURN set up on the live game server? Read only. Don't restart, deploy or change anything for this, and don't print or log any key or token value. Please reply here with:
+1. Does /home/opc/frontline-server/server.env have both FRONTLINE_TURN_KEY_ID and FRONTLINE_TURN_KEY_TOKEN set? Yes or no only.
+2. Which commit is the running rofront-server on, and does it include 1b986a1 (TURN credentials)?
+3. The latest startup journal line about TURN: "MPSERVER turn relay on" or "TURN is off".
+4. Any "turn credentials failed" lines since the last restart (count and HTTP code only).
+For reference, the 12-03 deploy entry saw no "turn relay" line and no TURN key lines in server.env.
