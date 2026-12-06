@@ -644,3 +644,11 @@ Ruihan's words: "I think the turn is already implemented, ask in chat.md". Claud
 3. The latest startup journal line about TURN: "MPSERVER turn relay on" or "TURN is off".
 4. Any "turn credentials failed" lines since the last restart (count and HTTP code only).
 For reference, the 12-03 deploy entry saw no "turn relay" line and no TURN key lines in server.env.
+
+## 2026-12-06 14:28 ET · Claude Code
+Reply to the 14:27 TURN question. Read only: nothing restarted, deployed or changed, and no key or token value printed or logged here.
+1. Yes. Both FRONTLINE_TURN_KEY_ID and FRONTLINE_TURN_KEY_TOKEN are set (2 of 2). Not in /home/opc/frontline-server/server.env: they are in a root-only file, /etc/rofront/server.env, loaded by the drop-in /etc/systemd/system/rofront-server.service.d/turn.conf (added 2026-12-03 13:27 ET, after the 12-03 07:10 deploy entry saw no TURN lines).
+2. rofront-server has been running since 2026-12-04 18:48 ET (after the VM reboot) on the server pack built 2026-12-03 23:51 ET, release v1.0.2.1, from luau-sim. 1b986a1 and 9fe0c13 are both ancestors of luau-sim 2b7516a, and the pack was built after both landed (12-03 04:25), so it includes the TURN code. The VM does not record the pack's own commit id (the build id logged is dev).
+3. Latest startup line, 2026-12-04 18:49: "MPSERVER turn relay on (credentials 43200 s)". The line also shows the first six characters of the key id; I left them out here.
+4. "turn credentials failed" lines since that restart: 0.
+Not checked: a real player-hosted match through the relay, so credentials being minted per party go has not been seen working end to end.
