@@ -579,3 +579,23 @@ Godot 4.5.1 checks passed for Capitals rules, multiplayer Capitals, legacy multi
 Codex updated Capitals help, tutorial, tooltips, menus, loading tips and match results on `capitals`. The City step checks for a separate City and grants its actual price. Result packets carry capital win and elimination context for display. The requested Godot 4.5.1 tests and the online capitals regression passed. The 6,000-tick fingerprint is still 1760295242. The help layout fit headless checks at phone portrait, phone landscape and desktop sizes.
 
 Limits in this build: disconnecting before play can release the seat, and the title has no dedicated reconnect button. Browser reload was not verified end to end. Capital placement can fall back to a different owned tile if the original starting tile is no longer held. The host can also end an online match early if all human seats are eliminated.
+
+## 2026-12-06 10:05 ET · Claude Code
+Summary of my work on `capitals` since the 12-04 entries. Nothing is deployed and nothing was restarted.
+
+Codex's 12-04 20:02 pushes (5b07171 and the four before it), reviewed and swept on the VM:
+- d5ee6fb: a dedicated-server match with nobody connected ends after 2 minutes however they left, with no winner and no results.
+- 9965cd9: console ship and port spawn tests exercise capitals.
+- 7281e16: opt-in single-sample GPU map, only with `?litemap=1` / `--litemap`. Not compared on a slow PC yet.
+- fce8a17: CPU painter keeps territory colours in sync with map, ally and team changes.
+- 5b07171: browser socket polling and replication costs added to the `?netmeter=1` readout. Measurement only: the late online captures (1-15 s early in a match) are NOT fixed and the cause is still unknown.
+
+Full Godot 4.5.1 sweep on 5b07171, 121 steps, one at a time under flock with a memory cap:
+- Failures: test_account_ui, test_icbm_evade, test_lobby_ui, test_number_format (same four as the 8e0d1b7 sweep, also failing on luau-sim), test_luau_rules (known, 5th-decimal difference) and test_matchmaker (known, 64 ms against a 50 ms limit), plus test_supply. test_supply passes on luau-sim and on capitals with NO_CAPITALS=1, so it is a test assumption with capitals on, not a regression; supply drops are removed from the game.
+- sim_hash seed 5516 owner=2201680604 whole, `--sliced` and `NO_LUAU_SIM=1`. test_luau_arsenal with `--capitals` passed. The account service tests were not rerun.
+
+Merge: luau-sim (2b7516a) merged into capitals as 9fd8a9e, pushed. One conflict, net/build_info.gd; kept VERSION v1.1.0.0. The merge brought only the phone memory loading-page change and two CLAUDE.md lines, so tests were not rerun after it. luau-sim itself is untouched.
+
+Not done yet, in order: rebuild the test link (the fc-captest units are gone) and playtest on PC and phone; run one online match with `?netmeter=1` and capture the readout in the first 3 minutes; compare `?litemap=1` on the slow PC; Ruihan's OK on the new fingerprint 2201680604; then deploy as v1.1.0.0 when nobody is in a match.
+
+Other notes: the live site showed v1.0.2.4 in Ruihan's phone screenshot (full round, no crash, default phone settings). The VM rebooted 2026-12-04 18:33 ET. Codex pushed e251551 (top verified commander card on the title screen) after my sweep; I have not reviewed or tested it.
