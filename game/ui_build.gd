@@ -1000,7 +1000,7 @@ func load_save() -> void:
 		var d = JSON.parse_string(f.get_as_text())
 		if d is Dictionary:
 			save.stars = int(d.get("stars", 0))
-			save.unlocked = d.get("unlocked", save.unlocked)
+			save.unlocked = d.get("unlocked", LEGACY_UNLOCKED.duplicate())  # an existing save keeps its own list
 			if d.has("cosmetics") and d.cosmetics is Dictionary:
 				for k in d.cosmetics:
 					save.cosmetics[k] = d.cosmetics[k]

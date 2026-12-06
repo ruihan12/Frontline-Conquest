@@ -74,6 +74,8 @@ func _init() -> void:
 	host.start_match(0, 0, 8, 1)
 	_ok(not host.host_is_player, "dedicated server: nation 1 is a remote person")
 	vs[0].m.save["unlocked"] = ["mega", "reinf", "reload", "art", "no_such_item"]  # P1 owns Rapid Reload and Artillery
+	for i in [1, 2]:
+		vs[i].m.save["unlocked"] = ["mega", "reinf"]  # P2 and P3 are players from before 2026-12-06 (they own the two old defaults)
 	for i in 3:
 		var pid := i + 1
 		var c := Client.new(vs[i].m, func(pkt: PackedByteArray) -> void: host.on_message(pid, pkt))
@@ -278,11 +280,12 @@ func _init() -> void:
 				if str(e.get("type", "")) == "sfx" and str(e.get("key", "")) == "warship_shot": shot[k] = true
 		_ok(shot[2] and shot[3], "both warship owners hear the shots (P2 %s, P3 %s; Luau ticks %d)" % [shot[2], shot[3], hs.m.sim_ws.luau_calls - lc0])
 
-	# 9) each person's own Arsenal: P1 sent Rapid Reload and Artillery, P2 has the defaults
+	# 9) each person's own Arsenal: P1 sent Rapid Reload and Artillery, P2 only Mega and Reinforcements
 	var ul1: Array = hs.m.nations[na].get("unlocked", [])
 	var ul2: Array = hs.m.nations[nb].get("unlocked", [])
 	_ok(ul1.has("reload") and ul1.has("art") and not ul1.has("no_such_item"), "the server keeps P1's own unlocks, known ids only (%s)" % str(ul1))
-	_ok(ul2.has("mega") and ul2.has("reinf") and not ul2.has("art"), "P2 has the starting unlocks (%s)" % str(ul2))
+	var own2: Array = vs[1].m.save.get("unlocked", [])
+	_ok(not ul2.has("art") and ul2.all(func(id): return id in own2), "P2 has only what its own save lists, nothing by default (%s)" % str(ul2))
 	_ok(hs.m.build_req(10, _own_tile(hs.m, nb), nb).begins_with("Locked"), "the server refuses Artillery for P2")
 	_ok(not hs.m.build_req(10, _own_tile(hs.m, na), na).begins_with("Locked"), "and allows it for P1")
 	var art0 := _count(hs.m, nb, 10)

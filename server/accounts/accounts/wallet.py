@@ -8,7 +8,8 @@ import json
 SOLO_DAILY_CAP = 25000          # owner pick 2026-11-29: "Cap solo stars to 25k" (per account, per UTC day)
 MATCH_STARS_LIMIT = 200000      # sanity bound on one online match's payout from the match server
 STARS_LIMIT = 10**12
-DEFAULT_UNLOCKED = ("mega", "reinf")
+DEFAULT_UNLOCKED = ()           # owner 2026-12-06: newcomers buy Mega Nuke and Reinforcements like the rest
+LEGACY_UNLOCKED = ("mega", "reinf")  # what every account started with before 2026-12-06; accounts from then keep them
 ARSENAL = {"mega": 20000, "scatter": 40000, "reinf": 40000, "art": 50000, "air": 200000, "rail": 500000,
            "x2": 15000, "reload": 10000}
 UNLOCK_BONUS = {"art": 5000, "air": 5000}  # upstream: Artillery and Air Strike pay +5,000 Stars with the unlock
@@ -22,8 +23,8 @@ def crates_cost(count):
     return PACK_COST if count == PACK_SIZE else count * CRATE_COST
 
 
-def clean_unlocked(value):
-    out = list(DEFAULT_UNLOCKED)
+def clean_unlocked(value, base=DEFAULT_UNLOCKED):
+    out = list(base)
     if isinstance(value, list):
         for item in value[:32]:
             if isinstance(item, str) and item in ARSENAL and item not in out:
@@ -50,11 +51,12 @@ class Wallets:
     def get(self, db, aid, *, lock=False):
         row = db.one("SELECT stars,unlocked,solo_day,solo_today FROM wallets WHERE account_id=%s" + (" FOR UPDATE" if lock else ""), aid)
         if row is None:
-            # first touch of an account made before the wallet existed: start from its stored progress, once
+            # first touch of an account made before the wallet existed: start from its stored progress, once. Every
+            # account since schema v6 gets its row at register, so this one is old: it keeps the starting unlocks
             seed = db.one("SELECT data FROM progress WHERE account_id=%s", aid)
             data = json.loads(seed["data"]) if seed else {}
             data = data if isinstance(data, dict) else {}
-            self.create(db, aid, clean_stars(data.get("stars")), clean_unlocked(data.get("unlocked")))
+            self.create(db, aid, clean_stars(data.get("stars")), clean_unlocked(data.get("unlocked"), LEGACY_UNLOCKED))
             row = db.one("SELECT stars,unlocked,solo_day,solo_today FROM wallets WHERE account_id=%s" + (" FOR UPDATE" if lock else ""), aid)
         unlocked = json.loads(row["unlocked"]) if isinstance(row["unlocked"], str) else row["unlocked"]
         day = str(row["solo_day"])[:10] if row["solo_day"] is not None else ""

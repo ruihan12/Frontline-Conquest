@@ -16,7 +16,7 @@ from argon2 import PasswordHasher
 from argon2.exceptions import VerificationError
 from pymysql.err import IntegrityError
 
-from .wallet import SOLO_DAILY_CAP, OP_ID_MAX, Wallets, clean_stars, STARS_LIMIT, ARSENAL, clean_unlocked
+from .wallet import SOLO_DAILY_CAP, OP_ID_MAX, Wallets, clean_stars, STARS_LIMIT, ARSENAL, clean_unlocked, LEGACY_UNLOCKED
 
 SESSION_SECONDS = 30 * 86400
 CODE_SECONDS = 600
@@ -337,8 +337,11 @@ class Service:
                 aid = db.execute("INSERT INTO accounts (username,pass_hash) VALUES (%s,%s)", username, hashed)
                 db.execute("INSERT INTO ratings (account_id) VALUES (%s)", aid)
                 carried = json.loads(encoded) if encoded is not None else {}
-                # a guest's local Stars come along only up to one day's solo cap; unlocks start fresh (they were local)
-                self.wallets.create(db, aid, min(clean_stars(carried.get("stars")), SOLO_DAILY_CAP), [])
+                # a guest's local Stars come along only up to one day's solo cap; unlocks start fresh (they were local),
+                # except the two every guest started with before 2026-12-06 (an existing guest keeps them)
+                had = carried.get("unlocked") if isinstance(carried.get("unlocked"), list) else []
+                self.wallets.create(db, aid, min(clean_stars(carried.get("stars")), SOLO_DAILY_CAP),
+                                    [i for i in LEGACY_UNLOCKED if i in had])
                 if encoded is not None:
                     self._write_progress(db, aid, self._strip_wallet(carried))
                 return self._issue(db, aid, username)

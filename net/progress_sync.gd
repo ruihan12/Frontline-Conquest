@@ -60,7 +60,7 @@ func _payload() -> Dictionary:
 
 static func _defaults() -> Dictionary:
 	return {"cosmetics": {"owned": {}, "skin": "", "flag": "", "opened": 0, "last": ""}, "stars": 0,
-		"unlocked": ["mega", "reinf"]}
+		"unlocked": []}
 
 
 func _reset_local() -> void:
@@ -76,11 +76,7 @@ func _apply(d: Dictionary) -> void:
 	if d.has("stars"):
 		s.stars = maxi(0, int(d.stars))
 	if d.get("unlocked") is Array:
-		var u: Array = d.unlocked.duplicate()
-		for need in ["mega", "reinf"]:
-			if not need in u:
-				u.append(need)
-		s.unlocked = u
+		s.unlocked = d.unlocked.duplicate()
 	if d.get("cosmetics") is Dictionary:
 		var c: Dictionary = _defaults().cosmetics
 		for k in d.cosmetics:
@@ -98,7 +94,7 @@ func _apply_wallet(w) -> void:
 	_has_wallet = true
 	if not _queue().is_empty():
 		return
-	_apply({"stars": w.stars, "unlocked": w.get("unlocked", ["mega", "reinf"])})
+	_apply({"stars": w.stars, "unlocked": w.get("unlocked", g.save.get("unlocked", []))})
 
 
 func _queue() -> Array:

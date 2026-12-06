@@ -65,13 +65,14 @@ func _init() -> void:
 	server_data = {"stars": 500, "unlocked": ["mega"], "cosmetics": {"owned": {"z": true}}, "stats": {"wins": 9}}
 	await s.pull()
 	_check(m.save.stars == 500, "server stars win")
-	_check("reinf" in m.save.unlocked, "required unlocks restored")
+	_check(m.save.unlocked == ["mega"], "server unlocks taken as they are (nothing owned by default since 2026-12-06)")
 	_check(m.save.cosmetics.owned.has("z") and m.save.cosmetics.has("skin"), "cosmetics merged with defaults")
 
 	# logout resets
 	m.save.settings.erase("session_token")
 	s.on_logout()
 	_check(m.save.stars == 0 and not m.save.settings.has("progress_owner"), "logout resets progress")
+	_check(m.save.unlocked.is_empty(), "a fresh guest owns no Arsenal item")
 
 	# other account's local progress is not inherited
 	m.save.settings["session_token"] = "t2"

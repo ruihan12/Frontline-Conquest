@@ -747,6 +747,9 @@ const ARSENAL := [
 	{"id": "x2", "k": -1, "name": "2x Stars", "desc": "Every match pays out twice.", "b": ["Double star payout", "Applies to every match"], "cost": 15000},
 	{"id": "reload", "k": -1, "name": "Rapid Reload", "desc": "Your structures recharge twice as fast.", "b": ["2x reload speed", "SAM, silo, airfield, railgun"], "cost": 10000}]
 const SAVE_PATH := "user://save.json"
+## Every save started with these two before 2026-12-06: a save file from then that has no "unlocked" list keeps them
+## (game/ui_build.gd load_save); new saves, guests and accounts start with none and buy them in the Arsenal.
+const LEGACY_UNLOCKED := ["mega", "reinf"]
 const RES_LIST := [Vector2i(1280, 720), Vector2i(1600, 900), Vector2i(1920, 1080), Vector2i(2560, 1440)]
 const RES_NAMES := ["1280 × 720 (720p)", "1600 × 900 (900p)", "1920 × 1080 (1080p)", "2560 × 1440 (1440p)"]
 const FPS_LIST := [60, 120, 144, 180]
@@ -756,7 +759,7 @@ const SHAKE_MULT := [0.0, 1.0, 1.6]
 var save := {
 	"cosmetics": {"owned": {}, "skin": "", "flag": "", "opened": 0, "last": ""},
 	"stars": 0,
-	"unlocked": ["mega", "reinf"],
+	"unlocked": [],  # a brand-new save owns nothing (owner 2026-12-06); see LEGACY_UNLOCKED
 	"settings": {"res_i": 3, "win_i": 0, "fps_i": 3, "qual_i": 3, "msaa_i": 2, "quality_auto": true, "vsync": false, "shake_i": 1, "vol_master": 0.8, "vol_music": 0.5, "vol_sfx": 0.8}
 }
 var progress_sync = null  # net/progress_sync.gd (registered accounts keep their progress on the server)

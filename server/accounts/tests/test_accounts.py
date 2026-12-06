@@ -116,7 +116,7 @@ def test_rate_limits_and_proxy_hop(service, clock):
     error(429, "rate_limited", signup, service, "Player_2")
 
 
-FRESH = {"stars": 0, "unlocked": ["mega", "reinf"], "solo_left": 25000}
+FRESH = {"stars": 0, "unlocked": [], "solo_left": 25000}  # nothing owned at the start since 2026-12-06
 
 
 def test_progress(service):
@@ -126,7 +126,7 @@ def test_progress(service):
     saved = call(service, "PUT", "/progress", {"data": original}, token=token)
     # Stars and unlocks in the blob are ignored: the wallet's own values come back
     assert call(service, "GET", "/progress", token=token) == {
-        "data": {"cosmetics": {"skin": "a"}, "stars": 0, "unlocked": ["mega", "reinf"]}, **saved, "wallet": FRESH}
+        "data": {"cosmetics": {"skin": "a"}, "stars": 0, "unlocked": []}, **saved, "wallet": FRESH}
     error(413, "too_large", call, service, "PUT", "/progress", {"data": {"v": "é" * 32768}}, token=token)
     assert call(service, "GET", "/progress", token=token)["data"]["cosmetics"] == {"skin": "a"}
 
@@ -139,7 +139,7 @@ def test_wallet_solo_cap_buy_crates(service, clock):
     clock[0] = 1_780_000_000.0 - (1_780_000_000 % 86400) + 3600  # 01:00 UTC
     token = signup(service, progress={"stars": 99999, "unlocked": ["rail"]})["token"]
     # a guest's local Stars come along only up to one day's cap, and its unlocks don't
-    assert call(service, "GET", "/wallet", token=token) == {"stars": 25000, "unlocked": ["mega", "reinf"], "solo_left": 25000}
+    assert call(service, "GET", "/wallet", token=token) == {"stars": 25000, "unlocked": [], "solo_left": 25000}
     r = op(service, token, 1, op="solo", stars=20000)
     assert (r["stars"], r["solo_left"], r["result"]["credited"]) == (45000, 5000, 20000)
     r = op(service, token, 2, op="solo", stars=9000)
@@ -183,12 +183,34 @@ def test_wallet_seeded_from_old_progress(service):
     assert call(service, "GET", "/wallet", token=token) == {"stars": 70000, "unlocked": ["mega", "reinf", "x2"], "solo_left": 25000}
 
 
+def test_new_accounts_buy_mega_and_reinf_old_ones_keep_them(service):
+    # owner 2026-12-06: newcomers buy Mega Nuke (20k) and Reinforcements (40k); accounts and guests from before keep them
+    fresh = signup(service, "Player_3")["token"]
+    assert call(service, "GET", "/wallet", token=fresh)["unlocked"] == []
+    op(service, fresh, 1, op="solo", stars=25000)
+    r = op(service, fresh, 2, op="buy", id="mega")
+    assert r["result"]["ok"] and r["unlocked"] == ["mega"] and r["stars"] == 5000
+    assert not op(service, fresh, 3, op="buy", id="reinf")["result"]["ok"]  # 40,000 > 5,000
+    # a guest from before the change registers: the two it started with come along, nothing else it claims does
+    old_guest = signup(service, "Player_4", progress={"stars": 10, "unlocked": ["mega", "reinf", "rail"]})["token"]
+    assert call(service, "GET", "/wallet", token=old_guest)["unlocked"] == ["mega", "reinf"]
+    # an account from before the wallet with no progress stored at all still keeps both
+    account = signup(service, "Player_5")
+    with service.store.transaction() as db:
+        db.execute("DELETE FROM wallets WHERE account_id=%s", account["account_id"])
+    assert call(service, "GET", "/wallet", token=account["token"])["unlocked"] == ["mega", "reinf"]
+    # a stored wallet keeps exactly what it holds (rows written before the change list both)
+    with service.store.transaction() as db:
+        db.execute("UPDATE wallets SET unlocked=%s WHERE account_id=%s", json.dumps(["mega", "reinf", "x2"]), account["account_id"])
+    assert call(service, "GET", "/wallet", token=account["token"])["unlocked"] == ["mega", "reinf", "x2"]
+
+
 def test_wallet_match_credit_and_verify(service):
     account = signup(service)
     token, aid = account["token"], account["account_id"]
     op(service, token, 1, op="solo", stars=25000)
     op(service, token, 2, op="buy", id="reload")
-    assert call(service, "POST", "/internal/verify-session", {"token": token}, key=KEY)["unlocked"] == ["mega", "reinf", "reload"]
+    assert call(service, "POST", "/internal/verify-session", {"token": token}, key=KEY)["unlocked"] == ["reload"]
     body = {"ranked": False, "map": "World", "started_at": "2026-11-29T10:00:00+00:00", "ended_at": "2026-11-29T10:20:00+00:00",
             "players": [{"account_id": aid, "placement": 1, "survival_secs": 1200, "tile_share": 0.5, "left_early": False, "stars": 4000}]}
     r = call(service, "POST", "/internal/match-result", body, key=KEY)
@@ -390,11 +412,11 @@ def test_wallet_admin_op(service):
     owner = signup(service, "Owner_1")["token"]
     other = signup(service, "Player_2")["token"]
     r = op(service, owner, 1, op="admin", stars=123456, unlocked=["rail", "art", "bogus"])
-    assert r["result"]["ok"] and r["stars"] == 123456 and r["unlocked"] == ["mega", "reinf", "rail", "art"]
+    assert r["result"]["ok"] and r["stars"] == 123456 and r["unlocked"] == ["rail", "art"]
     r = op(service, owner, 2, op="admin", stars=0, unlocked=[])
-    assert (r["stars"], r["unlocked"]) == (0, ["mega", "reinf"])
+    assert (r["stars"], r["unlocked"]) == (0, [])
     r = op(service, owner, 3, op="admin", stars=7)
-    assert (r["stars"], r["unlocked"]) == (7, ["mega", "reinf"])
+    assert (r["stars"], r["unlocked"]) == (7, [])
     error(403, "forbidden", call, service, "POST", "/wallet", {"op_id": "op-00000004", "op": "admin", "stars": 9}, token=other)
     assert call(service, "GET", "/wallet", token=other)["stars"] == 0
 

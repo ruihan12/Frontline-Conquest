@@ -242,10 +242,11 @@ var awards_stars := false
 var peak_land := {}  # nid -> most tiles held this match (online Stars, game/strikes.gd online_stars)
 
 
-## The Arsenal ids a person owns: known ids only, plus the two every save starts with. For an account the match server
+## The Arsenal ids a person owns: known ids only (nothing is owned by default since 2026-12-06; older saves and
+## accounts still list Mega Nuke and Reinforcements themselves). For an account the match server
 ## (net/mp_node.gd _gate_join) puts the account server's own list here (its wallet); a guest's is their browser's word.
 func clean_unlocked(v) -> Array:
-	var out: Array = ["mega", "reinf"]
+	var out: Array = []
 	if v is Array and v.size() <= 32:
 		for id in v:
 			var s := str(id)
