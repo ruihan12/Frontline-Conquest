@@ -40,6 +40,10 @@ func resume() -> void:
 	send.call(HostC._pack(HostC.C_JOIN, {"resume": resume_token}))
 
 
+var desyncs := 0  # sampled-hash mismatches seen (the netmeter and tests read it)
+var _resync_ms := -100000
+var _resync_wait := false  # a C_RESYNC is out: the next snapshot replaces the whole map
+
 ## A quick chat phrase (net/quick_chat.gd); `tile` = the cursor tile for a ping, -1 for none.
 func send_qchat(id: int, tile := -1) -> void:
 	send.call(HostC._pack(HostC.C_QCHAT, {"id": id, "tile": tile}))
@@ -177,6 +181,16 @@ func on_message(pkt: PackedByteArray) -> void:
 			if body.size() >= 4:  # everything of this tick is applied: say so (the host's flow control)
 				send.call(HostC._pack(HostC.C_ACK, {"t": body.decode_u32(0)}))
 				meter.tick(body.decode_u32(0), Time.get_ticks_msec())
+				if body.size() >= 8 and g.state == "play":
+					# CUSTOM (owner 2026-12-07): the host's sampled ownership hash for this tick; another value = a missed or
+					# wrong packet, so ask for a snapshot (at most every RESYNC_GAP_MS)
+					if NetRepC.sample_hash(g.owner_map, body.decode_u32(0), 1) != body.decode_u32(4):
+						desyncs += 1
+						var nowms := Time.get_ticks_msec()
+						if nowms - _resync_ms >= HostC.RESYNC_GAP_MS:
+							_resync_ms = nowms
+							_resync_wait = true
+							send.call(HostC._pack(HostC.C_RESYNC, {}))
 		HostC.S_HELLO:
 			var d: Dictionary = bytes_to_var(body)
 			resume_token = str(d.get("resume", ""))
@@ -214,6 +228,14 @@ func on_message(pkt: PackedByteArray) -> void:
 				_held = []
 				for h2 in q2: on_message(h2)
 		HostC.S_SNAPSHOT:
+			if _resync_wait:
+				# CUSTOM (owner 2026-12-07): a resync snapshot lists only the tiles that are owned now, so tiles this viewer
+				# still holds from the wrong map are cleared first (each through _set_owner: repaint and land counts)
+				_resync_wait = false
+				var om: PackedInt32Array = g.owner_map
+				for i in om.size():
+					if om[i] > 0:
+						g._set_owner(i, 0)
 			NetRepC.clear_fallout(g)  # the S_FALLOUT after a snapshot lists every fallout tile (none when there is none)
 			NetRepC.apply_tiles(g, body)
 			_snap_done = false

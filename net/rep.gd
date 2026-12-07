@@ -8,6 +8,26 @@ class_name NetRep
 extends RefCounted
 
 
+## CUSTOM (owner 2026-12-07, desync detector): a cheap check of the ownership map. SAMPLE_N tiles picked by `salt`
+## (the tick, so each second looks at other tiles), their owners seen from receiver `my` (the host swaps ids 1 and
+## `my`, a viewer uses 1), folded into 32 bits. The host sends it on every 10th tick; a viewer that computes another
+## value asks for a snapshot (C_RESYNC).
+const SAMPLE_N := 4096
+static func sample_hash(owner_map: PackedInt32Array, salt: int, my: int) -> int:
+	var n := owner_map.size()
+	if n == 0:
+		return 0
+	var h := 5381
+	var step := 7919 if n > 7919 else 1
+	for i in SAMPLE_N:
+		var t: int = (i * step + salt * 131) % n
+		var o: int = owner_map[t]
+		if o > 0:
+			o = swap_id(o, my)
+		h = ((h * 33) ^ (o + 3) ^ (t & 0xff)) & 0xFFFFFFFF
+	return h
+
+
 static func swap_id(id: int, my: int) -> int:
 	if my <= 1 or id <= 0:
 		return id

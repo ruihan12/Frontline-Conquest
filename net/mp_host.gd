@@ -65,6 +65,9 @@ const S_NOTICE := 15 # var {text}
 const C_INTENT := 2
 const C_VOTE := 4    # var {vote: bool}: wants the waiting match to start now
 const C_QCHAT := 8   # var {id, tile}: a quick chat phrase (net/quick_chat.gd), tile = a ping (-1: none)
+const C_RESYNC := 9  # var {}: the viewer's sampled ownership hash (S_TICK's optional trailing u32) differs: send it a snapshot
+const RESYNC_GAP_MS := 5000
+var desync_reports := 0  # C_RESYNC taken (the telemetry line shows the window's count)
 const S_LOBBY := 16  # var {on, left, players, max, votes, need, voted, names, team, teams, ranked, total, vote_min, waiting, vote_started}: the waiting room
 const S_LOBBIES := 17  # var {lobbies: [{id, map, map_name, max, players, starts_in, joinable, mode, teams, ranked, live, waiting}], kinds, ranked_kinds}: the
                        # hub's public-match list for the title screen's cards (upstream LobbyDirectory's list; net/mp_node.gd lobby_list)
@@ -722,6 +725,9 @@ func on_tick() -> void:
 			send.call(peer, _pack(S_STATE, _state_dict(my)))
 		var mark := PackedByteArray([S_TICK, 0, 0, 0, 0])
 		mark.encode_u32(1, _ntick)
+		if _ntick % 10 == 0 and g.state == "play":
+			mark.resize(9)  # (an older viewer reads only the first u32)
+			mark.encode_u32(5, NetRepC.sample_hash(g.owner_map, _ntick, my))
 		if int(p.get("ack_t", -1)) >= 0:
 			var waiting: Array = p.get("waiting", [])
 			waiting.append([_ntick, Time.get_ticks_msec()])
@@ -868,6 +874,14 @@ func on_message(peer: int, pkt: PackedByteArray) -> void:
 	if t == C_LEAVE:
 		if peers.has(peer) and not peers[peer].has("disconnected_until"):
 			leave(peer)
+		return
+	if t == C_RESYNC:
+		if peers.has(peer) and not peers[peer].has("disconnected_until") and not ended:
+			var nowms := Time.get_ticks_msec()
+			if nowms - int(peers[peer].get("resync_ms", -RESYNC_GAP_MS)) >= RESYNC_GAP_MS:
+				peers[peer]["resync_ms"] = nowms
+				desync_reports += 1
+				_send_full(peer)
 		return
 	if t == C_QCHAT:
 		if peers.has(peer) and not peers[peer].has("disconnected_until") and d is Dictionary:
