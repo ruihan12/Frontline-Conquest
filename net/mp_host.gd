@@ -38,6 +38,10 @@ const C_ACK := 6
 const C_LEAVE := 7
 # CUSTOM (owner 2026-12-04): a match nobody is connected to ends after this long (held seats would keep it running)
 const ABANDON_SECS := 120.0
+# CUSTOM (owner 2026-12-07, "end the match when only bots remain"): when every person has LEFT on purpose (no seat is
+# held for anybody, so nobody can come back) only bots are left, and the match ends after this long. A seat that is
+# merely disconnected keeps ABANDON_SECS. (All people knocked out already ends it at once: check_end.)
+const BOTS_ONLY_SECS := 20.0
 var abandoned := false
 var _empty_t := 0.0
 const LAG_TICKS := 10     # unanswered ticks before holding back
@@ -1056,7 +1060,7 @@ func frame(dt: float) -> void:
 	if not ended and not host_is_player and not lobby and g.state in ["pick", "play"] \
 			and peers.values().all(func(seat: Dictionary) -> bool: return seat.has("disconnected_until")):
 		_empty_t += dt
-		if _empty_t >= ABANDON_SECS:
+		if _empty_t >= (BOTS_ONLY_SECS if peers.is_empty() else ABANDON_SECS):
 			abandoned = true
 			ended = true
 			g.state = "over"

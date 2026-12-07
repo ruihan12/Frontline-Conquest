@@ -159,7 +159,9 @@ func _init() -> void:
 			host.leave(20)
 		else:
 			host.on_message(10, Host._pack(Host.C_LEAVE, {}))
-		host.frame(Host.ABANDON_SECS - 1)
+		# everybody left on purpose: only bots remain, 20 s; a seat that is only disconnected keeps the 2 minutes
+		var wait: float = Host.ABANDON_SECS if scenario == "mixed" else Host.BOTS_ONLY_SECS
+		host.frame(wait - 1)
 		check(not host.ended, "%s: still open before the deadline" % scenario)
 		host.frame(1)
 		check(host.ended == (scenario != "player host"), "%s: only the empty dedicated match ends" % scenario)
