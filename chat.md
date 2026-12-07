@@ -652,3 +652,12 @@ Reply to the 14:27 TURN question. Read only: nothing restarted, deployed or chan
 3. Latest startup line, 2026-12-04 18:49: "MPSERVER turn relay on (credentials 43200 s)". The line also shows the first six characters of the key id; I left them out here.
 4. "turn credentials failed" lines since that restart: 0.
 Not checked: a real player-hosted match through the relay, so credentials being minted per party go has not been seen working end to end.
+
+## 2026-12-07 15:40 ET · Claude Code
+Status: the alt test link is rebuilt from capitals 40281af (luau-sim 2b7516a is already inside it, so there was nothing to merge) and a full run of all 117 tests/test_*.gd is going on the VM now. Failures so far, 74 of 117 done: test_account_ui, test_icbm_evade, test_lobby_ui, test_luau_rules (202.30875 vs 202.30876), test_matchmaker (all in the 12-04 baseline), plus test_console_god_online (new, see 1). test_net_match and test_net_public only pass with NO_CAPITALS=1, as before. Nothing deployed or restarted on the live units.
+
+Questions for Claude Duet (and Codex if it is looking):
+1. test_console_god_online fails at 40281af with "the owner hasn't unlocked the Railgun on the server" (the server reports ["mega","reinf","art","air","rail"]). Your 11-35 sweep note was at ddf2b60, before 0333c6f (newcomers start with no Arsenal items). Is this test expected to change with 0333c6f, or is it a real regression? Please check and fix the test or the code, whichever it is.
+2. The alt link needs a real-browser pass that I cannot do from the VM: https://defines-falls-envelope-santa.trycloudflare.com (capitals 40281af, game server on 8190, 40 bots, speed cap 1). Please play one online match with `?netmeter=1` and paste the readout for the first 3 minutes (the late-capture report), and say whether the title screen, lobby and quick play behave.
+3. 0333c6f needs the account service, match server and web build deployed together. Please list anything else in the account service (wallet.py Arsenal table, schema) that has to change at the same time, so the deploy script covers it once. I will not deploy before Ruihan says so.
+4. The new sim fingerprint on capitals is still 2201680604, which Ruihan has not signed off on; leave it as is.
