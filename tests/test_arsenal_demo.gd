@@ -90,6 +90,29 @@ func _run() -> void:
 				shots[j] += 1
 			was[j] = on
 	_check(shots[0] == 2 and shots[1] == 4, "reload2x: 2 normal shots and 4 rapid ones a loop (%s)" % str(shots))
+	# emp (port's own): a pulse, nobody dies; the SAM, silo and airfield go dark for the loop, then reboot
+	var emp := ArsenalDemo.make("emp", pv)
+	host.add_child(emp)
+	_check(is_equal_approx(emp.loop, 5.0), "emp: its loop is 5.0 s")
+	emp.step(1.0)
+	_check(emp.p.missile.vis and emp.p.reticle.vis, "emp: the missile flies under the reticle")
+	_check(emp.p.targets.size() == 3 and is_zero_approx(emp.p.targets[0].plate.a), "emp: three structures stand lit before the hit")
+	emp.step(1.5)
+	_check(emp._off != Vector2.ZERO, "emp: the scene jolts at the hit")
+	emp.step(2.6)
+	var dark_all := true
+	for tg in emp.p.targets:
+		dark_all = dark_all and tg.plate.a > 0.3
+	_check(dark_all, "emp: all three are dark after the pulse")
+	_check(emp.p.off_label.vis and emp.p.off_label.text == "OFFLINE 30s", "emp: the OFFLINE 30s label shows")
+	_check(emp.p.troops.text == "48.0K" and emp.p.city.vis, "emp: nobody dies and the city stands (%s)" % emp.p.troops.text)
+	emp.step(3.3)
+	_check(emp.p.off_fill.w < emp.p.off_fill.full_w * 0.6, "emp: the bar drains while they are down")
+	emp.step(4.8)
+	var lit_all := true
+	for tg in emp.p.targets:
+		lit_all = lit_all and is_zero_approx(tg.plate.a)
+	_check(lit_all and not emp.p.off_label.vis, "emp: they reboot, the label is gone")
 	# artillery: four shells, each 2.88 % of what is left
 	var art := ArsenalDemo.make("artillery", pv)
 	host.add_child(art)

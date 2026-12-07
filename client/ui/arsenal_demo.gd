@@ -13,6 +13,8 @@
 #   railgun    it charges, then a beam crosses the whole scene: no range limit
 #   stars2x    a payout, and a "2X" stamp doubling it
 #   reload2x   two silos, the rapid one firing twice for the other's once
+#   emp        (port's own, not upstream) the missile lands on a SAM, a silo and an airfield: a cyan pulse, no
+#              fireball, no troops lost; they flicker and go dark under an OFFLINE bar, then reboot
 # Everything is a function of the time into the loop (no state carried between frames), so a demo starts anywhere
 # and always shows a whole loop. The numbers shown are upstream's (the port's x2.5 strike custom is not drawn in).
 #
@@ -25,11 +27,11 @@ class_name ArsenalDemo
 extends Control
 
 const LOOP_S := 4.2
-const LOOPS := {"reload2x": 5.6}
+const LOOPS := {"reload2x": 5.6, "emp": 5.0}
 const ENEMY := "NORTHMARK"
 const ENEMY_TROOPS := 48000
 const MY_TROOPS := 18000
-const KEYS := ["mega", "scatter", "reinforce", "artillery", "airfield", "railgun", "stars2x", "reload2x"]
+const KEYS := ["mega", "scatter", "reinforce", "artillery", "airfield", "railgun", "stars2x", "reload2x", "emp"]
 
 const WHITE := Color(1, 1, 1)
 const INK := Color8(14, 20, 38)
@@ -42,6 +44,7 @@ const FIRE_GLOW := Color8(255, 168, 70)
 const RED := Color8(255, 70, 70)
 const PURPLE := Color8(176, 120, 255)
 const GOLD := Color8(255, 205, 70)
+const CYAN := Color8(90, 220, 255)
 const DUST := Color8(226, 204, 168)
 
 const CITY_COL := 0
@@ -63,6 +66,7 @@ const MAPS := {
 	"airfield": {"frames": [Vector2(394, 186)], "split": 0.4, "enemy": Color8(220, 68, 60), "advance": 0},
 	"railgun": {"frames": [Vector2(590, 186)], "split": 0.3, "enemy": Color8(40, 170, 170), "advance": 0},
 	"reload2x": {"frames": [Vector2(786, 186)], "split": 0.68, "enemy": Color8(220, 68, 60), "advance": 0},
+	"emp": {"frames": [Vector2(2, 2)], "split": 0.4, "enemy": Color8(56, 130, 196), "advance": 0},  # port's own: the mega piece, a blue nation
 	"stars2x": {"frames": [Vector2(2, 278)], "split": null, "enemy": null, "advance": 0},
 }
 const MAPS_PATH := "res://assets/rw/arsenal/maps.png"
@@ -1217,3 +1221,135 @@ func _step_reload2x(t: float) -> void:
 		_boom_at(r.boom, RELOAD_HIT, r.y, H * 0.13, into - RELOAD_FLY if fired else -1.0, 0.6, t)
 		if fired:
 			_kick(into, RELOAD_FLY, 1.5, 0.25)
+
+
+# EMP (port's own): the missile (the MIRV icon) lands on a SAM, a silo and an airfield. A cyan pulse, no fireball and
+# no troops lost; the three flicker, go dark under an OFFLINE bar for the 30 s, then flicker back on.
+const EMP_FLY := 0.35
+const EMP_HIT := 1.45
+const EMP_BACK := 3.9
+const EMP_STRUCTS := [{"col": 4, "at": Vector2(0.58, 0.57)}, {"col": 5, "at": Vector2(0.86, 0.57)}, {"col": 7, "at": Vector2(0.72, 0.5)}]
+
+func _build_emp() -> void:
+	_land(0.4, THEIRS)
+	_nation(0.72, 0.72, 0.8)
+	p.target = Vector2(0.72, 0.58)
+	p.silo = _plate("Silo", SILO_COL, false, dark(MINE, 0.3), _plate_d())
+	_at(p.silo, 0.15, 0.7)
+	p.launch = [_fx("Launch1", "smoke", 8), _fx("Launch2", "smoke", 8)]
+	p.reticle = _fx("Reticle", "reticle", 12, CYAN)
+	p.trail = _trail("Trail", 10, CYAN)
+	p.missile = _img("Missile", tex("res://assets/ui/mirv.png"), 13, CYAN)
+	p.flash = _fx("Flash", "glow", 15, CYAN)
+	p.rings = []
+	for i in range(1, 4):
+		p.rings.append(_fx("Pulse%d" % i, "ring", 17, CYAN))
+	p.white = _rect("Flash", CYAN, 21, 1.0)
+	p.white.x = -M; p.white.y = -M; p.white.w = W + 2.0 * M; p.white.h = H + 2.0 * M
+	p.targets = []
+	var d := _plate_d()
+	for j in EMP_STRUCTS.size():
+		var st: Dictionary = EMP_STRUCTS[j]
+		var pl := _plate("Struct%d" % (j + 1), int(st.col), false, dark(p.theirs_col, 0.3), d)
+		_at(pl, st.at.x, st.at.y)
+		p.targets.append({"plate": pl, "spark": _fx("Spark%d" % (j + 1), "spark", 18, CYAN), "at": st.at})
+	var fs := clampf(H * 0.1, 8.0 * u, 12.0 * u)
+	p.off_label = _text("Offline", "OFFLINE 30s", fs, CYAN, 23, true)
+	_at(p.off_label, 0.72, 0.37)
+	p.off_bg = _rect("BarBg", INK, 9, 0.35)
+	p.off_bg.round = true
+	p.off_bg.ay = 0.5
+	p.off_bg.w = 0.22 * W
+	p.off_bg.h = maxf(4.0, H * 0.06)
+	p.off_bg.x = 0.72 * W - p.off_bg.w * 0.5
+	p.off_bg.y = 0.42 * H
+	p.off_fill = _rect("BarFill", CYAN, 10)
+	p.off_fill.round = true
+	p.off_fill.ay = 0.5
+	p.off_fill.x = p.off_bg.x
+	p.off_fill.y = p.off_bg.y
+	p.off_fill.h = p.off_bg.h
+	p.off_fill.full_w = p.off_bg.w
+
+
+## How much power the hit structures have at `t`: 1 on, 0 off; a flicker for 0.45 s after the hit and as they reboot.
+func _emp_power(t: float) -> float:
+	var since := t - EMP_HIT
+	if since < 0.0:
+		return 1.0
+	if since < 0.45:
+		return 1.0 if fmod_pos(since * 14.0, 1.0) < 0.35 else 0.0
+	if t < EMP_BACK:
+		return 0.0
+	if t < EMP_BACK + 0.5:
+		return 1.0 if fmod_pos((t - EMP_BACK) * 12.0, 1.0) < 0.6 else 0.0
+	return 1.0
+
+
+func _step_emp(t: float) -> void:
+	var a := Vector2(0.15, 0.62)
+	var b: Vector2 = p.target
+	var lift := 0.46
+	var path := func(s: float) -> Array: return _arc(a, b, lift, s)
+	for i in range(1, 3):
+		_puff_at(p.launch[i - 1], 0.15 + (i - 1.5) * 0.05, 0.7, H * 0.26, t - EMP_FLY + 0.05 * i, 1.0)
+	var s := (t - EMP_FLY) / (EMP_HIT - EMP_FLY)
+	if s > 0.0 and s < 1.0:
+		var xyh := _arc(a, b, lift, s)
+		var md := H * 0.3 * (1.0 + 0.2 * sin(PI * s))
+		_show(p.missile, xyh[0], xyh[1], md, md)
+		p.missile.rot = xyh[2] + 90.0
+	else:
+		p.missile.vis = false
+	_trail_at(p.trail, path, EMP_FLY, EMP_HIT, t, H * 0.2, 1.0)
+	if t > 0.15 and t < EMP_HIT:
+		var pulse := 1.0 + 0.1 * sin(t * 14.0)
+		_show(p.reticle, b.x, b.y, H * 0.5 * pulse, H * 0.5 * pulse, 0.1)
+		p.reticle.rot = t * 40.0
+	else:
+		p.reticle.vis = false
+	var since := t - EMP_HIT
+	# the pulse: a short wash of cyan, a glow and three rings going out (nothing burns)
+	p.white.a = 0.55 + 0.45 * (since / 0.25) if since >= 0.0 and since < 0.25 else 1.0
+	if since >= 0.0 and since < 0.4:
+		_show(p.flash, b.x, b.y, H * (0.8 + 1.4 * since / 0.4), -1.0, 0.1 + 0.9 * since / 0.4)
+	else:
+		p.flash.vis = false
+	for j in 3:
+		var g: Dictionary = p.rings[j]
+		var k := (since - 0.18 * j) / 0.9
+		if k >= 0.0 and k < 1.0:
+			var dd := H * (0.3 + 2.2 * (1.0 - pow(1.0 - k, 2.0)))
+			_show(g, b.x, b.y, dd, dd, 0.1 + 0.9 * k)
+		else:
+			g.vis = false
+	_kick(t, EMP_HIT, 2.5, 0.35)
+	# the structures: normal, a flicker, dark, a flicker back
+	var power := _emp_power(t)
+	var normal: Color = dark(p.theirs_col, 0.3)
+	var off := Color8(38, 42, 54)
+	var live := since >= 0.0 and t < EMP_BACK + 0.5
+	for j in p.targets.size():
+		var tg: Dictionary = p.targets[j]
+		var pl: Dictionary = tg.plate
+		pl.col = off.lerp(normal, power)
+		pl.a = 0.35 * (1.0 - power)
+		var sp: Dictionary = tg.spark
+		if live and fmod_pos(t * 9.0 + j * 0.37, 1.0) < 0.4 and (power < 1.0 or t < EMP_BACK):
+			var at: Vector2 = tg.at
+			_show(sp, at.x + 0.03 * sin(t * 53.0 + j), at.y + 0.04 * cos(t * 41.0 + j), H * 0.16, H * 0.16, 0.2)
+			sp.rot = t * 220.0 + j * 60.0
+		else:
+			sp.vis = false
+	# OFFLINE 30s and its bar draining while they are down
+	var lab: Dictionary = p.off_label
+	var on_k := ramp(t, EMP_HIT + 0.3, EMP_HIT + 0.6) * (1.0 - ramp(t, EMP_BACK, EMP_BACK + 0.4))
+	lab.vis = on_k > 0.0
+	fade(lab, 1.0 - on_k)
+	p.off_bg.vis = lab.vis
+	p.off_bg.a = 1.0 - 0.65 * on_k
+	var fillk := 1.0 - clamp01((t - EMP_HIT) / (EMP_BACK - EMP_HIT))
+	p.off_fill.vis = lab.vis
+	p.off_fill.a = 1.0 - on_k
+	p.off_fill.w = p.off_fill.full_w * fillk
+	_troops(float(ENEMY_TROOPS))
