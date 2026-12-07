@@ -64,6 +64,7 @@ const S_RTC := 21    # var {from, k, d}: the same, relayed by the hub (net/party
 const S_NOTICE := 15 # var {text}
 const C_INTENT := 2
 const C_VOTE := 4    # var {vote: bool}: wants the waiting match to start now
+const C_QCHAT := 8   # var {id, tile}: a quick chat phrase (net/quick_chat.gd), tile = a ping (-1: none)
 const S_LOBBY := 16  # var {on, left, players, max, votes, need, voted, names, team, teams, ranked, total, vote_min, waiting, vote_started}: the waiting room
 const S_LOBBIES := 17  # var {lobbies: [{id, map, map_name, max, players, starts_in, joinable, mode, teams, ranked, live, waiting}], kinds, ranked_kinds}: the
                        # hub's public-match list for the title screen's cards (upstream LobbyDirectory's list; net/mp_node.gd lobby_list)
@@ -426,6 +427,33 @@ func _set_bot_control(nid: int, enabled: bool) -> void:
 	if enabled and g.sim_ai != null:
 		g.sim_ai.prepare_seat(nid)
 		g.sim_ai.st[nid].next_think = g.sim_atk.tick
+
+
+## A quick chat phrase from nation `nid` (a peer's C_QCHAT, or the hosting player's own key): checked, rate limited
+## (QuickChat.GAP_MS, burst QuickChat.BURST) and sent to allies and teammates, or to everybody for an `all` phrase.
+var _qchat := {}  # nid -> {b: tokens, ms}
+func qchat_from(nid: int, id, tile := -1) -> bool:
+	if ended or not QuickChat.valid(id) or nid <= 0 or nid >= g.nations.size() or not g.state in ["pick", "play"]:
+		return false
+	var now := Time.get_ticks_msec()
+	var bucket: Dictionary = _qchat.get(nid, {"b": float(QuickChat.BURST), "ms": now})
+	var b := minf(float(QuickChat.BURST), float(bucket.b) + float(now - int(bucket.ms)) / float(QuickChat.GAP_MS))
+	if b < 1.0:
+		_qchat[nid] = {"b": b, "ms": now}
+		return false
+	_qchat[nid] = {"b": b - 1.0, "ms": now}
+	var pin := int(tile) if QuickChat.is_ping(id) and int(tile) >= 0 and int(tile) < g.W * g.H else -1
+	var everyone := QuickChat.is_all(id)
+	var recipients := [nid]
+	for peer in peers:
+		var o: int = int(peers[peer].nid)
+		if o != nid and (everyone or g.allied(nid, o)):
+			recipients.append(o)
+	emit_event({"type": "qchat", "actor": nid, "id": int(id), "tile": pin}, recipients)
+	# the hosting player's own screen (nation g.PLAYER is not a peer)
+	if host_is_player and (nid == int(g.PLAYER) or everyone or g.allied(nid, int(g.PLAYER))):
+		QuickChat.show(g, nid, int(id), pin)
+	return true
 
 
 func expire_disconnected(now: int) -> void:
@@ -840,6 +868,10 @@ func on_message(peer: int, pkt: PackedByteArray) -> void:
 	if t == C_LEAVE:
 		if peers.has(peer) and not peers[peer].has("disconnected_until"):
 			leave(peer)
+		return
+	if t == C_QCHAT:
+		if peers.has(peer) and not peers[peer].has("disconnected_until") and d is Dictionary:
+			qchat_from(int(peers[peer].nid), d.get("id", -1), int(d.get("tile", -1)) if d.get("tile", -1) is int else -1)
 		return
 	if t == C_VOTE:
 		if lobby and peers.has(peer) and d is Dictionary:

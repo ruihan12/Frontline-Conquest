@@ -585,6 +585,8 @@ func on_key(key: int, echo: bool) -> bool:
 		handled = escape()
 	elif key == KEY_H:
 		ui.toggle_help()
+	elif key == KEY_T and (scr == "play" or scr == "spawn"):
+		ui.toggle_quick_chat()
 	elif key == KEY_TAB:
 		# the leaderboard (UIInteract: Tab, as in most games), not on the title screen; the owner console's
 		# Esc then Tab is taken first by game/shop.gd _input

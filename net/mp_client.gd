@@ -40,6 +40,11 @@ func resume() -> void:
 	send.call(HostC._pack(HostC.C_JOIN, {"resume": resume_token}))
 
 
+## A quick chat phrase (net/quick_chat.gd); `tile` = the cursor tile for a ping, -1 for none.
+func send_qchat(id: int, tile := -1) -> void:
+	send.call(HostC._pack(HostC.C_QCHAT, {"id": id, "tile": tile}))
+
+
 func send_intent(intent: Dictionary) -> void:
 	_seq += 1
 	var it := intent.duplicate()
@@ -339,6 +344,8 @@ func _play_event(event: Dictionary) -> void:
 	var target := int(event.get("target", 0))
 	var kind := int(event.get("kind", 7))
 	match event.get("type", ""):
+		"qchat":
+			QuickChat.show(g, actor, int(event.get("id", -1)), int(event.get("tile", -1)))
 		"nuke_launch":
 			if actor == 1:
 				g.sfx("mirv_launch" if kind == 9 else ("hydrogen_launch" if kind in [8, 11] else "atom_launch"))

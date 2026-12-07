@@ -30,6 +30,7 @@ var over: GameOver
 var help: HelpOverlay
 var interact: UIInteract
 var radial: RadialMenu
+var quick_chat: QuickChatPanel
 var float_layer: Control
 var title: TitleScreen
 var target_card: TargetCard
@@ -286,6 +287,9 @@ func setup(main, layer: Node, at_index: int = -1) -> void:
 	interact.bar = bar
 	interact.float_layer = float_layer
 	radial.picked.connect(interact.on_radial)
+	quick_chat = QuickChatPanel.new()
+	root.add_child(quick_chat)
+	quick_chat.chosen.connect(_on_quick_chat)
 	target_card = TargetCard.new(ctx)
 	target_card.bar = bar
 	root.add_child(target_card)
@@ -706,6 +710,23 @@ func open_arsenal(key = null, from = "") -> void:
 
 
 ## UIRoot.screen: "title", "spawn", "play" or "over".
+## The T key: the quick chat grid, online matches only (a solo match has nobody to talk to).
+func toggle_quick_chat() -> void:
+	var online: bool = g.net_client != null or (g.net_host != null and g.net_host.host_is_player)
+	if not online or str(g.state) not in ["pick", "play"]:
+		quick_chat.close()
+		return
+	quick_chat.toggle()
+
+
+func _on_quick_chat(id: int) -> void:
+	var tile: int = interact.hover_tile if QuickChat.is_ping(id) else -1
+	if g.net_client != null:
+		g.net_client.send_qchat(id, tile)
+	elif g.net_host != null and g.net_host.host_is_player:
+		g.net_host.qchat_from(int(g.PLAYER), id, tile)
+
+
 ## UIRoot:toggle_leaderboard: the Tab key.
 func toggle_leaderboard() -> void:
 	board.toggle()

@@ -1737,6 +1737,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			KEY_ESCAPE:
 				if arsenal_dlg != null and arsenal_dlg.visible: _close_shop()
 				elif client != null and client.help.is_open: client.toggle_help()
+				elif client != null and client.quick_chat != null and client.quick_chat.is_open(): client.quick_chat.close()
 				elif client != null and client.pause.is_open: client.pause.close()
 				elif client != null and client.map_picker.is_open: client.map_picker.close()
 				elif client != null and state == "menu" and client.title.solo_menu_open(): client.title.close_solo_menu()
