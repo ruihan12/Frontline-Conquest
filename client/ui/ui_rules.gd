@@ -941,6 +941,17 @@ func radial_items(tile: int) -> Array:
 					it["sub"] = ring
 			sub.append(it)
 		items.append({"id": "build", "label": "Build", "icon": "city", "ok": true, "reason": "", "danger": false, "sub": sub})
+	# CUSTOM (owner 2026-12-07): scrap your own structure (ask first; the capital can't go)
+	if playing and own == mine and mine != 0:
+		for st in s.structures():
+			if int(st.tile) == tile and int(st.owner) == mine:
+				var can: bool = not (s.has_method("is_capital_tile") and s.is_capital_tile(tile))
+				items.append({"id": "delete", "label": "Delete", "icon": "retreat", "ok": can, "reason": "" if can else "The capital can't be deleted", "danger": true,
+					"sub": [
+						{"id": "delete:yes", "label": "Delete", "icon": "retreat", "ok": can, "reason": "", "danger": true, "note": "No refund"},
+						{"id": "cancel", "label": "Keep", "icon": "alliance", "ok": true, "reason": "", "danger": false},
+					]})
+				break
 	# what can be launched at the tile: the bombs with a silo, and the Arsenal's munitions the player
 	# has unlocked (a strike with its own structure)
 	var launch_kinds: Array[String] = []
@@ -995,7 +1006,7 @@ func radial_items(tile: int) -> Array:
 			if s.has_alliance(mine, own):
 				items.append({"id": "ally_break", "label": "Betray", "icon": "betray", "ok": true, "reason": "", "danger": true,
 					"sub": [
-						{"id": "ally_break:yes", "label": "Betray", "icon": "betray", "ok": true, "reason": "", "danger": true, "note": "You become a Traitor for %d s" % int(SimRules.TRAITOR_TICKS / SimRules.TICK_RATE)},
+						{"id": "ally_break:yes", "label": "Betray", "icon": "betray", "ok": true, "reason": "", "danger": true, "note": "You become a Traitor for %d s: your attacks are %d%% weaker" % [int(SimRules.TRAITOR_TICKS / SimRules.TICK_RATE), int(roundf((1.0 - SimRules.TRAITOR_ATTACK_MULT) * 100.0))]},
 						{"id": "cancel", "label": "Keep", "icon": "alliance", "ok": true, "reason": "", "danger": false},
 					]})
 		elif s.has_request(own, mine):

@@ -340,7 +340,14 @@ func count_attacks_by(id: int, players_only: bool) -> int:
 	return c
 
 # start_attack: troops already removed from the attacker by the caller.
+# CUSTOM (owner 2026-12-07): an attack that took hold also blocks ship trade between the two (g.note_trade_war).
 func start(at: int, tg: int, troops: float, beachhead := -1):
+	var a = _start(at, tg, troops, beachhead)
+	if a != null and tg > 0 and tg != at:
+		g.note_trade_war(at, tg)
+	return a
+
+func _start(at: int, tg: int, troops: float, beachhead := -1):
 	if _L():
 		var out = _lcall("start", [_nat([at] if tg <= 0 or tg == at else [at, tg]), at, tg, troops, beachhead])
 		if out == null: return null
@@ -513,6 +520,11 @@ func _process(a: Dictionary) -> void:
 	var border_of: float = a.front.size() * R.k_lin + g.rng.randi() % R.BORDER_JITTER
 	var fo_mod := SimRules.fallout_modifier(float(g.fallout_count) / maxf(float(g.land_total), 1.0))
 	var at_kind: int = g.kind_of(at)
+	# CUSTOM (owner 2026-12-07): a traitor's attacks run at TRAITOR_ATTACK_MULT power (each tile costs 1 / that many
+	# troops) and defense posts work DEFENSE_POST_TRAITOR_X times as well against them
+	var att_trait: bool = g.is_traitor(at)
+	var att_pen: float = 1.0 / R.TRAITOR_ATTACK_MULT if att_trait else 1.0
+	var post_x: float = R.DEFENSE_POST_TRAITOR_X if att_trait else 1.0
 	var nl := SimRules.neutral_loss_per_mag(at_kind)
 	var bonus_l := 1.0
 	var bonus_s := 1.0
@@ -577,10 +589,10 @@ func _process(a: Dictionary) -> void:
 			_add_neighbors_fast(a, t, om, W, N, tg, at, hk, ht, front)
 			head = t; chew = 0.0
 		var tt: int = mtn[t]
-		var mag: float = ATTACK_MAG[tt] * rts  # (1:1: loss per tile is a troop amount)
+		var mag: float = ATTACK_MAG[tt] * rts * att_pen  # (1:1: loss per tile is a troop amount)
 		var tc: float = ATTACK_TILE_COST[tt]
 		if chk_def and g.defended(t, tg):
-			mag *= R.DEFENSE_POST_MAG; tc *= R.DEFENSE_POST_COST
+			mag *= R.DEFENSE_POST_MAG * post_x; tc *= R.DEFENSE_POST_COST * post_x
 		if fall[t] == 1:
 			mag *= fo_mod; tc *= fo_mod
 		var loss: float

@@ -614,6 +614,9 @@ var ally_extensions := []  # [due_tick, from, to] renewal requests an AI ally mu
 var traitor := {}      # id -> traitor until tick (TRAITOR_TICKS)
 var embargoes := {}    # "a:b" -> expiry (elapsed)
 var embargo_all := false
+# CUSTOM (owner 2026-12-07, silent trade block): attacking a country blocks SHIP trade between the two until one dies
+# (trains are not affected). Pair key = _akey(a, b); filled by SimAttacks.start, read by trade_blocked.
+var trade_war := {}
 const DONATE_CD := 50.0  # port custom: game seconds (at 1x) between one person's troop (or gold) donations. Same length as
 # the old 10 "visual" seconds, which counted down at SPEED_BASE x game time while the notes showed 10 s.
 const GOLD_DONATE_MIN := 1000.0  # port-only gold donation: the smallest gift (a quarter of 4,000 gold); the radial greys it out below
@@ -903,6 +906,9 @@ func launch_boat(a: int, click: int, share: float, max_nodes := 1000000) -> bool
 func _struct_remove(st) -> void:
 	pass  # forward declaration; implemented in game/economy.gd
 
+func delete_struct(_o: int, _tile: int) -> bool:
+	return false  # forward declaration; implemented in game/economy.gd
+
 func add_float(world_pos: Vector2, text: String, col: Color = GOLD_C) -> void:
 	pass  # forward declaration; implemented in game/economy.gd
 
@@ -962,6 +968,15 @@ func ally_reply(id: int, target: int, accept: bool) -> bool:
 
 func is_embargoed(_a: int, _b: int) -> bool:
 	return false  # forward declaration; implemented in game/diplomacy.gd
+
+func note_trade_war(_a: int, _b: int) -> void:
+	pass  # forward declaration; implemented in game/diplomacy.gd
+
+func trade_blocked(_a: int, _b: int) -> bool:
+	return false  # forward declaration; implemented in game/diplomacy.gd
+
+func trade_war_keys() -> Array:
+	return []  # forward declaration; implemented in game/diplomacy.gd
 
 func _pf_add(k: String, v: float) -> void:
 	pass  # forward declaration; implemented in main.gd

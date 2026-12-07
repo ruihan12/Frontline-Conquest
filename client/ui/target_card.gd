@@ -282,8 +282,8 @@ func confirm_betray() -> void:
 	confirming = true
 	_age = 0.0
 	var secs := Defs.round_i(float(SimRules.TRAITOR_TICKS) / SimRules.TICK_RATE)
-	_warn.text = "Break the alliance with %s? For %d s you are a TRAITOR: every nation sees it and attacks on you cost only %d%% of the troops." % [
-		ctx.state.owner_name(owner_id) if ctx.state != null else "them", secs, Defs.round_i(SimRules.TRAITOR_DEFENSE_DEBUFF * 100.0)]
+	_warn.text = "Break the alliance with %s? For %d s you are a TRAITOR: every nation sees it, your attacks are %d%% weaker and attacks on you cost only %d%% of the troops." % [
+		ctx.state.owner_name(owner_id) if ctx.state != null else "them", secs, Defs.round_i((1.0 - SimRules.TRAITOR_ATTACK_MULT) * 100.0), Defs.round_i(SimRules.TRAITOR_DEFENSE_DEBUFF * 100.0)]
 	_warn.visible = true
 	_sub.visible = false
 	_donate.visible = false

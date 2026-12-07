@@ -430,6 +430,13 @@ func ranking() -> Array:
 # Structures, units, attacks
 # ---------------------------------------------------------------------------------------------
 ## [{sid, kind (Defs.S_*), owner, tile, level, active_tick, shots, hp, raw}]
+## CUSTOM (owner 2026-12-07): this tile holds the local player's capital (the radial hides Delete there).
+func is_capital_tile(tile: int) -> bool:
+	if g.sim_cap != null and g.sim_cap.on:
+		return int(g.sim_cap.by_tile.get(tile, 0)) > 0
+	return int(g.get("remote_capitals").get(1, {}).get("tile", -1)) == tile if g.get("remote_capitals") != null else false
+
+
 func structures() -> Array:
 	var ver := int(g.get("_sv")) if g.get("_sv") != null else -1
 	var t := tick

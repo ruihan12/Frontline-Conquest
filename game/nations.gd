@@ -69,7 +69,7 @@ func _clear_round_state() -> void:
 	blasts.clear(); shells.clear(); notes.clear(); cap_fx.clear(); floats.clear(); trains.clear()
 	planes.clear(); beams.clear(); wshells.clear(); samshots.clear(); allies.clear()
 	# everything the finished round cached (rails, paths, embargoes, fallout glow): a new world starts clean
-	rail_cache.clear(); _rail_nb_cache.clear(); _rail_mst.clear(); path_cache.clear(); path_fail.clear(); embargoes.clear()
+	rail_cache.clear(); _rail_nb_cache.clear(); _rail_mst.clear(); path_cache.clear(); path_fail.clear(); embargoes.clear(); trade_war.clear()
 	traitor.clear(); ally_warned.clear(); ally_ext.clear(); ally_extensions.clear()
 	if fallout_glow != null: fallout_glow.reset()
 	if sim_ars: sim_ars.reset()
@@ -189,7 +189,7 @@ func _start_game() -> void:
 	if sim_ws: sim_ws.reset()
 	sel_ws = null
 	struct_at.clear(); missiles.clear(); warships.clear(); traders.clear(); blasts.clear(); shells.clear(); notes.clear(); cap_fx.clear()
-	trains.clear(); floats.clear(); embargoes.clear(); embargo_all = false
+	trains.clear(); floats.clear(); embargoes.clear(); trade_war.clear(); embargo_all = false
 	allies.clear(); traitor.clear(); ally_warned.clear(); ally_ext.clear(); ally_extensions.clear(); path_cache.clear(); rail_cache.clear(); _rail_nb_cache.clear(); _rail_mst.clear(); path_fail.clear()
 	if diplo_panel: diplo_panel.visible = false
 	if ally_card: ally_card.visible = false

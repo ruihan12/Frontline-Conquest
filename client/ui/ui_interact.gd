@@ -1091,6 +1091,9 @@ func on_radial(id: String, tile: int) -> void:
 		_float("Alliance accepted", "alliance", Th.VIOLET, pos)
 	elif id == "ally_extend":
 		ctx.send({"type": "ally_extend", "target": own})
+	elif id == "delete:yes":
+		ctx.send({"type": "delete", "tile": tile})
+		ctx.sfx("deny", -2.0)
 	elif id == "ally_break:yes":
 		# (upstream asks on the ally card; until that card is ported the ring's own sub-ring asks)
 		ctx.send({"type": "ally_break", "target": own})

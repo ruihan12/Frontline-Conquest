@@ -200,6 +200,10 @@ func _tick_trade(dt: float) -> void:
 	# Step 5d4 (docs/LUAU_PORT.md): the step is the same product every ship computed before, made once per tick
 	var step: float = dt * sim_rules.ship_tiles_per_s() * boat_speed * TS
 	for tr in traders.duplicate():
+		# CUSTOM (owner 2026-12-07): a ship whose two ports fought is cancelled with no pay (silent trade block)
+		if not trade_war.is_empty() and not tr.has("orig") and trade_blocked(int(tr.o), int(tr.dst.get("o", 0))):
+			SimWarships.erase_ref(traders, tr)
+			continue
 		var d: float = tr.d + step
 		tr.d = d
 		var cum: PackedFloat32Array = tr.cum

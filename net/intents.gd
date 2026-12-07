@@ -29,6 +29,8 @@ static func apply(g, me: int, intent: Dictionary) -> void:
 						break
 		"reinforce":
 			g.try_build(13, -1, me)
+		"delete":
+			g.delete_struct(me, int(intent.get("tile", -1)))
 		"retreat":
 			# upstream Sim.retreat(id, aid): the order names the attack by its id and only its attacker may recall it.
 			# (Until 2026-12-02 the attacks panel sent the whole row as "attack", which a server refused for want of

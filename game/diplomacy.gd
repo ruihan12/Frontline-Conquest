@@ -52,8 +52,10 @@ func end_alliance(a: int, b: int, traitor_id: int, expired := false) -> void:
 		var gk := "grudge_" + str(traitor_id)
 		nations[victim][gk] = maxi(int(nations[victim].get(gk, 0)), sim_atk.tick + SimRules.HOSTILE_TICKS * 3)
 		sfx_to(traitor_id, "ally_broken"); sfx_to(victim, "ally_broken")
-		notify_to(traitor_id, "You broke the alliance with %s — you are a traitor for 30 s" % _nname_to(victim, traitor_id), "bad")
-		notify_to(victim, "%s betrayed you! Attacks on them cost half for 30 s" % _nname_to(traitor_id, victim), "bad")
+		var secs: int = int(SimRules.TRAITOR_TICKS / SimRules.TICK_RATE)
+		var cut: int = int(roundf((1.0 - SimRules.TRAITOR_ATTACK_MULT) * 100.0))
+		notify_to(traitor_id, "You broke the alliance with %s — you are a traitor for %d s: your attacks are %d%% weaker" % [_nname_to(victim, traitor_id), secs, cut], "bad")
+		notify_to(victim, "%s betrayed you! Attacks on them cost half for %d s" % [_nname_to(traitor_id, victim), secs], "bad")
 
 func break_alliance(breaker: int, other: int) -> void:
 	end_alliance(breaker, other, breaker)  # Sim.ally_break (traitor TRAITOR_TICKS = 30 s, victim grudge HOSTILE_TICKS x3)
@@ -235,6 +237,33 @@ func _requests_tick() -> void:
 
 func is_embargoed(_a: int, _b: int) -> bool:
 	return false
+
+## CUSTOM (owner 2026-12-07): `a` attacked `b` (a land attack that took hold): ship trade between them is blocked until
+## one dies. Silent: no note, sound or icon. Tribes never trade, so they never block.
+func note_trade_war(a: int, b: int) -> void:
+	if a <= 0 or b <= 0 or a == b or a >= nations.size() or b >= nations.size(): return
+	if kind_of(a) == SimRules.KIND_TRIBE or kind_of(b) == SimRules.KIND_TRIBE: return
+	trade_war[_akey(a, b)] = true
+
+## True while ship trade between `a` and `b` is blocked (they fought and both still live). Trains do not ask this.
+func trade_blocked(a: int, b: int) -> bool:
+	if trade_war.is_empty() or a <= 0 or b <= 0: return false
+	var k := _akey(a, b)
+	if not trade_war.has(k): return false
+	if not nations[a].alive or not nations[b].alive:
+		trade_war.erase(k)
+		return false
+	return true
+
+## The blocked pairs as the keys sim_naval.hostile uses (a * 65536 + b, both ways), for the Luau ports pass.
+func trade_war_keys() -> Array:
+	var out := []
+	for k in trade_war.keys():
+		var lo: int = int(k) / 4096
+		var hi: int = int(k) % 4096
+		if trade_blocked(lo, hi):
+			out.append(lo * 65536 + hi); out.append(hi * 65536 + lo)
+	return out
 
 func donate(a: int, b: int, frac := 0.3333) -> void:
 	if donate_cd(a) > 0.0:

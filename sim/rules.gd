@@ -412,7 +412,13 @@ const ALLY_REQUEST_TICKS := 200
 const ALLY_REQUEST_COOLDOWN_TICKS := 300
 const ALLIANCE_TICKS := 3000
 const ALLIANCE_EXTEND_WINDOW_TICKS := 300
-const TRAITOR_TICKS := 300
+const TRAITOR_TICKS := 450  # CUSTOM (owner 2026-12-07): 45 s (upstream 30 s)
+# CUSTOM (owner 2026-12-07, "65% cut"): a traitor's land attacks lose this fraction of their power, so every tile costs
+# 1 / TRAITOR_ATTACK_MULT times the troops (troops go 35% as far); posts work DEFENSE_POST_TRAITOR_X times as well
+# against a traitor's attack; a traitor's nukes cost TRAITOR_NUKE_COST_MULT (game/nukes.gd).
+const TRAITOR_ATTACK_MULT := 0.35
+const DEFENSE_POST_TRAITOR_X := 2.0
+const TRAITOR_NUKE_COST_MULT := 0.85
 const AI_MAX_ALLIES := 3
 
 func nuke_radii_full_scaled(kind: int) -> Vector2:

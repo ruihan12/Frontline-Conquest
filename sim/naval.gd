@@ -188,7 +188,7 @@ func _pick_partner(p: Dictionary, t: int):
 	for _k in 3:
 		if n == 0: return null
 		var q = g.struct_at.get(int(p.partners[g.rng.randi() % n]))  # partners hold tiles (no struct<->struct cycles)
-		if q == null or q.k != 1 or q.o == p.o or not g.nations[q.o].alive or hostile(p.o, q.o): continue
+		if q == null or q.k != 1 or q.o == p.o or not g.nations[q.o].alive or hostile(p.o, q.o) or g.trade_blocked(p.o, q.o): continue
 		return q
 	p.ptick = -100000
 	return null
@@ -204,7 +204,7 @@ func _refresh_partners(p: Dictionary, t: int) -> void:
 	for q in g.structs:
 		if q.k != 1 or float(q.get("bt", 0.0)) > 0.0 or q.o == p.o or not g.nations[q.o].alive: continue
 		if not q.has("slot"): continue
-		if q.body != p.body or q.water < 0 or hostile(p.o, q.o): continue
+		if q.body != p.body or q.water < 0 or hostile(p.o, q.o) or g.trade_blocked(p.o, q.o): continue
 		dists.append([(absi(p.tile % W - q.tile % W) + absi(p.tile / W - q.tile / W)) * R.k_lin, q])
 	dists.sort_custom(func(a, b): return a[0] < b[0])
 	var n := dists.size()
@@ -318,6 +318,8 @@ func _luau_ports(t: int) -> bool:
 			fresh[int(at.a) * Wk + int(at.t)] = true
 			fresh[int(at.t) * Wk + int(at.a)] = true
 		for k in fresh: hp.append(k)
+	# CUSTOM (owner 2026-12-07): the trade-blocked pairs ride along, for the ports pass only (not committed to _hp: rails and trains still ask hostile() alone)
+	for k in g.trade_war_keys(): hp.append(int(k))
 	var bodyb := PackedByteArray()
 	if trade_gen != _lgen_sent or not is_same(vm, _lvm_sent): bodyb = body.to_byte_array()
 	var hdr := PackedFloat64Array([t, nav._lid, path_budget, g.traders.size(), g.TS, g.W,

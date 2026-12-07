@@ -950,6 +950,29 @@ func _struct_remove(st) -> void:
 	structs.erase(st); struct_at.erase(st.tile); _sv += 1; _own_sv[st.o] = _own_sv.get(st.o, 0) + 1
 	if st.k in RAIL_KINDS: _rail_sv += 1
 
+## CUSTOM (owner 2026-12-07, upstream DeleteUnit): the owner scraps one of their own structures (no refund). The capital
+## can't be deleted; one delete per DELETE_COOLDOWN_TICKS per nation. Anything sailing or riding to or from it is
+## cancelled when the next tick finds its port or station gone (trade ships and trains already check that).
+const DELETE_COOLDOWN_TICKS := 50  # 5 s
+func delete_struct(o: int, tile: int) -> bool:
+	if o <= 0 or o >= nations.size() or not nations[o].alive or tile < 0 or tile >= W * H:
+		return false
+	var st = struct_at.get(tile)
+	if st == null or int(st.o) != o:
+		return false
+	if sim_cap != null and sim_cap.on and sim_cap.is_capital_struct(st):
+		notify_to(o, "Your capital can't be deleted", "info")
+		return false
+	var now: int = sim_atk.tick
+	if now < int(nations[o].get("del_tick", -DELETE_COOLDOWN_TICKS)) + DELETE_COOLDOWN_TICKS:
+		notify_to(o, "Wait a moment before deleting another structure", "info")
+		return false
+	nations[o]["del_tick"] = now
+	var title: String = build_data[st.k][1]
+	_struct_remove(st)
+	notify_to(o, "You deleted your %s" % title, "info")
+	return true
+
 func add_float(world_pos: Vector2, text: String, col: Color = GOLD_C) -> void:
 	floats.append({"pos": world_pos, "text": text, "col": col, "t": 0.0})
 	if floats.size() > 24: floats.pop_front()

@@ -75,6 +75,7 @@ var _tele_bytes0 := 0
 var _tele_packets0 := 0
 var _tele_drops0 := 0
 var _tele_held0 := 0
+var _tele_desync0 := 0
 var _tele_skips0 := 0
 var _tele_us_last := 0
 var _tele_us_sum := 0
@@ -402,9 +403,9 @@ func _telemetry() -> String:
 	var drops: int = transport.dropped_sends - _tele_drops0
 	var skips: int = host.skipped_closed - _tele_skips0
 	var humans: int = host.human_count()
-	var line := "MPSERVER telemetry win=%.0fs state=%s ticks/s=%.1f tick_ms=%.1f frame_sim_max_ms=%.1f fps=%.0f peers=%d humans=%d tx_kb/s=%.1f tx_b/tick=%d pkts/s=%.0f drops=%d skipped=%d held=%d mem_mb=%d" % [
+	var line := "MPSERVER telemetry win=%.0fs state=%s ticks/s=%.1f tick_ms=%.1f frame_sim_max_ms=%.1f fps=%.0f peers=%d humans=%d tx_kb/s=%.1f tx_b/tick=%d pkts/s=%.0f drops=%d skipped=%d held=%d desyncs=%d mem_mb=%d" % [
 		win, str(g.state), ticks / win, (_tele_us_sum / 1000.0 / ticks) if ticks > 0 else 0.0, _tele_us_max / 1000.0, _tele_frames / win,
-		server_peers.size(), humans, bytes / 1024.0 / win, (bytes / ticks) if ticks > 0 else 0, packets / win, drops, skips, host.held_ticks - _tele_held0,
+		server_peers.size(), humans, bytes / 1024.0 / win, (bytes / ticks) if ticks > 0 else 0, packets / win, drops, skips, host.held_ticks - _tele_held0, host.desync_reports - _tele_desync0,
 		OS.get_static_memory_usage() / 1048576]
 	_tele_ms0 = now
 	_tele_ticks0 = int(g.ticks_done)
@@ -413,6 +414,7 @@ func _telemetry() -> String:
 	_tele_drops0 = transport.dropped_sends
 	_tele_skips0 = host.skipped_closed
 	_tele_held0 = host.held_ticks
+	_tele_desync0 = host.desync_reports
 	_tele_us_sum = 0
 	_tele_us_max = 0
 	_tele_frames = 0

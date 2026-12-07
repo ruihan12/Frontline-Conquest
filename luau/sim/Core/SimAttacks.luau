@@ -587,6 +587,10 @@ local function process(a: any)
 	local trait_l = 1.0
 	local trait_s = 1.0
 	local mag_k = 1.0
+	-- CUSTOM (owner 2026-12-07): see sim/attacks.gd att_pen / post_x
+	local att_trait = s:is_traitor(at, S.tick)
+	local att_pen = if att_trait then 1.0 / Rules.TRAITOR_ATTACK_MULT else 1.0
+	local post_x = if att_trait then Rules.DEFENSE_POST_TRAITOR_X else 1.0
 	local land = s.land
 	if not neutral then
 		local att_of = land[at] * K_AREA
@@ -672,11 +676,11 @@ local function process(a: any)
 			chew = 0.0
 		end
 		local tt = readu8(mtn, t)
-		local mag = ATTACK_MAG[tt] * rts
+		local mag = ATTACK_MAG[tt] * rts * att_pen
 		local tc = ATTACK_TILE_COST[tt]
 		if chk_def and s:defended(t, tg, def_range) then
-			mag *= Rules.DEFENSE_POST_MAG
-			tc *= Rules.DEFENSE_POST_COST
+			mag *= Rules.DEFENSE_POST_MAG * post_x
+			tc *= Rules.DEFENSE_POST_COST * post_x
 		end
 		if readu8(fall, t) == 1 then
 			mag *= fo_mod

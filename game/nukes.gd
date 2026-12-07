@@ -61,7 +61,11 @@ func nuke_cost(k: int, o := -1) -> float:
 	var nk: int = SimRules.NUKE_KIND_OF.get(k, SimRules.N_ATOM)
 	var base: float = SimRules.NUKE_COST[nk] + (SimRules.MIRV_COST_STEP * mirvs_of(PLAYER if o < 0 else o) if nk == SimRules.N_MIRV else 0.0)
 	var fee := icbm_on(o)
-	return base * ((1.0 + ICBM_FEE_PCT) if fee else 1.0)
+	var price: float = base * ((1.0 + ICBM_FEE_PCT) if fee else 1.0)
+	# CUSTOM (owner 2026-12-07): a traitor's nukes cost TRAITOR_NUKE_COST_MULT (15% less) while the mark lasts
+	if is_traitor(PLAYER if o < 0 else o):
+		price *= SimRules.TRAITOR_NUKE_COST_MULT
+	return price
 
 # The ICBM toggle of buyer `o` (o < 0: the HUD asking for the local player's price). Online, the host keeps each
 # person's own toggle on their nation (sent with every nuke order, net/intents.gd); nation 1 of a dedicated server is
