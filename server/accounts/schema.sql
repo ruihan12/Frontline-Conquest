@@ -19,3 +19,9 @@ UPDATE schema_version SET version = 5 WHERE version = 4;
 CREATE TABLE IF NOT EXISTS wallets (account_id BIGINT UNSIGNED PRIMARY KEY, stars BIGINT UNSIGNED NOT NULL DEFAULT 0, unlocked JSON NOT NULL, solo_day DATE NULL, solo_today INT UNSIGNED NOT NULL DEFAULT 0, FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE) ENGINE=InnoDB;
 CREATE TABLE IF NOT EXISTS wallet_ops (account_id BIGINT UNSIGNED NOT NULL, op_id VARCHAR(64) NOT NULL, result JSON NOT NULL, at DATETIME NOT NULL, PRIMARY KEY (account_id, op_id), INDEX (account_id, at), FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE) ENGINE=InnoDB;
 UPDATE schema_version SET version = 6 WHERE version = 5;
+
+-- Version 7: server-side replays (accounts/service.py replay_*). One file per match, shared by every owner;
+-- owner_key is "a:<account id>" or "g:<guest key>". Accounts keep their newest 5, guests their newest 1.
+CREATE TABLE IF NOT EXISTS replays (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, code CHAR(16) NOT NULL UNIQUE, match_id BIGINT UNSIGNED NULL, created_at DATETIME NOT NULL, size INT UNSIGNED NOT NULL, ticks INT UNSIGNED NOT NULL DEFAULT 0, map VARCHAR(64) NOT NULL, meta JSON NOT NULL, INDEX (match_id)) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS replay_refs (replay_id BIGINT UNSIGNED NOT NULL, owner_key VARCHAR(40) NOT NULL, PRIMARY KEY (replay_id, owner_key), INDEX (owner_key, replay_id), FOREIGN KEY (replay_id) REFERENCES replays(id) ON DELETE CASCADE) ENGINE=InnoDB;
+UPDATE schema_version SET version = 7 WHERE version = 6;

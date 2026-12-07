@@ -3,6 +3,7 @@ import hmac
 import ipaddress
 import json
 import math
+import os
 import re
 import secrets
 import sqlite3
@@ -26,6 +27,12 @@ USERNAME = re.compile(r"[A-Za-z0-9_]{3,16}", re.ASCII)
 TOKEN = re.compile(r"[A-Za-z0-9_-]{43}", re.ASCII)
 CODE = re.compile(r"[ABCDEFGHJKLMNPQRSTUVWXYZ]{4}-[23456789]{4}")
 DUPLICATE_ERRORS = (IntegrityError, sqlite3.IntegrityError)
+REPLAY_FILE = re.compile(r"[A-Za-z0-9_.-]{1,64}", re.ASCII)
+REPLAY_OWNER = re.compile(r"a:[0-9]{1,19}|g:[A-Za-z0-9_-]{1,36}", re.ASCII)
+REPLAY_CODE = re.compile(r"[a-z0-9]{16}", re.ASCII)
+REPLAY_MAX_BYTES = 48 * 1024 * 1024
+REPLAYS_ACCOUNT = 5   # newest replays an account keeps
+REPLAYS_GUEST = 1     # and a guest
 
 
 class ApiError(Exception):
@@ -202,8 +209,9 @@ def team_elo_changes(players, ratings):
 
 
 class Service:
-    def __init__(self, store, internal_key, guest_secret, clock=time.time, admin_users=(), admin_key_pem=None):
+    def __init__(self, store, internal_key, guest_secret, clock=time.time, admin_users=(), admin_key_pem=None, replay_dir=None):
         self.store = store
+        self.replay_dir = replay_dir  # None: replays off (endpoints answer 503)
         # Owner console: only these usernames get a signed, short-lived console token (see admin_token)
         self.admin_users = {u.strip().lower() for u in admin_users if u.strip()}
         self.admin_key = None
@@ -241,6 +249,9 @@ class Service:
             ("POST", "/internal/verify-session"): self.verify_session,
             ("POST", "/internal/mc-confirm"): self.mc_confirm,
             ("POST", "/internal/match-result"): self.match_result,
+            ("POST", "/internal/replay"): self.replay_register,
+            ("GET", "/replays"): self.replay_list,
+            ("GET", "/replay"): self.replay_info,
         }
 
     def dispatch(self, method, path, body, query, headers, peer):
@@ -599,9 +610,16 @@ class Service:
                 "SELECT m.id AS match_id,m.map,m.ranked,m.ended_at,p.placement,p.team,"
                 "p.elo_before,p.elo_after FROM match_players p JOIN matches m ON m.id=p.match_id "
                 "WHERE p.account_id=%s ORDER BY m.ended_at DESC,m.id DESC LIMIT %s", aid, limit)
+        codes = {}
+        if self.replay_dir and matches:
+            with self.store.transaction() as db:
+                for row in db.all("SELECT r.match_id,r.code FROM replays r JOIN replay_refs f ON f.replay_id=r.id "
+                                  "WHERE f.owner_key=%s", "a:%d" % aid):
+                    codes[row["match_id"]] = row["code"]
         for match in matches:
             match["ended_at"] = iso(match["ended_at"])
             match["ranked"] = bool(match["ranked"])
+            match["replay"] = codes.get(match["match_id"])
         return {"matches": matches}
 
     def rating(self, body, query, token, ip):
@@ -725,3 +743,79 @@ class Service:
                     change["stars"] = self.wallets.credit_match(db, aid, player["stars"])["stars"]
                     change["earned"] = player["stars"]
         return {"match_id": mid, "changes": changes}
+
+    # ---- replays: the game server writes the recording into replay_dir, then registers it here ----
+    def _replays_on(self):
+        if not self.replay_dir:
+            raise ApiError(503, "replays_off", "Replays are not available.")
+
+    def replay_register(self, body, query, token, ip):
+        self._replays_on()
+        name, map_name, owners = body.get("file"), body.get("map"), body.get("owners")
+        ticks, match_id, meta = body.get("ticks", 0), body.get("match_id"), body.get("meta", {})
+        if (not isinstance(name, str) or not REPLAY_FILE.fullmatch(name) or name.startswith(".")
+                or not isinstance(map_name, str) or not 1 <= len(map_name) <= 64
+                or not isinstance(owners, list) or not 1 <= len(owners) <= 100
+                or any(not isinstance(o, str) or not REPLAY_OWNER.fullmatch(o) for o in owners)
+                or type(ticks) is not int or not 0 <= ticks < 2**31
+                or (match_id is not None and (type(match_id) is not int or not 0 < match_id < 2**63))
+                or not isinstance(meta, dict) or len(json.dumps(meta)) > 16 * 1024):
+            raise bad_request()
+        src = os.path.join(self.replay_dir, name)
+        try:
+            size = os.path.getsize(src)
+        except OSError:
+            raise ApiError(404, "no_file", "The replay file is not there.") from None
+        if not 0 < size <= REPLAY_MAX_BYTES:
+            os.remove(src)
+            raise ApiError(413, "too_large", "The replay is empty or too big.")
+        code = "".join(secrets.choice("abcdefghijklmnopqrstuvwxyz0123456789") for _ in range(16))
+        os.replace(src, os.path.join(self.replay_dir, code + ".fcr"))
+        doomed = []
+        with self.store.transaction() as db:
+            rid = db.execute("INSERT INTO replays (code,match_id,created_at,size,ticks,map,meta) VALUES (%s,%s,%s,%s,%s,%s,%s)",
+                             code, match_id, utc(self.clock()), size, ticks, map_name, json.dumps(meta))
+            for owner in sorted(set(owners)):
+                db.execute("INSERT INTO replay_refs (replay_id,owner_key) VALUES (%s,%s)", rid, owner)
+                keep = REPLAYS_ACCOUNT if owner.startswith("a:") else REPLAYS_GUEST
+                old = db.all("SELECT f.replay_id FROM replay_refs f WHERE f.owner_key=%s ORDER BY f.replay_id DESC", owner)
+                for row in old[keep:]:
+                    db.execute("DELETE FROM replay_refs WHERE replay_id=%s AND owner_key=%s", row["replay_id"], owner)
+            for row in db.all("SELECT r.id,r.code FROM replays r WHERE NOT EXISTS "
+                              "(SELECT 1 FROM replay_refs f WHERE f.replay_id=r.id)"):
+                db.execute("DELETE FROM replays WHERE id=%s", row["id"])
+                doomed.append(row["code"])
+        for old_code in doomed:
+            try:
+                os.remove(os.path.join(self.replay_dir, old_code + ".fcr"))
+            except OSError:
+                pass
+        return {"code": code, "size": size}
+
+    @staticmethod
+    def _replay_row(row):
+        meta = row["meta"]
+        return {"code": row["code"], "match_id": row["match_id"], "map": row["map"], "ticks": row["ticks"],
+                "size": row["size"], "created_at": iso(row["created_at"]),
+                "meta": json.loads(meta) if isinstance(meta, (str, bytes)) else meta,
+                "url": "/replays/%s.fcr" % row["code"]}
+
+    def replay_list(self, body, query, token, ip):
+        self._replays_on()
+        with self.store.transaction() as db:
+            aid = self._account(db, token)["account_id"]
+            rows = db.all("SELECT r.code,r.match_id,r.map,r.ticks,r.size,r.created_at,r.meta FROM replays r "
+                          "JOIN replay_refs f ON f.replay_id=r.id WHERE f.owner_key=%s ORDER BY r.id DESC", "a:%d" % aid)
+        return {"replays": [self._replay_row(r) for r in rows]}
+
+    def replay_info(self, body, query, token, ip):
+        # public: the 16-character code is the share link
+        self._replays_on()
+        code = query.get("code", "")
+        if not REPLAY_CODE.fullmatch(code):
+            raise bad_request()
+        with self.store.transaction() as db:
+            row = db.one("SELECT code,match_id,map,ticks,size,created_at,meta FROM replays WHERE code=%s", code)
+        if not row:
+            raise ApiError(404, "not_found", "That replay is gone or never existed.")
+        return self._replay_row(row)

@@ -110,15 +110,17 @@ def main():
     try:
         with store.transaction() as db:
             version = db.one("SELECT version FROM schema_version")
-            if not version or version["version"] != 6:
+            if not version or version["version"] not in (6, 7):
                 raise ValueError()
     except Exception:
-        raise SystemExit("Cannot open account database at schema version 6.") from None
+        raise SystemExit("Cannot open account database at schema version 6 or 7.") from None
     with Server(("127.0.0.1", 8071), Handler) as server:
         key_file = os.environ.get("ADMIN_KEY_FILE", "")
         key_pem = open(key_file, "rb").read() if key_file else None
+        replay_dir = os.environ.get("REPLAY_DIR") or None  # set once schema version 7 is applied
         server.service = Service(store, os.environ["INTERNAL_KEY"], os.environ["GUEST_SECRET"],
-                                 admin_users=os.environ.get("ADMIN_USERS", "").split(","), admin_key_pem=key_pem)
+                                 admin_users=os.environ.get("ADMIN_USERS", "").split(","), admin_key_pem=key_pem,
+                                 replay_dir=replay_dir)
         server.serve_forever()
 
 

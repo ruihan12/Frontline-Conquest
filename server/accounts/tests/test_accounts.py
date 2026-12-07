@@ -28,6 +28,8 @@ CREATE TABLE guest_counter (id INTEGER PRIMARY KEY AUTOINCREMENT, issued_at DATE
 CREATE TABLE matches (id INTEGER PRIMARY KEY, ranked INTEGER, map TEXT, started_at DATETIME, ended_at DATETIME);
 CREATE TABLE match_players (match_id INTEGER, account_id INTEGER, placement INTEGER, survival_secs INTEGER, tile_share REAL, left_early INTEGER, elo_before INTEGER, elo_after INTEGER, team INTEGER);
 CREATE TABLE wallets (account_id INTEGER PRIMARY KEY, stars INTEGER NOT NULL DEFAULT 0, unlocked TEXT NOT NULL, solo_day TEXT, solo_today INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE replays (id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT UNIQUE, match_id INTEGER, created_at DATETIME, size INTEGER, ticks INTEGER, map TEXT, meta TEXT);
+CREATE TABLE replay_refs (replay_id INTEGER, owner_key TEXT, PRIMARY KEY (replay_id, owner_key));
 CREATE TABLE wallet_ops (account_id INTEGER, op_id TEXT, result TEXT, at DATETIME, PRIMARY KEY (account_id, op_id));
 """
 
@@ -43,7 +45,7 @@ def service(tmp_path, clock):
     if os.environ.get("TEST_MARIADB") == "1":
         store = mariadb(os.environ)
         with store.transaction() as db:
-            for table in ("wallet_ops", "wallets", "match_players", "matches", "sessions", "progress", "link_codes", "mc_links", "ratings", "accounts", "guest_counter"):
+            for table in ("replay_refs", "replays", "wallet_ops", "wallets", "match_players", "matches", "sessions", "progress", "link_codes", "mc_links", "ratings", "accounts", "guest_counter"):
                 db.execute("DELETE FROM " + table)
             db.execute("ALTER TABLE guest_counter AUTO_INCREMENT=1")
     else:
@@ -57,7 +59,9 @@ def service(tmp_path, clock):
         with connect() as database:
             database.executescript(SQLITE_SCHEMA)
         store = Store(connect, sqlite=True)
-    return Service(store, KEY, GUEST_SECRET, lambda: clock[0])
+    rdir = tmp_path / "replays"
+    rdir.mkdir()
+    return Service(store, KEY, GUEST_SECRET, lambda: clock[0], replay_dir=str(rdir))
 
 
 def call(service, method, path, body=None, *, token="", key=None, query=None, forwarded="198.51.100.5", peer="127.0.0.1"):
@@ -445,3 +449,55 @@ def test_admin_wallets_everyone_and_undo(service):
     assert (stars(owner), stars(other)) == (100, 50)
     assert "rail" not in call(service, "GET", "/wallet", token=other)["unlocked"]
     error(400, "bad_request", bulk, owner, 5, target="everyone", stars=1)
+
+
+def drop_replay(service, name, size=100):
+    with open(os.path.join(service.replay_dir, name), "wb") as f:
+        f.write(b"x" * size)
+
+
+def register_replay(service, name, owners, **extra):
+    drop_replay(service, name)
+    return call(service, "POST", "/internal/replay", {"file": name, "map": "world", "ticks": 1234, "owners": owners,
+                                                      "meta": {"players": 3}, **extra}, key=KEY)
+
+
+def test_replay_retention_accounts_keep_five_guests_one(service):
+    me = signup(service, "Replay_Me")
+    other = signup(service, "Replay_Other")
+    codes = []
+    for i in range(7):
+        r = register_replay(service, "tmp%d.bin" % i, ["a:%d" % me["account_id"], "g:GUEST1"] + (["a:%d" % other["account_id"]] if i == 6 else []))
+        codes.append(r["code"])
+    listed = call(service, "GET", "/replays", token=me["token"])["replays"]
+    assert [r["code"] for r in listed] == codes[:1:-1]  # newest first, the oldest two are gone
+    assert len(listed) == 5 and listed[0]["meta"] == {"players": 3} and listed[0]["url"].endswith(".fcr")
+    files = sorted(os.listdir(service.replay_dir))
+    assert files == sorted(c + ".fcr" for c in codes[2:])  # pruned files are deleted from disk
+    # the guest keeps only the newest; their older replays held by nobody are gone, the shared newest survives
+    assert call(service, "GET", "/replay", query={"code": codes[6]})["map"] == "world"
+    error(404, "not_found", call, service, "GET", "/replay", query={"code": codes[0]})
+    # the other account kept the one it was in
+    assert [r["code"] for r in call(service, "GET", "/replays", token=other["token"])["replays"]] == [codes[6]]
+
+
+def test_replay_validation_and_auth(service):
+    drop_replay(service, "ok.bin")
+    error(403, "forbidden", call, service, "POST", "/internal/replay", {"file": "ok.bin", "map": "w", "owners": ["g:A"]}, key="nope")
+    error(400, "bad_request", call, service, "POST", "/internal/replay", {"file": "../etc/passwd", "map": "w", "owners": ["g:A"]}, key=KEY)
+    error(400, "bad_request", call, service, "POST", "/internal/replay", {"file": "ok.bin", "map": "w", "owners": ["x:1"]}, key=KEY)
+    error(404, "no_file", call, service, "POST", "/internal/replay", {"file": "missing.bin", "map": "w", "owners": ["g:A"]}, key=KEY)
+    error(400, "bad_request", call, service, "GET", "/replay", query={"code": "short"})
+    error(401, "invalid_session", call, service, "GET", "/replays")
+    service.replay_dir = None
+    error(503, "replays_off", call, service, "GET", "/replays")
+
+
+def test_history_carries_replay_code(service):
+    me = signup(service, "Replay_Hist")
+    result = call(service, "POST", "/internal/match-result", {"ranked": False, "map": "world", "started_at": "2026-12-07T10:00:00Z",
+                  "ended_at": "2026-12-07T10:20:00Z", "players": [{"account_id": me["account_id"], "placement": 1,
+                  "survival_secs": 1200, "tile_share": 0.5, "left_early": False}]}, key=KEY)
+    code = register_replay(service, "m.bin", ["a:%d" % me["account_id"]], match_id=result["match_id"])["code"]
+    history = call(service, "GET", "/history", token=me["token"])["matches"]
+    assert history[0]["replay"] == code
