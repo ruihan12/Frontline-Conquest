@@ -1,4 +1,5 @@
 extends "res://game/diplomacy.gd"
+const SoloLogC = preload("res://client/solo_log.gd")
 # UI animation helpers
 
 # ---------------- UI animation ----------------
@@ -105,6 +106,7 @@ func _set_share(i: int) -> void:
 
 func _game_over(win: bool) -> void:
 	if audio_dir != null: audio_dir.end_match()
+	SoloLogC.finish(self, win)  # (only with ?singlelog=1)
 	state = "over"
 	build_sel = -1
 	_stop_music()

@@ -54,6 +54,7 @@ const S_RESULT := 11  # var {placement, elo_before, elo_after, ranked}: this per
 const S_REJECT := 10  # var {reason}: the join was refused (full, ranked match needs an account, bad session)
 const S_NATION_INFO := 9  # var [[id, name, #color, alive, human, flag, skin], ...] in the receiver's id space
 const TeamsC = preload("res://net/teams.gd")
+const RecC = preload("res://net/replay_rec.gd")
 const C_JOIN := 1
 const C_PARTY := 3   # var {op, ...}: the party hub (net/party_service.gd)
 const S_PARTY := 13  # var {me, code, state, players}
@@ -143,13 +144,25 @@ var host_is_player := false  # a player's PC: nation 1 is played locally, remote
 const RESUME_GRACE_MS := 30_000
 var _crypto := Crypto.new()
 var started_ms := 0
+var replay_dir := ""      # set (FRONTLINE_REPLAY_DIR): matches are recorded into this folder
+var on_replay: Callable = Callable()  # (info: {path, size, ticks, packets, truncated, owners: [...]}) once, when a recorded match ends
+var rec = null  # ReplayRec  # the recording of the match in progress
+var rec_peer := -1         # the viewer whose stream is recorded (the first person in; another when they leave)
+var rec_silent := false    # true while a packet is only for the recording (a camera change)
+var rec_owners := {}       # replay owner key -> true, for everybody who took a seat ("a:<account>" or "g:<name>")
 var died_tick := {}  # human nid -> tick it was eliminated
 var left_early := {}  # human nid -> true when the person left a running match
 
 
 func _init(main, send_cb: Callable) -> void:
 	g = main
-	send = send_cb
+	# every packet to the match's recorded viewer is also written to the replay (net/replay_rec.gd)
+	send = func(peer: int, pkt: PackedByteArray) -> void:
+		if peer == rec_peer and rec != null:
+			rec.add(pkt)
+			if rec_silent:
+				return
+		send_cb.call(peer, pkt)
 
 
 ## Starts a match: the map, `bots` AI players, and the spawn phase for the people who join.
@@ -186,6 +199,11 @@ func start_match(map_tab: int, map_i: int, bots: int, diff := 1) -> void:
 	_reservations.clear()
 	team_groups.clear()
 	died_tick.clear(); left_early.clear(); departed.clear(); peak_land.clear()
+	if rec != null:
+		rec.discard()
+	rec = null
+	rec_peer = -1
+	rec_owners.clear()
 	started_ms = Time.get_ticks_msec()
 	lobby = uses_lobby()
 	lobby_left = lobby_secs
@@ -307,6 +325,7 @@ func join(peer: int, pname: String, account = 0, flag := "", skin := "") -> int:
 		if party_joined.is_valid():
 			party_joined.call(peer, key)
 	peers[peer] = {"nid": nid, "name": nm, "account": account, "resume": _crypto.generate_random_bytes(32).hex_encode(), "tokens": BURST, "t": Time.get_ticks_msec()}
+	_rec_join(peer, nm, account)
 	_send_hello(peer)
 	_send_full(peer)
 	_broadcast_nation_info(peer)
@@ -495,6 +514,8 @@ func _resume(peer: int, token: String) -> bool:
 		seat.erase("ack")
 		peers.erase(former)
 		peers[peer] = seat
+		if former == rec_peer:
+			rec_peer = peer
 		var group := str(team_groups.get(former, ""))
 		team_groups.erase(former)
 		pending_party.erase(former)
@@ -538,6 +559,8 @@ func leave(peer: int) -> void:
 			if ranked:
 				departed.append(peers[peer])
 		peers.erase(peer)
+		if peer == rec_peer:
+			_rec_move_camera()
 
 
 func _clean_name(n: String) -> String:
@@ -770,6 +793,68 @@ func _send_lists_changed(peer: int, my: int, names: Array) -> void:
 	peers[peer]["lists_empty"] = was
 
 
+## ---- replay recording (net/replay_rec.gd): the packets sent to `rec_peer` are the recording ----
+static func owner_key(account, pname: String) -> String:
+	if int(account) > 0:
+		return "a:%d" % int(account)
+	var out := ""
+	for c in pname:
+		if (c >= "A" and c <= "Z") or (c >= "a" and c <= "z") or (c >= "0" and c <= "9") or c == "_" or c == "-":
+			out += c
+	return "g:" + out.substr(0, 36) if not out.is_empty() else ""
+
+
+func _rec_join(peer: int, pname: String, account) -> void:
+	if replay_dir.is_empty() or ended:
+		return
+	var key := owner_key(account, pname)
+	if not key.is_empty():
+		rec_owners[key] = true
+	if rec == null:
+		var name := "rec%d_%d.part" % [Time.get_ticks_usec(), randi() % 100000]
+		var r = RecC.new()
+		if not r.open(replay_dir.path_join(name)):
+			push_warning("replay: cannot write into " + replay_dir)
+			return
+		rec = r
+	if rec_peer < 0 and rec.active():
+		rec_peer = peer
+
+
+## The recorded viewer left: another person's view carries on (their hello and picture go into the file only).
+func _rec_move_camera() -> void:
+	rec_peer = -1
+	if rec == null or not rec.active() or ended:
+		return
+	for p in peers:
+		if peers[p].has("disconnected_until") or peers[p].has("held"):
+			continue
+		rec_peer = p
+		rec_silent = true
+		_send_hello(p)
+		_send_full(p)
+		if teams_ready:
+			_send_teams(p)
+		rec_silent = false
+		return
+
+
+func _rec_finish() -> void:
+	if rec == null:
+		return
+	var info: Dictionary = rec.finish()
+	info["owners"] = rec_owners.keys()
+	rec = null
+	rec_peer = -1
+	if int(info.packets) < 20 or rec_owners.is_empty():
+		DirAccess.remove_absolute(str(info.path))
+		return
+	if on_replay.is_valid():
+		on_replay.call(info)
+	else:
+		DirAccess.remove_absolute(str(info.path))
+
+
 ## Win check for a hosted match (replaces the solo "you win / you lose" in main.gd).
 var result_winner := 0
 var result_capital_win := false
@@ -842,6 +927,7 @@ func check_end() -> void:
 		for id in range(1, g.nations.size()):
 			ranks.append([NetRepC.swap_id(id, my), int(g.nations[id].land), bool(g.nations[id].alive)])
 		send.call(peer, _pack(S_END, {"winner": NetRepC.swap_id(winner, my) if winner > 0 else 0, "ranks": ranks, "winner_team": winner_team, "me_team": int(g.nations[my].get("team", 0)), "capital_win": capital_win, "capital_fell": g.capital_knockouts.has(my)}))
+	_rec_finish()
 
 
 ## One packet from `peer`.

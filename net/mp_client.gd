@@ -40,6 +40,7 @@ func resume() -> void:
 	send.call(HostC._pack(HostC.C_JOIN, {"resume": resume_token}))
 
 
+var replay_code := ""  # the link to this match's replay, sent after the match ends ("replay" event)
 var desyncs := 0  # sampled-hash mismatches seen (the netmeter and tests read it)
 var _resync_ms := -100000
 var _resync_wait := false  # a C_RESYNC is out: the next snapshot replaces the whole map
@@ -366,6 +367,10 @@ func _play_event(event: Dictionary) -> void:
 	var target := int(event.get("target", 0))
 	var kind := int(event.get("kind", 7))
 	match event.get("type", ""):
+		"replay":
+			var rc := str(event.get("code", ""))
+			if rc.length() == 16:
+				replay_code = rc
 		"qchat":
 			QuickChat.show(g, actor, int(event.get("id", -1)), int(event.get("tile", -1)))
 		"nuke_launch":

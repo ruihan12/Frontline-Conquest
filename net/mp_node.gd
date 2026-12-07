@@ -130,6 +130,9 @@ func start_server(main, port: int, bots: int, map_tab: int, map_i: int, max_huma
 	if internal_key != "":
 		host.join_gate = _gate_join
 		host.on_end = _report_result
+		if OS.has_environment("FRONTLINE_REPLAY_DIR"):  # the account service's replay folder (schema v7)
+			host.replay_dir = OS.get_environment("FRONTLINE_REPLAY_DIR")
+			host.on_replay = _replay_ready
 		host.awards_stars = true  # accounts are paid their Stars by the account server (see _report_result)
 	elif ranked:
 		push_warning("FRONTLINE_RANKED=1 without INTERNAL_KEY: results will not be reported")
@@ -828,7 +831,45 @@ func _join_match(peer: int, data: Dictionary, display_name: String, account := 0
 		host.reject(peer, "match_full")
 
 
+## A recorded match ended: register the file with the account service once the match result is in (it has the match id).
+var _replay_info := {}
+var _result_pending := false
+var _match_id := 0
+var _last_placements: Array = []
+
+
+func _replay_ready(info: Dictionary) -> void:
+	_replay_info = info
+	_replay_try()
+
+
+func _replay_try() -> void:
+	if _replay_info.is_empty() or _result_pending:
+		return
+	var info := _replay_info
+	_replay_info = {}
+	var names := []
+	var winner := ""
+	for q in _last_placements:
+		names.append(str(q.get("name", "")))
+		if int(q.get("placement", 0)) == 1:
+			winner = str(q.get("name", ""))
+	var meta := {"players": names.slice(0, 16), "winner": winner, "secs": int(g.elapsed), "ranked": ranked, "team": host.team_game, "truncated": bool(info.get("truncated", false))}
+	var body := {"file": str(info.path).get_file(), "map": "World", "ticks": int(info.ticks), "owners": info.owners, "meta": meta}
+	if _match_id > 0:
+		body["match_id"] = _match_id
+	_match_id = 0
+	_api("/internal/replay", body, func(ok: bool, r: Dictionary) -> void:
+		print("MPSERVER replay registered ok=", ok, " code=", r.get("code", ""))
+		if not ok:
+			DirAccess.remove_absolute(str(info.path))
+			return
+		for peer in host.peers:  # everyone in the room is told the link (S_NOTICE would clutter; the client reads this event)
+			host.send.call(peer, host._pack(host.S_EVENT, {"type": "replay", "code": str(r.get("code", ""))})))
+
+
 func _report_result(placements: Array) -> void:
+	_last_placements = placements
 	if not ranked and placements.is_empty():
 		return
 	var players := []
@@ -846,9 +887,13 @@ func _report_result(placements: Array) -> void:
 	var now := Time.get_datetime_string_from_system(true) + "Z"
 	var started := Time.get_datetime_string_from_unix_time(int(Time.get_unix_time_from_system()) - int(g.elapsed)) + "Z"
 	var was_ranked := ranked
+	_result_pending = true
 	_api("/internal/match-result", {"ranked": was_ranked, "team_mode": host.team_game, "map": "World", "started_at": started, "ended_at": now, "players": players},
 		func(ok: bool, r: Dictionary) -> void:
 			print("MPSERVER result reported ok=", ok)
+			_result_pending = false
+			_match_id = int(r.get("match_id", 0)) if ok else 0
+			_replay_try()
 			if not ok: return
 			var by_account := {}
 			for c in r.get("changes", []):

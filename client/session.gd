@@ -4,6 +4,7 @@ class_name RWSession
 extends RefCounted
 
 const NetIntentsC = preload("res://net/intents.gd")
+const SoloLogC = preload("res://client/solo_log.gd")
 
 const MP_TIME_LIMIT_S := 2400.0
 
@@ -43,6 +44,7 @@ func send_intent(intent: Dictionary) -> void:
 	if g.net_client != null:
 		g.net_client.send_intent(intent)
 		return
+	SoloLogC.intent(g, intent)  # (only with ?singlelog=1)
 	NetIntentsC.apply(g, int(g.PLAYER), intent)
 
 
