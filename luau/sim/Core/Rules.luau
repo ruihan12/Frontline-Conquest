@@ -165,17 +165,18 @@ Rules.N_SCATTER = 5
 Rules.N_SHELL = 6
 Rules.N_AIRSTRIKE = 7
 Rules.N_SLUG = 8
+Rules.N_EMP = 9
 -- our build ids -> Defs.N_*
-Rules.NUKE_KIND_OF = { [7] = 0, [8] = 1, [9] = 2, [11] = 4, [12] = 5 }
-Rules.NUKE_COST = { [0] = 750000.0, 5000000.0, 25000000.0, 0.0, 2500000.0, 3750000.0, 0.0, 0.0, 0.0 }
+Rules.NUKE_KIND_OF = { [7] = 0, [8] = 1, [9] = 2, [11] = 4, [12] = 5, [18] = 9 }
+Rules.NUKE_COST = { [0] = 750000.0, 5000000.0, 25000000.0, 0.0, 2500000.0, 3750000.0, 0.0, 0.0, 0.0, 1500000.0 }
 Rules.MIRV_COST_STEP = 15000000.0
-Rules.NUKE_INNER_FULL = { [0] = 12.0, 80.0, 0.0, 12.0, 24.0, 12.0, 0.0, 0.0, 0.0 }
+Rules.NUKE_INNER_FULL = { [0] = 12.0, 80.0, 0.0, 12.0, 24.0, 12.0, 0.0, 0.0, 0.0, 0.0 }
 -- shell / air strike / slug radii x2.5 (owner custom 2026-11-28, STRIKE_BUFF); upstream 1.5, 15, 5
-Rules.NUKE_OUTER_FULL = { [0] = 30.0, 100.0, 0.0, 18.0, 60.0, 30.0, 3.75, 37.5, 12.5 }
-Rules.NUKE_INTERCEPT_P = { [0] = 1.0, 1.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0 }
-Rules.NUKE_SPEED_FULL = { [0] = 10.0, 10.0, 15.0, 22.0, 10.0, 10.0, 6.0, 8.0, 80.0 }
-Rules.NUKE_FLAT = { [0] = false, false, false, false, false, false, true, true, true }
-Rules.NUKE_KINDS = 9 -- size of the N_* tables
+Rules.NUKE_OUTER_FULL = { [0] = 30.0, 100.0, 0.0, 18.0, 60.0, 30.0, 3.75, 37.5, 12.5, 60.0 }
+Rules.NUKE_INTERCEPT_P = { [0] = 1.0, 1.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0 }
+Rules.NUKE_SPEED_FULL = { [0] = 10.0, 10.0, 15.0, 22.0, 10.0, 10.0, 6.0, 8.0, 80.0, 10.0 }
+Rules.NUKE_FLAT = { [0] = false, false, false, false, false, false, true, true, true, false }
+Rules.NUKE_KINDS = 10 -- size of the N_* tables
 Rules.MIRV_WARHEADS = 350
 -- CUSTOM (owner, 2026-11-29, "Split earlier", "Two-thirds"): a MIRV bus splits two-thirds of the way along its
 -- flight, at launch tick + mirv_split_k(flight) = round(flight x 2/3) (upstream SimNukes: on arrival at the aim).
@@ -193,11 +194,14 @@ Rules.NUKE_TARGETABLE_FULL = 150.0
 Rules.SAM_CAND_REFRESH_TICKS = 30
 -- Defs.S_* order: city, port, factory, defense, sam, silo, artillery, airfield, railgun
 Rules.BUILD_TICKS = { [0] = 20, 50, 20, 50, 300, 100, 80, 100, 150 }
-Rules.STRUCT_HP = { [0] = 1000, 1000, 1000, 600, 1000, 1000, 600, 800, 1000 }
-Rules.RELOAD_TICKS = { [0] = 0, 0, 0, 0, 90, 90, 0, 300, 250 }
+Rules.STRUCT_HP = { [0] = 1000, 1000, 1000, 600, 1000, 1000, 600, 800, 1000, 1500 }
+Rules.RELOAD_TICKS = { [0] = 0, 0, 0, 0, 90, 90, 0, 300, 250, 0 }
 -- our build ids -> Defs.S_*
-Rules.S_OF = { [0] = 0, [1] = 1, [2] = 2, [3] = 3, [4] = 4, [5] = 5, [10] = 6, [14] = 7, [15] = 8 }
+Rules.S_OF = { [0] = 0, [1] = 1, [2] = 2, [3] = 3, [4] = 4, [5] = 5, [10] = 6, [14] = 7, [15] = 8, [17] = 9 }
 Rules.RAPID_RELOAD_MULT = 0.5
+Rules.EMP_SAM_MIN_LEVEL = 2 -- mirrors sim/rules.gd: an EMP is shot down only by a SAM of level 2+, whose slot then reloads 2x as long
+Rules.EMP_SAM_RELOAD_X = 2.0
+Rules.RAPID_RELOAD_EMP_MULT = 0.75
 -- Owner custom (2026-11-28, "Buff all 3 by 2.5x", excluding reloads): artillery, air strike and railgun troop
 -- kills (per tile and % caps, the shell's min / max), structure damage, ranges and radii are upstream's x2.5.
 -- Reloads, battery gaps, cost, HP, build time and projectile speed stay upstream's. Same as sim/rules.gd.
@@ -255,11 +259,15 @@ Rules.TRAITOR_TICKS = 450 -- CUSTOM (owner 2026-12-07): 45 s (upstream 30 s)
 Rules.TRAITOR_ATTACK_MULT = 0.35
 Rules.DEFENSE_POST_TRAITOR_X = 2.0
 Rules.TRAITOR_NUKE_COST_MULT = 0.85
+Rules.TRAITOR_EMP_COST_MULT = 0.80
+Rules.EMP_SECS = 30.0
+Rules.EMP_KINDS = { [0] = 1, 2, 4, 5, 10, 14, 15 }
+Rules.BUNKER_RADIUS_FULL = 30.0
 Rules.AI_MAX_ALLIES = 3
 
 Rules.RAIL_LINK_HOPS = 4
 Rules.DEFAULT_ATTACK_RATIO = 0.2
-Rules.NUKE_NAMES = { [0] = "atom", "hydrogen", "mirv", "warhead", "mega", "scatter", "shell", "airstrike", "slug" }
+Rules.NUKE_NAMES = { [0] = "atom", "hydrogen", "mirv", "warhead", "mega", "scatter", "shell", "airstrike", "slug", "emp" }
 Rules.NUKE_ARC_MIN_HEIGHT_FULL = 50.0
 Rules.NUKE_ARC_SAMPLES = 96
 
@@ -451,6 +459,8 @@ function Rules.build_cost(kind_name: string, n: number): number
 		return minf(1500000.0, 500000.0 * (n + 1))
 	elseif kind_name == "railgun" then
 		return minf(7500000.0, 2500000.0 * (n + 1))
+	elseif kind_name == "bunker" then
+		return minf(1500000.0, 500000.0 * (n + 1))
 	end
 	return -1.0
 end
@@ -528,7 +538,7 @@ function Rules.sam_ticks_to(self: any, manhattan_tiles: number): number
 end
 
 function Rules.munition_flight_ticks(self: any, dist_tiles: number, kind: number): number
-	return math.max(1, trunc(ceil(dist_tiles * self.k_lin / Rules.NUKE_SPEED_FULL[clamp(kind, 0, 8)])))
+	return math.max(1, trunc(ceil(dist_tiles * self.k_lin / Rules.NUKE_SPEED_FULL[clamp(kind, 0, Rules.NUKE_KINDS - 1)])))
 end
 
 function Rules.artillery_range(self: any): number

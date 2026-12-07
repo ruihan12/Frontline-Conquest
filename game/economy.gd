@@ -44,7 +44,7 @@ func build_cost(id: int, k: int) -> float:
 	var base: float = build_data[k][2]
 	if k in NUKES: return nuke_cost(k, id)
 	if k == 13: return base
-	var rw_names := {0: "city", 3: "defense", 4: "sam", 5: "silo", 10: "artillery", 14: "airfield", 15: "railgun"}
+	var rw_names := {0: "city", 3: "defense", 4: "sam", 5: "silo", 10: "artillery", 14: "airfield", 15: "railgun", 17: "bunker"}
 	if k == 1 or k == 2: return SimRules.build_cost("port", owned(id, 1) + owned(id, 2))
 	if k == 6: return SimRules.build_cost("warship", _count_ws(id))
 	if k == 0 and sim_cap != null and sim_cap.has_capital(id): return SimRules.build_cost("city", maxi(0, owned(id, 0) - 1))

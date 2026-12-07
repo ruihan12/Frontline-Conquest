@@ -47,7 +47,7 @@ func _refresh_nuke_r() -> void:
 	_nuke_r_k = kl
 	NUKE_R = {7: SimRules.NUKE_OUTER_FULL[SimRules.N_ATOM] / kl, 8: SimRules.NUKE_OUTER_FULL[SimRules.N_HYDROGEN] / kl,
 		9: SimRules.NUKE_OUTER_FULL[SimRules.N_WARHEAD] / kl, 11: SimRules.NUKE_OUTER_FULL[SimRules.N_MEGA] / kl,
-		12: SimRules.NUKE_OUTER_FULL[SimRules.N_SCATTER] / kl}
+		12: SimRules.NUKE_OUTER_FULL[SimRules.N_SCATTER] / kl, 18: SimRules.NUKE_OUTER_FULL[SimRules.N_EMP] / kl}
 
 func nuke_outer(k: int, nk: int) -> float:
 	_refresh_nuke_r()
@@ -64,7 +64,7 @@ func nuke_cost(k: int, o := -1) -> float:
 	var price: float = base * ((1.0 + ICBM_FEE_PCT) if fee else 1.0)
 	# CUSTOM (owner 2026-12-07): a traitor's nukes cost TRAITOR_NUKE_COST_MULT (15% less) while the mark lasts
 	if is_traitor(PLAYER if o < 0 else o):
-		price *= SimRules.TRAITOR_NUKE_COST_MULT
+		price *= SimRules.TRAITOR_EMP_COST_MULT if nk == SimRules.N_EMP else SimRules.TRAITOR_NUKE_COST_MULT
 	return price
 
 # The ICBM toggle of buyer `o` (o < 0: the HUD asking for the local player's price). Online, the host keeps each
@@ -220,7 +220,7 @@ func launch_nuke(o: int, k: int, tile: int) -> bool:
 	notify_to(o, "%s launched at %s" % [nm, _nname_to(victim, o)], "info")
 	if victim > 0: notify_to(victim, "%s launched a %s at you!" % [_nname_to(o, victim), nm], "bad")
 	if nk != SimRules.N_ATOM: notify_each(func(r: int) -> String: return "%s launched a %s at %s" % [_nname_to(o, r), nm, _nname_to(victim, r)], "info", [o, victim])
-	if nk != SimRules.N_MIRV:
+	if nk != SimRules.N_MIRV and nk != SimRules.N_EMP:
 		# (SimNukes._break_nuked_alliances: end_alliance sends the betrayal notes; upstream has no launch note)
 		sim_ars.break_nuked_alliances(o, tp, float(ms.r), nk)
 	var lk := "mirv_launch" if k == 9 else ("hydrogen_launch" if k in [8, 11] else "atom_launch")
@@ -298,6 +298,9 @@ func _detonate_missile(ms) -> void:
 	var tile := int(to.y) * W + int(to.x)
 	if tile < 0 or tile >= W * H: return
 	var victim: int = int(ms.get("tgt_o", owner_map[tile]))
+	if nk == SimRules.N_EMP:  # CUSTOM (owner 2026-12-07): no blast, structures shut (sim/arsenal.gd emp_blast)
+		sim_ars._emp_land(ms, victim, tile)
+		return
 	detonate(ms.o, to, float(ms.r), 1.0, nk)
 	_viewer_event({"type": "nuke_hit", "actor": ms.o, "target": victim, "kind": ms.k, "nk": nk, "tile": tile, "radius": ms.r})
 	var mine: bool = ms.o == PLAYER or owner_map[tile] == PLAYER or victim == PLAYER

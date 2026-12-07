@@ -167,6 +167,9 @@ func nuke(kind: int, tile: int, radius: float) -> void:
 	var outer: float = ViewRules.nuke_radii(kind).y
 	if outer > 0.0:
 		r = outer
+	if kind == Defs.N_EMP:  # CUSTOM (owner 2026-12-07): a cyan pulse, no flash or crater
+		_add(tile, 0.0, maxf(r, 2.5), 1.4, Color(0.4, 0.9, 1.0), false)
+		return
 	if NUKE_FLAT.has(kind):
 		var col := Color(0.75, 0.6, 1.0) if kind == 8 else Color(1.0, 0.72, 0.35)
 		_add(tile, 0.0, maxf(r, 2.5) * 1.15, 0.45 if kind == 6 else 0.8, col, false)

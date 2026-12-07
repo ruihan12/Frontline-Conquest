@@ -491,10 +491,10 @@ var mirv_enabled := true
 var god_mode := false
 var inf_gold := false
 var no_cd := false
-const NUKES := [7, 8, 9, 11, 12]
+const NUKES := [7, 8, 9, 11, 12, 18]
 const LAND_STRUCTS := [0, 1, 2, 3, 4, 5, 10, 14, 15]
 const UPGRADABLE := SimRules.UPGRADABLE_K  # CUSTOM: + defense post, artillery, airfield, railgun (upstream Rules.UPGRADABLE: city, port, factory, SAM, silo)
-const BUILD_DUR := {0: 2.0, 1: 5.0, 2: 2.0, 3: 5.0, 4: 30.0, 5: 10.0, 10: 8.0, 14: 10.0, 15: 15.0}
+const BUILD_DUR := {0: 2.0, 1: 5.0, 2: 2.0, 3: 5.0, 4: 30.0, 5: 10.0, 10: 8.0, 14: 10.0, 15: 15.0, 17: 12.0}
 const PROT_NAMES := [
 	"Valdoria", "Kestrel Union", "Aurenhold", "Marrow Coast", "Sunreach", "Thornvale", "Ironmere", "Caldera Pact",
 	"Solvaria", "Nordmark", "Vesperia", "Drakensberg", "Oakhaven", "Cinderfell", "Starfall", "Westmarch",
@@ -572,10 +572,10 @@ const WARSHIP_RETALIATE_P := [0.0, 0.15, 0.5]  # SimAIEconomy.luau 112, by diffi
 const WARSHIP_FLEET_CAP := 10
 # ---- RoWorld art (AGPL-3.0, assets/): loaded at runtime from PNG bytes, no import needed ----
 var _tex_cache := {}
-const ST_COL := {0: 0, 1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 10: 6, 14: 7, 15: 8}
-const SHAPE_SCALE := [1.0, 1.0, 1.12, 1.1, 1.15, 1.3, 1.2, 1.35, 1.25]
-const ICON_FILL := [0.78, 0.74, 0.74, 0.74, 0.8, 0.76, 0.82, 0.8, 0.86]
-const UI_TEX := {0: "ui/city.png", 1: "ui/port.png", 2: "ui/factory.png", 3: "ui/defense.png", 4: "ui/sam.png", 5: "ui/silo.png", 6: "ui/warship.png", 7: "ui/atom.png", 8: "ui/hydrogen.png", 9: "ui/mirv.png", 10: "ui/artillery.png", 11: "arsenal/ui/mega.png", 12: "arsenal/ui/scatter.png", 13: "arsenal/ui/reinforce.png", 14: "ui/airfield.png", 15: "ui/railgun.png", 16: "ui/icbm.png"}
+const ST_COL := {0: 0, 1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 10: 6, 14: 7, 15: 8, 17: 9}
+const SHAPE_SCALE := [1.0, 1.0, 1.12, 1.1, 1.15, 1.3, 1.2, 1.35, 1.25, 1.1]
+const ICON_FILL := [0.78, 0.74, 0.74, 0.74, 0.8, 0.76, 0.82, 0.8, 0.86, 0.8]
+const UI_TEX := {0: "ui/city.png", 1: "ui/port.png", 2: "ui/factory.png", 3: "ui/defense.png", 4: "ui/sam.png", 5: "ui/silo.png", 6: "ui/warship.png", 7: "ui/atom.png", 8: "ui/hydrogen.png", 9: "ui/mirv.png", 10: "ui/artillery.png", 11: "arsenal/ui/mega.png", 12: "arsenal/ui/scatter.png", 13: "arsenal/ui/reinforce.png", 14: "ui/airfield.png", 15: "ui/railgun.png", 16: "ui/icbm.png", 17: "ui/bunker.png", 18: "ui/mirv.png"}
 
 # Ships in RoWorld's OLD look (before upstream commit 16ae383, 2026-10-25): the original unit atlas
 # (assets/units_old.png = assets/openfront/of_units.png at 16ae383^), whose ship cells are small diamond
@@ -748,6 +748,7 @@ const ARSENAL := [
 	{"id": "air", "k": 14, "name": "Air Strike", "desc": "Airfields fly aimed bombing runs.", "b": ["Free strike, 30 s rearm", "Kills up to 6% of troops"], "cost": 200000},
 	{"id": "rail", "k": 15, "name": "Railgun", "desc": "A railgun fires a slug at any range.", "b": ["Free shot, 25 s reload", "Kills up to 4% of troops"], "cost": 500000},
 	{"id": "x2", "k": -1, "name": "2x Stars", "desc": "Every match pays out twice.", "b": ["Double star payout", "Applies to every match"], "cost": 15000},
+	{"id": "emp", "k": 18, "name": "EMP", "desc": "Shuts enemy structures for 30 s without killing anyone.", "b": ["Ports, SAMs, silos, airfields and more go dark", "Bunkers shield what is near them"], "cost": 30000},
 	{"id": "reload", "k": -1, "name": "Rapid Reload", "desc": "Your structures recharge twice as fast.", "b": ["2x reload speed", "SAM, silo, airfield, railgun"], "cost": 10000}]
 const SAVE_PATH := "user://save.json"
 ## Every save started with these two before 2026-12-06: a save file from then that has no "unlocked" list keeps them

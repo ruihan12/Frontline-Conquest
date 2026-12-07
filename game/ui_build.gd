@@ -519,10 +519,12 @@ func _build_bottom() -> void:
 		["", "Reinforcements", 100e3, "Adds a fifth of your troop cap (never past it). 30 s cooldown."],
 		["", "Airfield", 500e3, "Build on your land. Aim at enemy land within 390 tiles for a free Air Strike (38-tile circle, up to 15% of the army, 1,500 to buildings). Rearms in 30 s."],
 		["", "Railgun", 2.5e6, "Build on your land. Aim anywhere for a free slug (13-tile circle, up to 10% of the army, 2,500 to buildings). Reloads in 25 s."],
-		["I", "ICBM", 0.0, "Upgrade toggle, not a warhead: while ON every bomb you launch costs +10% and has a 20% SAM evasion, +20% speed, 20% shorter silo cooldown."]]
+		["I", "ICBM", 0.0, "Upgrade toggle, not a warhead: while ON every bomb you launch costs +10% and has a 20% SAM evasion, +20% speed, 20% shorter silo cooldown."],
+		["", "Bunker", 500e3, "Build on your land. Every working structure within 30 tiles shrugs off an EMP (checked when it lands)."],
+		["", "EMP", 1.5e6, "Kills nobody, takes no land: shuts every port, factory, SAM, silo, airfield, railgun and battery within 60 tiles for 30 s. Only SAMs of level 2+ can shoot it down; Bunkers shield what is near them."]]
 	build_data = builds
 	var sx := 16.0
-	var order := [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 16, 11, 12, 10, 13, 14, 15]
+	var order := [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 16, 11, 12, 10, 13, 14, 15, 17, 18]
 	build_btns.resize(builds.size()); slot_price.resize(builds.size())
 	for k in order:
 		if k == 7: sx += 10

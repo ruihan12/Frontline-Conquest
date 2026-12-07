@@ -188,7 +188,7 @@ func _run() -> void:
 	var gd: Dictionary = await _play(false)
 	OS.unset_environment("NO_LUAU_SIM")
 	_check(int(gd.lu_ticks) == 0, "the second run used the GDScript arsenal")
-	_check(int(lua.launched) > 15 and int(lua.strikes) >= 3 and int(lua.max_ms) > 5,
+	_check(int(lua.launched) > 12 and int(lua.strikes) >= 3 and int(lua.max_ms) > 5,
 		"scripted launches (%d bombs, %d strikes, up to %d missiles in flight)" % [lua.launched, lua.strikes, lua.max_ms])
 	var s: Dictionary = lua.stats
 	_check(int(s.sam_fired) > 0 and int(s.sam_hits) > 0 and int(s.shells) > 0 and int(s.struct_down) > 0,

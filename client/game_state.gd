@@ -13,10 +13,10 @@ const TeamsC := preload("res://net/teams.gd")
 const BUILD_ID := {
 	"city": 0, "port": 1, "factory": 2, "defense": 3, "sam": 4, "silo": 5, "warship": 6,
 	"atom": 7, "hydrogen": 8, "mirv": 9, "artillery": 10, "mega": 11, "scatter": 12,
-	"reinforce": 13, "airfield": 14, "railgun": 15, "airstrike": 14, "slug": 15,
+	"reinforce": 13, "airfield": 14, "railgun": 15, "airstrike": 14, "slug": 15, "bunker": 17, "emp": 18,
 }
 ## Defs.S_* by the game's structure id.
-const S_OF := {0: 0, 1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 10: 6, 14: 7, 15: 8}
+const S_OF := {0: 0, 1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 10: 6, 14: 7, 15: 8, 17: 9}
 
 var g  # main.gd
 var map: RWMapInfo

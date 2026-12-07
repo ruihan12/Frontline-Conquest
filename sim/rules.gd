@@ -242,6 +242,7 @@ static func build_cost(kind_name: String, n: int) -> float:
 		"artillery": return minf(750000.0, 150000.0 * (n + 1))
 		"airfield": return minf(1500000.0, 500000.0 * (n + 1))
 		"railgun": return minf(7500000.0, 2500000.0 * (n + 1))
+		"bunker": return minf(1500000.0, 500000.0 * (n + 1))
 	return -1.0
 
 # Vanilla: SAM range and reload are upstream's (Rules.luau 213 / 235). These stay at 1.0 for old callers.
@@ -329,16 +330,17 @@ const N_SCATTER := 5
 const N_SHELL := 6
 const N_AIRSTRIKE := 7
 const N_SLUG := 8
+const N_EMP := 9  # CUSTOM (owner 2026-12-07): kills nobody; shuts structures in its radius for EMP_SECS (Bunkers shield)
 # our build ids -> Defs.N_*
-const NUKE_KIND_OF := {7: N_ATOM, 8: N_HYDROGEN, 9: N_MIRV, 11: N_MEGA, 12: N_SCATTER}
-const NUKE_COST := [750000.0, 5000000.0, 25000000.0, 0.0, 2500000.0, 3750000.0, 0.0, 0.0, 0.0]
+const NUKE_KIND_OF := {7: N_ATOM, 8: N_HYDROGEN, 9: N_MIRV, 11: N_MEGA, 12: N_SCATTER, 18: N_EMP}
+const NUKE_COST := [750000.0, 5000000.0, 25000000.0, 0.0, 2500000.0, 3750000.0, 0.0, 0.0, 0.0, 1500000.0]
 const MIRV_COST_STEP := 15000000.0  # applied: main.nuke_cost adds it per MIRV launched this match
-const NUKE_INNER_FULL := [12.0, 80.0, 0.0, 12.0, 24.0, 12.0, 0.0, 0.0, 0.0]
+const NUKE_INNER_FULL := [12.0, 80.0, 0.0, 12.0, 24.0, 12.0, 0.0, 0.0, 0.0, 0.0]
 # shell / air strike / slug radii x2.5 (owner custom 2026-11-28, STRIKE_BUFF); upstream 1.5, 15, 5
-const NUKE_OUTER_FULL := [30.0, 100.0, 0.0, 18.0, 60.0, 30.0, 3.75, 37.5, 12.5]
-const NUKE_INTERCEPT_P := [1.0, 1.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0]
-const NUKE_SPEED_FULL := [10.0, 10.0, 15.0, 22.0, 10.0, 10.0, 6.0, 8.0, 80.0]
-const NUKE_FLAT := [false, false, false, false, false, false, true, true, true]
+const NUKE_OUTER_FULL := [30.0, 100.0, 0.0, 18.0, 60.0, 30.0, 3.75, 37.5, 12.5, 60.0]
+const NUKE_INTERCEPT_P := [1.0, 1.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0]
+const NUKE_SPEED_FULL := [10.0, 10.0, 15.0, 22.0, 10.0, 10.0, 6.0, 8.0, 80.0, 10.0]
+const NUKE_FLAT := [false, false, false, false, false, false, true, true, true, false]
 const MIRV_WARHEADS := 350
 # CUSTOM (owner, 2026-11-29, "Split earlier", "Two-thirds"): a MIRV bus splits two-thirds of the way along its
 # flight, at launch tick + mirv_split_k(flight) = round(flight x 2/3) (upstream SimNukes: on arrival at the aim).
@@ -355,11 +357,21 @@ const NUKE_TARGETABLE_FULL := 150.0
 const SAM_CAND_REFRESH_TICKS := 30
 # Defs.S_* order: city, port, factory, defense, sam, silo, artillery, airfield, railgun
 const BUILD_TICKS := [20, 50, 20, 50, 300, 100, 80, 100, 150]
-const STRUCT_HP := [1000, 1000, 1000, 600, 1000, 1000, 600, 800, 1000]
-const RELOAD_TICKS := [0, 0, 0, 0, 90, 90, 0, 300, 250]
+const STRUCT_HP := [1000, 1000, 1000, 600, 1000, 1000, 600, 800, 1000, 1500]
+const RELOAD_TICKS := [0, 0, 0, 0, 90, 90, 0, 300, 250, 0]
 # our build ids -> Defs.S_*
-const S_OF := {0: 0, 1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 10: 6, 14: 7, 15: 8}
+const S_OF := {0: 0, 1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 10: 6, 14: 7, 15: 8, 17: 9}
 const RAPID_RELOAD_MULT := 0.5
+# CUSTOM (owner 2026-12-07): EMP. A structure it reaches (ports, factories, SAMs, silos, airfields, railguns, batteries) is shut
+# for EMP_SECS unless a Bunker's BUNKER_RADIUS_FULL covers it. Only a SAM of level 2+ may shoot one down, and that slot then
+# reloads EMP_SAM_RELOAD_X times as long; Rapid Reload only trims that to RAPID_RELOAD_EMP_MULT of it (180 -> 135 ticks).
+const EMP_SECS := 30.0
+const EMP_KINDS := [1, 2, 4, 5, 10, 14, 15]
+const BUNKER_RADIUS_FULL := 30.0
+const EMP_SAM_MIN_LEVEL := 2
+const EMP_SAM_RELOAD_X := 2.0
+const RAPID_RELOAD_EMP_MULT := 0.75
+const TRAITOR_EMP_COST_MULT := 0.80
 # Owner custom (2026-11-28, "Buff all 3 by 2.5x", excluding reloads): artillery, air strike and railgun troop
 # kills (per tile and % caps, the shell's min / max), structure damage, ranges and radii are upstream's x2.5.
 # Reloads, battery gaps, cost, HP, build time and projectile speed stay upstream's.
@@ -439,7 +451,7 @@ func sam_ticks_to(manhattan_tiles: float) -> int:
 	return int(ceil(manhattan_tiles * k_lin / SAM_MISSILE_SPEED_FULL))
 
 func munition_flight_ticks(dist_tiles: float, kind: int) -> int:
-	return maxi(1, int(ceil(dist_tiles * k_lin / NUKE_SPEED_FULL[clampi(kind, 0, 8)])))
+	return maxi(1, int(ceil(dist_tiles * k_lin / NUKE_SPEED_FULL[clampi(kind, 0, NUKE_SPEED_FULL.size() - 1)])))
 
 func artillery_range() -> float: return ARTILLERY_RANGE_FULL / k_lin
 func airfield_range() -> float: return AIRFIELD_RANGE_FULL / k_lin
@@ -503,7 +515,7 @@ func rail_max_path() -> float: return 110.0 * 1.4142 / k_lin
 const DEFAULT_ATTACK_RATIO := 0.2
 
 # Defs.NUKE_NAMES / Rules.nuke_cost (Rules.luau 836) / Rules.launch_range (985)
-const NUKE_NAMES := ["atom", "hydrogen", "mirv", "warhead", "mega", "scatter", "shell", "airstrike", "slug"]
+const NUKE_NAMES := ["atom", "hydrogen", "mirv", "warhead", "mega", "scatter", "shell", "airstrike", "slug", "emp"]
 static func nuke_kind_from_name(kind_name: String) -> int:
 	return NUKE_NAMES.find(kind_name)
 

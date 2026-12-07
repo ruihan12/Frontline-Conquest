@@ -43,8 +43,13 @@ func reload_ticks(st) -> int:
 	return maxi(1, ceili(base * SimRules.SAM_RELOAD_MULT)) if st.k == 4 else base
 
 # SimArsenal.shot_stamp: Rapid Reload records the shot as fired earlier
-func shot_stamp(st) -> int:
+func shot_stamp(st, emp := false) -> int:
 	var t := now()
+	if emp:  # CUSTOM (owner 2026-12-07): a shot at an EMP keeps the slot busy 2x as long; Rapid Reload trims that to 0.75x of it
+		var eb := reload_ticks(st)
+		var full := ceili(eb * SimRules.EMP_SAM_RELOAD_X)
+		if g.rapid_reload(st.o): return t + eb - (full - maxi(1, ceili(full * SimRules.RAPID_RELOAD_EMP_MULT)))
+		return t + eb
 	if g.rapid_reload(st.o):
 		var base := reload_ticks(st)
 		return t - (base - maxi(1, ceili(base * SimRules.RAPID_RELOAD_MULT)))
@@ -61,9 +66,9 @@ func ready_missiles(st) -> int:
 	var lvl := int(st.get("level", 1)) if st.k in SimRules.SLOT_KINDS else 1  # CUSTOM: + airfield, railgun
 	return lvl - shots.size()
 
-func fire_shot(st) -> void:
+func fire_shot(st, emp := false) -> void:
 	var shots: Array = st.get("shots", [])
-	shots.append(shot_stamp(st))
+	shots.append(shot_stamp(st, emp))
 	st["shots"] = shots
 
 # reload ring / HUD fields (seconds until the next missile is loaded)
@@ -587,6 +592,7 @@ func _sam_tick(t: int) -> void:
 		var cands: Array = ms.get("cands", [])
 		for st in cands:
 			if not _alive_struct(st) or float(st.get("bt", 0.0)) > 0.0 or st.o == ms.o or g.allied(st.o, ms.o): continue
+			if int(ms.get("nk", 0)) == SimRules.N_EMP and int(st.get("level", 1)) < SimRules.EMP_SAM_MIN_LEVEL: continue
 			var key: int = st.tile
 			var plan := int(ms.plan_fire.get(key, -3))
 			if plan == -3 or (plan >= 0 and plan < t):
@@ -603,7 +609,7 @@ func _sam_tick(t: int) -> void:
 		for f in fires:
 			var ms = f[1]; var st = f[2]
 			if ms.get("sam_st") != null or ready_missiles(st) <= 0: continue
-			fire_shot(st)
+			fire_shot(st, int(ms.get("nk", 0)) == SimRules.N_EMP)
 			var k := int(ms.plan_k[st.tile])
 			var p := _traj(ms, k)
 			var sp := tpos(st.tile, g.W)
@@ -1044,10 +1050,44 @@ func _sam_hit_fx(ms: Dictionary, sam_o: int) -> void:
 		g.notify_to(ms.o, "Your %s was intercepted by %s" % [title, g._nname_to(sam_o, ms.o)], "bad")
 
 # game/nukes.gd _detonate_missile + detonate after the blast (effect, shake, viewer event, sound, notes)
+## CUSTOM (owner 2026-12-07): an EMP lands: every structure of the kinds in SimRules.EMP_KINDS inside radius r is shut for
+## EMP_SECS (construction's own countdown, `bt`, so everything that skips a building site skips it), unless a standing
+## Bunker's radius covers it (checked now: a Bunker built after the hit clears nothing; a Bunker that is itself shut or
+## under construction shields nobody). The capital and every other kind are left alone. Returns the structures shut.
+func emp_blast(o: int, c: Vector2, r: float) -> int:
+	var rb: float = SimRules.BUNKER_RADIUS_FULL / g.sim_rules.k_lin
+	var bunkers := []
+	for b in g.structs:
+		if int(b.k) == 17 and float(b.get("bt", 0.0)) <= 0.0: bunkers.append(tpos(int(b.tile), g.W))
+	var r2 := r * r
+	var rb2 := rb * rb
+	var shut := 0
+	for st in g.structs:
+		if not (int(st.k) in SimRules.EMP_KINDS) or int(st.o) == o or g.allied(int(st.o), o): continue
+		if g.sim_cap != null and g.sim_cap.on and g.sim_cap.is_capital_struct(st): continue
+		var p := tpos(int(st.tile), g.W)
+		if p.distance_squared_to(c) > r2: continue
+		var safe := false
+		for bp in bunkers:
+			if p.distance_squared_to(bp) <= rb2: safe = true; break
+		if safe: continue
+		st["bt"] = SimRules.EMP_SECS
+		st["bmax"] = SimRules.EMP_SECS
+		st["emp"] = true
+		shut += 1
+	if shut > 0:
+		g._sv += 1
+		g._rail_sv += 1
+	return shut
+
+
 func _detonate_fx(ms: Dictionary, victim: int, tile: int) -> void:
 	var nk: int = int(ms.nk)
 	var to: Vector2 = ms.to
 	var r := float(ms.r)
+	if nk == SimRules.N_EMP:
+		_emp_land(ms, victim, tile)
+		return
 	if g.sim_cap != null: g.sim_cap.on_blast(to, r, int(ms.o))  # (a Luau detonation: sim/capitals.gd)
 	if g.fx_layer != null: g.fx_layer.nuke(nk, tile, r)
 	g._fx_shake_at(to, 0.9 if nk in [SimRules.N_HYDROGEN, SimRules.N_MEGA] else 0.5)
@@ -1059,6 +1099,14 @@ func _detonate_fx(ms: Dictionary, victim: int, tile: int) -> void:
 		g.notify_to(victim, "A %s from %s hit your land" % [g.build_data[ms.k][1], g._nname_to(ms.o, victim)], "bad")
 	if nk == SimRules.N_HYDROGEN:
 		g.notify_each(func(r: int) -> String: return "Hydrogen bomb detonated over %s" % g._nname_to(victim, r), "info", [victim])
+
+func _emp_land(ms: Dictionary, victim: int, tile: int) -> void:
+	var to: Vector2 = ms.to
+	var shut := emp_blast(int(ms.o), to, float(ms.r))
+	if g.fx_layer != null: g.fx_layer.nuke(SimRules.N_EMP, tile, float(ms.r))
+	g._viewer_event({"type": "nuke_hit", "actor": ms.o, "target": victim, "kind": ms.k, "nk": SimRules.N_EMP, "tile": tile, "radius": ms.r})
+	g.notify_to(int(ms.o), "EMP landed: %d structures shut for %d s" % [shut, int(SimRules.EMP_SECS)], "info")
+	if victim > 0 and victim != int(ms.o): g.notify_to(victim, "An EMP from %s shut %d structures" % [g._nname_to(int(ms.o), victim), shut], "bad")
 
 ## sim tick through Luau; false when Luau is off (the GDScript tick runs)
 func _luau_tick() -> bool:

@@ -15,21 +15,21 @@ const ACTIONS: Array[String] = ["city", "port", "factory", "defense", "sam", "si
 const HOTKEYS: Array[String] = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"]
 ## The Arsenal's kinds, in the order of its tray: structures, munitions launched like a nuke (the
 ## last two from their own structure: strikes), and the Reinforcements call.
-const ARSENAL_BUILD: Array[String] = ["artillery", "airfield", "railgun"]
-const ARSENAL_NUKES: Array[String] = ["mega", "scatter", "airstrike", "slug"]
-const ARSENAL: Array[String] = ["artillery", "airfield", "railgun", "mega", "scatter", "airstrike", "slug", "reinforce"]
+const ARSENAL_BUILD: Array[String] = ["artillery", "airfield", "railgun", "bunker"]
+const ARSENAL_NUKES: Array[String] = ["mega", "scatter", "airstrike", "slug", "emp"]
+const ARSENAL: Array[String] = ["artillery", "airfield", "railgun", "bunker", "mega", "scatter", "airstrike", "slug", "emp", "reinforce"]
 
 const TITLES := {
 	"city": "City", "port": "Port", "factory": "Factory", "defense": "Defense Post",
 	"sam": "SAM Launcher", "silo": "Missile Silo", "warship": "Warship", "atom": "Atom Bomb",
 	"hydrogen": "Hydrogen Bomb", "mirv": "MIRV", "artillery": "Artillery", "airfield": "Airfield",
-	"railgun": "Railgun", "mega": "Mega Nuke", "scatter": "Scattershot", "airstrike": "Air Strike",
+	"railgun": "Railgun", "bunker": "Bunker", "emp": "EMP", "mega": "Mega Nuke", "scatter": "Scattershot", "airstrike": "Air Strike",
 	"slug": "Railgun Shot", "reinforce": "Reinforcements",
 }
 const SHORT := {
 	"city": "City", "port": "Port", "factory": "Factory", "defense": "Defense", "sam": "SAM",
 	"silo": "Silo", "warship": "Warship", "atom": "Atom", "hydrogen": "H-Bomb", "mirv": "MIRV",
-	"artillery": "Artillery", "airfield": "Airfield", "railgun": "Railgun", "mega": "Mega",
+	"artillery": "Artillery", "airfield": "Airfield", "railgun": "Railgun", "bunker": "Bunker", "emp": "EMP", "mega": "Mega",
 	"scatter": "Scatter", "airstrike": "Strike", "slug": "Slug", "reinforce": "Troops",
 }
 const BLURBS := {
@@ -46,6 +46,8 @@ const BLURBS := {
 	"artillery": "Shells enemy troops and structures within {art_r} tiles. Capital cities survive. Each level fires faster.",
 	"airfield": "Flies Air Strikes on any spot within {air_r} tiles. Rearms in {air_s} s. Each level holds one more.",
 	"railgun": "Fires at any spot on the map. Reloads in {rail_s} s. Each level holds one more shot.",
+	"bunker": "Structures within {bunker_r} tiles shrug off an EMP. It must be finished and working when the pulse lands.",
+	"emp": "Kills nobody and takes no land: ports, factories, SAMs, silos, airfields, railguns and batteries in {emp_r} tiles go dark for {emp_s} s. Only SAMs of level 2 or more can shoot it down.",
 	"mega": "Twice an Atom Bomb's radius: four times the ground, gone.",
 	"scatter": "An Atom Bomb with {scat_lo} to {scat_hi} warheads that come down around it.",
 	"airstrike": "Hits troops and structures in a {air_blast}-tile circle. SAMs cannot intercept it. Capital cities survive.",
@@ -112,6 +114,9 @@ func blurb(kind: String) -> String:
 		"air_s": str(SimRules.RELOAD_TICKS[Defs.S_AIRFIELD] / Defs.TICK_RATE),
 		"rail_s": str(SimRules.RELOAD_TICKS[Defs.S_RAILGUN] / Defs.TICK_RATE),
 		"air_blast": str(Defs.round_i(R.nuke_radii_full_scaled(Defs.N_AIRSTRIKE).y)),
+		"bunker_r": str(Defs.round_i(SimRules.BUNKER_RADIUS_FULL)),
+		"emp_r": str(Defs.round_i(SimRules.NUKE_OUTER_FULL[SimRules.N_EMP])),
+		"emp_s": str(Defs.round_i(SimRules.EMP_SECS)),
 		"scat_lo": str(SimRules.SCATTER_MIN),
 		"scat_hi": str(SimRules.SCATTER_MAX),
 		"rein_s": str(SimRules.REINFORCE_COOLDOWN_TICKS / Defs.TICK_RATE),
@@ -156,7 +161,7 @@ static func troop_rate_text(per_second: float) -> String:
 
 ## Aimed at a target tile and launched (the bombs, and the Arsenal's munitions).
 static func is_nuke(kind: String) -> bool:
-	return kind in ["atom", "hydrogen", "mirv", "mega", "scatter", "airstrike", "slug"]
+	return kind in ["atom", "hydrogen", "mirv", "mega", "scatter", "airstrike", "slug", "emp"]
 
 
 # ---------------------------------------------------------------------------------------------
@@ -972,7 +977,7 @@ func radial_items(tile: int) -> Array:
 			var it2 := {"id": "nuke:" + k2, "label": SHORT[k2], "icon": k2, "ok": ok2, "reason": str(av2.reason) if not av2.ok else str(pl2.reason), "danger": true, "cost": av2.cost}
 			# bombs stack (x2 against a SAM): a bulk launch (custom, owner request: for every bomb, not only the atom bomb;
 			# the strikes, the Air Strike and the Slug, stay single)
-			if ok2 and k2 in ["atom", "hydrogen", "mirv", "mega", "scatter"]:
+			if ok2 and k2 in ["atom", "hydrogen", "mirv", "mega", "scatter", "emp"]:
 				var ring2 := bulk_ring("nuke", k2)
 				if not ring2.is_empty():
 					it2["sub"] = ring2

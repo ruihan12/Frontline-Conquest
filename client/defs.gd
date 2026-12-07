@@ -30,8 +30,9 @@ const S_SILO := 5
 const S_ARTILLERY := 6
 const S_AIRFIELD := 7
 const S_RAILGUN := 8
+const S_BUNKER := 9
 const STRUCT_KIND_COUNT := 9
-const STRUCT_NAMES: Array[String] = ["city", "port", "factory", "defense", "sam", "silo", "artillery", "airfield", "railgun"]
+const STRUCT_NAMES: Array[String] = ["city", "port", "factory", "defense", "sam", "silo", "artillery", "airfield", "railgun", "bunker"]
 const STRUCT_TITLES: Array[String] = ["City", "Port", "Factory", "Defense Post", "SAM Launcher", "Missile Silo", "Artillery", "Airfield", "Railgun"]
 
 const U_TRANSPORT := 0
@@ -49,8 +50,9 @@ const N_SCATTER := 5
 const N_SHELL := 6
 const N_AIRSTRIKE := 7
 const N_SLUG := 8
+const N_EMP := 9
 const NUKE_KIND_COUNT := 9
-const NUKE_NAMES: Array[String] = ["atom", "hydrogen", "mirv", "warhead", "mega", "scatter", "shell", "airstrike", "slug"]
+const NUKE_NAMES: Array[String] = ["atom", "hydrogen", "mirv", "warhead", "mega", "scatter", "shell", "airstrike", "slug", "emp"]
 
 const F_FALLOUT := 1
 

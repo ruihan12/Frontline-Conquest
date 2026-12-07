@@ -24,8 +24,8 @@ const DOT_SCALE := 0.3
 const SCALE_FACTOR_OUT := 3.0
 const GROW_ZOOM := 7.0
 ## (Assets/MapSprites: per structure column)
-const SHAPE_SCALE := [1.0, 1.0, 1.12, 1.1, 1.15, 1.3, 1.2, 1.35, 1.25]
-const ICON_FILL := [0.78, 0.74, 0.74, 0.74, 0.8, 0.76, 0.82, 0.8, 0.86]
+const SHAPE_SCALE := [1.0, 1.0, 1.12, 1.1, 1.15, 1.3, 1.2, 1.35, 1.25, 1.1]
+const ICON_FILL := [0.78, 0.74, 0.74, 0.74, 0.8, 0.76, 0.82, 0.8, 0.86, 0.8]
 const FILL_V := 0.65
 const BORDER_V := 0.1
 const BORDER_DARKEN := 0.125

@@ -295,8 +295,18 @@ local function reload_ticks(i: number): number
 end
 
 -- SimArsenal.shot_stamp: Rapid Reload records the shot as fired earlier
-local function shot_stamp(i: number): number
+-- CUSTOM (owner 2026-12-07): a shot at an EMP (emp = true) keeps the slot busy EMP_SAM_RELOAD_X times as long
+-- (stamped `base` ticks late); Rapid Reload then only trims that to RAPID_RELOAD_EMP_MULT of it
+local function shot_stamp(i: number, emp: boolean?): number
 	local t = now()
+	if emp then
+		local base = reload_ticks(i)
+		local full = ceil(base * Rules.EMP_SAM_RELOAD_X)
+		if rapid(O[i]) then
+			return t + base - (full - math.max(1, ceil(full * Rules.RAPID_RELOAD_EMP_MULT)))
+		end
+		return t + base
+	end
 	if rapid(O[i]) then
 		local base = reload_ticks(i)
 		return t - (base - math.max(1, ceil(base * Rules.RAPID_RELOAD_MULT)))
@@ -333,9 +343,9 @@ local function ready_missiles(i: number): number
 	return lvl - #shots
 end
 
-local function fire_shot(i: number)
+local function fire_shot(i: number, emp: boolean?)
 	local shots = shots_of(i)
-	shots[#shots + 1] = shot_stamp(i)
+	shots[#shots + 1] = shot_stamp(i, emp)
 	SHW[i] = true
 	WM[i] = bit32.bor(WM[i], W_SH)
 end
@@ -1264,6 +1274,9 @@ local function sam_tick(t: number)
 			if j == nil or B[j] > 0.0 or O[j] == ms.o or s:allied(O[j], ms.o) then
 				continue
 			end
+			if ms.nk == Rules.N_EMP and L[j] < Rules.EMP_SAM_MIN_LEVEL then
+				continue -- CUSTOM (owner 2026-12-07): a level 1 SAM can't shoot an EMP down
+			end
 			local key = T[j]
 			local plan = ms.pf[key]
 			if plan == nil then
@@ -1293,7 +1306,7 @@ local function sam_tick(t: number)
 			if ms.sam_st or ready_missiles(j) <= 0 then
 				continue
 			end
-			fire_shot(j)
+			fire_shot(j, ms.nk == Rules.N_EMP)
 			local k = ms.pk[T[j]]
 			local p = traj(ms, k)
 			local sp = tpos(T[j], W)
@@ -1441,7 +1454,9 @@ local function detonate_missile(ms: any)
 	if tile < 0 or tile >= W * s.H then
 		return
 	end
-	nuke_blast(ms.o, to.x, to.y, ms.r, ms.nk)
+	if ms.nk ~= Rules.N_EMP then -- an EMP blasts nothing here: the GDScript side shuts the structures (sim/arsenal.gd emp_blast)
+		nuke_blast(ms.o, to.x, to.y, ms.r, ms.nk)
+	end
 	s:ev(E.EV_DETONATE, ms.mid, ms.tgt_o, tile, 0)
 end
 

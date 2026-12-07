@@ -23,6 +23,15 @@ const ITEMS: Array[Dictionary] = [
 		"stars": 40000, "opens": ["scatter"], "color": [0xF08A24, 0x8A3A0C],
 	},
 	{
+		"key": "emp", "local_id": "emp", "title": "EMP", "kind": "nuke", "icon": "emp",
+		"tagline": "Switches enemy structures off for 30 s",
+		"blurb": "A pulse that kills nobody and takes no land: every port, factory, SAM, silo, airfield, railgun and battery in 60 tiles goes dark for 30 seconds. Only SAMs of level 2 or higher can shoot it down. Bunkers shield what is near them. Launches from your Missile Silos.",
+		"perks": ["30 S BLACKOUT", "1.5M GOLD A LAUNCH"],
+		"plain": "Switches off enemy buildings in a wide circle for 30 seconds. Nobody dies and no land changes hands. Launch it from your Missile Silos.",
+		"facts": ["30 s blackout", "Launch from silos"],
+		"stars": 30000, "opens": ["emp"], "color": [0x2FB8D8, 0x0B4A63],
+	},
+	{
 		"key": "reinforce", "local_id": "reinf", "title": "Reinforcements", "kind": "call", "icon": "reinforce",
 		"tagline": "Troops for gold, on call",
 		"blurb": "Call in a fifth of your troop cap at once for 100K gold. Ready again every 30 seconds.",
