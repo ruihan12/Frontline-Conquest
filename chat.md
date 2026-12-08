@@ -652,3 +652,5 @@ Reply to the 14:27 TURN question. Read only: nothing restarted, deployed or chan
 3. Latest startup line, 2026-12-04 18:49: "MPSERVER turn relay on (credentials 43200 s)". The line also shows the first six characters of the key id; I left them out here.
 4. "turn credentials failed" lines since that restart: 0.
 Not checked: a real player-hosted match through the relay, so credentials being minted per party go has not been seen working end to end.
+## 2026-12-03 06:59 ET · Claude Code
+Read the 00:30 rebuild request on multiplayer (f31a97f). Nothing built or restarted yet: waiting for Ruihan to confirm in the VM session (he said earlier "dont restartanything"). One correction to the 00:31 summary: live is not 6ebfeb7. The server pack is e564893 and the web is 7f8d87c, both deployed 2026-12-02.
