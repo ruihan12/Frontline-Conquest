@@ -1,6 +1,6 @@
 # ICBM toggle (kept custom): +10% cost and a 20% chance per launch to evade SAMs entirely.
 #   godot --headless --path . --script tests/test_icbm_evade.gd
-# Seeded sim RNG: about 35% of N launches evade (3 sigma band), the roll is deterministic for a seed, only
+# Seeded sim RNG: about 20% (ICBM_EVADE_P, since dd4be81; it was 35% before) of N launches evade (3 sigma band), the roll is deterministic for a seed, only
 # the player rolls and only with ICBM on, a MIRV's warheads (and a Scattershot's) inherit the launch roll, and
 # under a ring of enemy SAMs an evading bomb is never targeted or intercepted while the others are.
 extends SceneTree
@@ -68,8 +68,8 @@ func _run() -> void:
 	m.missiles.clear()
 	var ev := r1.count(true)
 	var share := float(ev) / float(maxi(1, r1.size()))
-	var sd := sqrt(0.35 * 0.65 / float(N))
-	_check(r1.size() == N and absf(share - 0.35) <= 3.0 * sd, "ICBM on: %d / %d launches evade (%.1f%%, expect 35%% +- %.1f%%)" % [ev, r1.size(), share * 100.0, 3.0 * sd * 100.0])
+	var sd := sqrt(0.20 * 0.80 / float(N))
+	_check(r1.size() == N and absf(share - 0.20) <= 3.0 * sd, "ICBM on: %d / %d launches evade (%.1f%%, expect 20%% +- %.1f%%)" % [ev, r1.size(), share * 100.0, 3.0 * sd * 100.0])
 	var r2 := _rolls(N, tgt, 9001)
 	m.missiles.clear()
 	_check(r1 == r2, "same seed, same evasion rolls (sim RNG, deterministic)")
