@@ -42,7 +42,11 @@ for t in $TARGETS; do
     cp "$SRC/build-linux$B/libgdluau.linux.x86_64." "$REPO/server_build/x86_64/libgdluau.linux$SUF.x86_64.so" ;;
   aarch64)
     aarch64-linux-gnu-gcc -O2 -fPIC -c "$REPO/tools/luau_ext/glibc_compat.c" -o "$SRC/compat_aarch64.o"
+    # -ffp-contract=off: gcc on aarch64 fuses x*x + y*y into one fused multiply-add inside vector.magnitude, so a
+    # Luau distance differs from the engine's (and from the x86_64 and web builds) in the last float32 bit
+    # (tests/test_luau_rules.gd, nuke_arc lens[8]: 202.30876 against 202.30875).
     cmake -S "$SRC" -B "$SRC/build-aarch64$B" -G Ninja -DCMAKE_BUILD_TYPE=Release $GT -DBUILD_TESTING=OFF $PIC \
+      -DCMAKE_CXX_FLAGS="-fPIC -ffp-contract=off" -DCMAKE_C_FLAGS="-fPIC -ffp-contract=off" \
       -DCMAKE_TOOLCHAIN_FILE="$REPO/tools/luau_ext/aarch64-linux-gnu.cmake" -DCMAKE_MODULE_LINKER_FLAGS="$SRC/compat_aarch64.o"
     cmake --build "$SRC/build-aarch64$B" --target gdluau
     glibc_check aarch64-linux-gnu-objdump "$SRC/build-aarch64$B/libgdluau.linux.aarch64."
