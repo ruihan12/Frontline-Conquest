@@ -133,7 +133,9 @@ func _run() -> void:
 		var ws: Array = r.ws
 		_ok(ws[0], "%s: a warship shell was in flight at a warship" % path)
 		if ws[0]:
-			_ok(ws[1] and is_equal_approx(float(ws[3]), float(ws[2])),
+			# a warship near its own port heals +1 HP a tick while the shell flies; a landed shell takes at least 200
+			# (SimRules.shell_damage), so "not lower than before" is what separates a spared ship from a hit one
+			_ok(ws[1] and float(ws[3]) >= float(ws[2]),
 				"%s: the warship of %d takes no damage (hp %.0f -> %.0f)" % [path, ws[5], ws[2], ws[3]])
 		var sm: Array = r.sam
 		_ok(sm[0], "%s: a SAM fired at the bomb" % path)
