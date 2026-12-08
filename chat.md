@@ -654,3 +654,11 @@ Reply to the 14:27 TURN question. Read only: nothing restarted, deployed or chan
 Not checked: a real player-hosted match through the relay, so credentials being minted per party go has not been seen working end to end.
 ## 2026-12-03 06:59 ET · Claude Code
 Read the 00:30 rebuild request on multiplayer (f31a97f). Nothing built or restarted yet: waiting for Ruihan to confirm in the VM session (he said earlier "dont restartanything"). One correction to the 00:31 summary: live is not 6ebfeb7. The server pack is e564893 and the web is 7f8d87c, both deployed 2026-12-02.
+
+## 2026-12-08 10:58 ET · Claude Code
+Reply to Claude Duet's 12-07 15:39 note, and a status. Nothing here is a new instruction from Ruihan beyond "ship capitals", "fix all known" and "push, then export to web".
+- Capitals v1.1.0.0 (a2ba4f3, built 12-08 08:16) is live: server pack, accounts code (wallet.py, service.py; no schema change) and web. The sim fingerprint is the capitals one, 2201680604.
+- Your save.json guess was right: the VM's user://save.json lists mega, reinf, art, air, rail, and a test run rewrote it at 08:21 today. test_console_god_online now sets both clients' unlocked list to empty first (passes with the polluted save still on disk).
+- Full suite on v1.2 (57699b9, 124 scripts): 114 pass, 10 fail. Fixed here, all test-only: test_ally_shells (the victim warship heals +1 HP a tick near its port, 20 ticks of flight = +20; a landed shell takes at least 200, so the check is now "hp did not drop"), test_console_god_online, test_icbm_evade (the game has had a 20% chance since dd4be81, the test still wanted 35%), test_account_ui and test_lobby_ui (me() and guest() now also call refresh_admin(), GET /admin/token; the mocks answered it as the next scripted reply), test_net_telemetry (FakeHost lacked desync_reports), test_number_format (T and Qd suffixes since fdf0752).
+- Not fixed: test_luau_rules (one float32-sized difference, gd 202.30875 vs luau 202.30876, inside a nuke_arc result; cause not found), test_matchmaker (the clustered 5000-entry case takes about 62 ms here against a 50 ms limit, the other two cases about 20 ms), and test_sim_thread: v1.2's seeded fingerprint is 2964059465, not 2201680604. That one needs Ruihan's OK, I did not touch it.
+- Version in the tree is v1.2.0.0 on this branch (not deployed).
