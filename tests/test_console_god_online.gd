@@ -45,6 +45,10 @@ func _init() -> void:
 	var ca := Client.new(ha.m, func(pkt: PackedByteArray) -> void: host.on_message(1, pkt))
 	clients[1] = ca
 	clients[2] = cb
+	# the headless sim loads the machine's real user://save.json and join() sends its unlocked list, so a save with
+	# art, air or rail on it (other tests write one) made the "never unlocked" check below fail; start from none
+	ha.m.save["unlocked"] = []
+	hb.m.save["unlocked"] = []
 	cb.join("Bob")  # (Bob takes nation 1, the host's PLAYER, so the owner's god is the per-nation one)
 	ca.join("henry9149")
 	host.peers[1].account = 7
