@@ -21,7 +21,12 @@ func _init() -> void:
 	m.supply_on = true
 	m._supply_rng.seed = 99
 	m.peace = 1e9
-	hs.step(2400)
+	# (step until the first drop lands and look at it then: a growing nation can claim it within a few dozen ticks, so
+	# checking at a fixed tick was racy. The sim start is randomly seeded.)
+	var waited := 0
+	while m.drops.is_empty() and waited < 2400:
+		hs.step(10)
+		waited += 10
 	_ok(m.drops.size() >= 1, "a drop landed (%d)" % m.drops.size())
 	if m.drops.size() >= 1:
 		var d: Dictionary = m.drops[0]
