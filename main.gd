@@ -1304,8 +1304,18 @@ func _draw_capital_markers() -> void:
 		overlay.draw_polyline(crown, Color("#201a22"), 1.5, true)
 
 
-func capital_threatened(tile: int) -> bool:
+## `missiles_only`: just an inbound missile counts (the nuke alarm). Otherwise enemy land, or a boat landing, within 10 tiles
+## counts too, but not while the opening peace lasts: at spawn a tribe is always that close, and the alarm blared (twice, 15 s apart)
+## on joining a match (owner report 2026-12-08, "Nuke sound on join *2").
+func capital_threatened(tile: int, missiles_only := false) -> bool:
 	var center := Vector2i(tile % W, tile / W)
+	if not missiles_only and elapsed < peace:
+		missiles_only = true
+	if missiles_only:
+		for missile in missiles:
+			if _capital_enemy(int(missile.o)) and Vector2(missile.to).distance_squared_to(Vector2(center) + Vector2(0.5, 0.5)) <= 100.0:
+				return true
+		return false
 	for y in range(maxi(0, center.y - 10), mini(H, center.y + 11)):
 		for x in range(maxi(0, center.x - 10), mini(W, center.x + 11)):
 			var owner: int = owner_map[y * W + x]
