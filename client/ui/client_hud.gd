@@ -364,6 +364,8 @@ func setup(main, layer: Node, at_index: int = -1) -> void:
 	if party_model != null:
 		account.display_name_changed.connect(party_model.set_display_name)
 	var net_lobby := NetLobbyModel.new(main)
+	if account != null:  # logging in (or out) changes the name the joins send
+		account.display_name_changed.connect(func(n: String) -> void: net_lobby.player_name = n)
 	if party_on:
 		net_lobby.bind_party(party_model)
 		title.party.can_host = net_lobby.can_host_p2p
@@ -383,7 +385,7 @@ func setup(main, layer: Node, at_index: int = -1) -> void:
 	title.party.join_address.connect(func(a: String) -> void:
 		if quick_play != null:
 			quick_play.leave_line()
-		net_lobby.player_name = str(main.save.get("settings", {}).get("guest_name", net_lobby.player_name))
+		net_lobby.player_name = _login_name(main.save.get("settings", {}), net_lobby.player_name)
 		addr_wait[0] = false
 		net_lobby.join_address(a)
 		if not addr_wait[0]:
@@ -399,7 +401,7 @@ func setup(main, layer: Node, at_index: int = -1) -> void:
 			title.party.set_addr_busy(false))
 	# Quick Play: the title's public-match cards (upstream Session.join_public / leave_line)
 	quick_play = QuickPlay.new(party_model, func(mode: String) -> void:
-		net_lobby.player_name = str(main.save.get("settings", {}).get("guest_name", net_lobby.player_name))
+		net_lobby.player_name = _login_name(main.save.get("settings", {}), net_lobby.player_name)
 		var ja: Array = QuickPlay.join_args(mode)
 		if bool(ja[1]):
 			net_lobby.join_ranked(str(ja[0]))
@@ -1114,7 +1116,8 @@ func _update_capital_alert() -> void:
 		_capital_alert_next = now + 15000
 		_capital_alert_until = now + 4500
 		_capital_alert.show()
-		g.sfx("nuke_warning")
+		if g.capital_threatened(capital.tile, true):  # the nuke alarm is for a missile only (land or boats at the border just show the banner)
+			g.sfx("nuke_warning")
 
 
 func process(dt: float) -> void:
@@ -1324,3 +1327,10 @@ func _add_version_tag(host: Node) -> void:
 	l.offset_bottom = -1.0
 	layer.add_child(l)
 	host.add_child(layer)
+
+
+## The name a join sends: the account's username once signed in, else the guest name, else `fallback`
+## (before this, logging in changed nothing here: every join read only guest_name).
+static func _login_name(settings: Dictionary, fallback: String) -> String:
+	var n: String = ApiC.hub_name(settings)
+	return n if not n.is_empty() else fallback
