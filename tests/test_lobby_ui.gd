@@ -28,6 +28,11 @@ func _check(ok: bool, message: String) -> void:
 
 
 func _transport(url: String, headers: PackedStringArray, method: int, body: String) -> Array:
+	if url.ends_with("/admin/token"):
+		# me() also asks for the owner-console token (net/api.gd refresh_admin, 12-03); a plain account gets 403.
+		# It is not what this test scripts, so answer it here and leave it out of the request log.
+		await process_frame
+		return [HTTPRequest.RESULT_SUCCESS, 403, JSON.stringify({"error": "forbidden"}).to_utf8_buffer()]
 	_check(method == HTTPClient.METHOD_GET and body.is_empty(), "read-only JSON request")
 	_paths.append(url)
 	await process_frame
