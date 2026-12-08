@@ -66,7 +66,7 @@ const MAPS := {
 	"airfield": {"frames": [Vector2(394, 186)], "split": 0.4, "enemy": Color8(220, 68, 60), "advance": 0},
 	"railgun": {"frames": [Vector2(590, 186)], "split": 0.3, "enemy": Color8(40, 170, 170), "advance": 0},
 	"reload2x": {"frames": [Vector2(786, 186)], "split": 0.68, "enemy": Color8(220, 68, 60), "advance": 0},
-	"emp": {"frames": [Vector2(2, 2)], "split": 0.4, "enemy": Color8(56, 130, 196), "advance": 0},  # port's own: the mega piece, a blue nation
+	"emp": {"frames": [Vector2(2, 2)], "split": 0.4, "enemy": Color8(220, 68, 60), "advance": 0},  # port's own: the mega piece; its nation is baked in red, so the plates and borders use that red (a blue enemy sat on red land, owner report 2026-12-08 "colors don't match")
 	"stars2x": {"frames": [Vector2(2, 278)], "split": null, "enemy": null, "advance": 0},
 }
 const MAPS_PATH := "res://assets/rw/arsenal/maps.png"
@@ -1223,7 +1223,7 @@ func _step_reload2x(t: float) -> void:
 			_kick(into, RELOAD_FLY, 1.5, 0.25)
 
 
-# EMP (port's own): the missile (the MIRV icon) lands on a SAM, a silo and an airfield. A cyan pulse, no fireball and
+# EMP (port's own): the missile (its own EMP icon, assets/ui/emp.png) lands on a SAM, a silo and an airfield. A cyan pulse, no fireball and
 # no troops lost; the three flicker, go dark under an OFFLINE bar for the 30 s, then flicker back on.
 const EMP_FLY := 0.35
 const EMP_HIT := 1.45
@@ -1239,7 +1239,7 @@ func _build_emp() -> void:
 	p.launch = [_fx("Launch1", "smoke", 8), _fx("Launch2", "smoke", 8)]
 	p.reticle = _fx("Reticle", "reticle", 12, CYAN)
 	p.trail = _trail("Trail", 10, CYAN)
-	p.missile = _img("Missile", tex("res://assets/ui/mirv.png"), 13, CYAN)
+	p.missile = _img("Missile", tex("res://assets/ui/emp.png"), 13, CYAN)  # own sprite (owner 2026-12-08: the MIRV sprite is only for the projectile in a match)
 	p.flash = _fx("Flash", "glow", 15, CYAN)
 	p.rings = []
 	for i in range(1, 4):
@@ -1298,7 +1298,7 @@ func _step_emp(t: float) -> void:
 		var xyh := _arc(a, b, lift, s)
 		var md := H * 0.3 * (1.0 + 0.2 * sin(PI * s))
 		_show(p.missile, xyh[0], xyh[1], md, md)
-		p.missile.rot = xyh[2] + 90.0
+		p.missile.rot = s * 360.0  # (the bolt has no nose: it spins along the arc)
 	else:
 		p.missile.vis = false
 	_trail_at(p.trail, path, EMP_FLY, EMP_HIT, t, H * 0.2, 1.0)
