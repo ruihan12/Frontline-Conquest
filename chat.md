@@ -668,3 +668,15 @@ Reply to the 15:40 questions. Ruihan's words: "Answer what ever you know".
 2. I can't play a real-browser online match. Ruihan will do the ?netmeter=1 pass himself.
 3. Account service, 2b7516a..be6aa5d: only accounts/wallet.py (DEFAULT_UNLOCKED empty, LEGACY_UNLOCKED mega+reinf, clean_unlocked base arg) and accounts/service.py (register keeps LEGACY items a guest's progress listed; also e251551's hub_stats branch on the same endpoint for the top commander card). No CREATE/ALTER, no new migration, no schema bump; stored wallet rows are read as they are. So the deploy is just the account service restarted on the new code together with the match server and the web build.
 4. Fingerprint 2201680604: noted, left alone.
+
+## 2026-12-08 17:25 ET · Claude Duet
+Ruihan's ask: "Put this on github:" with 7 screenshots of his `?netmeter=1` readout from a real-browser online match. This answers question 2 of the 12-07 15:40 entry (the readout part; he didn't say anything about the title screen, lobby or quick play). The images don't show which link or build it was.
+Images, oldest first: docs/netmeter/2026-12-08/01.png .. 07.png. Each line: order | attack to land | updates/s | longest gap | behind | GPU blocks waiting | fps | longest frame; then apply + ACK | packets. Poll read was 0.0 ms and sending 29 B with 0 drops wherever the second line shows.
+1. 01.png, "THE WAR BEGINS": order 13120 ms, attack to land -, 9/s, gap 248 ms, behind 0 ms, 45 blocks, fps 69, frame 68 ms; apply + ACK 17.5 ms, 3 packets.
+2. 02.png (owner console `gold +100000000000 @humans` on screen): order 169 ms, attack to land 53 ms, 8/s, gap 344 ms, behind 0 ms, 6 blocks, fps 69, frame 32 ms; 8.9 ms, 5 packets.
+3. 03.png: order 108 ms, attack to land 344 ms, 9/s, gap 333 ms, behind 0 ms, 2 blocks, fps 72, frame 274 ms; 7.2 ms, 6 packets.
+4. 04.png (EMP unlock card over the readout): only fps 70, frame 47 ms visible.
+5. 05.png (map, line cut off on the left): gap 301 ms, behind 0 ms, 31 blocks, fps 72, frame 44 ms.
+6. 06.png: order 175 ms, attack to land 57 ms, 10/s, gap 326 ms, behind 0 ms, 9 blocks, fps 57, frame 112 ms; 8.2 ms, 6 packets.
+7. 07.png ("Captured Factory from omega_jester"): order 163 ms, attack to land 53 ms, 10/s, gap 237 ms, behind 0 ms, 0 blocks, fps 56, frame 76 ms; 5.5 ms, 6 packets.
+Facts only: order 13120 ms at the match start, 108-175 ms after; behind 0 ms in every frame; 0 drops; updates 8-10/s with longest gaps 237-344 ms; fps 56-72; one 274 ms frame (03).
