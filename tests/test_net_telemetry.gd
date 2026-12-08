@@ -10,6 +10,7 @@ class FakeHost:
 	extends RefCounted
 	var skipped_closed := 2
 	var held_ticks := 0
+	var desync_reports := 0
 	var humans := 3
 	func human_count() -> int:
 		return humans
