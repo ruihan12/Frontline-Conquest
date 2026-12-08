@@ -501,3 +501,13 @@ def test_history_carries_replay_code(service):
     code = register_replay(service, "m.bin", ["a:%d" % me["account_id"]], match_id=result["match_id"])["code"]
     history = call(service, "GET", "/history", token=me["token"])["matches"]
     assert history[0]["replay"] == code
+
+
+def test_wallet_prices_match_the_game_arsenal():
+    # a game Arsenal id missing here is refused on buy and stripped from the saved list (EMP was, 2026-12-08)
+    from accounts import wallet
+    src = open(os.path.join(os.path.dirname(__file__), "..", "..", "..", "game", "state.gd")).read()
+    game = {m.group(1): int(m.group(2)) for m in re.finditer(r'\{"id": "(\w+)", "k": -?\d+, "name": "[^"]*", "desc": "[^"]*", "b": \[[^\]]*\], "cost": (\d+)\}', src)}
+    assert game and set(game) <= set(wallet.ARSENAL)
+    for key, cost in game.items():
+        assert wallet.ARSENAL[key] == cost, key
