@@ -120,7 +120,7 @@ Rules.SAM_RELOAD_MULT = 1.0
 -- CUSTOM: (owner request 2026-12-02) defense post, artillery, airfield and railgun level up too (sim/rules.gd)
 Rules.UPGRADABLE_K = { [0] = 0, 1, 2, 3, 4, 5, 10, 14, 15 } -- + post, artillery, airfield, railgun (our build ids)
 -- CUSTOM: highest structure level (sim/rules.gd LEVEL_CAP) and the per-level rolls made one by one (LEVEL_ROLLS)
-Rules.LEVEL_CAP = 9999
+Rules.LEVEL_CAP = 999
 Rules.LEVEL_ROLLS = 1000
 -- CUSTOM: the AI upgrades upstream's kinds only (sim/ai.gd); kinds whose level is a loaded shot (SAM, silo, airfield, railgun)
 Rules.UPGRADABLE_UPSTREAM = { [0] = 0, 1, 2, 4, 5 }

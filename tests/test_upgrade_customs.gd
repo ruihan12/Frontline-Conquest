@@ -1,11 +1,11 @@
-# CUSTOM (owner request 2026-12-02): defense posts, artillery, airfields and railguns level up; the level cap is 9999.
+# CUSTOM (owner request 2026-12-02): defense posts, artillery, airfields and railguns level up; the level cap is 999.
 # Plays the seeded World match, builds one of each for the player and checks what a level does:
 #   - a click on the own structure upgrades it (no new build) at the next build price;
 #   - airfield / railgun: one more loaded shot per level (the new one starts reloading);
 #   - artillery: the gap between shells is the level-1 gap / level;
 #   - defense post: the protection radius grows on the SAM curve (SimRules.defense_range_mult);
 #   - every level is one more HP bar (a level-2 post survives a full-HP hit);
-#   - level 9999 is the top: no upgrade past it, and a level-9999 port and factory tick quickly.
+#   - level 999 is the top: no upgrade past it, and a level-999 port and factory tick quickly.
 # Prints UPG_HASH at the end: run it once as is and once with NO_LUAU_SIM=1, the two must print the same hash.
 #   godot --headless --path . -s res://tests/test_upgrade_customs.gd
 extends SceneTree
@@ -37,13 +37,13 @@ func _free_land(m, o: int, c: int, r: int) -> int:
 
 func _run() -> void:
 	# pure rules first
-	_check(SimRules.LEVEL_CAP == 9999, "level cap 9999")
+	_check(SimRules.LEVEL_CAP == 999, "level cap 999")
 	for k in [0, 1, 2, 3, 4, 5, 10, 14, 15]:
 		_check(k in SimRules.UPGRADABLE_K, "kind %d is upgradable" % k)
 	_check(SimRules.UPGRADABLE_UPSTREAM == [0, 1, 2, 4, 5], "the AI keeps upstream's list")
 	_check(SimRules.defense_range_mult(1) == 1.0 and SimRules.defense_range_mult(0) == 1.0, "post level 1 radius unchanged")
-	_check(SimRules.defense_range_mult(2) > 1.15 and SimRules.defense_range_mult(9999) < 150.0 / 70.0 + 1e-9, "post radius grows and stays under 150/70")
-	_check(SimRules.artillery_gap(55, 1) == 55 and SimRules.artillery_gap(55, 2) == 28 and SimRules.artillery_gap(55, 9999) == 1, "artillery gap / level")
+	_check(SimRules.defense_range_mult(2) > 1.15 and SimRules.defense_range_mult(999) < 150.0 / 70.0 + 1e-9, "post radius grows and stays under 150/70")
+	_check(SimRules.artillery_gap(55, 1) == 55 and SimRules.artillery_gap(55, 2) == 28 and SimRules.artillery_gap(55, 999) == 1, "artillery gap / level")
 	_check(SimRules.roll_tail_p(150, 0) == 0.0 and SimRules.roll_tail_p(1, 5) == 1.0, "roll tail edges")
 
 	var hs = load("res://sim/headless_sim.gd").new(self)
@@ -149,15 +149,15 @@ func _run() -> void:
 	m.sim_ars.damage_struct(post, full, 0)
 	_check(m.struct_at.get(post.tile) == post and int(post.level) == 1, "a full-HP hit takes the Lv2 post down to Lv1")
 
-	# ---- level cap 9999
+	# ---- level cap 999
 	rg.level = SimRules.LEVEL_CAP
 	var gcap: float = m.nations[P].gold
 	_check(m.build_req(15, rg.tile, P) != "" and not m.try_build(15, rg.tile) and int(rg.level) == SimRules.LEVEL_CAP and m.nations[P].gold == gcap,
-		"no upgrade past Lv9999, nothing paid (%s)" % m.build_req(15, rg.tile, P))
+		"no upgrade past Lv999, nothing paid (%s)" % m.build_req(15, rg.tile, P))
 	rg.level = SimRules.LEVEL_CAP - 1
-	_check(m.try_build(15, rg.tile) and int(rg.level) == SimRules.LEVEL_CAP, "the last upgrade reaches Lv9999")
+	_check(m.try_build(15, rg.tile) and int(rg.level) == SimRules.LEVEL_CAP, "the last upgrade reaches Lv999")
 	m.sim_step(260)
-	_check(m.sim_ars.ready_missiles(rg) == SimRules.LEVEL_CAP, "a Lv9999 railgun holds 9999 shots (%d)" % m.sim_ars.ready_missiles(rg))
+	_check(m.sim_ars.ready_missiles(rg) == SimRules.LEVEL_CAP, "a Lv999 railgun holds 999 shots (%d)" % m.sim_ars.ready_missiles(rg))
 	var port = null
 	var fac = null
 	for st in m.structs:  # (any nation's: the player may have no coast or roads)
@@ -171,17 +171,17 @@ func _run() -> void:
 	var t0 := Time.get_ticks_usec()
 	m.sim_step(100)
 	var ms := (Time.get_ticks_usec() - t0) / 1000.0
-	_check(ms < 60000.0, "100 ticks with Lv9999 port, factory, artillery, post, railgun: %.0f ms" % ms)
+	_check(ms < 60000.0, "100 ticks with Lv999 port, factory, artillery, post, railgun: %.0f ms" % ms)
 	var shells_before: int = m.sim_ars.stats.shells
 	m.sim_step(20)
-	print("  Lv9999 artillery: %d shells in 20 ticks" % (m.sim_ars.stats.shells - shells_before))
+	print("  Lv999 artillery: %d shells in 20 ticks" % (m.sim_ars.stats.shells - shells_before))
 
 	# a hash of the scenario's end (same on both paths)
 	var h := 0
 	for st in m.structs:
 		h = hash([h, int(st.k), int(st.tile), int(st.o), int(st.get("level", 1))])
 	h = hash([h, hash(m.owner_map), m.sim_ars.stats.shells, m.traders.size(), m.trains.size()])
-	print("  Lv9999 port %s, factory %s" % [port != null, fac != null])
+	print("  Lv999 port %s, factory %s" % [port != null, fac != null])
 	print("UPG_HASH %d shells=%d traders=%d trains=%d" % [h, m.sim_ars.stats.shells, m.traders.size(), m.trains.size()])
 	_done()
 

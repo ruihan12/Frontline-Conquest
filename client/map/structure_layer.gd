@@ -216,7 +216,7 @@ func _draw_inner(ci: CanvasItem) -> void:
 				var lpx := float(maxi(6, int(px * 0.6 * 0.8)))
 				var fs := UITheme.raster_px(lpx)
 				var sk := lpx / float(fs)
-				var txt := str(lv) if lv < 100 else "99+"
+				var txt := str(mini(lv, SimRules.LEVEL_CAP))  # the cap is 999, so every level shows in full (it said "99+" from 100)
 				var tw := _font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 				var bottom := c.y - px * 0.5 + px * 0.1
 				var pos := Vector2(c.x / sk - tw * 0.5, bottom / sk - _font.get_descent(fs))

@@ -168,7 +168,7 @@ func build_req(k: int, tile: int, o := PLAYER) -> String:
 		var site := sim_struct.place_site(o, k, tile)
 		if site.reason != "": return SimStructures.reason_text(site.reason)
 		if site.upgrade != null and int(site.upgrade.get("level", 1)) >= SimRules.LEVEL_CAP:
-			return "Already at the top level (%d)" % SimRules.LEVEL_CAP  # CUSTOM: level cap 9999
+			return "Already at the top level (%d)" % SimRules.LEVEL_CAP  # CUSTOM: level cap 999
 	return ""
 
 func select_build(k: int) -> void:

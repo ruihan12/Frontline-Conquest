@@ -268,17 +268,17 @@ func human_grace_ticks(diff: int) -> int:
 
 # ---- Stage 2: naval + placement ----
 # CUSTOM: (owner request 2026-12-02, "also add to customs: Defense post upgrading, railgun upgrading, airfield
-# upgrading, Artillery upgrading, Level cap should be 9999") defense post (3), artillery (10), airfield (14) and
+# upgrading, Artillery upgrading, Level cap should be 9999", then 999 on 2026-12-08) defense post (3), artillery (10), airfield (14) and
 # railgun (15) level up too; upstream Rules.UPGRADABLE is city, port, factory, SAM, silo (UPGRADABLE_UPSTREAM, the
 # AI's list). What a level gives: every kind, one more full HP bar (damage_struct); SAM / silo / airfield / railgun,
 # one more loaded shot (ready_missiles); artillery, a gap between shells / level (artillery_gap); defense post, a wider
 # protection radius on the SAM range curve (defense_range_mult).
 const UPGRADABLE_K := [0, 1, 2, 3, 4, 5, 10, 14, 15]  # city, port, factory, post, SAM, silo, artillery, airfield, railgun
 const UPGRADABLE_UPSTREAM := [0, 1, 2, 4, 5]
-# CUSTOM: highest structure level (owner request 2026-12-02; was 1000 here, upstream has none).
-const LEVEL_CAP := 9999
+# CUSTOM: highest structure level (owner request 2026-12-02: 9999; owner 2026-12-08: 999, "capped at lvl 999 and not go further"; upstream has none).
+const LEVEL_CAP := 999
 # Per-level rolls (ports' trade ships, factories' trains) roll one by one up to this many levels; past it the rest
-# collapse into one draw with the same chance, so a level-9999 structure costs no more than a level-1000 one.
+# collapse into one draw with the same chance, so a structure past it (none now, the cap is 999) costs no more than a level-1000 one.
 const LEVEL_ROLLS := 1000
 # Levels that load one more shot each (SimNukes.ready_missiles): SAM, silo, airfield, railgun.
 const SLOT_KINDS := [4, 5, 14, 15]
