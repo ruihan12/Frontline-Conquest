@@ -196,9 +196,9 @@ func _hostile(owner_id: int, local_id: int) -> bool:
 
 func _range_of(sid: int, kind: int, cur: int) -> float:
 	if kind == Defs.S_ARTILLERY:
-		return ViewRules.artillery_range()
+		return ViewRules.artillery_range(int((_lvl.get(sid, [1]) as Array)[0]))  # (the level widens it, like a SAM's)
 	if kind == Defs.S_AIRFIELD:
-		return ViewRules.airfield_range()
+		return ViewRules.airfield_range(int((_lvl.get(sid, [1]) as Array)[0]))
 	if kind != Defs.S_SAM:
 		return ViewRules.defense_range(int((_lvl.get(sid, [1]) as Array)[0]))
 	var l: Array = _lvl.get(sid, [1, 0, -100000])
@@ -339,13 +339,13 @@ func _rebuild() -> void:
 		elif bk == Defs.S_FACTORY:
 			br = float(g.FACTORY_RANGE)
 		elif bk == Defs.S_ARTILLERY:
-			br = ViewRules.artillery_range()
+			br = ViewRules.artillery_range(_aim_level)
 		elif bk == Defs.S_AIRFIELD:
-			br = ViewRules.airfield_range()
+			br = ViewRules.airfield_range(_aim_level)
 		else:
 			br = ViewRules.defense_range(_aim_level)
 		_want.append([_aim_tile, br, C_BUILD, Color.WHITE, -1])
-	elif _aim_tile >= 0 and _aim_detail == "warship":
+	elif _aim_tile >= 0 and _aim_detail == "warship" and int(g.owner_map[_aim_tile]) == g.WATER:  # (no ring on land: a warship cannot go there)
 		_want.append([_aim_tile, ViewRules.warship_target_range(), C_BUILD, Color.WHITE, -1])
 
 

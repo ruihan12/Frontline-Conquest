@@ -163,7 +163,10 @@ func build_req(k: int, tile: int, o := PLAYER) -> String:
 	if k == 13:
 		var cd: float = nations[o].get("reinf_cd", 0.0)
 		return ("Cooldown %ds" % ceili(cd)) if cd > 0 else ""
-	if k == 6: return ""
+	if k == 6:
+		# a warship goes on water (owner report 2026-12-08, "Warships can be placed on land"); tile -1 = launch at the Port
+		if tile >= 0 and owner_map[tile] != WATER: return "Warships go on water"
+		return ""
 	if tile >= 0:
 		var site := sim_struct.place_site(o, k, tile)
 		if site.reason != "": return SimStructures.reason_text(site.reason)
