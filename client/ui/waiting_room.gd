@@ -120,7 +120,7 @@ func refresh() -> void:
 	var waiting := bool(lb.get("waiting", false))
 	var cd := T.fmt_time(ceilf(countdown()))
 	if waiting:
-		_status.text = "Waiting for another player"  # CUSTOM: the countdown starts with the second player
+		_status.text = "Waiting for another player"  # (a team game: it needs two people; a free-for-all counts down from the first)
 	elif started:
 		_status.text = "Voted to start  ·  starting in " + cd
 	else:
@@ -135,11 +135,13 @@ func refresh() -> void:
 	_vote.visible = true
 	var tally := "%d / %d" % [mini(votes, need), need]
 	var min_players := int(lb.get("vote_min", 2))
-	var lonely := n < min_players
+	var humans := int(lb.get("humans", n))  # (n also counts the bot players shown joining)
+	var solo_in := float(lb.get("solo_in", -1.0))
+	var lonely := humans < min_players
 	if started:
 		_vote.text = "Starting…"
 	elif lonely:
-		_vote.text = "Vote to start needs %d players" % min_players
+		_vote.text = ("Vote to start needs %d players  ·  or alone in %ds" % [min_players, int(ceil(solo_in))]) if solo_in > 0.0 else ("Vote to start needs %d players" % min_players)
 	elif bool(lb.get("voted", false)):
 		_vote.text = "Voted  ·  " + tally + "  (tap to undo)"
 	else:

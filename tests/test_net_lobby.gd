@@ -25,26 +25,38 @@ func _init() -> void:
 	var cb := Client.new(hb.m, func(pkt: PackedByteArray) -> void: host.on_message(2, pkt))
 	clients[1] = ca
 	clients[2] = cb
+	host.lobby_secs = 200.0  # (a long countdown, so the checks below have room)
+	host.lobby_left = 200.0
 	host.frame(5.0)
-	_ok(is_equal_approx(host.lobby_left, Host.LOBBY_SECS), "the countdown waits for the first player")
+	_ok(is_equal_approx(host.lobby_left, host.lobby_secs), "the countdown waits for the first player")
 	ca.join("Alice")
 	_ok(ha.m.net_lobby.get("on", false) and int(ha.m.net_lobby.players) == 1, "Alice is told the room is open (1 player)")
-	# CUSTOM (owner 2026-11-29 "Should be at least 2 people for matches"): alone, the countdown holds, the room says it
-	# is waiting, and no solo vote opens up however long she waits (upstream let one player start after 30 s)
-	for i in 20:
-		host.frame(5.0)
-	_ok(host.lobby and is_equal_approx(host.lobby_left, Host.LOBBY_SECS), "alone for 100 s: the countdown holds (%.1f s left)" % host.lobby_left)
-	_ok(bool(ha.m.net_lobby.get("waiting", false)) and int(ha.m.net_lobby.get("vote_min", 0)) == 2, "Alice is told it waits for another player, vote needs 2")
-	ca.send_vote(true)
-	host.frame(Host.LOBBY_SECS + 5.0)
-	_ok(host.lobby and is_equal_approx(host.lobby_left, Host.LOBBY_SECS), "her vote alone does not start it")
-	ca.send_vote(false)
+	# upstream's waiting room (owner 2026-12-08, "Implement the upstream lobby"): the countdown runs from the first player;
+	# a vote needs 2 players, until one has waited alone 30 s (then 1 may start it)
+	host.frame(5.0)
+	_ok(host.lobby_left < host.lobby_secs - 4.0, "alone, the countdown runs (%.1f s left)" % host.lobby_left)
+	_ok(not bool(ha.m.net_lobby.get("waiting", true)) and int(ha.m.net_lobby.get("vote_min", 0)) == 2, "Alice is not held, the vote needs 2 at first")
+	_ok(float(ha.m.net_lobby.get("solo_in", -1.0)) > 0.0, "she is told when the solo vote opens (%.0f s)" % float(ha.m.net_lobby.get("solo_in", -1.0)))
+	host.frame(Host.VOTE_SOLO_AFTER_SECS)
+	_ok(int(ha.m.net_lobby.get("vote_min", 0)) == 1, "alone for 30 s: one player may vote it through")
+	_ok(host.lobby and host.lobby_left > Host.VOTE_START_SECS, "...but nothing started on its own")
+	# bot players show up in the list in the last 10 s, never more than the empty places, and only the people count as votes
+	var left0: float = host.lobby_left
+	host.lobby_left = Host.FILL_REVEAL_SECS + 0.5
+	host.frame(0.6)
+	host.frame(8.8)
+	var lb: Dictionary = ha.m.net_lobby
+	_ok(int(lb.players) > 1 and int(lb.players) <= int(lb.max) and int(lb.humans) == 1, "bot players joined the list (%d of %d, humans %d)" % [int(lb.players), int(lb.max), int(lb.humans)])
+	_ok(lb.names.size() == int(lb.players), "the list names them all (%d)" % lb.names.size())
+	host.lobby_left = left0
+	host._fill = {}
 	cb.join("Bob")
-	_ok(not bool(ha.m.net_lobby.get("waiting", true)), "a second player in: no longer waiting")
+	_ok(not bool(ha.m.net_lobby.get("waiting", true)), "a second player in")
+	_ok(int(ha.m.net_lobby.get("vote_min", 0)) == 2, "with two in, the vote needs 2 again")
 	_ok(int(ha.m.net_lobby.players) == 2 and int(hb.m.net_lobby.players) == 2, "both see 2 players")
 	_ok(ha.m.in_waiting_room() and host.apply_intent(1, {"type": "spawn", "tile": 5}) == false, "no spawn in the waiting room")
 	host.frame(10.0)
-	_ok(host.lobby_left < Host.LOBBY_SECS - 9.0, "the countdown runs")
+	_ok(host.lobby_left < left0 - 9.0, "the countdown runs")
 	ca.send_vote(true)
 	_ok(int(ha.m.net_lobby.votes) == 1 and int(ha.m.net_lobby.need) == 2, "1 of 2 votes needed")
 	_ok(host.lobby_left > Host.VOTE_START_SECS, "one vote does not start it")

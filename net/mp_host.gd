@@ -69,18 +69,25 @@ const C_QCHAT := 8   # var {id, tile}: a quick chat phrase (net/quick_chat.gd), 
 const C_RESYNC := 9  # var {}: the viewer's sampled ownership hash (S_TICK's optional trailing u32) differs: send it a snapshot
 const RESYNC_GAP_MS := 5000
 var desync_reports := 0  # C_RESYNC taken (the telemetry line shows the window's count)
-const S_LOBBY := 16  # var {on, left, players, max, votes, need, voted, names, team, teams, ranked, total, vote_min, waiting, vote_started}: the waiting room
+const S_LOBBY := 16  # var {on, left, players (people + bot players shown), humans, max, votes, need, voted, names, team, teams, ranked, total, vote_min, solo_in, waiting, vote_started}: the waiting room
 const S_LOBBIES := 17  # var {lobbies: [{id, map, map_name, max, players, starts_in, joinable, mode, teams, ranked, live, waiting}], kinds, ranked_kinds}: the
                        # hub's public-match list for the title screen's cards (upstream LobbyDirectory's list; net/mp_node.gd lobby_list)
 # Waiting room (upstream MatchServer: lobby, then a shared spawn phase): LOBBY_SECS from the first player in; two thirds
 # of the waiting players voting (at least VOTE_MIN of them) starts it in VOTE_START_SECS;
 # joins close JOIN_CLOSE_SECS before the start; then everyone picks a start within SPAWN_SECS (nobody who didn't gets one
 # chosen for them).
-# CUSTOM: (owner 2026-11-29 "Should be at least 2 people for matches") the countdown holds while fewer than VOTE_MIN
-# players are in, and upstream's solo vote (one player alone for 30 s could start it) is gone.
+# Upstream's waiting room again (owner 2026-12-08, "Implement the upstream lobby"; it had held the countdown for a second
+# player since 2026-11-29): the countdown runs from the first player; a vote needs VOTE_MIN players, except that one player
+# who has waited alone VOTE_SOLO_AFTER_SECS may vote it through; the empty places show bot players joining in the last
+# FILL_REVEAL_SECS, one by one (MatchServer.fill_schedule). A team game still needs two people.
 const LOBBY_SECS := 60.0
 const VOTE_SHARE := 2.0 / 3.0
 const VOTE_START_SECS := 10.0
+const VOTE_SOLO_AFTER_SECS := 30.0   # MatchServer.VOTE_SOLO_AFTER_S
+const FILL_REVEAL_SECS := 10.0       # MatchServer.FILL_REVEAL_S: the bot players show up in the waiting room's list in the last of these
+const FILL_RAMP := 1.8               # arrivals thicken toward the start: window * u^(1 / FILL_RAMP)
+const FILL_PARTY_CHANCE := 0.3       # now and then someone follows the one before a moment later, like friends joining
+const FILL_PARTY_GAP_S := [0.06, 0.45]
 const VOTE_MIN := 2  # default; FRONTLINE_VOTE_MIN=1 (net/mp_node.gd) lets one player start a match (host.vote_min)
 const JOIN_CLOSE_SECS := 6.0
 const SPAWN_SECS := 20.0
@@ -123,6 +130,9 @@ var lobby_left := LOBBY_SECS
 var _votes := {}             # peer -> true
 var _vote_locked := false
 var _lobby_sent := 0.0
+var _alone_t := 0.0          # seconds one person has waited alone (the solo vote)
+var _fill := {}              # the bot players shown joining: {names, at (s into the reveal), shown}
+var _fill_t := 0.0
 var team_expected := 0       # the roster size; the teams are made when this many have joined (or after TEAM_WAIT_SECS)
 var teams_ready := false
 var team_config := ""        # the team list (net/teams.gd): "2".."7" teams, Duos / Trios / Quads, Humans Vs Nations
@@ -209,6 +219,9 @@ func start_match(map_tab: int, map_i: int, bots: int, diff := 1) -> void:
 	lobby_left = lobby_secs
 	_votes.clear()
 	_vote_locked = false
+	_alone_t = 0.0
+	_fill = {}
+	_fill_t = 0.0
 	# reserve a nation slot for every person that may join, so every viewer's nation list is complete from the start
 	slots = [int(g.PLAYER)]
 	for _i in range(1, max_humans):
@@ -1318,6 +1331,56 @@ func _min_players() -> int:
 	return maxi(vote_min, 2) if team_game else vote_min
 
 
+## People needed before a vote can start the match (upstream MatchServer.vote_min_players): VOTE_MIN, or 1 once one person
+## has waited alone VOTE_SOLO_AFTER_SECS (not in a team game).
+func vote_min_now() -> int:
+	if team_game or vote_min <= 1:
+		return _min_players()
+	return 1 if (_alone_t >= VOTE_SOLO_AFTER_SECS and int(_vote_counts()[2]) <= 1) else vote_min
+
+
+## Upstream MatchServer.fill_schedule: when each of `n` bot players shows up, seconds from the start of the reveal, ascending,
+## within `window`: more of them the closer the start, some in twos and threes a moment apart. `rand` gives 0..1.
+static func fill_schedule(n: int, window: float, rand: Callable) -> Array:
+	var t := []
+	for _i in n:
+		t.append(window * pow(float(rand.call()), 1.0 / FILL_RAMP))
+	t.sort()
+	for i in range(1, n):
+		if float(rand.call()) < FILL_PARTY_CHANCE:
+			t[i] = minf(window, float(t[i - 1]) + FILL_PARTY_GAP_S[0] + float(rand.call()) * (FILL_PARTY_GAP_S[1] - FILL_PARTY_GAP_S[0]))
+	t.sort()
+	return t
+
+
+## The bot players that will fill the places and when each shows up (names of the match's own bot nations; not the sim's rng).
+func _prepare_fill(humans: int) -> void:
+	_fill = {"names": [], "at": [], "shown": 0}
+	_fill_t = 0.0
+	if team_game:
+		return
+	var pool := []
+	for id in range(1, g.nations.size()):
+		var n = g.nations[id]
+		if n is Dictionary and n.get("bot", false) and n.get("alive", false):
+			pool.append(str(n.name))
+	if not _guest_rng_seeded:
+		_guest_rng.randomize()
+		_guest_rng_seeded = true
+	for i in range(pool.size() - 1, 0, -1):  # (a shuffle: any bots, not the first ones)
+		var j := _guest_rng.randi_range(0, i)
+		var tmp = pool[i]; pool[i] = pool[j]; pool[j] = tmp
+	var want := maxi(0, mini(max_humans - humans, pool.size()))
+	var names := pool.slice(0, want)
+	var window := maxf(0.0, minf(FILL_REVEAL_SECS, lobby_left) - 0.6)
+	_fill = {"names": names, "at": fill_schedule(names.size(), window, func() -> float: return _guest_rng.randf()), "shown": 0}
+
+
+## How many bot players the list shows now (never more than the places people have left).
+func _fill_shown(humans: int) -> int:
+	return mini(int(_fill.get("shown", 0)), maxi(0, max_humans - humans)) if not _fill.is_empty() else 0
+
+
 func _vote_counts() -> Array:
 	var players := 0
 	var votes := 0
@@ -1335,25 +1398,41 @@ func _check_votes() -> void:
 	if _vote_locked or not lobby:
 		return
 	var c := _vote_counts()
-	if int(c[2]) >= _min_players() and int(c[0]) >= int(c[1]):
+	if int(c[2]) >= vote_min_now() and int(c[0]) >= int(c[1]):
 		_vote_locked = true  # later joiners or changed votes don't cancel it
 		lobby_left = minf(lobby_left, VOTE_START_SECS)
 
 
 func _lobby_frame(dt: float) -> void:
 	var c := _vote_counts()
-	if int(c[2]) < _min_players():
-		# CUSTOM: the countdown starts when the second player is in (upstream: the first) and starts over if they leave
+	var humans := int(c[2])
+	if humans < (2 if team_game else 1):
+		# nobody in (a team game: one person): the countdown stays at its full time and starts when the first one is in
 		lobby_left = lobby_secs
 		_vote_locked = false
-		if int(c[2]) > 0:
+		_alone_t = 0.0
+		_fill = {}
+		if humans > 0:
 			_lobby_sent += dt
 			if _lobby_sent >= 0.5:
 				_lobby_sent = 0.0
 				_send_lobby_all()
 		return
+	_alone_t = _alone_t + dt if humans == 1 else 0.0
 	lobby_left -= dt
 	_check_votes()
+	# the last seconds: bot players show up in the list one by one, like people joining
+	if _fill.is_empty() and not team_game and lobby_left <= FILL_REVEAL_SECS:
+		_prepare_fill(humans)
+	if not _fill.is_empty():
+		_fill_t += dt
+		var shown := 0
+		for at in _fill.at:
+			if float(at) <= _fill_t:
+				shown += 1
+		if shown != int(_fill.shown):
+			_fill["shown"] = shown
+			_lobby_sent = 0.5  # (send at once)
 	if peers.size() >= max_humans:
 		lobby_left = minf(lobby_left, JOIN_CLOSE_SECS + 1.0)
 	if lobby_left <= 0.0:
@@ -1388,9 +1467,13 @@ func _lobby_dict(peer: int) -> Dictionary:
 	for p in peers.values():
 		if names.size() < 16:  # (the queue card lists every player, as upstream's)
 			names.append(str(p.name))
-	return {"on": lobby, "left": maxf(0.0, lobby_left), "players": int(c[2]), "max": max_humans, "votes": int(c[0]), "need": int(c[1]),
+	var shown := _fill_shown(int(c[2]))
+	for i in shown:  # the bot players that have shown up (upstream lobby_info lists them as players)
+		if names.size() < 16:
+			names.append(str(_fill.names[i]))
+	return {"on": lobby, "left": maxf(0.0, lobby_left), "players": int(c[2]) + shown, "humans": int(c[2]), "max": max_humans, "votes": int(c[0]), "need": int(c[1]),
 		"voted": _votes.has(peer), "names": names, "team": team_game, "teams": TeamsC.wire(team_config),
-		"ranked": ranked, "total": lobby_secs, "vote_min": _min_players(), "waiting": int(c[2]) < _min_players(), "spawn": SPAWN_SECS, "vote_started": _vote_locked}
+		"ranked": ranked, "total": lobby_secs, "vote_min": vote_min_now(), "solo_in": (maxf(0.0, VOTE_SOLO_AFTER_SECS - _alone_t) if (int(c[2]) == 1 and not team_game and vote_min > 1) else -1.0), "waiting": int(c[2]) < (2 if team_game else 1), "spawn": SPAWN_SECS, "vote_started": _vote_locked}
 
 
 func _send_lobby(peer: int) -> void:
