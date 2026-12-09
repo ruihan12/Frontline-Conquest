@@ -1,7 +1,7 @@
 # The sim's ticks on a worker thread (game/sim_thread.gd) give the same match as on the main thread:
 # main.gd _sim_ticks_run runs on WorkerThreadPool a few ticks per frame, the main thread waits between frames
 # (as SimThread.join does), and the owner hash after 6000 ticks must be tests/sim_hash.gd's baseline.
-#   godot --headless --path . -s tests/test_sim_thread.gd -- [--ticks=6000] [--expect=2964059465]
+#   godot --headless --path . -s tests/test_sim_thread.gd -- [--ticks=6000] [--expect=2865149703]
 extends SceneTree
 
 var fails := 0
@@ -20,7 +20,7 @@ func _check(ok: bool, what: String) -> void:
 
 func _run() -> void:
 	var ticks := 6000
-	var expect := 2964059465  # v1.2 (owner approved 2026-12-08); capitals v1.1 was 2201680604
+	var expect := 2865149703  # v1.2 + fixes (owner approved 2026-12-08; outposts 4.5, bunker levels, level ranges, capital immunity); v1.2 was 2964059465, capitals v1.1 2201680604
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--ticks="): ticks = int(a.substr(8))
 		if a.begins_with("--expect="): expect = int(a.substr(9))
