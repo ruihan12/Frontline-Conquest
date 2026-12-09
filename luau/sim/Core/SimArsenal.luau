@@ -87,6 +87,9 @@ local S = {
 	next_uid = 1,
 	land = nil :: { number }?,
 	land_key = "",
+	-- CUSTOM (owner 2026-12-09): a SAM (by tile + serial) that shot down any other bomb can't shoot an EMP down until this tick
+	lock_ser = {} :: { [number]: number },
+	lock_until = {} :: { [number]: number },
 }
 
 -- per call
@@ -154,6 +157,8 @@ function M.reset(): boolean
 	S.by_uid = {}
 	S.next_uid = 1
 	S.land = nil
+	S.lock_ser = {}
+	S.lock_until = {}
 	S.land_key = ""
 	return true
 end
@@ -1238,6 +1243,10 @@ local function sam_resolve(ms: any): boolean
 		s:ev(E.EV_SAM_CLEAR, ms.mid, 1, 0, 0)
 		return false
 	end
+	if ms.nk ~= Rules.N_EMP then
+		S.lock_ser[T[j]] = SER[j]
+		S.lock_until[T[j]] = now() + Rules.SAM_EMP_LOCK_TICKS
+	end
 	erase_missile(ms)
 	stat(ST_SAM_HITS, 1)
 	s:ev(E.EV_SAM_HIT, ms.mid, O[j], 0, 0)
@@ -1276,6 +1285,9 @@ local function sam_tick(t: number)
 			end
 			if ms.nk == Rules.N_EMP and L[j] < Rules.EMP_SAM_MIN_LEVEL then
 				continue -- CUSTOM (owner 2026-12-07): a level 1 SAM can't shoot an EMP down
+			end
+			if ms.nk == Rules.N_EMP and S.lock_ser[T[j]] == SER[j] and t < (S.lock_until[T[j]] or 0) then
+				continue -- CUSTOM (owner 2026-12-09): it shot down another bomb a moment ago
 			end
 			local key = T[j]
 			local plan = ms.pf[key]

@@ -594,6 +594,7 @@ func _sam_tick(t: int) -> void:
 		for st in cands:
 			if not _alive_struct(st) or float(st.get("bt", 0.0)) > 0.0 or st.o == ms.o or g.allied(st.o, ms.o): continue
 			if int(ms.get("nk", 0)) == SimRules.N_EMP and int(st.get("level", 1)) < SimRules.EMP_SAM_MIN_LEVEL: continue
+			if int(ms.get("nk", 0)) == SimRules.N_EMP and t < int(st.get("emp_lock", 0)): continue  # CUSTOM (owner 2026-12-09): it shot down another bomb a moment ago
 			var key: int = st.tile
 			var plan := int(ms.plan_fire.get(key, -3))
 			if plan == -3 or (plan >= 0 and plan < t):
@@ -638,6 +639,7 @@ func sam_resolve(ms) -> bool:
 		ms["cand_tick"] = now()
 		return false
 	ms["shot_down"] = true  # (read by the client's alert banner: it turns green)
+	if int(ms.get("nk", 0)) != SimRules.N_EMP: st["emp_lock"] = now() + SimRules.SAM_EMP_LOCK_TICKS  # CUSTOM (owner 2026-12-09): no EMP shot-downs for 10 s after
 	SimWarships.erase_ref(g.missiles, ms)
 	stats.sam_hits += 1
 	# MapView._on_nuke_detonated (radius 0): an airburst where the nuke was, a pop ring and the SAM burst

@@ -201,6 +201,7 @@ Rules.S_OF = { [0] = 0, [1] = 1, [2] = 2, [3] = 3, [4] = 4, [5] = 5, [10] = 6, [
 Rules.RAPID_RELOAD_MULT = 0.5
 Rules.EMP_SAM_MIN_LEVEL = 2 -- mirrors sim/rules.gd: an EMP is shot down only by a SAM of level 2+, whose slot then reloads 2x as long
 Rules.EMP_SAM_RELOAD_X = 2.0
+Rules.SAM_EMP_LOCK_TICKS = 100 -- mirrors sim/rules.gd: a SAM that shot down any other bomb can't shoot an EMP down for 10 s
 Rules.RAPID_RELOAD_EMP_MULT = 0.75
 -- Owner custom (2026-11-28, "Buff all 3 by 2.5x", excluding reloads): artillery, air strike and railgun troop
 -- kills (per tile and % caps, the shell's min / max), structure damage, ranges and radii are upstream's x2.5.

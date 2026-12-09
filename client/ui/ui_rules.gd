@@ -51,7 +51,7 @@ const BLURBS := {
 	"airfield": "Flies Air Strikes on any spot within {air_r} tiles. Rearms in {air_s} s. Each level holds one more.",
 	"railgun": "Fires at any spot on the map. Reloads in {rail_s} s. Each level holds one more shot.",
 	"bunker": "Structures within {bunker_r} tiles shrug off an EMP. It must be finished and working when the pulse lands.",
-	"emp": "Kills nobody and takes no land: ports, factories, SAMs, silos, airfields, railguns and batteries in {emp_r} tiles go dark for {emp_s} s. Only SAMs of level 2 or more can shoot it down.",
+	"emp": "Kills nobody and takes no land: ports, factories, SAMs, silos, airfields, railguns and batteries in {emp_r} tiles go dark for {emp_s} s. Only SAMs of level 2 or more can shoot it down, and not for 10 s after one shot down another bomb.",
 	"mega": "Twice an Atom Bomb's radius: four times the ground, gone.",
 	"scatter": "An Atom Bomb with {scat_lo} to {scat_hi} warheads that come down around it.",
 	"airstrike": "Hits troops and structures in a {air_blast}-tile circle. SAMs cannot intercept it. Capital cities survive.",

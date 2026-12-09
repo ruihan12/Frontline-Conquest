@@ -370,6 +370,7 @@ const EMP_KINDS := [1, 2, 4, 5, 10, 14, 15]
 const BUNKER_RADIUS_FULL := 30.0
 const EMP_SAM_MIN_LEVEL := 2
 const EMP_SAM_RELOAD_X := 2.0
+const SAM_EMP_LOCK_TICKS := 100  # CUSTOM (owner 2026-12-09): a SAM that shot down any other bomb can't shoot an EMP down for 10 s
 const RAPID_RELOAD_EMP_MULT := 0.75
 const TRAITOR_EMP_COST_MULT := 0.80
 # Owner custom (2026-11-28, "Buff all 3 by 2.5x", excluding reloads): artillery, air strike and railgun troop

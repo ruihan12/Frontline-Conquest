@@ -163,6 +163,41 @@ func _run() -> void:
 			break
 	_check(launched2 and down and float(placed[4].bt) <= 0.0 and fired_at >= 0, "a level 2 SAM shoots the EMP down: nothing is shut")
 	_check(not sam.shots.is_empty() and int(sam.shots[0]) + 2 * R.RELOAD_TICKS[4] > m.sim_ars.now() - 2, "and that slot is busy 2x as long (shot stamped %d, now %d)" % [int(sam.shots[0]), m.sim_ars.now()])
+	# CUSTOM (owner 2026-12-09): a SAM that shot down any other bomb can't shoot an EMP down for 10 s after
+	for k in [4, 1, 5]:
+		placed[k].bt = 0.0
+		placed[k].erase("emp")
+	sam.level = 3
+	sam.shots.clear()
+	m.struct_at[ts].level = 3
+	m.struct_at[ts].shots.clear()
+	for i in 300:
+		m._sim_tick_whole()
+	var okb: bool = m.launch_nuke(a, 7, centre)
+	var oke: bool = m.launch_nuke(a, 18, centre)
+	_check(okb and oke, "an atom bomb and an EMP both leave a level 3 silo")
+	var atom_down := -1
+	var emp_end := -1
+	var emp_shut := false
+	var t_now := 0
+	for i in 2500:
+		m._sim_tick_whole()
+		t_now = m.sim_ars.now()
+		var has_atom := false
+		var has_emp := false
+		for ms in m.missiles:
+			if int(ms.nk) == R.N_EMP: has_emp = true
+			else: has_atom = true
+		if atom_down < 0 and not has_atom: atom_down = t_now
+		if float(placed[4].bt) > 0.0 and placed[4].get("emp", false): emp_shut = true
+		if emp_end < 0 and not has_emp:
+			emp_end = t_now
+			break
+	print("LOCK atom_down=", atom_down, " emp_end=", emp_end, " emp_shut=", emp_shut)
+	if atom_down >= 0 and emp_end >= atom_down and emp_end - atom_down <= R.SAM_EMP_LOCK_TICKS:
+		_check(emp_shut, "within 10 s of shooting down a bomb the SAM lets the EMP through (it shut the SAM)")
+	else:
+		_check(false, "the atom bomb was shot down first and the EMP landed within 10 s of it (atom %d, emp %d)" % [atom_down, emp_end])
 	print("EMP_HASH ", hash(m.owner_map), " bt=", _bt_sum(m))
 	_done()
 
