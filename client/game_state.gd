@@ -115,9 +115,21 @@ var tick: int:
 	get:
 		return int(g.sim_atk.tick) if g.sim_atk != null else 0
 
+## The tick as a smooth number for bars and counters (owner report 2026-12-08, "Alliance time left bars are jittery"): the sim
+## tick moves in steps, and online in bursts (updates 8-10 a second, gaps to 350 ms), so a bar read from it stalled and jumped.
+## This runs on the clock between ticks (at the game speed) and is held between the tick and the next one, so it never
+## runs ahead of the sim by a whole tick or falls behind it.
+var _rt := 0.0
+var _rt_msec := 0
 var render_tick: float:
 	get:
-		return float(tick)
+		var t := float(tick)
+		var now := Time.get_ticks_msec()
+		var dt := clampf(float(now - _rt_msec) / 1000.0, 0.0, 0.25)
+		_rt_msec = now
+		var rate := 0.0 if g.sim_paused else Defs.TICK_RATE * (1.0 if g.net_remote else maxf(0.0, float(g.sim_speed) / float(g.SPEED_BASE)))
+		_rt = clampf(_rt + dt * rate, t, t + 1.0)
+		return _rt
 
 var phase: int:
 	get:
