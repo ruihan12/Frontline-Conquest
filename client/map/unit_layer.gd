@@ -34,6 +34,7 @@ const COL_ATOM := 3
 const COL_HYDROGEN := 4
 const COL_MIRV := 5
 const COL_WARHEAD := 8
+const COL_EMP := 12  # OpenFront's hydrogen sprite with a bolt on it (owner 2026-12-09)
 const TRAIL_STEP := 2.0
 const TRAIL_WIDTH := 0.9
 ## Map/TrailBudget.luau: the most dots one trail has; MIRV warheads keep their target rings only while at
@@ -312,7 +313,9 @@ func draw_nukes(ci: CanvasItem) -> int:
 		var nk := int(ms.get("nk", SimRules.N_ATOM))
 		var col_i := COL_ATOM
 		match nk:
-			SimRules.N_HYDROGEN, SimRules.N_MEGA: col_i = COL_HYDROGEN
+			SimRules.N_HYDROGEN: col_i = COL_HYDROGEN
+			SimRules.N_MEGA: col_i = COL_ATOM  # the A bomb's sprite, 1.5x (MEGA_SCALE; owner 2026-12-09)
+			SimRules.N_EMP: col_i = COL_EMP
 			SimRules.N_MIRV, SimRules.N_SCATTER: col_i = COL_MIRV
 			SimRules.N_WARHEAD: col_i = COL_WARHEAD
 		var c: Color = cols[idx]
