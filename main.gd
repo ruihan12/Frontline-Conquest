@@ -1289,19 +1289,33 @@ func capital_markers() -> Dictionary:
 
 
 func _draw_capital_markers() -> void:
-	for cap in capital_markers().values():
+	# the crown shrinks with the zoom (owner report 2026-12-09, "the capital crowns fill too much of the screen when zoomed out"):
+	# full size from 6 screen px a tile up, down to a quarter of it; zoomed far out only your own is drawn
+	var ppt: float = cam.zoom.x * TS
+	var sc := clampf(ppt / 6.0, 0.25, 1.0)
+	var caps := capital_markers()
+	for id in caps:
+		var cap: Dictionary = caps[id]
+		if sc < 0.4 and int(id) != PLAYER:
+			continue
 		var tile: int = cap.tile
-		var pos := _screen_of(Vector2(tile % W + 0.5, tile / W + 0.5) * TS) - Vector2(0, 17)
+		# the crown rides above the city's level number (which sits above the plate, 1 plate size over its centre), or right
+		# above the plate when there is none (owner 2026-12-09: "make crowns not block the level number")
+		var plate := StructureLayer.plate_px(int(ST_COL.get(0, 0)), ppt, float(sim_rules.k_lin))
+		var city = struct_at.get(tile)
+		var lv: int = int(city.get("level", 1)) if city != null else int(cap.get("level", 1))
+		var lift := plate * (1.0 if lv >= 2 else 0.5) + 2.0 + 7.0 * sc
+		var pos := _screen_of(Vector2(tile % W + 0.5, tile / W + 0.5) * TS) - Vector2(0, lift)
 		if not get_viewport_rect().grow(16).has_point(pos):
 			continue
 		var crown := PackedVector2Array([
-			pos + Vector2(-9, -5), pos + Vector2(-4, -1), pos + Vector2(0, -7),
-			pos + Vector2(4, -1), pos + Vector2(9, -5), pos + Vector2(7, 5),
-			pos + Vector2(-7, 5),
+			pos + Vector2(-9, -5) * sc, pos + Vector2(-4, -1) * sc, pos + Vector2(0, -7) * sc,
+			pos + Vector2(4, -1) * sc, pos + Vector2(9, -5) * sc, pos + Vector2(7, 5) * sc,
+			pos + Vector2(-7, 5) * sc,
 		])
 		overlay.draw_colored_polygon(crown, Color("#ffd168") if cap.shield else Color("#a9b5c4"))
 		crown.append(crown[0])
-		overlay.draw_polyline(crown, Color("#201a22"), 1.5, true)
+		overlay.draw_polyline(crown, Color("#201a22"), maxf(1.0, 1.5 * sc), true)
 
 
 ## `missiles_only`: just an inbound missile counts (the nuke alarm). Otherwise enemy land, or a boat landing, within 10 tiles

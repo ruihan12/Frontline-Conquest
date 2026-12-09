@@ -24,7 +24,7 @@ const SECTIONS := [
 	{"icon": "atom", "color": "red", "title": "Nukes & SAMs",
 		"text": "A Missile Silo lets you launch Atom bombs, Hydrogen bombs and MIRVs. Blasts erase troops and structures and leave fallout: land that stays poisoned until someone re-conquers it, slowly and at a high cost. SAM Launchers shoot down bombs aimed inside their range ({sam_r} tiles). They can hit MIRV warheads, but not the carrier."},
 	{"icon": "crown", "color": "gold", "title": "Protect your capital",
-		"text": "A gold crown means the nuke shield is up. A gray crown means it is spent. Click the threat banner to jump to your capital.\n\nThe shield absorbs one nuke and protects the capital and the land within 5 tiles. The next blast that reaches it knocks you out. One MIRV can do both. A SAM interception leaves the shield intact. Artillery, Air Strikes and Railguns spare the capital city."},
+		"text": "A gold crown means the nuke shield is up. A gray crown means it is spent. Click the threat banner to jump to your capital.\n\nThe shield absorbs one nuke and protects the capital and the land within 5 tiles. The next blast that reaches it knocks you out. One MIRV can do both. A SAM interception leaves the shield intact. Artillery, Air Strikes and Railguns spare a level 1 capital city; a higher one loses a level per hit, down to level 1."},
 	{"icon": "target", "color": "amber", "title": "Capture capitals",
 		"text": "Capitals cannot be captured in the first minute. A capture then knocks out the owner at once, even in team games. The fallen nation's remaining land goes neutral. The captor or nuker gets all of an AI nation's gold or half of a player's gold. A captured capital becomes an ordinary City."},
 	{"icon": "crown", "color": "gold", "title": "How to win",

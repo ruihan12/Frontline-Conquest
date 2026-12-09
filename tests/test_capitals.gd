@@ -37,6 +37,19 @@ func _init() -> void:
 	hs.step(1)
 	_ok(m.struct_at.has(t) and c.is_capital_struct(m.struct_at[t]), "artillery cannot destroy it")
 
+	# above level 1 conventional damage knocks the capital down a level at a time, never below level 1 (owner 2026-12-09)
+	m.struct_at[t].level = 3
+	hs.step(1)
+	m.sim_ars.damage_struct(m.struct_at[t], 100000, other)
+	hs.step(1)
+	_ok(m.struct_at.has(t) and int(m.struct_at[t].level) == 2, "a level 3 capital is knocked down to level 2 (%d)" % int(m.struct_at[t].level))
+	m.sim_ars.damage_struct(m.struct_at[t], 100000, other)
+	hs.step(1)
+	_ok(m.struct_at.has(t) and int(m.struct_at[t].level) == 1, "and to level 1")
+	m.sim_ars.damage_struct(m.struct_at[t], 100000, other)
+	hs.step(1)
+	_ok(m.struct_at.has(t) and c.is_capital_struct(m.struct_at[t]) and int(m.struct_at[t].level) == 1, "a level 1 capital is not damaged")
+
 	# first minute: cannot be taken
 	m._set_owner(t, other)
 	hs.step(1)

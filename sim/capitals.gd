@@ -5,7 +5,8 @@
 #  - The first nuke whose blast covers a capital is absorbed: the tile and 5 tiles around it stay as they were. The
 #    next one knocks the nation out (a MIRV's warheads count one by one). The shield taking a blast also gives 25 s in which
 #    nukes do nothing to it (IMMUNE_TICKS, owner 2026-12-08); only a blast after that knocks it out.
-#  - Artillery, air strikes and railguns cannot damage the capital city.
+#  - Artillery, air strikes and railguns cannot damage a level 1 capital city; above level 1 they knock it down a level at a time
+#    (owner 2026-12-09), never below level 1.
 #  - From 10 minutes on, the last nation (or team) still holding a capital wins; if the last ones fall in the same
 #    tick, the one with the most land wins.
 # GDScript only: it runs once per tick on the finished map, so the Luau attack and strike code needs no change.
@@ -236,7 +237,8 @@ func tick() -> void:
 	_check_winner()
 
 
-## The capital city survives conventional weapons: put it back, at its best level and full health.
+## The capital city survives conventional weapons at level 1 (owner 2026-12-09): above level 1 they knock it down a level at a
+## time (SimArsenal.damage_struct), and at level 1 it is put back at full health, never destroyed.
 func _repair(cap: Dictionary, id: int) -> void:
 	var st = cap.st
 	if not is_same(g.struct_at.get(cap.tile), st):
@@ -244,12 +246,9 @@ func _repair(cap: Dictionary, id: int) -> void:
 			g._struct_remove(g.struct_at[cap.tile])
 		st.o = id
 		_put_back(st)
-	if int(st.level) < int(cap.level):
-		st.level = cap.level
-		g._sv += 1
 	cap.level = int(st.level)
 	var full: int = g.sim_ars.struct_hp_full(st)
-	if int(st.get("hp", full)) < full:
+	if int(st.level) <= 1 and int(st.get("hp", full)) < full:
 		st.hp = full
 
 

@@ -98,6 +98,11 @@ static func _hue(p: float, q: float, t: float) -> float:
 
 
 ## iconScale for a zoom (device px per full-size tile).
+## The drawn size of structure `col`'s plate (px) at `scale_px` screen px a map tile, as _draw_inner sizes it.
+static func plate_px(col: int, scale_px: float, k_lin: float) -> float:
+	return roundf(ICON_SIZE * icon_scale(scale_px / maxf(0.01, k_lin) * DEVICE_RATIO) * SHAPE_SCALE[col])
+
+
 static func icon_scale(zoom: float) -> float:
 	if zoom <= DOTS_ZOOM:
 		return DOT_SCALE
