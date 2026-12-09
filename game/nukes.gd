@@ -123,7 +123,7 @@ func _missile_screen_pos(ms, s: float, _z := 1.0) -> Vector2:
 # the render dt or the zoom.
 func missile_frac(ms) -> float:
 	if not ms.has("lt"): return clampf(float(ms.get("t", 0.0)) / maxf(0.001, float(ms.get("dur", 1.0))), 0.0, 1.0)
-	var sub := sub_tick()
+	var sub := sub_tick_counted()  # sim_atk.tick already counts a tick that has begun (sub_tick() added it again: the nuke ran a tick ahead and snapped back, owner report 2026-12-09)
 	return clampf((float(sim_atk.tick - int(ms.lt)) + sub) / maxf(1.0, float(ms.ft)), 0.0, 1.0)
 
 # SimNukes._spawn_nuke

@@ -357,7 +357,7 @@ func nuke_fracs(missiles: Array) -> PackedFloat64Array:
 			var ms: Dictionary = missiles[idx]
 			out[idx] = clampf(float(ViewerMotion.sample(ms, "t")) / maxf(0.001, float(ms.dur)), 0.0, 1.0)
 		return out
-	var tick: float = float(g.sim_atk.tick) + g.sub_tick()
+	var tick: float = float(g.sim_atk.tick) + g.sub_tick_counted()  # (a begun tick is already in sim_atk.tick)
 	for idx in n:
 		var ms: Dictionary = missiles[idx]
 		var lt = ms.get("lt")
