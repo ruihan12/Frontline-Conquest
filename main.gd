@@ -255,6 +255,7 @@ func _process(dt: float) -> void:
 	_gov_tick(dt, int(_fp["process"]))
 	_pf_add("frames", 1.0); _pf_add("process", _fp.process); _pf_add("dt", dt); _pf["dt_max"] = maxf(_pf.get("dt_max", 0.0), dt)
 	if _sfx_log and _fp.process > 60000: print("SLOW process ", _fp)
+	PerfLog.frame(self, dt)
 	if _webprof_on:
 		_webprof_acc += dt
 		if _webprof_acc >= 2.0:
