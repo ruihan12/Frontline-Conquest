@@ -44,6 +44,9 @@ const TRAIL_RING_MAX := 24
 ## CUSTOM: points all the nuke trails of a frame keep before each is thinned (draw_nukes)
 const TRAIL_POINTS := 60000
 const MEGA_SCALE := 1.5
+## OpenFront's A bomb sprite is 9 px in its cell (ours was 7) and its hydrogen 13 (ours 11): drawn smaller so the nukes keep their old sizes (owner 2026-12-09, "nuke sizes should be similar")
+const ATOM_SCALE := 7.0 / 9.0
+const EMP_SCALE := 11.0 / 13.0
 const COL_SHELL := 7
 const COL_TRAIN := 9
 const COL_CARRIAGE := 10
@@ -320,7 +323,11 @@ func draw_nukes(ci: CanvasItem) -> int:
 			SimRules.N_WARHEAD: col_i = COL_WARHEAD
 		var c: Color = cols[idx]
 		var head: Vector2 = xf * heads[idx]
-		var spx: float = px * (MEGA_SCALE if nk == SimRules.N_MEGA else 1.0)
+		var spx: float = px
+		match nk:
+			SimRules.N_ATOM: spx *= ATOM_SCALE
+			SimRules.N_MEGA: spx *= ATOM_SCALE * MEGA_SCALE
+			SimRules.N_EMP: spx *= EMP_SCALE
 		if head.x >= -spx and head.y >= -spx and head.x <= vp.x + spx and head.y <= vp.y + spx and _one != null:
 			var hc := Vector2(roundf(head.x * ds), roundf(head.y * ds)) / ds
 			ci.draw_texture_rect_region(_one, Rect2(hc - Vector2(spx, spx) * 0.5, Vector2(spx, spx)), Rect2(col_i * CELL * 4.0, 0, CELL * 4.0, CELL * 4.0), c)
