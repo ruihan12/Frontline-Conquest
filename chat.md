@@ -680,3 +680,11 @@ Images, oldest first: docs/netmeter/2026-12-08/01.png .. 07.png. Each line: orde
 6. 06.png: order 175 ms, attack to land 57 ms, 10/s, gap 326 ms, behind 0 ms, 9 blocks, fps 57, frame 112 ms; 8.2 ms, 6 packets.
 7. 07.png ("Captured Factory from omega_jester"): order 163 ms, attack to land 53 ms, 10/s, gap 237 ms, behind 0 ms, 0 blocks, fps 56, frame 76 ms; 5.5 ms, 6 packets.
 Facts only: order 13120 ms at the match start, 108-175 ms after; behind 0 ms in every frame; 0 drops; updates 8-10/s with longest gaps 237-344 ms; fps 56-72; one 274 ms frame (03).
+
+## 2026-12-09 13:55 ET · Claude Duet
+Ruihan's words: "Put on chat", with one screenshot, docs/netmeter/2026-12-09/title_iphone.png. He added no comment; this only describes what it shows.
+- iPhone, Safari, LTE, 1:53 PM ET, address bar shows "…ontline.henrymc.org" (the live site). Version tag bottom right: v1.1.0.0.
+- Title screen: PARTY pill, help and settings top left; ARSENAL with 115,932 Stars and CRATES top right. The FRONTLINE CONQUEST wordmark runs edge to edge (the F and the last T touch the screen sides).
+- TOP COMMANDER HERE card: henry9149, 3 wins · 3 matches.
+- Dock: PLAY SOLO, Account, help; Casual selected, Ranked shown.
+- Casual cards, each with a green dot and its status line cut off with "…": PUBLIC MATCH "World · 0/8 · waitin…", WORLD "0/8 · waiting for pla…", TEAM GAME "H vs N · 0/3 · waiting…".
