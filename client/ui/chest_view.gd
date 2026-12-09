@@ -10,8 +10,10 @@ const CAM_FOV := 28.0
 const CAM_POS := Vector3(0, 6.2, -18)
 const CAM_AT := Vector3(0, 2.3, 0)
 const BASE_YAW := 24.0
+const AMBIENT := Color8(150, 146, 150)
 
 var _vp: SubViewport
+var _env: Environment
 var _rig: Node3D
 var _lid: Node3D
 var _t := 0.0
@@ -87,6 +89,7 @@ func _init() -> void:
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color8(150, 146, 150)
 	env.ambient_light_energy = 0.9
+	_env = env
 	var we := WorldEnvironment.new()
 	we.environment = env
 	_vp.add_child(we)
@@ -151,3 +154,37 @@ func pose(shake: float, lid: float, t: float) -> void:
 func _process(dt: float) -> void:
 	if running and is_visible_in_tree():
 		tick(dt)
+
+
+## A fresh pose (the chest at rest, closed; upstream ChestView.rest). Angles in radians, y in studs, sq the squash
+## (+ flattens, - stretches), s the scale, lid in degrees (positive opens).
+static func rest() -> Dictionary:
+	return {"y": 0.0, "yaw": 0.0, "roll": 0.0, "pitch": 0.0, "sq": 0.0, "s": 1.0, "lid": 0.0}
+
+
+## The opening show's full pose (upstream ChestView.pose): root bob, yaw/pitch/roll, squash about the base, lid about its hinge.
+func pose_full(P: Dictionary) -> void:
+	var sy: float = (1.0 - float(P.sq)) * float(P.s)
+	var sxz: float = (1.0 + float(P.sq) * 0.55) * float(P.s)
+	_rig.position = Vector3(0, float(P.y), 0)
+	_rig.rotation = Vector3(float(P.pitch), deg_to_rad(BASE_YAW) + float(P.yaw), float(P.roll))
+	_rig.scale = Vector3(sxz, sy, sxz)
+	_lid.rotation_degrees.x = float(P.lid)
+
+
+## The room light's colour (the opening tints it with the rarity).
+func set_ambient(c: Color) -> void:
+	_env.ambient_light_color = c
+
+
+## Viewport px from its centre (y down) of a chest-space point in pose P, for a square viewport of side `side` px
+## (upstream ChestView.project).
+static func project(P: Dictionary, p: Vector3, side: float) -> Vector2:
+	var root := Basis.from_euler(Vector3(float(P.pitch), deg_to_rad(BASE_YAW) + float(P.yaw), float(P.roll)))
+	var world: Vector3 = root * Vector3(p.x, p.y * (1.0 - float(P.sq)) * float(P.s), p.z) + Vector3(0, float(P.y), 0)
+	var cam := Basis.looking_at((CAM_AT - CAM_POS).normalized(), Vector3.UP)
+	var c: Vector3 = cam.inverse() * (world - CAM_POS)
+	var th := tan(deg_to_rad(CAM_FOV * 0.5))
+	var depth := maxf(-c.z, 0.1)
+	var half := side * 0.5
+	return Vector2(c.x / (depth * th) * half, -c.y / (depth * th) * half)

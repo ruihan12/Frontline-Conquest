@@ -43,6 +43,7 @@ var _rdone := false
 var _rcol := Color.WHITE
 var _note := ""
 var _flash_id := ""
+var _opening: CrateOpening  # upstream's opening show, for one crate at a time (the x10 pack keeps the card grid below)
 
 
 func _init(c: UICtx, main) -> void:
@@ -395,6 +396,26 @@ func _refresh() -> void:
 	_panel.size = sz
 
 
+func _opening_show() -> CrateOpening:
+	if _opening == null:
+		_opening = CrateOpening.new(ctx)
+		_opening.tex_of = func(it) -> Texture2D: return _skin_tex(it) if it.kind == "skin" else _flag_tex(it)
+		_opening.info_of = func() -> Dictionary:
+			var owned: Dictionary = g.save.cosmetics.owned
+			var stars := int(g.save.stars)
+			return {"wearing": func(kind: String) -> String: return str(g.save.cosmetics.get(kind, "")),
+				"can_more": owned.size() < CosmeticsRules.all().size(), "price": CosmeticsRules.CRATE_COST, "stars": stars}
+		_opening.wear.connect(func(id: String) -> void:
+			var se = _session()
+			var it = CosmeticsRules.item(id)
+			if se != null and it != null:
+				se.equip(str(it.kind), id))
+		_opening.again.connect(func() -> void: _start_open(1))
+		_opening.closed.connect(_refresh)
+		add_child(_opening)
+	return _opening
+
+
 func _start_open(n: int) -> void:
 	var se = _session()
 	if se == null:
@@ -402,7 +423,16 @@ func _start_open(n: int) -> void:
 	var ids: Array = se.open_crates(n)
 	if ids.is_empty():
 		_note = "Not enough Stars"
+		if _opening != null and _opening.is_open:
+			_opening.close()
 		_refresh()
+		return
+	if n == 1:
+		# one crate: upstream's opening show (CrateOpening); several at once (this port's x10 pack) keep the card grid
+		var one = CosmeticsRules.item(ids[0])
+		_tab = 1 if one.kind == "flag" else 0
+		_note = ""
+		_opening_show().play(str(ids[0]))
 		return
 	var best := 9
 	var rank := {"legendary": 0, "epic": 1, "rare": 2, "common": 3}
