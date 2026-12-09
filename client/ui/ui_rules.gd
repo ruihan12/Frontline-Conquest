@@ -13,6 +13,10 @@ const NUKE_KINDS: Array[String] = ["atom", "hydrogen", "mirv"]
 ## Hotkeys 1..9, 0 in this order.
 const ACTIONS: Array[String] = ["city", "port", "factory", "defense", "sam", "silo", "warship", "atom", "hydrogen", "mirv"]
 const HOTKEYS: Array[String] = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"]
+## The unlocked Arsenal slots take these, in slot order (owner 2026-12-08, "make the rest of the hotbar have other codes like: z x c v b n m").
+## While a slot holds X, X is its key instead of cancel (Esc still cancels); a slot on M leaves the music toggle to the settings.
+const ARSENAL_HOTKEYS: Array[String] = ["Z", "X", "C", "V", "B", "N", "M"]
+const ARSENAL_KEYCODES: Array[int] = [KEY_Z, KEY_X, KEY_C, KEY_V, KEY_B, KEY_N, KEY_M]
 ## The Arsenal's kinds, in the order of its tray: structures, munitions launched like a nuke (the
 ## last two from their own structure: strikes), and the Reinforcements call.
 const ARSENAL_BUILD: Array[String] = ["artillery", "airfield", "railgun", "bunker"]
@@ -58,7 +62,7 @@ const BLURBS := {
 const NUKE_LAUNCHER := {Defs.N_AIRSTRIKE: Defs.S_AIRFIELD, Defs.N_SLUG: Defs.S_RAILGUN}
 ## Structure kinds an own structure of the same kind upgrades instead of a new build (upstream: city,
 ## port, factory, SAM, silo; CUSTOM 2026-12-02: defense posts and the Arsenal's structures too).
-const UPGRADABLE: Array[String] = ["city", "port", "factory", "defense", "sam", "silo", "artillery", "airfield", "railgun"]
+const UPGRADABLE: Array[String] = ["city", "port", "factory", "defense", "sam", "silo", "artillery", "airfield", "railgun", "bunker"]
 ## Bulk menus (four fixed slots: x1, two steps, then the most the player can do right now).
 const STRUCTURE_BULK_STEPS: Array[int] = [5, 10]
 const NUKE_BULK_STEPS: Array[int] = [2, 5]
@@ -105,7 +109,7 @@ func blurb(kind: String) -> String:
 	return format(BLURBS.get(kind, ""), {
 		"city": UITheme.fmt_troops(SimRules.CITY_TROOPS),
 		"def_r": str(Defs.round_i(R.defense_range)),
-		"def_mag": str(Defs.round_i(SimRules.DEFENSE_POST_MAG)),
+		"def_mag": ("%.1f" % SimRules.DEFENSE_POST_MAG).trim_suffix(".0"),
 		"def_cost": str(Defs.round_i(SimRules.DEFENSE_POST_COST)),
 		"sam_r": str(Defs.round_i(R.sam_range(1))),
 		"mirv_n": str(SimRules.MIRV_WARHEADS),
@@ -609,7 +613,8 @@ func in_reach(skind: int, nkind: int, tile: int) -> bool:
 			if busy < int(st.level):
 				@warning_ignore("integer_division")
 				var d := Vector2(st.tile % w - tile % w, st.tile / w - tile / w)
-				if reach <= 0 or d.length_squared() <= reach * reach:
+				var own_reach: float = rules().airfield_range(int(st.level)) if nkind == Defs.N_AIRSTRIKE else reach  # (the airfield's own level)
+				if own_reach <= 0 or d.length_squared() <= own_reach * own_reach:
 					return true
 	return false
 
@@ -661,10 +666,10 @@ func _placement_exact(kind: String, tile: int) -> Dictionary:
 		out.ok = true
 		return out
 	if kind == "warship":
-		if map.is_water(tile) or own == mine:
+		if map.is_water(tile):
 			out.ok = true
 		else:
-			out.reason = "Target water near your ports"
+			out.reason = "Warships go on water"
 		return out
 	if own != mine:
 		out.reason = "Build on your own land"

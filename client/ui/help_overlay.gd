@@ -95,7 +95,7 @@ func _fill_rules(text: String) -> String:
 		"traitor_s": str(Defs.round_i(float(SimRules.TRAITOR_TICKS) / SimRules.TICK_RATE)),
 		"traitor_def": str(Defs.round_i(SimRules.TRAITOR_DEFENSE_DEBUFF * 100.0)),
 		"spacing": str(Defs.round_i(R.struct_min_dist)),
-		"def_mag": str(Defs.round_i(SimRules.DEFENSE_POST_MAG)),
+		"def_mag": ("%.1f" % SimRules.DEFENSE_POST_MAG).trim_suffix(".0"),
 		"def_cost": str(Defs.round_i(SimRules.DEFENSE_POST_COST)),
 		"sam_r": str(Defs.round_i(R.sam_range(1))),
 		"ws_retreat": "75",

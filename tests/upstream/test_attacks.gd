@@ -30,7 +30,7 @@ func run(H) -> void:
 	H.expect_eq(SimRules.TRAITOR_SPEED_DEBUFF, 0.8, "traitorSpeedDebuff 0.8")
 	H.expect_eq(SimRules.RETREAT_KEEP, 0.75, "retreat keeps 75%")
 	H.expect_eq(SimRules.RETREAT_DELAY_TICKS, 20, "cancelDelay 20 ticks")
-	H.expect_eq(SimRules.DEFENSE_POST_MAG, 5.0, "defense post magnitude ×5")
+	H.expect_eq(SimRules.DEFENSE_POST_MAG, 4.5, "defense post magnitude ×4.5 (owner custom 2026-12-08, upstream ×5)")
 	H.expect_eq(SimRules.DEFENSE_POST_COST, 3.0, "defense post tile cost ×3")
 	H.expect_eq(SimRules.WIN_SHARE, 0.95, "WIN_SHARE 0.95 (owner custom, upstream 0.8; see test_win_share)")
 

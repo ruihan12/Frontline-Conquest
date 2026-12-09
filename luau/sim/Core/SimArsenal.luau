@@ -425,7 +425,7 @@ end
 local function battery_target(i: number): number
 	local s = st()
 	local W = s.W
-	local rng_ = R:artillery_range()
+	local rng_ = R:artillery_range(L[i]) -- CUSTOM: reach grows with the level (Rules.defense_range_mult)
 	local r2 = rng_ * rng_
 	local best = -1
 	local bd = 0.0

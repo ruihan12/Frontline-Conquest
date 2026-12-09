@@ -3,7 +3,8 @@
 #  - Losing the capital tile knocks the nation out at once: its land goes neutral, its gold goes to whoever did it.
 #  - No capture for the first minute.
 #  - The first nuke whose blast covers a capital is absorbed: the tile and 5 tiles around it stay as they were. The
-#    next one knocks the nation out (a MIRV's warheads count one by one).
+#    next one knocks the nation out (a MIRV's warheads count one by one). The shield taking a blast also gives 25 s in which
+#    nukes do nothing to it (IMMUNE_TICKS, owner 2026-12-08); only a blast after that knocks it out.
 #  - Artillery, air strikes and railguns cannot damage the capital city.
 #  - From 10 minutes on, the last nation (or team) still holding a capital wins; if the last ones fall in the same
 #    tick, the one with the most land wins.
@@ -13,6 +14,7 @@ extends RefCounted
 const PROTECT_TICKS := 600      # 1 minute
 const WIN_TICKS := 6000         # 10 minutes
 const SAFE_RADIUS := 5
+const IMMUNE_TICKS := 250       # owner 2026-12-08 ("Capitals should have a 25s nuke immune time"): after the shield takes a blast, 25 s in which blasts do nothing
 
 var g
 var on := false
@@ -46,6 +48,11 @@ func has_capital(id: int) -> bool:
 func is_capital_struct(st) -> bool:
 	var id: int = by_tile.get(int(st.tile), 0)
 	return id > 0 and is_same(caps[id].st, st)
+
+
+## The capital's 25 s after its shield was spent: blasts on it do nothing (the tile and its zone are put back).
+func _immune(id: int) -> bool:
+	return caps.has(id) and g.sim_atk.tick < int(caps[id].get("immune_until", 0))
 
 
 func protected_now() -> bool:
@@ -123,7 +130,7 @@ func before_blast(c: Vector2, r: float) -> void:
 	if not on:
 		return
 	for id in caps:
-		if caps[id].shield and not _zones.has(id) and _covers(c, r, caps[id].tile):
+		if (caps[id].shield or _immune(id)) and not _zones.has(id) and _covers(c, r, caps[id].tile):
 			var tiles := []
 			for tt in _disk(caps[id].tile, SAFE_RADIUS):
 				tiles.append([tt, g.owner_map[tt], int(g.fallout[tt]), g.struct_at.get(tt)])
@@ -139,8 +146,11 @@ func on_blast(c: Vector2, r: float, by: int) -> void:
 			continue
 		if cap.shield:
 			cap.shield = false
+			cap["immune_until"] = g.sim_atk.tick + IMMUNE_TICKS
 			_absorbed[id] = true
-			g.notify_to(id, "Capital shield spent. Another blast reaching it knocks you out.", "bad")
+			g.notify_to(id, "Capital shield spent. Nukes can't hurt it for %d s, then one more blast knocks you out." % (IMMUNE_TICKS / 10), "bad")
+		elif _immune(id):
+			_absorbed[id] = true  # (the zone is put back like the shield's)
 		else:
 			_hit[id] = by
 
@@ -269,6 +279,11 @@ func _wipe(id: int, by: int) -> void:
 	var n: Dictionary = g.nations[id]
 	g.sim_atk.scale_owner(id, 0.0)
 	n.troops = 0.0
+	# attacks aimed at it end too, their troops go home: their target is gone, and they went on 'attacking' it (owner report
+	# 2026-12-08, "After the capital gets taken the attackers keep attacking")
+	for a in g.attacks.duplicate():
+		if int(a.t) == id and not a.get("dead", false):
+			g.sim_atk.end_attack(a, true)
 	for bt in g.boats.duplicate():
 		if bt.a == id: SimWarships.erase_ref(g.boats, bt)
 	for ws in g.warships.duplicate():

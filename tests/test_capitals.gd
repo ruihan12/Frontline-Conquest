@@ -54,6 +54,11 @@ func _init() -> void:
 	_ok(m.nations[me].alive and c.has_capital(me) and not c.caps[me].shield and m.struct_at.has(t), "the first nuke is absorbed")
 	_ok(changed == 0, "the 5 tile zone is unaffected (%d changed)" % changed)
 
+	# owner 2026-12-08: a capital whose shield took a nuke is immune to nukes for 25 s
+	m.detonate(other, pos, 18.0)
+	hs.step(1)
+	_ok(m.nations[me].alive and c.has_capital(me), "a nuke inside the 25 s immunity does nothing")
+	hs.step(260)
 	# second nuke: knocked out, all land neutral, gold to the nuker
 	m.nations[me].gold = 1000000.0
 	var gold0: float = m.nations[other].gold

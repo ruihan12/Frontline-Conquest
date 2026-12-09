@@ -75,7 +75,7 @@ Rules.RETREAT_KEEP = 0.75
 Rules.RETREAT_DELAY_TICKS = 20
 Rules.ANNEX_BELOW_FULL_TILES = 100.0
 Rules.ATTACK_UPDATE_TICKS = 10
-Rules.DEFENSE_POST_MAG = 5.0
+Rules.DEFENSE_POST_MAG = 4.5 -- CUSTOM: owner 2026-12-08, "nerf outposts by 0.9x" (upstream 5.0; read as the Defense Post)
 Rules.DEFENSE_POST_COST = 3.0
 Rules.DEFENSE_POST_SHOOTS = false
 Rules.DEFENSE_POST_SHELL_TICKS = 100
@@ -118,7 +118,7 @@ Rules.SAM_RELOAD_MULT = 1.0
 
 -- naval + placement
 -- CUSTOM: (owner request 2026-12-02) defense post, artillery, airfield and railgun level up too (sim/rules.gd)
-Rules.UPGRADABLE_K = { [0] = 0, 1, 2, 3, 4, 5, 10, 14, 15 } -- + post, artillery, airfield, railgun (our build ids)
+Rules.UPGRADABLE_K = { [0] = 0, 1, 2, 3, 4, 5, 10, 14, 15, 17 } -- + post, artillery, airfield, railgun, bunker (our build ids)
 -- CUSTOM: highest structure level (sim/rules.gd LEVEL_CAP) and the per-level rolls made one by one (LEVEL_ROLLS)
 Rules.LEVEL_CAP = 999
 Rules.LEVEL_ROLLS = 1000
@@ -541,11 +541,12 @@ function Rules.munition_flight_ticks(self: any, dist_tiles: number, kind: number
 	return math.max(1, trunc(ceil(dist_tiles * self.k_lin / Rules.NUKE_SPEED_FULL[clamp(kind, 0, Rules.NUKE_KINDS - 1)])))
 end
 
-function Rules.artillery_range(self: any): number
-	return Rules.ARTILLERY_RANGE_FULL / self.k_lin
+-- CUSTOM: reach grows with the structure's level on the SAM curve (sim/rules.gd artillery_range); level 1 is unchanged
+function Rules.artillery_range(self: any, level: number?): number
+	return Rules.ARTILLERY_RANGE_FULL * Rules.defense_range_mult(level or 1) / self.k_lin
 end
-function Rules.airfield_range(self: any): number
-	return Rules.AIRFIELD_RANGE_FULL / self.k_lin
+function Rules.airfield_range(self: any, level: number?): number
+	return Rules.AIRFIELD_RANGE_FULL * Rules.defense_range_mult(level or 1) / self.k_lin
 end
 function Rules.strike_radius(self: any, kind: number): number
 	return Rules.NUKE_OUTER_FULL[kind] / self.k_lin

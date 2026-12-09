@@ -58,12 +58,12 @@ static func warship_target_range() -> float:
 
 
 ## The Arsenal: an Artillery battery's range and an Airfield's reach (tiles).
-static func artillery_range() -> float:
-	return _r().artillery_range()
+static func artillery_range(level: int = 1) -> float:
+	return _r().artillery_range(level)
 
 
-static func airfield_range() -> float:
-	return _r().airfield_range()
+static func airfield_range(level: int = 1) -> float:
+	return _r().airfield_range(level)
 
 
 ## Defense-post protection radius (tiles); CUSTOM: a post's level widens it (SimRules.defense_range_mult).

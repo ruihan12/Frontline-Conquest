@@ -67,17 +67,20 @@ func _shell_case(m, kind: String) -> Array:
 
 func _sam_case(m) -> Array:
 	# the two biggest living nations (the solo player may have no land here)
-	var a := -1
-	var b := -1
+	var cand := []
 	for id in range(1, m.nations.size()):
 		var n: Dictionary = m.nations[id]
-		if not n.alive or int(n.land) < 50 or m.kind_of(id) == SimRules.KIND_TRIBE:
-			continue
-		if a < 0 or int(n.land) > int(m.nations[a].land):
-			b = a; a = id
-		elif b < 0 or int(n.land) > int(m.nations[b].land):
-			b = id
-	if a < 0 or b < 0 or m.allied(a, b):
+		if n.alive and int(n.land) >= 50 and m.kind_of(id) != SimRules.KIND_TRIBE:
+			cand.append(id)
+	cand.sort_custom(func(x, y): return int(m.nations[x].land) > int(m.nations[y].land))
+	var a := -1
+	var b := -1
+	# the biggest two that are not already allies (the seeded match's own alliances move with every rule change)
+	for i in cand.size():
+		for j in range(i + 1, cand.size()):
+			if not m.allied(cand[i], cand[j]) and a < 0:
+				a = cand[i]; b = cand[j]
+	if a < 0 or b < 0:
 		return [false]
 	var ta := _own_tile(m, a, _own_tile(m, b, 0))
 	var silo_t := _own_tile(m, a, ta)

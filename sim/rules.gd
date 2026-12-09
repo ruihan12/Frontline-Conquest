@@ -43,7 +43,7 @@ const RETREAT_KEEP := 0.75
 const RETREAT_DELAY_TICKS := 20
 const ANNEX_BELOW_FULL_TILES := 100.0
 const ATTACK_UPDATE_TICKS := 10
-const DEFENSE_POST_MAG := 5.0
+const DEFENSE_POST_MAG := 4.5  # CUSTOM: owner 2026-12-08, "nerf outposts by 0.9x" (upstream 5.0; read as the Defense Post)
 const DEFENSE_POST_COST := 3.0
 const DEFENSE_POST_SHOOTS := false        # Rules.luau 727 (match option; sim_ws.defense_posts_shoot)
 const DEFENSE_POST_SHELL_TICKS := 100
@@ -273,7 +273,7 @@ func human_grace_ticks(diff: int) -> int:
 # AI's list). What a level gives: every kind, one more full HP bar (damage_struct); SAM / silo / airfield / railgun,
 # one more loaded shot (ready_missiles); artillery, a gap between shells / level (artillery_gap); defense post, a wider
 # protection radius on the SAM range curve (defense_range_mult).
-const UPGRADABLE_K := [0, 1, 2, 3, 4, 5, 10, 14, 15]  # city, port, factory, post, SAM, silo, artillery, airfield, railgun
+const UPGRADABLE_K := [0, 1, 2, 3, 4, 5, 10, 14, 15, 17]  # city, port, factory, post, SAM, silo, artillery, airfield, railgun, bunker (17: owner 2026-12-08)
 const UPGRADABLE_UPSTREAM := [0, 1, 2, 4, 5]
 # CUSTOM: highest structure level (owner request 2026-12-02: 9999; owner 2026-12-08: 999, "capped at lvl 999 and not go further"; upstream has none).
 const LEVEL_CAP := 999
@@ -453,8 +453,10 @@ func sam_ticks_to(manhattan_tiles: float) -> int:
 func munition_flight_ticks(dist_tiles: float, kind: int) -> int:
 	return maxi(1, int(ceil(dist_tiles * k_lin / NUKE_SPEED_FULL[clampi(kind, 0, NUKE_SPEED_FULL.size() - 1)])))
 
-func artillery_range() -> float: return ARTILLERY_RANGE_FULL / k_lin
-func airfield_range() -> float: return AIRFIELD_RANGE_FULL / k_lin
+# CUSTOM (owner 2026-12-08, "levelled up airstrikes and artillery increase range like SAMs"): a battery's and an airfield's
+# reach grows with its level on the SAM curve (defense_range_mult: 1.0, 1.16, 1.29 ... up to 2.14); level 1 is unchanged.
+func artillery_range(level := 1) -> float: return ARTILLERY_RANGE_FULL * defense_range_mult(level) / k_lin
+func airfield_range(level := 1) -> float: return AIRFIELD_RANGE_FULL * defense_range_mult(level) / k_lin
 func strike_radius(kind: int) -> float: return NUKE_OUTER_FULL[kind] / k_lin
 func scatter_near() -> float: return SCATTER_NEAR_FULL / k_lin
 func scatter_far() -> float: return SCATTER_FAR_FULL / k_lin

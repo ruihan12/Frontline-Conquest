@@ -155,7 +155,7 @@ func _battery_gap(st) -> int:
 
 func battery_target(st) -> int:
 	var W: int = g.W
-	var rng_ := R.artillery_range()
+	var rng_ := R.artillery_range(int(st.get("level", 1)))
 	var r2 := rng_ * rng_
 	var best := -1
 	var bd := 0.0
@@ -252,7 +252,7 @@ func launch_strike(o: int, nk: int, tile: int) -> bool:
 		g.notify_to(o, "You can't strike a teammate" if g.same_team(o, tg) else "You can't strike an ally", "info")
 		return false
 	var lk := 14 if nk == SimRules.N_AIRSTRIKE else 15
-	var reach := R.airfield_range() if nk == SimRules.N_AIRSTRIKE else 0.0
+	var air_strike := nk == SimRules.N_AIRSTRIKE
 	var W: int = g.W
 	var best = null
 	var bd := 0.0
@@ -261,6 +261,7 @@ func launch_strike(o: int, nk: int, tile: int) -> bool:
 	for st in g.structs:
 		if st.o != o or st.k != lk or float(st.get("bt", 0.0)) > 0.0: continue
 		if not free and ready_missiles(st) <= 0: continue
+		var reach := R.airfield_range(int(st.get("level", 1))) if air_strike else 0.0  # (each airfield's own level)
 		if reach > 0.0 and _d2(st.tile, tile, W) > reach * reach:
 			out_of_reach = true; continue
 		var d := _man(st.tile, tile, W)
@@ -1057,10 +1058,13 @@ func _sam_hit_fx(ms: Dictionary, sam_o: int) -> void:
 func emp_blast(o: int, c: Vector2, r: float) -> int:
 	var rb: float = SimRules.BUNKER_RADIUS_FULL / g.sim_rules.k_lin
 	var bunkers := []
+	var bunker_r2 := []  # a bunker's level widens its shield on the SAM curve (owner 2026-12-08, "Bunkers cannot be levelled up")
 	for b in g.structs:
-		if int(b.k) == 17 and float(b.get("bt", 0.0)) <= 0.0: bunkers.append(tpos(int(b.tile), g.W))
+		if int(b.k) == 17 and float(b.get("bt", 0.0)) <= 0.0:
+			bunkers.append(tpos(int(b.tile), g.W))
+			var rl: float = rb * SimRules.defense_range_mult(int(b.get("level", 1)))
+			bunker_r2.append(rl * rl)
 	var r2 := r * r
-	var rb2 := rb * rb
 	var shut := 0
 	for st in g.structs:
 		if not (int(st.k) in SimRules.EMP_KINDS) or int(st.o) == o or g.allied(int(st.o), o): continue
@@ -1068,8 +1072,8 @@ func emp_blast(o: int, c: Vector2, r: float) -> int:
 		var p := tpos(int(st.tile), g.W)
 		if p.distance_squared_to(c) > r2: continue
 		var safe := false
-		for bp in bunkers:
-			if p.distance_squared_to(bp) <= rb2: safe = true; break
+		for bi in bunkers.size():
+			if p.distance_squared_to(bunkers[bi]) <= bunker_r2[bi]: safe = true; break
 		if safe: continue
 		st["bt"] = SimRules.EMP_SECS
 		st["bmax"] = SimRules.EMP_SECS
