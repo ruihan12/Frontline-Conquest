@@ -36,6 +36,9 @@ const STOP_TOUCH_W := 38.0
 var ctx: UICtx
 ## the Arsenal kinds with a slot (the unlocked ones), as last arranged: "artillery,mega"
 var _arsenal_sig := ""
+var _stack_slot_w := 0.0   # the tablet flow's slot width (0 = natural)
+var _stack_shop_w := 0.0
+var _stack_vp_x := 0.0
 var buttons := {}  # kind -> BuildButton
 var _flow := -1
 var _root_box: Control = null
@@ -338,7 +341,7 @@ func apply_layout() -> void:
 		flow = COMPACT
 	elif not ctx.wide:
 		flow = STACKED
-	if flow != _flow:
+	if flow != _flow or (flow == STACKED and not is_equal_approx(ctx.vp.x, _stack_vp_x)):  # (a tablet turned: the slots refit)
 		_flow = flow
 		_reflow()
 	var bottom := 12.0 + ctx.insets.w if not ctx.compact else maxf(6.0, ctx.insets.w)
@@ -480,6 +483,13 @@ func _unlocked_arsenal() -> Array[String]:
 	return out
 
 
+## The Arsenal kind a key (UIRules.ARSENAL_KEYCODES) picks: the unlocked slots in order, "" for none.
+func arsenal_kind_for_key(key: int) -> String:
+	var at := UIRules.ARSENAL_KEYCODES.find(key)
+	var unlocked := _unlocked_arsenal()
+	return unlocked[at] if at >= 0 and at < unlocked.size() else ""
+
+
 ## What the single-row bar holds beyond its ten slots, in px: SHOP (wider while there is anything
 ## to get) and a slot per unlocked Arsenal kind. UIRoot: how wide the screen must be for the wide
 ## flow.
@@ -520,6 +530,15 @@ func _arrange_slots(two_rows: bool) -> void:
 		_detach(buttons[k])
 	var unlocked := _unlocked_arsenal()
 	_arsenal_sig = ",".join(unlocked)
+	for k in UIRules.ARSENAL:
+		var hk := ""
+		var at := unlocked.find(k)
+		if at >= 0 and at < UIRules.ARSENAL_HOTKEYS.size():
+			hk = UIRules.ARSENAL_HOTKEYS[at]
+		var btn: BuildButton = buttons[k]
+		if btn.hotkey != hk:
+			btn.hotkey = hk
+			btn.queue_redraw()
 	var row := _builds
 	if two_rows:
 		row = _builds2
@@ -659,12 +678,31 @@ func _reflow() -> void:
 		col.add_child(stats)
 		_builds.alignment = BoxContainer.ALIGNMENT_CENTER
 		_builds.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		# Tablets (owner report 2026-12-08, "On iPads the hotbar doesn't fit"): every slot sat in this one row, 1,400 px
+		# with the Arsenal unlocked. Like the phone tray: the slots narrow a little, else builds over nukes and the Arsenal.
+		_stack_vp_x = ctx.vp.x
+		var avail_s := ctx.vp.x - ctx.insets.x - ctx.insets.z - 36.0 - 16.0 - 90.0  # (90: the nuke divider and the gaps the slot count leaves out)
+		var locked_s := _shop.locked().size()
+		var fit_s := TrayFit.fit(avail_s, 10 + port_slots.size() + _unlocked_arsenal().size(), locked_s)
+		if fit_s.two_rows:
+			var second := 3 + port_slots.size() + _unlocked_arsenal().size()
+			fit_s = TrayFit.fit(avail_s, second, locked_s)
+			fit_s.two_rows = true
+		_stack_slot_w = float(fit_s.slot_w) if (fit_s.two_rows or float(fit_s.slot_w) < TrayFit.SLOT_MAX) else 0.0
+		_builds.add_theme_constant_override("separation", int(fit_s.sep))
+		_builds2.add_theme_constant_override("separation", int(fit_s.sep))
+		_stack_shop_w = float(fit_s.shop_w)
+		_arrange_slots(fit_s.two_rows)
 		col.add_child(_builds)
+		if fit_s.two_rows:
+			_builds2.alignment = BoxContainer.ALIGNMENT_CENTER
+			_builds2.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+			col.add_child(_builds2)
 	if not compact:
 		set_tray(false)
 		for b in buttons.values():
-			b.set_slot_width(0.0)
-		_shop.set_block(maxf(SHOP_W, shop_want), 62.0 if ctx.touch else 60.0)
+			b.set_slot_width(_stack_slot_w if _flow == STACKED else 0.0)
+		_shop.set_block(maxf(SHOP_W, shop_want) if _flow != STACKED or _stack_slot_w == 0.0 else maxf(_stack_shop_w, _stack_slot_w), 62.0 if ctx.touch else 60.0)
 	_root_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_child(_root_box)
 

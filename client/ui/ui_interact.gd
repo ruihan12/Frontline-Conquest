@@ -581,7 +581,10 @@ func on_key(key: int, echo: bool) -> bool:
 		return false
 	var scr: String = ui.screen() if ui != null else ""
 	var handled := true
-	if key == KEY_X:
+	var ars: String = bar.arsenal_kind_for_key(key) if bar != null else ""
+	if ars != "" and (scr == "play") and enabled:
+		select_action(ars)
+	elif key == KEY_X:
 		handled = escape()
 	elif key == KEY_H:
 		ui.toggle_help()
