@@ -90,14 +90,19 @@ export function createTerritory(canvas, W, H, codes) {
 }
 
 /** pointer pan/zoom (mouse drag, wheel, two-finger pinch) wired to a territory renderer */
-export function attachControls(canvas, t) {
-  const ptrs = new Map(); let pinch = 0;
+export function attachControls(canvas, t, onTap) {
+  const ptrs = new Map(); let pinch = 0, down = null;
   canvas.addEventListener("wheel", (e) => { e.preventDefault(); t.zoomBy(Math.exp(-e.deltaY * .0015)); }, { passive: false });
-  canvas.addEventListener("pointerdown", (e) => { canvas.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]); pinch = 0; });
-  const up = (e) => { ptrs.delete(e.pointerId); pinch = 0; };
+  canvas.addEventListener("pointerdown", (e) => { canvas.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]); pinch = 0; down = ptrs.size === 1 ? { x: e.clientX, y: e.clientY, t: performance.now(), moved: 0 } : null; });
+  const up = (e) => {
+    // a tap = one finger, barely moved, short: hands the map tile to onTap (spawn / attack)
+    if (onTap && down && ptrs.size === 1 && down.moved < 6 && performance.now() - down.t < 500) onTap(...t.tileAt(e.clientX - canvas.getBoundingClientRect().left, e.clientY - canvas.getBoundingClientRect().top), e);
+    down = null; ptrs.delete(e.pointerId); pinch = 0;
+  };
   canvas.addEventListener("pointerup", up); canvas.addEventListener("pointercancel", up);
   canvas.addEventListener("pointermove", (e) => {
     const p = ptrs.get(e.pointerId); if (!p) return;
+    if (down) down.moved = Math.max(down.moved, Math.hypot(e.clientX - down.x, e.clientY - down.y));
     if (ptrs.size === 1) { t.pan(e.clientX - p[0], e.clientY - p[1]); }
     else if (ptrs.size === 2) {
       ptrs.set(e.pointerId, [e.clientX, e.clientY]);
