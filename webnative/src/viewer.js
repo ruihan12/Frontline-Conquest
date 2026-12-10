@@ -48,7 +48,7 @@ function onTap(x, y) {
   if (tool === "boat") { intent({ type: "boat", tile, ratio }); return; }
   hud.card(null); setPending({ tool, tile, x: x + .5, y: y + .5 });
 }
-let lastEnd = null, replayCode = "", pending = null, lastTapTile = -1;
+let tipsShown = false, lastEnd = null, replayCode = "", pending = null, lastTapTile = -1;
 function setPending(p, amount = 1) {
   pending = p; if (!p) { if (units) units.pending = null; hud.confirm(null); return; }
   const isBomb = NUKE_IDS.has(p.tool);
@@ -100,6 +100,7 @@ async function onPacket(type, pay) {
       units = await createUnits(ASSETS);
       hud = createHud({ settings: () => { terr.fit(); dev.style.display = localStorage.getItem("fcdebug") === "1" || qs.get("debug") ? "block" : "none"; }, toggleNames: () => (overlay.showNames = overlay.showNames === false), qchat: (id) => net.send(C.QCHAT, { id, tile: PHRASES[id][2] && lastTapTile >= 0 ? lastTapTile : -1 }), isMuted, setMuted, onTool: (t) => { tool = t; if (pending) setPending(null); }, onRatio: (r) => { ratio = r; }, intent, attack: (info) => { const t = hud.ui.cardTile; if (t != null) intent({ type: "attack", tile: t, ratio }); } }, overlay.glyphs);
     }
+    if (!tipsShown) { tipsShown = true; hud.tips(["Tap the map to pick your starting land. The countdown at the top shows how long you have.", "Tap neutral land to expand into it. The percent buttons set how many of your troops go.", "Tap another nation's land for its card: attack, ask for an alliance, donate.", "The Build tab places cities (more troops), ports (boats, trade), factories and defenses. Tap the map, then Confirm.", "Bombs need a silo. Pick one, tap the target, check the red ring, Confirm. SAMs and bunkers protect you."]); }
     overlay.colors = pal; overlay.units = units; units.H = H; overlay.structs = []; mark("sprites + gl ready"); status = "joined";
   } else if (!terr || !hud) {
     return; // packets before the map is ready are rare (the server waits for the client); drop them rather than guess

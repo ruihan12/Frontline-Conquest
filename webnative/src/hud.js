@@ -84,6 +84,13 @@ export function createHud(hooks, glyphs) {
       const a = $("atks"), sig = JSON.stringify(list.map((x) => [x.aid, Math.round(x.troops / 100)])); if (a.dataset.sig === sig) return; a.dataset.sig = sig; a.innerHTML = "";
       for (const x of list) { const e = document.createElement("div"); e.className = "a"; e.innerHTML = `<span>${esc(x.name)} ${fmt(x.troops / 10)}</span>`; const b = document.createElement("button"); b.textContent = "Retreat"; b.onclick = () => hooks.intent({ type: "retreat", attack_id: x.aid }); e.appendChild(b); a.appendChild(e); }
     },
+    /** first-match tips, one at a time with Next; remembered in localStorage */
+    tips(list) {
+      if (localStorage.getItem("fctips") === "1") return; let i = 0; const el = document.createElement("div"); el.className = "glass"; el.style.cssText = "position:absolute;left:50%;top:110px;transform:translateX(-50%);padding:10px 14px;max-width:min(380px,92vw);text-align:center;pointer-events:auto"; root.appendChild(el);
+      const show = () => { el.innerHTML = `<div>${esc(list[i])}</div><div style="margin-top:8px;display:flex;gap:8px;justify-content:center"><button class="btn pri" id=tn>${i + 1 < list.length ? "Next" : "Got it"}</button><button class=btn id=ts>Skip tips</button></div>`;
+        el.querySelector("#tn").onclick = () => { i++; if (i >= list.length) done(); else show(); }; el.querySelector("#ts").onclick = done; };
+      const done = () => { localStorage.setItem("fctips", "1"); el.remove(); }; show();
+    },
     toast(text, kind = "info") { const f = $("feed"), e = document.createElement("div"); e.className = kind; e.textContent = text; f.appendChild(e); while (f.children.length > 6) f.firstChild.remove(); setTimeout(() => e.remove(), 7000); },
     /** nation card: info {id,name,troops,gold,land,allied,reqFromThem} */
     card(info) {
