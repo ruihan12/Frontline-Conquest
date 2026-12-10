@@ -75,7 +75,7 @@ function openCard(id) {
 addEventListener("keydown", (e) => { const r = { 1: .1, 2: .25, 3: .5, 4: 1 }[e.key]; if (r) { ratio = r; hud && (hud.ui.ratio = r); } });
 
 let net = null, playerName = NAME;
-function start() { net = connect(WS, onPacket, (s) => { status = s === "open" ? "open, joining" : s; if (s === "open") { mark("ws open"); net.join(playerName, { token: session.token || "" }); } }); }
+function start() { net = connect(WS, onPacket, (s) => { status = s === "open" ? "open, joining" : s; if (s === "open") { mark("ws open"); net.join(playerName, { token: session.guest ? "" : session.token || "" }); } }); }
 async function onPacket(type, pay) {
   if (type === S.HELLO) {
     mark("hello"); const h = decode(pay);
