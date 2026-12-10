@@ -8,6 +8,7 @@ import { createUnits } from "./units.js";
 import { connect, inflateRaw } from "./net.js";
 import { loadReplay, createPlayer } from "./replay.js";
 import { ITEMS } from "./cosmetics.js";
+import { createConsole } from "./console.js";
 const SKINS = ITEMS.filter((i) => i.kind === "skin"), SKIN_BY_ID = Object.fromEntries(SKINS.map((s) => [s.id, s]));
 import { mapIds, loadMap, hexRgb } from "./maps.js";
 import { createTerritory, attachControls } from "./territory.js";
@@ -33,6 +34,7 @@ let land = null, landAt = 0, landPct = 0, top = [], voted = false;
 let ids = null;
 
 function intent(d) { net.send(C.INTENT, Object.assign({ seq: ++seq }, d)); }
+const con = createConsole((d) => net && intent(d), () => lastTapTile);
 let teams = null; // S_TEAMS {names, me_team, teams: {id: team}}
 const teamOf = (id) => (teams && teams.teams ? teams.teams[id] ?? teams.teams[String(id)] : undefined);
 const teamName = (t) => (teams && teams.names && teams.names[t] != null ? teams.names[t] : "Team " + t);
@@ -71,6 +73,7 @@ function setPending(p, amount = 1) {
 }
 function onEvent(e) {
   if (!e) return;
+  if (e.type === "console") { if (con.owner) con.answer(e); else if (e.text) hud.toast(e.text); return; }
   if (e.type === "note" && e.text) hud.toast(e.text, ({ good: "good", bad: "bad", warn: "warn" })[e.kind] || "info");
   else if (e.type === "qchat") { const ph = PHRASES[e.id]; if (ph && e.actor > 0 && localStorage.getItem("fcqoff") !== "1") { hud.toast(nameOf(e.actor) + ": " + ph[0]); if (e.tile >= 0 && ph[2] && units) units.pings.push({ x: (e.tile % W) + .5, y: ((e.tile / W) | 0) + .5, text: ph[0], t0: performance.now() }); } }
   else if (e.type === "replay") { replayCode = e.code || ""; if (ended && lastEnd) hud.end(Object.assign({}, lastEnd, { replay: replayCode })); }

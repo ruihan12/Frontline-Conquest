@@ -32,3 +32,4 @@ export const unlink = () => call("POST", "/mc/unlink", {});
 export const recoverStart = (username) => call("POST", "/recover/start", { username }, false);
 export const recoverStatus = (code) => call("GET", "/recover/status?code=" + encodeURIComponent(code), null, false);
 export const recoverComplete = (code, password) => call("POST", "/recover/complete", { code, new_password: password }, false);
+export const adminToken = () => call("GET", "/admin/token");
