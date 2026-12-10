@@ -33,6 +33,7 @@ export async function createUnits(assetBase) {
     lists: { boats: [], traders: [], warships: [], missiles: [], planes: [], munitions: [], wshells: [], samshots: [] },
     fx: [], // explosions: {x,y,r (tiles),t0,ms,col}
     boom(x, y, r, nk, now) { api.fx.push({ x, y, r: Math.max(2.5, r), t0: now, ms: nk === N.EMP ? 1400 : 1500, emp: nk === N.EMP, big: nk !== N.WARHEAD }); if (api.fx.length > 60) api.fx.shift(); },
+    pings: [], // {x,y,text,t0}
     pending: null, // {x,y,r}: the tapped spot waiting for Confirm (tile units)
     H: 0, tick: 0, tickAt: 0,
     /** merge an S_LISTS dict into the lists (routes are remembered per ship) */
@@ -82,6 +83,9 @@ export async function createUnits(assetBase) {
         if (nk !== N.MIRV && ms.to) { const rad = Math.max(4 * view.dpr, (ms.r || 3) * ppt), tx = sx(ms.to[0]), ty = sy(ms.to[1]);
           ctx.fillStyle = `rgba(${c[0]},${c[1]},${c[2]},.15)`; ctx.beginPath(); ctx.arc(tx, ty, rad, 0, 6.2832); ctx.fill(); ctx.strokeStyle = `rgba(${c[0]},${c[1]},${c[2]},${1 - pulse})`; ctx.lineWidth = 2 * view.dpr; ctx.stroke(); }
       }
+      // bombers (Air Strike): a small arrow from the airfield to the target over dur seconds
+      for (const pl of api.lists.planes) { if (!pl.from || !pl.to || !pl.dur) continue; const f = Math.min(1, Math.max(0, (pl.t + (now - api.tickAt) / 1000) / pl.dur)), x = sx(pl.from[0] + (pl.to[0] - pl.from[0]) * f), y = sy(pl.from[1] + (pl.to[1] - pl.from[1]) * f), c = colOf(pl.o), a = Math.atan2(pl.to[1] - pl.from[1], pl.to[0] - pl.from[0]), r = 5 * view.dpr;
+        ctx.save(); ctx.translate(x, y); ctx.rotate(a); ctx.fillStyle = `rgb(${c[0]},${c[1]},${c[2]})`; ctx.strokeStyle = "#000"; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(r * 1.4, 0); ctx.lineTo(-r, r); ctx.lineTo(-r * .4, 0); ctx.lineTo(-r, -r); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore(); }
       // explosions: a flash, then a shock ring that grows to 1.5x the blast radius and fades
       api.fx = api.fx.filter((e) => now - e.t0 < e.ms);
       for (const e of api.fx) { const f = (now - e.t0) / e.ms, R = e.r * 1.5 * Math.min(1, f * 1.6) * ppt, x = sx(e.x), y = sy(e.y), a = 1 - f;
@@ -89,6 +93,9 @@ export async function createUnits(assetBase) {
         const rgb = e.emp ? "100,230,255" : "255,235,190";
         if (!e.emp && f < .35) { const gr = ctx.createRadialGradient(x, y, 0, x, y, e.r * ppt * 1.2); gr.addColorStop(0, `rgba(255,250,230,${.9 * (1 - f / .35)})`); gr.addColorStop(1, "rgba(255,150,40,0)"); ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(x, y, e.r * ppt * 1.2, 0, 6.2832); ctx.fill(); }
         ctx.strokeStyle = `rgba(${rgb},${a * .85})`; ctx.lineWidth = Math.max(2, 3 * view.dpr * a); ctx.beginPath(); ctx.arc(x, y, Math.max(1, R), 0, 6.2832); ctx.stroke(); }
+      api.pings = api.pings.filter((q) => now - q.t0 < 6000);
+      ctx.font = `bold ${12 * view.dpr}px system-ui`; ctx.textAlign = "center";
+      for (const q of api.pings) { const x = sx(q.x), y = sy(q.y) - 6 * view.dpr - ((now - q.t0) / 6000) * 12 * view.dpr; ctx.fillStyle = "rgba(0,0,0,.6)"; ctx.fillText(q.text, x + 1, y + 1); ctx.fillStyle = "#ffd94d"; ctx.fillText(q.text, x, y); ctx.beginPath(); ctx.arc(sx(q.x), sy(q.y), 4 * view.dpr, 0, 6.2832); ctx.fill(); }
       if (api.pending) { const p = api.pending, x = sx(p.x), y = sy(p.y), R = Math.max(6 * view.dpr, p.r * ppt), a = .6 + .4 * Math.sin(now / 160);
         ctx.fillStyle = "rgba(255,80,60,.14)"; ctx.beginPath(); ctx.arc(x, y, R, 0, 6.2832); ctx.fill(); ctx.strokeStyle = `rgba(255,120,90,${a})`; ctx.lineWidth = 2 * view.dpr; ctx.stroke();
         ctx.beginPath(); ctx.moveTo(x - 8 * view.dpr, y); ctx.lineTo(x + 8 * view.dpr, y); ctx.moveTo(x, y - 8 * view.dpr); ctx.lineTo(x, y + 8 * view.dpr); ctx.stroke(); }

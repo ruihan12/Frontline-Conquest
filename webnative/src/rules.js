@@ -32,3 +32,7 @@ export function fmt(n) {
 
 // outer blast radius in tiles (Rules.NUKE_OUTER_FULL with k_lin 1), for the aim ring
 export const BLAST = { atom: 30, hydrogen: 100, mirv: 0, mega: 60, scatter: 30, emp: 60 };
+
+// net/quick_chat.gd PHRASES: [text, all, ping]
+export const PHRASES = [["Help!", 0, 1], ["Attack here", 0, 1], ["Need troops", 0, 0], ["Nuke incoming!", 0, 1], ["Defend this spot", 0, 1], ["Target them", 0, 1], ["Retreat!", 0, 0], ["Hold the line", 0, 0], ["Wait for me", 0, 0],
+  ["Thanks", 1, 0], ["Sorry", 1, 0], ["Ally?", 1, 0], ["Let's trade", 1, 0], ["Stop attacking me", 1, 0], ["Good game", 1, 0], ["Well played", 1, 0]];

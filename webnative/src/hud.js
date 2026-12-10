@@ -1,5 +1,5 @@
 // DOM HUD: top bar (land, troops, gold, attack share), build and bomb palettes with prices, leaderboard, event feed, nation card, results.
-import { BUILDS, BOMBS, buildCost, bombCost, fmt } from "./rules.js";
+import { BUILDS, BOMBS, PHRASES, buildCost, bombCost, fmt } from "./rules.js";
 
 const CSS = `
 #hudroot{position:fixed;inset:0;pointer-events:none;font:600 13px system-ui,sans-serif;color:#eef2ff}
@@ -31,12 +31,12 @@ export function createHud(hooks, glyphs) {
   const root = document.createElement("div"); root.id = "hudroot"; document.body.appendChild(root);
   root.innerHTML = `
     <div id=topbar class=glass><span><span class=k>LAND</span><span class=v id=h-land>0</span></span><span><span class=k>TROOPS</span><span class=v id=h-troops>0</span></span>
-      <span><span class=k>GOLD</span><span class=v id=h-gold>0</span></span><span><span class=k>ATTACK</span><span class=v id=h-ratio>25%</span></span><button class=btn id=mute style="padding:4px 8px">Sound</button></div>
+      <span><span class=k>GOLD</span><span class=v id=h-gold>0</span></span><span><span class=k>ATTACK</span><span class=v id=h-ratio>25%</span></span><button class=btn id=mute style="padding:4px 8px">Sound</button><button class=btn id=chatb style="padding:4px 8px">Chat</button></div>
     <div id=phase class=glass style="display:none"><span id=phasetext></span><div id=phaseact style="margin-top:6px"></div></div>
     <div id=board class=glass></div><div id=feed></div>
     <div id=ncard class=glass></div><div id=confirm class=glass style="position:absolute;left:50%;bottom:170px;transform:translateX(-50%);padding:10px 12px;display:none;text-align:center"></div>
     <div id=dock><div id=atks></div><div id=ratio></div><div id=tabs></div><div id=cards></div></div>
-    <div id=end><div class=glass></div></div>`;
+    <div id=chat class=glass style="position:absolute;left:50%;top:70px;transform:translateX(-50%);padding:8px;display:none;grid-template-columns:repeat(2,1fr);gap:6px;max-width:92vw"></div><div id=end><div class=glass></div></div>`;
   const $ = (id) => root.querySelector("#" + id);
   const ui = { tab: "attack", tool: "attack", ratio: 0.25, data: null };
 
@@ -103,6 +103,8 @@ export function createHud(hooks, glyphs) {
     },
   };
   const mb = $("mute"); const paintMute = () => { mb.textContent = hooks.isMuted() ? "Muted" : "Sound"; }; mb.onclick = () => { hooks.setMuted(!hooks.isMuted()); paintMute(); }; paintMute();
+  const ch = $("chat"); for (let i = 0; i < PHRASES.length; i++) { const b = document.createElement("button"); b.className = "btn"; b.textContent = PHRASES[i][0] + (PHRASES[i][2] ? " (ping)" : ""); b.onclick = () => { hooks.qchat(i); ch.style.display = "none"; }; ch.appendChild(b); }
+  $("chatb").onclick = () => { ch.style.display = ch.style.display === "grid" ? "none" : "grid"; };
   render(); refresh();
   return api;
 }

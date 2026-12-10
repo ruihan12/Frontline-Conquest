@@ -9,7 +9,7 @@ import { connect, inflateRaw } from "./net.js";
 import { mapIds, loadMap, hexRgb } from "./maps.js";
 import { createTerritory, attachControls } from "./territory.js";
 import { createHud } from "./hud.js";
-import { NUKE_IDS, BLAST, BUILDS, BOMBS, buildCost, bombCost, fmt } from "./rules.js";
+import { PHRASES, NUKE_IDS, BLAST, BUILDS, BOMBS, buildCost, bombCost, fmt } from "./rules.js";
 import { showTitle } from "./title.js";
 import { session } from "./account.js";
 import { play as sfx, unlock, isMuted, setMuted } from "./audio.js";
@@ -37,7 +37,7 @@ const reqFrom = (id) => !!(state && state.reqs && state.reqs[id * 1024 + 1]);
 // a tap: spawn in the pick phase; in play, the selected tool decides (attack a neutral tile at once, a nation's tile opens its card first, as touch mode in the Godot client)
 function onTap(x, y) {
   if (!terr || x < 0 || y < 0 || x >= W || y >= H || !state) return;
-  const tile = y * W + x, o = terr.owner[tile];
+  const tile = y * W + x, o = terr.owner[tile]; lastTapTile = tile;
   if (state.state === "pick") { intent({ type: "spawn", tile }); return; }
   if (state.state !== "play") return;
   if (tool === "attack") {
@@ -48,7 +48,7 @@ function onTap(x, y) {
   if (tool === "boat") { intent({ type: "boat", tile, ratio }); return; }
   hud.card(null); setPending({ tool, tile, x: x + .5, y: y + .5 });
 }
-let pending = null;
+let pending = null, lastTapTile = -1;
 function setPending(p) {
   pending = p; if (units) units.pending = p ? { x: p.x, y: p.y, r: NUKE_IDS.has(p.tool) ? BLAST[p.tool] || 0 : 0 } : null;
   if (!p) { hud.confirm(null); return; }
@@ -60,6 +60,7 @@ function setPending(p) {
 function onEvent(e) {
   if (!e) return;
   if (e.type === "note" && e.text) hud.toast(e.text, ({ good: "good", bad: "bad", warn: "warn" })[e.kind] || "info");
+  else if (e.type === "qchat") { const ph = PHRASES[e.id]; if (ph && e.actor > 0) { hud.toast(nameOf(e.actor) + ": " + ph[0]); if (e.tile >= 0 && ph[2] && units) units.pings.push({ x: (e.tile % W) + .5, y: ((e.tile / W) | 0) + .5, text: ph[0], t0: performance.now() }); } }
   else if (e.type === "sfx") sfx(e.key, e.vol || 0, e.pitch > 0 ? e.pitch : 1);
   else if (e.type === "nuke_launch") { if (e.actor === 1) sfx(e.kind === 9 ? "mirv_launch" : (e.kind === 8 || e.kind === 11) ? "hydrogen_launch" : "atom_launch"); else if (e.target === 1) sfx("nuke_warning"); }
   else if (e.type === "nuke_hit") {
@@ -90,7 +91,7 @@ async function onPacket(type, pay) {
     if (!overlay) {
       overlay = await createOverlay(document.getElementById("o"), terr, ASSETS);
       units = await createUnits(ASSETS);
-      hud = createHud({ isMuted, setMuted, onTool: (t) => { tool = t; if (pending) setPending(null); }, onRatio: (r) => { ratio = r; }, intent, attack: (info) => { const t = hud.ui.cardTile; if (t != null) intent({ type: "attack", tile: t, ratio }); } }, overlay.glyphs);
+      hud = createHud({ qchat: (id) => net.send(C.QCHAT, { id, tile: PHRASES[id][2] && lastTapTile >= 0 ? lastTapTile : -1 }), isMuted, setMuted, onTool: (t) => { tool = t; if (pending) setPending(null); }, onRatio: (r) => { ratio = r; }, intent, attack: (info) => { const t = hud.ui.cardTile; if (t != null) intent({ type: "attack", tile: t, ratio }); } }, overlay.glyphs);
     }
     overlay.colors = pal; overlay.units = units; units.H = H; overlay.structs = []; mark("sprites + gl ready"); status = "joined";
   } else if (!terr || !hud) {
