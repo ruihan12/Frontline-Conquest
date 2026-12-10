@@ -31,8 +31,11 @@ let land = null, landAt = 0, landPct = 0, top = [], voted = false;
 let ids = null;
 
 function intent(d) { net.send(C.INTENT, Object.assign({ seq: ++seq }, d)); }
+let teams = null; // S_TEAMS {names, me_team, teams: {id: team}}
+const teamOf = (id) => (teams && teams.teams ? teams.teams[id] ?? teams.teams[String(id)] : undefined);
+const teamName = (t) => (teams && teams.names && teams.names[t] != null ? teams.names[t] : "Team " + t);
 const nameOf = (id) => (nationsInfo[id - 1] ? nationsInfo[id - 1][0] : "Nation " + id);
-const allied = (id) => !!(state && state.allies && state.allies[Math.min(1, id) * 4096 + Math.max(1, id)]);
+const allied = (id) => (teams && teamOf(id) != null && teamOf(id) === teams.me_team) || !!(state && state.allies && state.allies[Math.min(1, id) * 4096 + Math.max(1, id)]);
 const reqFrom = (id) => !!(state && state.reqs && state.reqs[id * 1024 + 1]);
 
 // a tap: spawn in the pick phase; in play, the selected tool decides (attack a neutral tile at once, a nation's tile opens its card first, as touch mode in the Godot client)
@@ -124,6 +127,12 @@ async function onPacket(type, pay) {
     state = decode(pay);
   } else if (type === S.LOBBY) {
     lobby = decode(pay);
+  } else if (type === S.NATION_INFO) { // a late joiner (or a reconnect): [[id, name, #color, alive, human, flag, skin], ...]
+    const a = decode(pay); let pal = false;
+    for (const [id, name, color, alive, human, flag, skin] of a) { if (id < 1) continue; const o = nationsInfo[id - 1] || []; if (o[1] !== color) pal = true; nationsInfo[id - 1] = [name, color, false, false, human, o[5] || false, alive, flag || "", skin || ""]; }
+    if (pal && terr) { const p = [[0, 0, 0]]; for (const n of nationsInfo) p.push(hexRgb(n ? n[1] : "#888888")); terr.setPalette(p); }
+  } else if (type === S.TEAMS) { teams = decode(pay);
+  } else if (type === S.RESULT) { const r = decode(pay); if (r.ranked && hud) hud.toast(`Ranked: #${r.placement}, Elo ${r.elo_before} → ${r.elo_after}`); if (lastEnd) { lastEnd.elo = r; }
   } else if (type === S.EVENT) {
     const e = decode(pay); onEvent(e);
   } else if (type === S.END) {
@@ -154,13 +163,13 @@ function updateLand() { // tiles per nation from the ownership array (about 4 ms
   for (let i = 0; i < o.length; i++) { const id = o[i]; if (id) { land[id]++; sx[id] += i % W; sy[id] += (i / W) | 0; } }
   top = []; for (let id = 1; id <= nationsInfo.length; id++) if (land[id]) top.push(id); top.sort((a, b) => land[b] - land[a]);
   landPct = state && state.land_total ? land[1] * 100 / state.land_total : 0;
-  overlay.names = top.filter((id) => land[id] > 40).map((id) => { const nn = nations.find((n) => n.id === id); return { name: nameOf(id), x: sx[id] / land[id], y: sy[id] / land[id], tiles: land[id], troops: nn ? nn.troops : null }; });
+  overlay.names = top.filter((id) => land[id] > 40).map((id) => { const nn = nations.find((n) => n.id === id); return { name: nameOf(id), flag: nationsInfo[id - 1] ? nationsInfo[id - 1][7] || "" : "", x: sx[id] / land[id], y: sy[id] / land[id], tiles: land[id], troops: nn ? nn.troops : null }; });
 }
 
 function hudData() {
   const owned = {}; for (const st of overlay.structs) if (st.o === 1) owned[st.k] = (owned[st.k] || 0) + 1;
   owned[6] = units ? units.lists.warships.filter((w) => w.o === 1).length : 0;
-  const rows = top.slice(0, 6).map((id) => ({ id, name: nameOf(id), land: land[id], me: id === 1 })); if (land && land[1] && !rows.some((r) => r.me)) rows.push({ id: 1, name: nameOf(1) + " (you)", land: land[1], me: true });
+  const rows = top.slice(0, 6).map((id) => ({ id, name: (teams && teamOf(id) != null ? `[${teamName(teamOf(id))}] ` : "") + nameOf(id), land: land[id], me: id === 1 })); if (land && land[1] && !rows.some((r) => r.me)) rows.push({ id: 1, name: nameOf(1) + " (you)", land: land[1], me: true });
   let phase = null;
   if (lobby && lobby.on) phase = `Waiting room: ${lobby.players}/${lobby.max} players` + (lobby.waiting ? " - waiting for another player" : `, starts in ${Math.ceil(lobby.left)} s`);
   else if (state && state.state === "pick") phase = `Pick your start: tap the map${state.deploy_t > 0 ? " (" + Math.ceil(state.deploy_t) + " s)" : ""}`;

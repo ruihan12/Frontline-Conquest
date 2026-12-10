@@ -4,7 +4,10 @@ const S_OF = { 0: 0, 1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 10: 6, 14: 7, 15: 8, 17: 9 };
 const PLATE = 112, GLYPH = 64;
 const loadImg = (src) => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error(src)); i.src = src; });
 
+const FLAGS = new Map(); let flagBase = "";
+function flagImg(code) { let im = FLAGS.get(code); if (!im) { im = new Image(); im.src = `${flagBase}/../flags/${encodeURIComponent(code)}.svg`; FLAGS.set(code, im); } return im; }
 export async function createOverlay(canvas, terr, assetBase) {
+  flagBase = assetBase;
   const [plates, glyphs] = await Promise.all([loadImg(`${assetBase}/plates.png`), loadImg(`${assetBase}/glyphs.png`)]);
   const ctx = canvas.getContext("2d");
   const tint = new Map(); // "kind|color" -> offscreen canvas with the plate coloured
@@ -38,6 +41,7 @@ export async function createOverlay(canvas, terr, assetBase) {
         const x = sx(n.x), y = sy(n.y); if (x < -80 || y < -40 || x > cw + 80 || y > ch + 40) continue;
         ctx.font = `700 ${size.toFixed(1)}px system-ui,sans-serif`; ctx.lineWidth = size * .16; ctx.strokeStyle = "rgba(0,0,0,.65)"; ctx.fillStyle = "#fff";
         ctx.strokeText(n.name, x, y); ctx.fillText(n.name, x, y);
+        if (n.flag && n.flag.startsWith("flag_")) { const im = flagImg(n.flag.slice(5)); if (im.complete && im.naturalWidth) { const fh = size * .8, fw = fh * 1.5, tw = ctx.measureText(n.name).width; ctx.drawImage(im, x - tw / 2 - fw - size * .25, y - fh / 2, fw, fh); } }
         if (n.troops != null && size > 12 * v.dpr) { const t = Math.round(n.troops / 10); const s2 = size * .75; ctx.font = `600 ${s2.toFixed(1)}px system-ui,sans-serif`; ctx.lineWidth = s2 * .16; const txt = t >= 1e6 ? (t / 1e6).toFixed(1) + "M" : t >= 1e3 ? (t / 1e3).toFixed(1) + "K" : String(t); ctx.strokeText(txt, x, y + size * .85); ctx.fillText(txt, x, y + size * .85); }
       }
       if (api.units) api.units.draw(ctx, v, cw, ch, api.colors, now);
