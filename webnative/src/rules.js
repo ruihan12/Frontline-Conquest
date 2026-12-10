@@ -29,3 +29,6 @@ export function fmt(n) {
   if (a >= 1e12) return (n / 1e12).toFixed(a >= 1e13 ? 0 : 1) + "T"; if (a >= 1e9) return (n / 1e9).toFixed(a >= 1e10 ? 0 : 1) + "B";
   if (a >= 1e6) return (n / 1e6).toFixed(a >= 1e7 ? 0 : 1) + "M"; if (a >= 1e3) return (n / 1e3).toFixed(a >= 1e4 ? 0 : 1) + "K"; return String(n);
 }
+
+// outer blast radius in tiles (Rules.NUKE_OUTER_FULL with k_lin 1), for the aim ring
+export const BLAST = { atom: 30, hydrogen: 100, mirv: 0, mega: 60, scatter: 30, emp: 60 };

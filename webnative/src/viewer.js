@@ -9,7 +9,7 @@ import { connect, inflateRaw } from "./net.js";
 import { mapIds, loadMap, hexRgb } from "./maps.js";
 import { createTerritory, attachControls } from "./territory.js";
 import { createHud } from "./hud.js";
-import { NUKE_IDS } from "./rules.js";
+import { NUKE_IDS, BLAST, BUILDS, BOMBS, buildCost, bombCost, fmt } from "./rules.js";
 import { showTitle } from "./title.js";
 import { play as sfx, unlock } from "./audio.js";
 
@@ -44,9 +44,16 @@ function onTap(x, y) {
     if (o === 1) return;
     intent({ type: "attack", tile, ratio }); return;
   }
-  hud.card(null);
-  if (NUKE_IDS.has(tool)) intent({ type: "nuke", kind: tool, tile, amount: 1 });
-  else intent({ type: "build", kind: tool, tile, amount: 1 });
+  hud.card(null); setPending({ tool, tile, x: x + .5, y: y + .5 });
+}
+let pending = null;
+function setPending(p) {
+  pending = p; if (units) units.pending = p ? { x: p.x, y: p.y, r: NUKE_IDS.has(p.tool) ? BLAST[p.tool] || 0 : 0 } : null;
+  if (!p) { hud.confirm(null); return; }
+  const d = hudData(), isBomb = NUKE_IDS.has(p.tool), b = isBomb ? BOMBS.find((x) => x[0] === p.tool) : BUILDS.find((x) => x[0] === p.tool);
+  const cost = isBomb ? bombCost(p.tool, d.mirvs) : buildCost(p.tool, d.owned[b[2]] || 0, d.capitals);
+  hud.confirm({ label: (isBomb ? "Launch " : "Build ") + b[1], cost: fmt(cost) + " gold", warn: d.gold < cost ? "Not enough gold yet" : "" },
+    () => { intent(isBomb ? { type: "nuke", kind: p.tool, tile: p.tile, amount: 1 } : { type: "build", kind: p.tool, tile: p.tile, amount: 1 }); setPending(null); }, () => setPending(null));
 }
 function onEvent(e) {
   if (!e) return;
@@ -81,7 +88,7 @@ async function onPacket(type, pay) {
     if (!overlay) {
       overlay = await createOverlay(document.getElementById("o"), terr, ASSETS);
       units = await createUnits(ASSETS);
-      hud = createHud({ onTool: (t) => { tool = t; }, onRatio: (r) => { ratio = r; }, intent, attack: (info) => { const t = hud.ui.cardTile; if (t != null) intent({ type: "attack", tile: t, ratio }); } }, overlay.glyphs);
+      hud = createHud({ onTool: (t) => { tool = t; if (pending) setPending(null); }, onRatio: (r) => { ratio = r; }, intent, attack: (info) => { const t = hud.ui.cardTile; if (t != null) intent({ type: "attack", tile: t, ratio }); } }, overlay.glyphs);
     }
     overlay.colors = pal; overlay.units = units; units.H = H; overlay.structs = []; mark("sprites + gl ready"); status = "joined";
   } else if (!terr || !hud) {

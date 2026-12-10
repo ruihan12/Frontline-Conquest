@@ -33,6 +33,7 @@ export async function createUnits(assetBase) {
     lists: { boats: [], traders: [], warships: [], missiles: [], planes: [], munitions: [], wshells: [], samshots: [] },
     fx: [], // explosions: {x,y,r (tiles),t0,ms,col}
     boom(x, y, r, nk, now) { api.fx.push({ x, y, r: Math.max(2.5, r), t0: now, ms: nk === N.EMP ? 1400 : 1500, emp: nk === N.EMP, big: nk !== N.WARHEAD }); if (api.fx.length > 60) api.fx.shift(); },
+    pending: null, // {x,y,r}: the tapped spot waiting for Confirm (tile units)
     H: 0, tick: 0, tickAt: 0,
     /** merge an S_LISTS dict into the lists (routes are remembered per ship) */
     ingest(L) {
@@ -88,6 +89,9 @@ export async function createUnits(assetBase) {
         const rgb = e.emp ? "100,230,255" : "255,235,190";
         if (!e.emp && f < .35) { const gr = ctx.createRadialGradient(x, y, 0, x, y, e.r * ppt * 1.2); gr.addColorStop(0, `rgba(255,250,230,${.9 * (1 - f / .35)})`); gr.addColorStop(1, "rgba(255,150,40,0)"); ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(x, y, e.r * ppt * 1.2, 0, 6.2832); ctx.fill(); }
         ctx.strokeStyle = `rgba(${rgb},${a * .85})`; ctx.lineWidth = Math.max(2, 3 * view.dpr * a); ctx.beginPath(); ctx.arc(x, y, Math.max(1, R), 0, 6.2832); ctx.stroke(); }
+      if (api.pending) { const p = api.pending, x = sx(p.x), y = sy(p.y), R = Math.max(6 * view.dpr, p.r * ppt), a = .6 + .4 * Math.sin(now / 160);
+        ctx.fillStyle = "rgba(255,80,60,.14)"; ctx.beginPath(); ctx.arc(x, y, R, 0, 6.2832); ctx.fill(); ctx.strokeStyle = `rgba(255,120,90,${a})`; ctx.lineWidth = 2 * view.dpr; ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(x - 8 * view.dpr, y); ctx.lineTo(x + 8 * view.dpr, y); ctx.moveTo(x, y - 8 * view.dpr); ctx.lineTo(x, y + 8 * view.dpr); ctx.stroke(); }
       // SAM missiles: from the SAM to the intercept point over t0..t1
       for (const s of api.lists.samshots) { const f = Math.min(1, Math.max(0, (api.tick - s.t0 + sub) / Math.max(1, s.t1 - s.t0))); const x = s.from[0] + (s.to[0] - s.from[0]) * f, y = s.from[1] + (s.to[1] - s.from[1]) * f; put(COL.SAM, s.o, sx(x), sy(y), spr * .7); }
       // munitions (artillery shells, air strikes, slugs): from -> to over t0..t1 (their "t" is the ticks flown when the packet was made)

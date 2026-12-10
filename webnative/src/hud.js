@@ -33,7 +33,7 @@ export function createHud(hooks, glyphs) {
       <span><span class=k>GOLD</span><span class=v id=h-gold>0</span></span><span><span class=k>ATTACK</span><span class=v id=h-ratio>25%</span></span></div>
     <div id=phase class=glass style="display:none"><span id=phasetext></span><div id=phaseact style="margin-top:6px"></div></div>
     <div id=board class=glass></div><div id=feed></div>
-    <div id=ncard class=glass></div>
+    <div id=ncard class=glass></div><div id=confirm class=glass style="position:absolute;left:50%;bottom:170px;transform:translateX(-50%);padding:10px 12px;display:none;text-align:center"></div>
     <div id=dock><div id=ratio></div><div id=tabs></div><div id=cards></div></div>
     <div id=end><div class=glass></div></div>`;
   const $ = (id) => root.querySelector("#" + id);
@@ -71,6 +71,12 @@ export function createHud(hooks, glyphs) {
     },
     /** a button under the phase text (vote to start); null hides it */
     action(label, fn) { const a = $("phaseact"); if (!label) { a.innerHTML = ""; a.dataset.label = ""; return; } if (a.dataset.label === label) return; a.dataset.label = label; a.innerHTML = ""; const b = document.createElement("button"); b.className = "btn pri"; b.textContent = label; b.onclick = fn; a.appendChild(b); },
+    /** pending placement: {label, cost, ok} shows Confirm / Cancel; null hides it */
+    confirm(info, onYes, onNo) {
+      const c = $("confirm"); if (!info) { c.style.display = "none"; return; }
+      c.style.display = "block"; c.innerHTML = `<div style="margin-bottom:8px">${esc(info.label)} &middot; ${esc(info.cost)}${info.warn ? `<div style="color:#f07a19">${esc(info.warn)}</div>` : ""}</div>`;
+      const row = document.createElement("div"); row.style.cssText = "display:flex;gap:8px;justify-content:center"; const y = document.createElement("button"); y.className = "btn pri"; y.textContent = "Confirm"; y.onclick = onYes; const n = document.createElement("button"); n.className = "btn"; n.textContent = "Cancel"; n.onclick = onNo; row.append(y, n); c.appendChild(row);
+    },
     toast(text, kind = "info") { const f = $("feed"), e = document.createElement("div"); e.className = kind; e.textContent = text; f.appendChild(e); while (f.children.length > 6) f.firstChild.remove(); setTimeout(() => e.remove(), 7000); },
     /** nation card: info {id,name,troops,gold,land,allied,reqFromThem} */
     card(info) {
