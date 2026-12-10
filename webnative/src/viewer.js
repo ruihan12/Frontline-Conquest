@@ -20,7 +20,7 @@ const NAME = qs.get("name") || "webviewer";
 const MAPS = qs.get("maps") || "../maps/upstream";
 const ASSETS = qs.get("assets") || "../assets/rw/map_sprites";
 const canvas = document.getElementById("c"), dev = document.getElementById("hud");
-if (!qs.get("debug")) dev.style.display = "none";
+if (!qs.get("debug") && localStorage.getItem("fcdebug") !== "1") dev.style.display = "none";
 
 const T0 = performance.now(); const marks = {}; const mark = (k) => { if (!(k in marks)) marks[k] = Math.round(performance.now() - T0); };
 let units = null, overlay = null, hud = null, terr = null, W = 0, H = 0, mapName = "", nationsInfo = [], lobby = null, state = null, nations = [], mine = null, myAttacks = [];
@@ -66,7 +66,7 @@ function setPending(p, amount = 1) {
 function onEvent(e) {
   if (!e) return;
   if (e.type === "note" && e.text) hud.toast(e.text, ({ good: "good", bad: "bad", warn: "warn" })[e.kind] || "info");
-  else if (e.type === "qchat") { const ph = PHRASES[e.id]; if (ph && e.actor > 0) { hud.toast(nameOf(e.actor) + ": " + ph[0]); if (e.tile >= 0 && ph[2] && units) units.pings.push({ x: (e.tile % W) + .5, y: ((e.tile / W) | 0) + .5, text: ph[0], t0: performance.now() }); } }
+  else if (e.type === "qchat") { const ph = PHRASES[e.id]; if (ph && e.actor > 0 && localStorage.getItem("fcqoff") !== "1") { hud.toast(nameOf(e.actor) + ": " + ph[0]); if (e.tile >= 0 && ph[2] && units) units.pings.push({ x: (e.tile % W) + .5, y: ((e.tile / W) | 0) + .5, text: ph[0], t0: performance.now() }); } }
   else if (e.type === "replay") { replayCode = e.code || ""; if (ended && lastEnd) hud.end(Object.assign({}, lastEnd, { replay: replayCode })); }
   else if (e.type === "sfx") sfx(e.key, e.vol || 0, e.pitch > 0 ? e.pitch : 1);
   else if (e.type === "nuke_launch") { if (e.actor === 1) sfx(e.kind === 9 ? "mirv_launch" : (e.kind === 8 || e.kind === 11) ? "hydrogen_launch" : "atom_launch"); else if (e.target === 1) sfx("nuke_warning"); }
@@ -98,7 +98,7 @@ async function onPacket(type, pay) {
     if (!overlay) {
       overlay = await createOverlay(document.getElementById("o"), terr, ASSETS);
       units = await createUnits(ASSETS);
-      hud = createHud({ toggleNames: () => (overlay.showNames = overlay.showNames === false), qchat: (id) => net.send(C.QCHAT, { id, tile: PHRASES[id][2] && lastTapTile >= 0 ? lastTapTile : -1 }), isMuted, setMuted, onTool: (t) => { tool = t; if (pending) setPending(null); }, onRatio: (r) => { ratio = r; }, intent, attack: (info) => { const t = hud.ui.cardTile; if (t != null) intent({ type: "attack", tile: t, ratio }); } }, overlay.glyphs);
+      hud = createHud({ settings: () => { terr.fit(); dev.style.display = localStorage.getItem("fcdebug") === "1" || qs.get("debug") ? "block" : "none"; }, toggleNames: () => (overlay.showNames = overlay.showNames === false), qchat: (id) => net.send(C.QCHAT, { id, tile: PHRASES[id][2] && lastTapTile >= 0 ? lastTapTile : -1 }), isMuted, setMuted, onTool: (t) => { tool = t; if (pending) setPending(null); }, onRatio: (r) => { ratio = r; }, intent, attack: (info) => { const t = hud.ui.cardTile; if (t != null) intent({ type: "attack", tile: t, ratio }); } }, overlay.glyphs);
     }
     overlay.colors = pal; overlay.units = units; units.H = H; overlay.structs = []; mark("sprites + gl ready"); status = "joined";
   } else if (!terr || !hud) {

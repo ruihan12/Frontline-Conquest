@@ -64,7 +64,7 @@ export function createTerritory(canvas, W, H, codes) {
     apply(tiles, owners) { for (let i = 0; i < tiles.length; i++) { owner[tiles[i]] = owners[i]; dirtyRows.add((tiles[i] / W) | 0); } },
     clearOwners() { owner.fill(0); for (let y = 0; y < H; y++) dirtyRows.add(y); },
     resize() {
-      const r = Math.min(devicePixelRatio || 1, 1.5); view.dpr = r;
+      const r = Math.min(devicePixelRatio || 1, +(localStorage.getItem("fcres") || 1.5)); view.dpr = r;
       canvas.width = Math.max(1, Math.floor(canvas.clientWidth * r)); canvas.height = Math.max(1, Math.floor(canvas.clientHeight * r));
       gl.viewport(0, 0, canvas.width, canvas.height);
     },

@@ -31,12 +31,12 @@ export function createHud(hooks, glyphs) {
   const root = document.createElement("div"); root.id = "hudroot"; document.body.appendChild(root);
   root.innerHTML = `
     <div id=topbar class=glass><span><span class=k>LAND</span><span class=v id=h-land>0</span></span><span><span class=k>TROOPS</span><span class=v id=h-troops>0</span></span>
-      <span><span class=k>GOLD</span><span class=v id=h-gold>0</span></span><span><span class=k>ATTACK</span><span class=v id=h-ratio>25%</span></span><button class=btn id=mute style="padding:4px 8px">Sound</button><button class=btn id=chatb style="padding:4px 8px">Chat</button><button class=btn id=names style="padding:4px 8px">Names</button></div>
+      <span><span class=k>GOLD</span><span class=v id=h-gold>0</span></span><span><span class=k>ATTACK</span><span class=v id=h-ratio>25%</span></span><button class=btn id=mute style="padding:4px 8px">Sound</button><button class=btn id=chatb style="padding:4px 8px">Chat</button><button class=btn id=names style="padding:4px 8px">Names</button><button class=btn id=gear style="padding:4px 8px">Settings</button></div>
     <div id=phase class=glass style="display:none"><span id=phasetext></span><div id=phaseact style="margin-top:6px"></div></div>
     <div id=board class=glass></div><div id=feed></div>
     <div id=ncard class=glass></div><div id=confirm class=glass style="position:absolute;left:50%;bottom:170px;transform:translateX(-50%);padding:10px 12px;display:none;text-align:center"></div>
     <div id=dock><div id=atks></div><div id=ratio></div><div id=tabs></div><div id=cards></div></div>
-    <div id=chat class=glass style="position:absolute;left:50%;top:70px;transform:translateX(-50%);padding:8px;display:none;grid-template-columns:repeat(2,1fr);gap:6px;max-width:92vw"></div><div id=end><div class=glass></div></div>`;
+    <div id=chat class=glass style="position:absolute;left:50%;top:70px;transform:translateX(-50%);padding:8px;display:none;grid-template-columns:repeat(2,1fr);gap:6px;max-width:92vw"></div><div id=settings class=glass style="position:absolute;left:50%;top:70px;transform:translateX(-50%);padding:12px 14px;display:none;min-width:240px"></div><div id=end><div class=glass></div></div>`;
   const $ = (id) => root.querySelector("#" + id);
   const ui = { tab: "attack", tool: "attack", ratio: 0.25, data: null };
 
@@ -106,6 +106,16 @@ export function createHud(hooks, glyphs) {
   const mb = $("mute"); const paintMute = () => { mb.textContent = hooks.isMuted() ? "Muted" : "Sound"; }; mb.onclick = () => { hooks.setMuted(!hooks.isMuted()); paintMute(); }; paintMute();
   const ch = $("chat"); for (let i = 0; i < PHRASES.length; i++) { const b = document.createElement("button"); b.className = "btn"; b.textContent = PHRASES[i][0] + (PHRASES[i][2] ? " (ping)" : ""); b.onclick = () => { hooks.qchat(i); ch.style.display = "none"; }; ch.appendChild(b); }
   $("names").onclick = () => { const on = hooks.toggleNames(); $("names").style.opacity = on ? 1 : .5; };
+  $("gear").onclick = () => { const p = $("settings"); if (p.style.display === "block") { p.style.display = "none"; return; }
+    const res = localStorage.getItem("fcres") || "1.5", qoff = localStorage.getItem("fcqoff") === "1";
+    p.style.display = "block"; p.innerHTML = `<div style="margin-bottom:8px"><b>Settings</b></div>
+      <label>Sharpness <select id=sres>${[["0.75", "Low (fast)"], ["1", "Normal"], ["1.5", "High"], ["2", "Max"]].map(([v, l]) => `<option value=${v} ${v === res ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+      <div style="margin-top:8px"><label><input type=checkbox id=sq ${qoff ? "checked" : ""}> Hide quick chat messages</label></div>
+      <div style="margin-top:8px"><label><input type=checkbox id=sd ${localStorage.getItem("fcdebug") === "1" ? "checked" : ""}> Show frame stats</label></div>
+      <div style="margin-top:10px;display:flex;gap:8px"><button class="btn pri" id=sok>Apply</button><button class=btn id=sx>Close</button></div>`;
+    p.querySelector("#sx").onclick = () => { p.style.display = "none"; };
+    p.querySelector("#sok").onclick = () => { localStorage.setItem("fcres", p.querySelector("#sres").value); localStorage.setItem("fcqoff", p.querySelector("#sq").checked ? "1" : "0"); localStorage.setItem("fcdebug", p.querySelector("#sd").checked ? "1" : "0"); hooks.settings(); p.style.display = "none"; };
+  };
   $("chatb").onclick = () => { ch.style.display = ch.style.display === "grid" ? "none" : "grid"; };
   render(); refresh();
   return api;
