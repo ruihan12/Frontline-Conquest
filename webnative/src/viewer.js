@@ -9,7 +9,7 @@ import { connect, inflateRaw } from "./net.js";
 import { mapIds, loadMap, hexRgb } from "./maps.js";
 import { createTerritory, attachControls } from "./territory.js";
 import { createHud } from "./hud.js";
-import { PHRASES, NUKE_IDS, BLAST, BUILDS, BOMBS, buildCost, bombCost, fmt } from "./rules.js";
+import { PHRASES, NUKE_IDS, BLAST, REACH, BUILDS, BOMBS, buildCost, bombCost, fmt } from "./rules.js";
 import { showTitle } from "./title.js";
 import { session } from "./account.js";
 import { play as sfx, unlock, isMuted, setMuted } from "./audio.js";
@@ -49,13 +49,19 @@ function onTap(x, y) {
   hud.card(null); setPending({ tool, tile, x: x + .5, y: y + .5 });
 }
 let lastEnd = null, replayCode = "", pending = null, lastTapTile = -1;
-function setPending(p) {
-  pending = p; if (units) units.pending = p ? { x: p.x, y: p.y, r: NUKE_IDS.has(p.tool) ? BLAST[p.tool] || 0 : 0 } : null;
-  if (!p) { hud.confirm(null); return; }
-  const d = hudData(), isBomb = NUKE_IDS.has(p.tool), b = isBomb ? BOMBS.find((x) => x[0] === p.tool) : BUILDS.find((x) => x[0] === p.tool);
-  const cost = isBomb ? bombCost(p.tool, d.mirvs) : buildCost(p.tool, d.owned[b[2]] || 0, d.capitals);
-  hud.confirm({ label: (isBomb ? "Launch " : "Build ") + b[1], cost: fmt(cost) + " gold", warn: d.gold < cost ? "Not enough gold yet" : "" },
-    () => { intent(isBomb ? { type: "nuke", kind: p.tool, tile: p.tile, amount: 1 } : { type: "build", kind: p.tool, tile: p.tile, amount: 1 }); setPending(null); }, () => setPending(null));
+function setPending(p, amount = 1) {
+  pending = p; if (!p) { if (units) units.pending = null; hud.confirm(null); return; }
+  const isBomb = NUKE_IDS.has(p.tool);
+  if (units) units.pending = { x: p.x, y: p.y, r: isBomb ? BLAST[p.tool] || 0 : REACH[p.tool] || 0, reach: !isBomb };
+  const d = hudData(), b = isBomb ? BOMBS.find((x) => x[0] === p.tool) : BUILDS.find((x) => x[0] === p.tool);
+  const one = isBomb ? bombCost(p.tool, d.mirvs) : buildCost(p.tool, d.owned[b[2]] || 0, d.capitals), cost = one * amount;
+  const o = terr ? terr.owner[p.tile] : 0; let warn = "";
+  if (isBomb && o > 1 && allied(o)) warn = "That is your ally's land";
+  else if (!isBomb && p.tool !== "warship" && p.tool !== "port" && o !== 1) warn = "Build on your own land";
+  else if (d.gold < cost) warn = "Not enough gold yet";
+  const amounts = isBomb && p.tool !== "mirv" ? [1, 2, 5] : null;
+  hud.confirm({ label: (isBomb ? "Launch " : "Build ") + b[1] + (amount > 1 ? " x" + amount : ""), cost: fmt(cost) + " gold", warn, amounts, amount },
+    () => { intent(isBomb ? { type: "nuke", kind: p.tool, tile: p.tile, amount } : { type: "build", kind: p.tool, tile: p.tile, amount: 1 }); setPending(null); }, () => setPending(null), (n) => setPending(p, n));
 }
 function onEvent(e) {
   if (!e) return;

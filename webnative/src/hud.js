@@ -73,9 +73,10 @@ export function createHud(hooks, glyphs) {
     /** a button under the phase text (vote to start); null hides it */
     action(label, fn) { const a = $("phaseact"); if (!label) { a.innerHTML = ""; a.dataset.label = ""; return; } if (a.dataset.label === label) return; a.dataset.label = label; a.innerHTML = ""; const b = document.createElement("button"); b.className = "btn pri"; b.textContent = label; b.onclick = fn; a.appendChild(b); },
     /** pending placement: {label, cost, ok} shows Confirm / Cancel; null hides it */
-    confirm(info, onYes, onNo) {
+    confirm(info, onYes, onNo, onAmount) {
       const c = $("confirm"); if (!info) { c.style.display = "none"; return; }
       c.style.display = "block"; c.innerHTML = `<div style="margin-bottom:8px">${esc(info.label)} &middot; ${esc(info.cost)}${info.warn ? `<div style="color:#f07a19">${esc(info.warn)}</div>` : ""}</div>`;
+      if (info.amounts) { const ar = document.createElement("div"); ar.style.cssText = "display:flex;gap:6px;justify-content:center;margin-bottom:8px"; for (const n of info.amounts) { const b = document.createElement("button"); b.className = "btn" + (n === info.amount ? " pri" : ""); b.textContent = "x" + n; b.onclick = () => onAmount(n); ar.appendChild(b); } c.appendChild(ar); }
       const row = document.createElement("div"); row.style.cssText = "display:flex;gap:8px;justify-content:center"; const y = document.createElement("button"); y.className = "btn pri"; y.textContent = "Confirm"; y.onclick = onYes; const n = document.createElement("button"); n.className = "btn"; n.textContent = "Cancel"; n.onclick = onNo; row.append(y, n); c.appendChild(row);
     },
     /** my running attacks: [{aid, name, troops}] with a Retreat button each */

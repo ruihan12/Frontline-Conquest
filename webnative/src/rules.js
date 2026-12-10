@@ -36,3 +36,6 @@ export const BLAST = { atom: 30, hydrogen: 100, mirv: 0, mega: 60, scatter: 30, 
 // net/quick_chat.gd PHRASES: [text, all, ping]
 export const PHRASES = [["Help!", 0, 1], ["Attack here", 0, 1], ["Need troops", 0, 0], ["Nuke incoming!", 0, 1], ["Defend this spot", 0, 1], ["Target them", 0, 1], ["Retreat!", 0, 0], ["Hold the line", 0, 0], ["Wait for me", 0, 0],
   ["Thanks", 1, 0], ["Sorry", 1, 0], ["Ally?", 1, 0], ["Let's trade", 1, 0], ["Stop attacking me", 1, 0], ["Good game", 1, 0], ["Well played", 1, 0]];
+
+// reach rings in tiles for level 1 (SAM 150-480/(l+5), defense post 30x that/70, artillery 45x2.5, airfield 156x2.5, warship 130); silos reach the whole map
+export const REACH = { sam: 70, defense: 30, artillery: 112.5, airfield: 390, warship: 130 };
