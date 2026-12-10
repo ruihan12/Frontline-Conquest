@@ -106,7 +106,7 @@ export function createHud(hooks, glyphs) {
     },
     end(d) { // d: {title, rows:[{name,land,me}], replay }
       const e = $("end"); if (!d) { e.style.display = "none"; return; }
-      e.style.display = "flex"; e.firstChild.innerHTML = `<h2>${esc(d.title)}</h2>${d.rows.map((r, i) => `<div class="r ${r.me ? "me" : ""}"><span>${i + 1}. ${esc(r.name)}</span><span>${r.land.toLocaleString()} tiles</span></div>`).join("")}${d.replay ? `<div style="margin-top:8px;color:#9db0d8">Replay code: <b>${esc(d.replay)}</b></div>` : ""}<div class=row style="margin-top:12px;display:flex;gap:8px;justify-content:center"><button class="btn pri" id=again>Play again</button></div>`;
+      e.style.display = "flex"; e.firstChild.innerHTML = `<h2>${esc(d.title)}</h2>${d.rows.map((r, i) => `<div class="r ${r.me ? "me" : ""}"><span>${i + 1}. ${esc(r.name)}</span><span>${r.land.toLocaleString()} tiles</span></div>`).join("")}${d.replay ? `<div style="margin-top:8px;color:#9db0d8">Replay code: <b>${esc(d.replay)}</b> &middot; <a style="color:#f3b34f" target=_blank href="?replay=${encodeURIComponent(d.replay)}">Watch</a></div>` : ""}<div class=row style="margin-top:12px;display:flex;gap:8px;justify-content:center"><button class="btn pri" id=again>Play again</button></div>`;
       e.querySelector("#again").onclick = () => location.reload();
     },
   };

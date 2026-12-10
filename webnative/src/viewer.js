@@ -6,6 +6,7 @@ import { S, C, tilesPacket, nationsPacket, structTimers } from "./rep.js";
 import { createOverlay } from "./overlay.js";
 import { createUnits } from "./units.js";
 import { connect, inflateRaw } from "./net.js";
+import { loadReplay, createPlayer } from "./replay.js";
 import { mapIds, loadMap, hexRgb } from "./maps.js";
 import { createTerritory, attachControls } from "./territory.js";
 import { createHud } from "./hud.js";
@@ -135,7 +136,17 @@ async function onPacket(type, pay) {
   }
 }
 addEventListener("pagehide", () => net && net.leave());
-if (qs.get("auto") || qs.get("name")) start(); else showTitle((n, mode, key, ranked) => { if (n) playerName = n; joinRanked = !!ranked; joinMode = mode || ""; partyKey = key || ""; start(); }, WS);
+async function watchReplay(src) { // a recorded match played through onPacket; every send goes nowhere
+  net = { send() {}, ack() {}, leave() {}, join() {}, close() {} }; status = "replay, loading";
+  const bar = document.createElement("div"); bar.style.cssText = "position:fixed;left:50%;bottom:10px;transform:translateX(-50%);z-index:9;background:rgba(19,27,48,.92);color:#eef2ff;border:1px solid #3a4a75;border-radius:10px;padding:6px 10px;font:600 13px system-ui;display:flex;gap:6px;align-items:center";
+  bar.textContent = "Loading replay…"; document.body.appendChild(bar);
+  let packets; try { packets = await loadReplay(src); } catch (e) { bar.textContent = "Replay: " + e.message; return; }
+  const p = createPlayer(packets, onPacket, (t, total, done) => { const s = bar.querySelector("#rpt"); if (s) s.textContent = done ? "End" : `${Math.round((100 * t) / total)}%`; });
+  bar.innerHTML = `<span>Replay</span><span id=rpt>0%</span>` + [[0, "Pause"], [1, "1x"], [2, "2x"], [4, "4x"], [8, "8x"]].map(([s, l]) => `<button data-s=${s} style="padding:4px 8px;border:0;border-radius:7px;background:#27324d;color:#fff;font:700 12px system-ui;cursor:pointer">${l}</button>`).join("");
+  for (const b of bar.querySelectorAll("[data-s]")) b.onclick = () => p.setSpeed(+b.dataset.s);
+  status = "replay"; p.start();
+}
+if (qs.get("replay")) watchReplay(qs.get("replay")); else if (qs.get("auto") || qs.get("name")) start(); else showTitle((n, mode, key, ranked) => { if (n) playerName = n; joinRanked = !!ranked; joinMode = mode || ""; partyKey = key || ""; start(); }, WS);
 
 function updateLand() { // tiles per nation from the ownership array (about 4 ms on the biggest map), plus name labels at each land's centre
   const o = terr.owner; land = land && land.length === nationsInfo.length + 2 ? land : new Int32Array(nationsInfo.length + 2); land.fill(0);

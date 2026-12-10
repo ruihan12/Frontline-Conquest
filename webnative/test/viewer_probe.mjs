@@ -5,7 +5,7 @@ import { decode, encode } from "../src/variant.js"; import { tilesPacket, nation
 const port = +process.argv[2] || 8190, secs = +process.argv[3] || 6;
 const key = crypto.randomBytes(16).toString("base64");
 const req = http.request({ host: "127.0.0.1", port, path: process.argv[4] || "/", headers: { Connection: "Upgrade", Upgrade: "websocket", "Sec-WebSocket-Key": key, "Sec-WebSocket-Version": "13" } });
-const names = Object.fromEntries(Object.entries(S).map(([k, v]) => [v, k]));
+const rec = []; const names = Object.fromEntries(Object.entries(S).map(([k, v]) => [v, k]));
 req.on("upgrade", (res, sock, head) => {
   const send = (type, payload) => { const body = Buffer.concat([Buffer.from([type]), Buffer.from(payload)]); const mask = crypto.randomBytes(4); let h;
     if (body.length < 126) h = Buffer.from([0x82, 0x80 | body.length]); else h = Buffer.from([0x82, 0x80 | 126, body.length >> 8, body.length & 255]);
@@ -17,7 +17,7 @@ req.on("upgrade", (res, sock, head) => {
     while (buf.length >= 2) {
       let len = buf[1] & 0x7f, o = 2; if (len === 126) { if (buf.length < 4) break; len = buf.readUInt16BE(2); o = 4; } else if (len === 127) { if (buf.length < 10) break; len = Number(buf.readBigUInt64BE(2)); o = 10; }
       if (buf.length < o + len) break;
-      const body = buf.subarray(o, o + len); buf = buf.subarray(o + len);
+      const body = buf.subarray(o, o + len); buf = buf.subarray(o + len); if (process.env.REC) { const l = Buffer.alloc(4); l.writeUInt32LE(body.length); rec.push(l, Buffer.from(body)); }
       const t = body[0], pay = body.subarray(1); seen[names[t] || t] = (seen[names[t] || t] || 0) + 1;
       try {
         if (t === S.HELLO) { const h = decode(pay); console.log("HELLO keys", Object.keys(h).join(","), "map", h.map_tab, h.map_i, "nations", h.nations.length, "my", h.my); }
@@ -37,7 +37,7 @@ req.on("upgrade", (res, sock, head) => {
     }
   };
   sock.on("data", onData); if (buf.length) onData(null);
-  setTimeout(() => { if (lastLists) for (const k of Object.keys(lastLists)) console.log("LIST", k, lastLists[k].length, lastLists[k].length ? JSON.stringify(lastLists[k][0]).slice(0, 260) : ""); for (const [k, v] of Object.entries(samples)) console.log("SAMPLE", k, JSON.stringify(v).slice(0, 330)); console.log("MINE", mineN, mineSample, "EVENTS", evCount, evSample); console.log("struct timers decoded", timers, JSON.stringify(timerSample), "fallout tiles", falloutTiles); console.log("packets by type", JSON.stringify(seen), "delta tiles", deltaTiles, "owner-1 tiles in deltas", mine1, "ticks", ticks); send(C.LEAVE, encode({})); process.exit(0); }, secs * 1000);
+  setTimeout(() => { if (process.env.REC) fs.writeFileSync(process.env.REC, Buffer.concat(rec)); if (lastLists) for (const k of Object.keys(lastLists)) console.log("LIST", k, lastLists[k].length, lastLists[k].length ? JSON.stringify(lastLists[k][0]).slice(0, 260) : ""); for (const [k, v] of Object.entries(samples)) console.log("SAMPLE", k, JSON.stringify(v).slice(0, 330)); console.log("MINE", mineN, mineSample, "EVENTS", evCount, evSample); console.log("struct timers decoded", timers, JSON.stringify(timerSample), "fallout tiles", falloutTiles); console.log("packets by type", JSON.stringify(seen), "delta tiles", deltaTiles, "owner-1 tiles in deltas", mine1, "ticks", ticks); send(C.LEAVE, encode({})); process.exit(0); }, secs * 1000);
 });
 req.on("response", (r) => { console.log("HTTP", r.statusCode); process.exit(1); });
 req.on("error", (e) => { console.log("error", e.message); process.exit(1); });

@@ -33,7 +33,7 @@ export function showTitle(onPlay, wsUrl) {
     const b = box(`<h1>FRONTLINE CONQUEST</h1><p>Web-native test client</p>
       ${signed ? `<div>Signed in as <b>${esc(s.username)}</b></div>` : `<input id=nm maxlength=20 placeholder="Your name (blank: guest)" autocomplete=off value="${esc(localStorage.getItem("fcname") || "")}">`}
       <button class=pri id=go>Play</button>${signed ? `<label style="display:block;margin-top:8px;color:#9db0d8"><input type=checkbox id=rk style="width:auto;margin:0 6px 0 0" ${localStorage.getItem("fcranked") === "1" ? "checked" : ""}>Ranked (Elo)</label>` : ""}<div id=lob></div><div id=party></div>
-      <div class=row>${signed ? `<button id=ars>Arsenal</button><button id=lk>Locker</button>` : `<button id=lg>Log in</button><button id=rg>Register</button>`}<button id=lb>Ranking</button></div>
+      <div class=row>${signed ? `<button id=ars>Arsenal</button><button id=lk>Locker</button><button id=pf>Profile</button>` : `<button id=lg>Log in</button><button id=rg>Register</button>`}<button id=lb>Ranking</button></div>
       ${signed ? `<button id=out>Log out</button>` : ""}<div class=err>${esc(msg)}</div><small>Tap the map to pick a start, then attack neutral land.</small>`);
     msg = "";
     const nm = b.querySelector("#nm");
@@ -59,12 +59,40 @@ export function showTitle(onPlay, wsUrl) {
     const go = async () => { if (signed) return play(s.username, "", "", rkOn()); const n = nm.value.trim(); localStorage.setItem("fcname", n); if (!s.token || !s.guest) { try { await acct.guest(); } catch {} } play(n || (acct.session.username)); };
     const rk = b.querySelector("#rk"); if (rk) rk.onchange = () => localStorage.setItem("fcranked", rk.checked ? "1" : "0"); b.querySelector("#go").onclick = go; if (nm) nm.onkeydown = (e) => { if (e.key === "Enter") go(); };
     const q = (id, fn) => { const e = b.querySelector(id); if (e) e.onclick = fn; };
-    q("#lg", () => form(false)); q("#rg", () => form(true)); q("#lb", ranking); q("#ars", arsenal); q("#lk", locker); q("#out", async () => { await acct.logout(); home(); });
+    q("#lg", () => form(false)); q("#rg", () => form(true)); q("#lb", ranking); q("#ars", arsenal); q("#lk", locker); q("#pf", profile); q("#out", async () => { await acct.logout(); home(); });
   }
   function form(reg) {
-    const b = box(`<h1>${reg ? "Register" : "Log in"}</h1><input id=u placeholder=Username maxlength=16 autocomplete=username><input id=p type=password placeholder=Password autocomplete=${reg ? "new-password" : "current-password"}><button class=pri id=ok>${reg ? "Create account" : "Log in"}</button><button id=bk>Back</button><div class=err id=er></div>`);
+    const b = box(`<h1>${reg ? "Register" : "Log in"}</h1><input id=u placeholder=Username maxlength=16 autocomplete=username><input id=p type=password placeholder=Password autocomplete=${reg ? "new-password" : "current-password"}><button class=pri id=ok>${reg ? "Create account" : "Log in"}</button>${reg ? "" : `<button id=fp>Forgot password</button>`}<button id=bk>Back</button><div class=err id=er>${esc(msg)}</div>`); msg = "";
+    const fp = b.querySelector("#fp"); if (fp) fp.onclick = recover;
     const run = async () => { const er = b.querySelector("#er"); er.textContent = ""; try { await (reg ? acct.register : acct.login)(b.querySelector("#u").value.trim(), b.querySelector("#p").value); home(); } catch (e) { er.textContent = e.message; } };
     b.querySelector("#ok").onclick = run; b.querySelector("#p").onkeydown = (e) => { if (e.key === "Enter") run(); }; b.querySelector("#bk").onclick = home;
+  }
+  async function profile() {
+    const b = box(`<h1>Profile</h1><div id=rt>Loading…</div><div id=mc></div><div id=h></div><div class=err id=er></div><button id=bk>Back</button>`); b.querySelector("#bk").onclick = home;
+    const er = (m) => { b.querySelector("#er").textContent = m || ""; };
+    acct.rating().then((r) => { b.querySelector("#rt").innerHTML = r && r.elo != null ? `${r.elo} Elo &middot; ${r.matches} matches &middot; ${r.wins} wins` : "No ranked matches yet"; }).catch((e) => { b.querySelector("#rt").textContent = e.message; });
+    const mc = async () => { const el = b.querySelector("#mc"); try { const s = await acct.mcStatus();
+      el.innerHTML = s.linked ? `<div class=it><span>Minecraft linked</span><button id=ul>Unlink</button></div>` : `<div class=it><span>Minecraft not linked</span><button id=lk2>Link</button></div>`;
+      const ul = el.querySelector("#ul"), lk = el.querySelector("#lk2");
+      if (ul) ul.onclick = async () => { try { await acct.unlink(); mc(); } catch (e) { er(e.message); } };
+      if (lk) lk.onclick = async () => { try { const c = await acct.linkCode(); el.innerHTML = `<div class=it><span>Enter this link code in Minecraft:</span><b>${esc(c.code)}</b></div><small>Valid ${Math.round((c.expires_in || 600) / 60)} min. This page checks every few seconds.</small>`;
+        const until = Date.now() + (c.expires_in || 600) * 1000; const poll = async () => { if (!el.isConnected || Date.now() > until) return; try { if ((await acct.mcStatus()).linked) return mc(); } catch {} setTimeout(poll, 4000); }; setTimeout(poll, 4000); } catch (e) { er(e.message); } };
+    } catch (e) { el.textContent = ""; } };
+    mc();
+    try { const h = await acct.history(); b.querySelector("#h").innerHTML = `<div style="margin-top:10px;text-align:left"><b>Recent matches</b></div>` + ((h.matches || []).map((m) => `<div class=it><span>#${m.placement} &middot; ${esc(m.map)}${m.ranked ? ` &middot; ${m.elo_before}→${m.elo_after}` : ""}<small style="display:block;margin:0">${esc((m.ended_at || "").slice(0, 16).replace("T", " "))}</small></span>${m.replay ? `<a style="color:#f3b34f" target=_blank href="?replay=${encodeURIComponent(m.replay)}">Replay</a>` : ""}</div>`).join("") || "<small>No matches yet.</small>"); }
+    catch (e) { er(e.message); }
+  }
+  function recover() {
+    const b = box(`<h1>Forgot password</h1><p>Needs a linked Minecraft account.</p><input id=u placeholder=Username maxlength=16><button class=pri id=ok>Get recovery code</button><div class=err id=er></div><button id=bk>Back</button>`);
+    const er = (m) => { b.querySelector("#er").textContent = m || ""; }; b.querySelector("#bk").onclick = () => form(false);
+    b.querySelector("#ok").onclick = async () => { er(); try { const c = await acct.recoverStart(b.querySelector("#u").value.trim());
+      b.innerHTML = `<h1>Forgot password</h1><p>Run this in Minecraft:</p><input readonly value="recover ${esc(c.code)}"><div id=st><small>Waiting for Minecraft…</small></div><div class=err id=er></div><button id=bk>Back</button>`; b.querySelector("#bk").onclick = () => form(false);
+      const poll = async () => { if (!b.isConnected) return; let s = "pending"; try { s = (await acct.recoverStatus(c.code)).state; } catch {}
+        if (s === "expired") { b.querySelector("#st").innerHTML = "<small>The code expired. Go back and try again.</small>"; return; }
+        if (s !== "confirmed") return setTimeout(poll, 3000);
+        b.querySelector("#st").innerHTML = `<input id=p type=password placeholder="New password (8+ characters)" autocomplete=new-password><button class=pri id=set>Set new password</button>`;
+        b.querySelector("#set").onclick = async () => { try { await acct.recoverComplete(c.code, b.querySelector("#p").value); msg = "Password updated. Log in with your new password."; form(false); } catch (e) { b.querySelector("#er").textContent = e.message; } }; };
+      setTimeout(poll, 3000); } catch (e) { er(e.message); } };
   }
   async function ranking() {
     const b = box(`<h1>Ranking</h1><div id=l>Loading…</div><button id=bk>Back</button>`); b.querySelector("#bk").onclick = home;
