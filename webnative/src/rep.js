@@ -25,3 +25,17 @@ export function nationsPacket(raw) {
 export const S = { HELLO: 1, SNAPSHOT: 2, DELTA: 3, NATIONS: 4, LISTS: 5, STATE: 6, EVENT: 7, END: 8, NATION_INFO: 9, REJECT: 10, RESULT: 11, TEAMS: 12, PARTY: 13, GO: 14,
   NOTICE: 15, LOBBY: 16, MINE: 18, FALLOUT: 19, STIMERS: 20, RTC: 21, TICK: 22 };
 export const C = { JOIN: 1, INTENT: 2, PARTY: 3, VOTE: 4, RTC: 5, ACK: 6, LEAVE: 7, QCHAT: 8, RESYNC: 9 };
+
+/** S_STIMERS: flat float64 [tile, bt, hp, n, n reload stamps, ...] -> [{tile, bt, hp, shots}] */
+export function structTimers(raw) {
+  const v = new Float64Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength - (raw.byteLength % 8)));
+  const out = []; let q = 0;
+  while (q + 4 <= v.length) {
+    const n = v[q + 3] | 0;
+    out.push({ tile: v[q] | 0, bt: v[q + 1], hp: v[q + 2], shots: Array.from(v.subarray(q + 4, q + 4 + n)) });
+    q += 4 + n;
+  }
+  return out;
+}
+/** S_FALLOUT uses the tile packet layout; the "owner" is 1 where fallout is now, 0 where it ended */
+export const falloutPacket = tilesPacket;

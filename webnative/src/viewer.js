@@ -1,7 +1,8 @@
 // Online viewer: joins a match server over WebSocket, learns the map and nations from S_HELLO, applies S_SNAPSHOT / S_DELTA to the territory
 // texture, acks every tick (the host's flow control), and draws. ?ws=wss://host/ws  ?name=...  ?maps=../maps/upstream
 import { decode } from "./variant.js";
-import { S, C, tilesPacket, nationsPacket } from "./rep.js";
+import { S, C, tilesPacket, nationsPacket, structTimers, falloutPacket } from "./rep.js";
+import { createOverlay } from "./overlay.js";
 import { connect, inflateRaw } from "./net.js";
 import { mapIds, loadMap, hexRgb } from "./maps.js";
 import { createTerritory, attachControls } from "./territory.js";
@@ -12,12 +13,12 @@ const NAME = qs.get("name") || "webviewer";
 const MAPS = qs.get("maps") || "../maps/upstream";
 const canvas = document.getElementById("c"), hud = document.getElementById("hud");
 
-let terr = null, W = 0, H = 0, mapName = "", nationsInfo = [], lobby = null, state = null, nations = [];
+let overlay = null, listsGot = {}, terr = null, W = 0, H = 0, mapName = "", nationsInfo = [], lobby = null, state = null, nations = [];
 let ticks = 0, deltaTiles = 0, lastTick = 0, status = "connecting";
 const dts = []; let last = performance.now(), lastHud = last, upMs = 0;
 let ids = null;
 
-let seq = 0, ratio = 0.25, land = null, landAt = 0, board = "";
+let structsAt = new Map(), seq = 0, ratio = 0.25, land = null, landAt = 0, board = "";
 function intent(d) { net.send(C.INTENT, Object.assign({ seq: ++seq }, d)); }
 // tap: spawn during the pick phase, otherwise attack that tile with the chosen share of troops (the server validates both)
 function onTap(x, y) {
@@ -39,7 +40,8 @@ const net = connect(WS, async (type, pay) => {
     else terr.clearOwners(); // a new round on the same map
     nationsInfo = h.nations;
     const pal = [[0, 0, 0]]; for (const n of h.nations) pal.push(hexRgb(n[1])); terr.setPalette(pal);
-    status = "joined";
+    overlay = await createOverlay(document.getElementById("o"), terr, qs.get("assets") || "../assets/rw/map_sprites");
+    overlay.colors = pal.map((c) => c); status = "joined";
   } else if (!terr) {
     return; // packets before the map is ready are rare (the server waits for the client); drop them rather than guess
   } else if (type === S.SNAPSHOT) {
@@ -48,6 +50,12 @@ const net = connect(WS, async (type, pay) => {
     const r = tilesPacket(await inflateRaw(pay)); terr.apply(r.tiles, r.owners); deltaTiles += r.tiles.length;
   } else if (type === S.NATIONS) {
     nations = nationsPacket(await inflateRaw(pay));
+  } else if (type === S.LISTS) {
+    const L = decode(await inflateRaw(pay));
+    if (L.structs) { overlay.structs = L.structs; structsAt = new Map(L.structs.map((st) => [st.tile, st])); }
+    for (const k of Object.keys(L)) if (k !== "structs") listsGot[k] = L[k];
+  } else if (type === S.STIMERS) {
+    for (const t of structTimers(await inflateRaw(pay))) { const st = structsAt.get(t.tile); if (st) { st.bt = t.bt; if (t.hp >= 0) st.hp = t.hp; st.shots = t.shots; } }
   } else if (type === S.STATE) {
     state = decode(pay);
   } else if (type === S.LOBBY) {
@@ -62,7 +70,7 @@ addEventListener("pagehide", () => net.leave());
 
 function frame(now) {
   const dt = now - last; last = now; dts.push(dt); if (dts.length > 600) dts.shift();
-  if (terr) upMs = terr.draw();
+  if (terr) { upMs = terr.draw(); if (overlay) overlay.draw(W, now); }
   if (now - lastHud > 500) {
     lastHud = now;
     const s = [...dts].sort((a, b) => a - b), avg = dts.reduce((a, b) => a + b, 0) / dts.length;
@@ -71,6 +79,9 @@ function frame(now) {
       landAt = now; land = land || new Int32Array(nationsInfo.length + 2); land.fill(0); const o = terr.owner;
       for (let i = 0; i < o.length; i++) if (o[i]) land[o[i]]++;
       const top = []; for (let id = 1; id <= nationsInfo.length; id++) if (land[id]) top.push(id); top.sort((a, b) => land[b] - land[a]);
+      if (overlay) { const sx = new Float64Array(nationsInfo.length + 2), sy = new Float64Array(nationsInfo.length + 2);
+        for (let i = 0; i < o.length; i++) { const id = o[i]; if (id) { sx[id] += i % W; sy[id] += (i / W) | 0; } }
+        overlay.names = top.filter((id) => land[id] > 40).map((id) => { const nn = nations.find((n) => n.id === id); return { name: nationsInfo[id - 1][0], x: sx[id] / land[id], y: sy[id] / land[id], tiles: land[id], troops: nn ? nn.troops : null }; }); }
       board = top.slice(0, 8).map((id, k) => `${k + 1}. ${id === 1 ? "YOU " : ""}${nationsInfo[id - 1][0]}  ${land[id]}`).join("\n");
     }
     hud.textContent = `${status}  ${mapName} ${W}x${H}  nations ${nationsInfo.length}\n` +
