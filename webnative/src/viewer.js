@@ -18,6 +18,14 @@ let ticks = 0, deltaTiles = 0, lastTick = 0, status = "connecting";
 const dts = []; let last = performance.now(), lastHud = last, upMs = 0;
 let ids = null;
 
+// what a tap does: attack, or place a structure / launch a bomb (kind ids as the server's intents name them, net/intents.gd)
+const TOOLS = [["attack", "Attack"], ["city", "City"], ["port", "Port"], ["factory", "Factory"], ["defense", "Post"], ["sam", "SAM"], ["silo", "Silo"],
+  ["artillery", "Artillery"], ["airfield", "Airfield"], ["railgun", "Railgun"], ["bunker", "Bunker"], ["warship", "Warship"],
+  ["atom", "Atom"], ["hydrogen", "H-bomb"], ["mirv", "MIRV"], ["mega", "Mega"], ["scatter", "Scatter"], ["emp", "EMP"]];
+const NUKES = new Set(["atom", "hydrogen", "mirv", "mega", "scatter", "emp"]);
+let tool = "attack";
+const bar = document.getElementById("tools");
+for (const [id, label] of TOOLS) { const b = document.createElement("button"); b.textContent = label; b.dataset.t = id; b.onclick = () => { tool = id; for (const x of bar.children) x.classList.toggle("on", x === b); }; if (id === "attack") b.classList.add("on"); bar.appendChild(b); }
 let structsAt = new Map(), seq = 0, ratio = 0.25, land = null, landAt = 0, board = "";
 function intent(d) { net.send(C.INTENT, Object.assign({ seq: ++seq }, d)); }
 // tap: spawn during the pick phase, otherwise attack that tile with the chosen share of troops (the server validates both)
@@ -25,7 +33,11 @@ function onTap(x, y) {
   if (!terr || x < 0 || y < 0 || x >= W || y >= H) return;
   const tile = y * W + x;
   if (state && state.state === "pick") intent({ type: "spawn", tile });
-  else if (state && state.state === "play") intent({ type: "attack", tile, ratio });
+  else if (state && state.state === "play") {
+    if (tool === "attack") intent({ type: "attack", tile, ratio });
+    else if (NUKES.has(tool)) intent({ type: "nuke", kind: tool, tile, amount: 1 });
+    else intent({ type: "build", kind: tool, tile, amount: 1 });
+  }
 }
 addEventListener("keydown", (e) => { const r = { 1: .1, 2: .25, 3: .5, 4: 1 }[e.key]; if (r) { ratio = r; } });
 for (const b of document.querySelectorAll("#ratio button")) b.onclick = () => { ratio = +b.dataset.r; };
@@ -89,7 +101,7 @@ function frame(now) {
       `tick ${state ? state.tick : "-"} (${state ? state.state : "-"})  packets ticks ${ticks}  delta tiles ${deltaTiles}\n` +
       (lobby && lobby.on ? `waiting room: ${lobby.players}/${lobby.max} players, starts in ${Math.ceil(lobby.left)} s${lobby.waiting ? " (waiting for another player)" : ""}\n` : "") +
       (mine ? `you: nation 1  troops ${Math.round(mine.troops)}  gold ${Math.round(mine.gold)}  land ${land ? land[1] : 0}\n` : "") +
-      `attack ${Math.round(ratio * 100)}% (keys 1-4 or the buttons)  ${state && state.state === "pick" ? "tap the map to pick your start" : "tap a tile to attack it"}\n` + board;
+      `attack ${Math.round(ratio * 100)}% (keys 1-4 or the buttons)  ${state && state.state === "pick" ? "tap the map to pick your start" : "tool: " + tool + " (tap the map)"}\n` + board;
   }
   requestAnimationFrame(frame);
 }
