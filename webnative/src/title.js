@@ -33,7 +33,7 @@ export function showTitle(onPlay, wsUrl) {
     const b = box(`<h1>FRONTLINE CONQUEST</h1><p>Web-native test client</p>
       ${signed ? `<div>Signed in as <b>${esc(s.username)}</b></div>` : `<input id=nm maxlength=20 placeholder="Your name (blank: guest)" autocomplete=off value="${esc(localStorage.getItem("fcname") || "")}">`}
       <button class=pri id=go>Play</button>${signed ? `<label style="display:block;margin-top:8px;color:#9db0d8"><input type=checkbox id=rk style="width:auto;margin:0 6px 0 0" ${localStorage.getItem("fcranked") === "1" ? "checked" : ""}>Ranked (Elo)</label>` : ""}<div id=lob></div><div id=party></div>
-      <div class=row>${signed ? `<button id=ars>Arsenal</button><button id=lk>Locker</button><button id=pf>Profile</button>` : `<button id=lg>Log in</button><button id=rg>Register</button>`}<button id=lb>Ranking</button></div>
+      <div class=row>${signed ? `<button id=ars>Arsenal</button><button id=lk>Locker</button><button id=pf>Profile</button>` : `<button id=lg>Log in</button><button id=rg>Register</button>`}<button id=lb>Ranking</button><button id=tut>Tutorial</button></div>
       ${signed ? `<button id=out>Log out</button>` : ""}<div class=err>${esc(msg)}</div><small>Tap the map to pick a start, then attack neutral land.</small>`);
     msg = "";
     const nm = b.querySelector("#nm");
@@ -59,7 +59,7 @@ export function showTitle(onPlay, wsUrl) {
     const go = async () => { if (signed) return play(s.username, "", "", rkOn()); const n = nm.value.trim(); localStorage.setItem("fcname", n); if (!s.token || !s.guest) { try { await acct.guest(); } catch {} } play(n || (acct.session.username)); };
     const rk = b.querySelector("#rk"); if (rk) rk.onchange = () => localStorage.setItem("fcranked", rk.checked ? "1" : "0"); b.querySelector("#go").onclick = go; if (nm) nm.onkeydown = (e) => { if (e.key === "Enter") go(); };
     const q = (id, fn) => { const e = b.querySelector(id); if (e) e.onclick = fn; };
-    q("#lg", () => form(false)); q("#rg", () => form(true)); q("#lb", ranking); q("#ars", arsenal); q("#lk", locker); q("#pf", profile); q("#out", async () => { await acct.logout(); home(); });
+    q("#lg", () => form(false)); q("#rg", () => form(true)); q("#lb", ranking); q("#tut", () => { localStorage.removeItem("fctut"); localStorage.removeItem("fctips"); go(); }); q("#ars", arsenal); q("#lk", locker); q("#pf", profile); q("#out", async () => { await acct.logout(); home(); });
   }
   function form(reg) {
     const b = box(`<h1>${reg ? "Register" : "Log in"}</h1><input id=u placeholder=Username maxlength=16 autocomplete=username><input id=p type=password placeholder=Password autocomplete=${reg ? "new-password" : "current-password"}><button class=pri id=ok>${reg ? "Create account" : "Log in"}</button>${reg ? "" : `<button id=fp>Forgot password</button>`}<button id=bk>Back</button><div class=err id=er>${esc(msg)}</div>`); msg = "";

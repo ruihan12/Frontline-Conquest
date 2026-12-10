@@ -10,6 +10,8 @@ import { loadReplay, createPlayer } from "./replay.js";
 import { ITEMS } from "./cosmetics.js";
 import { createConsole } from "./console.js";
 import { openRadial } from "./radial.js";
+import { createTutorial } from "./tutorial.js";
+let tut = null, tutRadial = false, tutCard = false;
 const SKINS = ITEMS.filter((i) => i.kind === "skin"), SKIN_BY_ID = Object.fromEntries(SKINS.map((s) => [s.id, s]));
 import { mapIds, loadMap, hexRgb } from "./maps.js";
 import { createTerritory, attachControls } from "./territory.js";
@@ -50,6 +52,7 @@ function onHold(x, y, cx, cy) { // the radial menu: what can be done at this til
   const at = (tl) => () => { hud.card(null); setPending({ tool: tl, tile, x: x + .5, y: y + .5 }); };
   const bombs = BOMBS.map(([id, label]) => ({ label, off: g < bombCost(id, state.mirvs), color: "#ff6b5a", fn: at(id) }));
   const builds = BUILDS.map(([id, label]) => ({ label, off: g < buildCost(id, overlay.structs.filter((s) => s.o === 1 && s.k === BUILDS.find((b) => b[0] === id)[2]).length, capitals), fn: at(id) }));
+  tutRadial = true;
   const ping = { label: "Ping", fn: () => { const i = PHRASES.findIndex((p) => p[2]); if (i >= 0) net.send(C.QCHAT, { id: i, tile }); } };
   if (o === 1) return openRadial(cx, cy, [{ label: "Build", sub: builds }, { label: "Bomb", sub: bombs, color: "#ff6b5a" }, { label: "Reinforce", fn: () => intent({ type: "reinforce" }) }, ping]);
   const items = [];
@@ -100,7 +103,7 @@ function onEvent(e) {
     sfx((e.kind === 8 || e.kind === 11) && e.nk !== 3 ? "hydrogen_hit" : "atom_hit", mineHit ? 0 : -8);
   } else if (e.type === "sam") sfx("sam_hit");
 }
-function openCard(id) {
+function openCard(id) { tutCard = true;
   const nn = nations.find((n) => n.id === id);
   hud.card({ id, name: nameOf(id), land: land ? land[id] || 0 : 0, troops: nn ? nn.troops : 0, gold: nn ? nn.gold : 0, allied: allied(id), reqFromThem: reqFrom(id), myTroops: mine ? mine.troops : 0 });
 }
@@ -124,7 +127,8 @@ async function onPacket(type, pay) {
       units = await createUnits(ASSETS);
       hud = createHud({ settings: () => { terr.fit(); dev.style.display = localStorage.getItem("fcdebug") === "1" || qs.get("debug") ? "block" : "none"; }, toggleNames: () => (overlay.showNames = overlay.showNames === false), qchat: (id) => net.send(C.QCHAT, { id, tile: PHRASES[id][2] && lastTapTile >= 0 ? lastTapTile : -1 }), isMuted, setMuted, onTool: (t) => { tool = t; if (pending) setPending(null); }, onRatio: (r) => { ratio = r; }, intent, attack: (info) => { const t = hud.ui.cardTile; if (t != null) intent({ type: "attack", tile: t, ratio }); } }, overlay.glyphs);
     }
-    if (!tipsShown) { tipsShown = true; hud.tips(["Tap the map to pick your starting land. The countdown at the top shows how long you have.", "Tap neutral land to expand into it. The percent buttons set how many of your troops go.", "Tap another nation's land for its card: attack, ask for an alliance, donate.", "The Build tab places cities (more troops), ports (boats, trade), factories and defenses. Tap the map, then Confirm.", "Bombs need a silo. Pick one, tap the target, check the red ring, Confirm. SAMs and bunkers protect you."]); }
+    if (!tut && hud) tut = createTutorial(hud);
+    if (!tipsShown && !tut.active) { tipsShown = true; hud.tips(["Tap the map to pick your starting land. The countdown at the top shows how long you have.", "Tap neutral land to expand into it. The percent buttons set how many of your troops go.", "Tap another nation's land for its card: attack, ask for an alliance, donate.", "The Build tab places cities (more troops), ports (boats, trade), factories and defenses. Tap the map, then Confirm.", "Bombs need a silo. Pick one, tap the target, check the red ring, Confirm. SAMs and bunkers protect you."]); }
     overlay.colors = pal; overlay.units = units; units.H = H; overlay.structs = []; mark("sprites + gl ready"); status = "joined";
   } else if (!terr || !hud) {
     return; // packets before the map is ready are rare (the server waits for the client); drop them rather than guess
@@ -166,7 +170,7 @@ async function onPacket(type, pay) {
 }
 addEventListener("pagehide", () => net && net.leave());
 async function watchReplay(src) { // a recorded match played through onPacket; every send goes nowhere
-  net = { send() {}, ack() {}, leave() {}, join() {}, close() {} }; status = "replay, loading";
+  net = { send() {}, ack() {}, leave() {}, join() {}, close() {} }; status = "replay, loading"; tut = { check() {}, active: true }; // no tutorial or tips over a replay
   const bar = document.createElement("div"); bar.style.cssText = "position:fixed;left:50%;bottom:10px;transform:translateX(-50%);z-index:9;background:rgba(19,27,48,.92);color:#eef2ff;border:1px solid #3a4a75;border-radius:10px;padding:6px 10px;font:600 13px system-ui;display:flex;gap:6px;align-items:center";
   bar.textContent = "Loading replay…"; document.body.appendChild(bar);
   let packets; try { packets = await loadReplay(src); } catch (e) { bar.textContent = "Replay: " + e.message; return; }
@@ -206,7 +210,7 @@ function frame(now) {
   if (terr) { if (!("first frame" in marks)) mark("first frame"); upMs = terr.draw(); if (overlay) overlay.draw(W, now); }
   if (terr && overlay && hud && now - landAt > 1500) { landAt = now; updateLand(); }
   if (hud && now - lastHud > 250) {
-    lastHud = now; hud.update(hudData()); hud.attacks(myAttacks.filter((a) => a.aid > 0).map((a) => ({ aid: a.aid, troops: a.troops, name: a.t > 0 ? nameOf(a.t) : "Neutral land" })));
+    lastHud = now; { const hd = hudData(); hud.update(hd); if (tut) tut.check({ land: hd.land, owned: hd.owned, radial: tutRadial, cardOpened: tutCard }); } hud.attacks(myAttacks.filter((a) => a.aid > 0).map((a) => ({ aid: a.aid, troops: a.troops, name: a.t > 0 ? nameOf(a.t) : "Neutral land" })));
     if (lobby && lobby.on && !lobby.waiting) hud.action(voted || lobby.voted ? "Voted" : "Vote to start", () => { voted = true; net.send(C.VOTE, { vote: true }); }); else hud.action(null);
     if (dev.style.display !== "none") {
       const s = [...dts].sort((a, b) => a - b), avg = dts.reduce((a, b) => a + b, 0) / dts.length;
