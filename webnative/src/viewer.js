@@ -76,8 +76,8 @@ function openCard(id) {
 }
 addEventListener("keydown", (e) => { const r = { 1: .1, 2: .25, 3: .5, 4: 1 }[e.key]; if (r) { ratio = r; hud && (hud.ui.ratio = r); } });
 
-let net = null, playerName = NAME, joinMode = "";
-function start() { net = connect(WS, onPacket, (s) => { status = s === "open" ? "open, joining" : s; if (s === "open") { mark("ws open"); net.join(playerName, { token: session.guest ? "" : session.token || "", mode: joinMode }); } }); }
+let net = null, playerName = NAME, joinMode = "", partyKey = "";
+function start() { net = connect(WS, onPacket, (s) => { status = s === "open" ? "open, joining" : s; if (s === "open") { mark("ws open"); net.join(playerName, { token: session.guest ? "" : session.token || "", mode: joinMode, party: partyKey }); } }); }
 async function onPacket(type, pay) {
   if (type === S.HELLO) {
     mark("hello"); const h = decode(pay);
@@ -128,7 +128,7 @@ async function onPacket(type, pay) {
   }
 }
 addEventListener("pagehide", () => net && net.leave());
-if (qs.get("auto") || qs.get("name")) start(); else showTitle((n, mode) => { if (n) playerName = n; joinMode = mode || ""; start(); }, WS);
+if (qs.get("auto") || qs.get("name")) start(); else showTitle((n, mode, key) => { if (n) playerName = n; joinMode = mode || ""; partyKey = key || ""; start(); }, WS);
 
 function updateLand() { // tiles per nation from the ownership array (about 4 ms on the biggest map), plus name labels at each land's centre
   const o = terr.owner; land = land && land.length === nationsInfo.length + 2 ? land : new Int32Array(nationsInfo.length + 2); land.fill(0);

@@ -15,22 +15,23 @@ const CSS = `#title{position:fixed;inset:0;display:flex;align-items:center;justi
 #title .it button{width:auto;margin:0;padding:6px 12px}#title .own{color:#2cef12}`;
 export function showTitle(onPlay, wsUrl) {
   // the party hub: the same server, a connection that only lists the public matches (S_LOBBIES, once a second)
-  let lobbies = [], hub = null, paint = () => {};
+  let lobbies = [], hub = null, paint = () => {}, party = null, goKey = null;
   const dev = localStorage.getItem("fcdev") || (localStorage.setItem("fcdev", Math.random().toString(36).slice(2, 12)), localStorage.getItem("fcdev"));
-  hub = connect(wsUrl, async (type, pay) => { if (type === 17) { try { lobbies = decode(pay).lobbies || []; paint(); } catch {} } }, (st) => { if (st === "open") { hub.send(C.PARTY, { op: "hello", name: "", dev }); hub.timer = setInterval(() => hub.send(C.PARTY, { op: "ping" }), 5000); } });
+  hub = connect(wsUrl, async (type, pay) => { if (type === 13) { try { const d = decode(pay); if (d.state) { party = d; paint(); } } catch {} } else if (type === 14) { try { const d = decode(pay); if (d.key && !d.p2p) { goKey = d; goParty(d); } } catch {} } else if (type === 17) { try { lobbies = decode(pay).lobbies || []; paint(); } catch {} } }, (st) => { if (st === "open") { hub.send(C.PARTY, { op: "hello", name: acct.session.username || localStorage.getItem("fcname") || "", dev }); hub.timer = setInterval(() => hub.send(C.PARTY, { op: "ping" }), 5000); } });
   const closeHub = () => { clearInterval(hub.timer); hub.close(); };
   const st = document.createElement("style"); st.textContent = CSS; document.head.appendChild(st);
   const t = document.createElement("div"); t.id = "title"; document.body.appendChild(t);
   let msg = "";
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const box = (html) => { t.innerHTML = `<div class=box>${html}</div>`; return t.firstChild; };
-  const play = (name, mode = "") => { unlock(); closeHub(); t.remove(); onPlay(name, mode); };
+  const play = (name, mode = "", key = "") => { unlock(); closeHub(); t.remove(); onPlay(name, mode, key); };
+  let goParty = (d) => { const s = acct.session; play(s.token && !s.guest ? s.username : localStorage.getItem("fcname") || s.username || "", d.mode || "", d.key); };
 
   function home() {
     const s = acct.session, signed = s.token && !s.guest;
     const b = box(`<h1>FRONTLINE CONQUEST</h1><p>Web-native test client</p>
       ${signed ? `<div>Signed in as <b>${esc(s.username)}</b></div>` : `<input id=nm maxlength=20 placeholder="Your name (blank: guest)" autocomplete=off value="${esc(localStorage.getItem("fcname") || "")}">`}
-      <button class=pri id=go>Play</button><div id=lob></div>
+      <button class=pri id=go>Play</button><div id=lob></div><div id=party></div>
       <div class=row>${signed ? `<button id=ars>Arsenal</button>` : `<button id=lg>Log in</button><button id=rg>Register</button>`}<button id=lb>Ranking</button></div>
       ${signed ? `<button id=out>Log out</button>` : ""}<div class=err>${esc(msg)}</div><small>Tap the map to pick a start, then attack neutral land.</small>`);
     msg = "";
@@ -39,6 +40,20 @@ export function showTitle(onPlay, wsUrl) {
     paint = () => { if (!lob.isConnected) return; lob.innerHTML = lobbies.filter((l) => l.joinable !== false).slice(0, 4).map((l, i) => `<div class=it><span>${esc(KIND[l.mode] || l.mode || "Match")}: ${esc(l.map_name || l.map)} &middot; ${l.players}/${l.max}${l.live ? " &middot; live" : l.waiting ? " &middot; waiting" : " &middot; " + Math.ceil(l.starts_in) + " s"}</span><button data-i=${i}>Join</button></div>`).join("");
       for (const x of lob.querySelectorAll("[data-i]")) x.onclick = () => joinMode(lobbies.filter((l) => l.joinable !== false)[+x.dataset.i].mode); };
     const joinMode = async (mode) => { if (signed) return play(s.username, mode); const n = nm.value.trim(); localStorage.setItem("fcname", n); if (!s.token || !s.guest) { try { await acct.guest(); } catch {} } play(n || acct.session.username, mode); };
+    const pt = b.querySelector("#party");
+    const paintParty = () => {
+      if (!pt.isConnected || pt.contains(document.activeElement) && document.activeElement.tagName === "INPUT") return; const wasOpen = pt.querySelector("details")?.open; const st = party && party.state, mem = (st && st.members) || [], me = party ? party.me : 0;
+      const others = ((party && party.players) || []).filter((p) => p.uid !== me).slice(0, 8);
+      pt.innerHTML = `<div style="margin-top:12px;text-align:left"><b>Party</b>${party ? ` &middot; code <b>${esc(party.code || "")}</b>` : " (connecting…)"}
+        ${st && st.invites && st.invites.length ? st.invites.map((i) => `<div class=it><span>${esc(i.name)} invited you</span><span><button data-a=accept data-u=${i.uid}>Join</button> <button data-a=decline data-u=${i.uid}>No</button></span></div>`).join("") : ""}
+        ${mem.length ? mem.map((m) => `<div class=it><span>${esc(m.name)}${m.leader ? " (leader)" : ""}</span>${st.leader && m.uid !== me ? `<button data-a=kick data-u=${m.uid}>Kick</button>` : ""}</div>`).join("") + `<div class=row>${st.leader ? `<button class=pri data-a=go>Start party match</button>` : ""}<button data-a=leave>Leave party</button></div>` : ""}
+        <details style="margin-top:6px" ${wasOpen ? "open" : ""}><summary>Invite or join by code</summary>${others.map((p) => `<div class=it><span>${esc(p.name)}</span><button data-a=invite data-u=${p.uid}>Invite</button></div>`).join("") || "<div style='color:#7f90b8'>Nobody else online.</div>"}
+        <div class=row><input id=pc placeholder="Share code" maxlength=6><button data-a=code style="width:90px">Join</button></div></details></div>`;
+      for (const x of pt.querySelectorAll("[data-a]")) x.onclick = () => { const a = x.dataset.a, u = +x.dataset.u || 0;
+        if (a === "code") hub.send(C.PARTY, { op: "join_code", code: pt.querySelector("#pc").value.trim().toUpperCase() }); else if (a === "go") hub.send(C.PARTY, { op: "go", ranked: false });
+        else if (a === "leave") hub.send(C.PARTY, { op: "leave" }); else hub.send(C.PARTY, { op: a, uid: u }); };
+    };
+    const paintLobbies = paint; paint = () => { paintLobbies(); paintParty(); };
     paint();
     const go = async () => { if (signed) return play(s.username); const n = nm.value.trim(); localStorage.setItem("fcname", n); if (!s.token || !s.guest) { try { await acct.guest(); } catch {} } play(n || (acct.session.username)); };
     b.querySelector("#go").onclick = go; if (nm) nm.onkeydown = (e) => { if (e.key === "Enter") go(); };
