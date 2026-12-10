@@ -31,7 +31,7 @@ export async function createOverlay(canvas, terr, assetBase) {
       const sx = (x) => (x - v.cx) * v.zoom + cw / 2, sy = (y) => (y - v.cy) * v.zoom + ch / 2; // map tile -> canvas px
       // names first (under the plates)
       ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.lineJoin = "round";
-      for (const n of api.names) {
+      for (const n of (api.showNames === false ? [] : api.names)) {
         const px = n.tiles * v.zoom * v.zoom; // area on screen, canvas px^2
         const size = Math.min(34 * v.dpr, Math.sqrt(px) * .22);
         if (size < 9 * v.dpr) continue;

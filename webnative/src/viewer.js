@@ -48,7 +48,7 @@ function onTap(x, y) {
   if (tool === "boat") { intent({ type: "boat", tile, ratio }); return; }
   hud.card(null); setPending({ tool, tile, x: x + .5, y: y + .5 });
 }
-let pending = null, lastTapTile = -1;
+let lastEnd = null, replayCode = "", pending = null, lastTapTile = -1;
 function setPending(p) {
   pending = p; if (units) units.pending = p ? { x: p.x, y: p.y, r: NUKE_IDS.has(p.tool) ? BLAST[p.tool] || 0 : 0 } : null;
   if (!p) { hud.confirm(null); return; }
@@ -61,6 +61,7 @@ function onEvent(e) {
   if (!e) return;
   if (e.type === "note" && e.text) hud.toast(e.text, ({ good: "good", bad: "bad", warn: "warn" })[e.kind] || "info");
   else if (e.type === "qchat") { const ph = PHRASES[e.id]; if (ph && e.actor > 0) { hud.toast(nameOf(e.actor) + ": " + ph[0]); if (e.tile >= 0 && ph[2] && units) units.pings.push({ x: (e.tile % W) + .5, y: ((e.tile / W) | 0) + .5, text: ph[0], t0: performance.now() }); } }
+  else if (e.type === "replay") { replayCode = e.code || ""; if (ended && lastEnd) hud.end(Object.assign({}, lastEnd, { replay: replayCode })); }
   else if (e.type === "sfx") sfx(e.key, e.vol || 0, e.pitch > 0 ? e.pitch : 1);
   else if (e.type === "nuke_launch") { if (e.actor === 1) sfx(e.kind === 9 ? "mirv_launch" : (e.kind === 8 || e.kind === 11) ? "hydrogen_launch" : "atom_launch"); else if (e.target === 1) sfx("nuke_warning"); }
   else if (e.type === "nuke_hit") {
@@ -91,7 +92,7 @@ async function onPacket(type, pay) {
     if (!overlay) {
       overlay = await createOverlay(document.getElementById("o"), terr, ASSETS);
       units = await createUnits(ASSETS);
-      hud = createHud({ qchat: (id) => net.send(C.QCHAT, { id, tile: PHRASES[id][2] && lastTapTile >= 0 ? lastTapTile : -1 }), isMuted, setMuted, onTool: (t) => { tool = t; if (pending) setPending(null); }, onRatio: (r) => { ratio = r; }, intent, attack: (info) => { const t = hud.ui.cardTile; if (t != null) intent({ type: "attack", tile: t, ratio }); } }, overlay.glyphs);
+      hud = createHud({ toggleNames: () => (overlay.showNames = overlay.showNames === false), qchat: (id) => net.send(C.QCHAT, { id, tile: PHRASES[id][2] && lastTapTile >= 0 ? lastTapTile : -1 }), isMuted, setMuted, onTool: (t) => { tool = t; if (pending) setPending(null); }, onRatio: (r) => { ratio = r; }, intent, attack: (info) => { const t = hud.ui.cardTile; if (t != null) intent({ type: "attack", tile: t, ratio }); } }, overlay.glyphs);
     }
     overlay.colors = pal; overlay.units = units; units.H = H; overlay.structs = []; mark("sprites + gl ready"); status = "joined";
   } else if (!terr || !hud) {
@@ -119,7 +120,7 @@ async function onPacket(type, pay) {
     const e = decode(pay); onEvent(e);
   } else if (type === S.END) {
     ended = true; const e = decode(pay); const ranks = (e.ranks || []).slice().sort((a, b) => b[1] - a[1]).slice(0, 10);
-    hud.end({ title: e.winner === 1 ? "Victory!" : e.winner > 0 ? nameOf(e.winner) + " wins" : "Match over", rows: ranks.map((r) => ({ name: nameOf(r[0]), land: r[1], me: r[0] === 1 })) });
+    lastEnd = { title: e.winner === 1 ? "Victory!" : e.winner > 0 ? nameOf(e.winner) + " wins" : "Match over", rows: ranks.map((r) => ({ name: nameOf(r[0]), land: r[1], me: r[0] === 1 })) }; hud.end(Object.assign({ replay: replayCode }, lastEnd));
   } else if (type === S.REJECT) {
     status = "rejected: " + JSON.stringify(decode(pay)); hud.toast("The server refused the join: " + (decode(pay).reason || "?"), "bad");
   } else if (type === S.TICK) {

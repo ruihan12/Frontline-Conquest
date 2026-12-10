@@ -31,7 +31,7 @@ export function createHud(hooks, glyphs) {
   const root = document.createElement("div"); root.id = "hudroot"; document.body.appendChild(root);
   root.innerHTML = `
     <div id=topbar class=glass><span><span class=k>LAND</span><span class=v id=h-land>0</span></span><span><span class=k>TROOPS</span><span class=v id=h-troops>0</span></span>
-      <span><span class=k>GOLD</span><span class=v id=h-gold>0</span></span><span><span class=k>ATTACK</span><span class=v id=h-ratio>25%</span></span><button class=btn id=mute style="padding:4px 8px">Sound</button><button class=btn id=chatb style="padding:4px 8px">Chat</button></div>
+      <span><span class=k>GOLD</span><span class=v id=h-gold>0</span></span><span><span class=k>ATTACK</span><span class=v id=h-ratio>25%</span></span><button class=btn id=mute style="padding:4px 8px">Sound</button><button class=btn id=chatb style="padding:4px 8px">Chat</button><button class=btn id=names style="padding:4px 8px">Names</button></div>
     <div id=phase class=glass style="display:none"><span id=phasetext></span><div id=phaseact style="margin-top:6px"></div></div>
     <div id=board class=glass></div><div id=feed></div>
     <div id=ncard class=glass></div><div id=confirm class=glass style="position:absolute;left:50%;bottom:170px;transform:translateX(-50%);padding:10px 12px;display:none;text-align:center"></div>
@@ -96,14 +96,15 @@ export function createHud(hooks, glyphs) {
       if (info.allied) { add("Donate troops", () => { hooks.intent({ type: "donate", target: info.id, troops: Math.max(1, Math.floor(info.myTroops * 0.25)) }); }); add("Donate gold", () => { hooks.intent({ type: "donate_gold", target: info.id }); }); add("Break alliance", () => { hooks.intent({ type: "ally_break", target: info.id }); api.card(null); }); }
       add("Close", () => api.card(null));
     },
-    end(d) { // d: {title, rows:[{name,land,me}] }
+    end(d) { // d: {title, rows:[{name,land,me}], replay }
       const e = $("end"); if (!d) { e.style.display = "none"; return; }
-      e.style.display = "flex"; e.firstChild.innerHTML = `<h2>${esc(d.title)}</h2>${d.rows.map((r, i) => `<div class="r ${r.me ? "me" : ""}"><span>${i + 1}. ${esc(r.name)}</span><span>${r.land.toLocaleString()} tiles</span></div>`).join("")}<div class=row style="margin-top:12px;display:flex;gap:8px;justify-content:center"><button class="btn pri" id=again>Play again</button></div>`;
+      e.style.display = "flex"; e.firstChild.innerHTML = `<h2>${esc(d.title)}</h2>${d.rows.map((r, i) => `<div class="r ${r.me ? "me" : ""}"><span>${i + 1}. ${esc(r.name)}</span><span>${r.land.toLocaleString()} tiles</span></div>`).join("")}${d.replay ? `<div style="margin-top:8px;color:#9db0d8">Replay code: <b>${esc(d.replay)}</b></div>` : ""}<div class=row style="margin-top:12px;display:flex;gap:8px;justify-content:center"><button class="btn pri" id=again>Play again</button></div>`;
       e.querySelector("#again").onclick = () => location.reload();
     },
   };
   const mb = $("mute"); const paintMute = () => { mb.textContent = hooks.isMuted() ? "Muted" : "Sound"; }; mb.onclick = () => { hooks.setMuted(!hooks.isMuted()); paintMute(); }; paintMute();
   const ch = $("chat"); for (let i = 0; i < PHRASES.length; i++) { const b = document.createElement("button"); b.className = "btn"; b.textContent = PHRASES[i][0] + (PHRASES[i][2] ? " (ping)" : ""); b.onclick = () => { hooks.qchat(i); ch.style.display = "none"; }; ch.appendChild(b); }
+  $("names").onclick = () => { const on = hooks.toggleNames(); $("names").style.opacity = on ? 1 : .5; };
   $("chatb").onclick = () => { ch.style.display = ch.style.display === "grid" ? "none" : "grid"; };
   render(); refresh();
   return api;
