@@ -19,6 +19,7 @@ const CSS = `
 .card{flex:0 0 auto;min-width:96px;padding:6px 8px;border-radius:10px;background:#1b2542;border:2px solid transparent;text-align:center;cursor:pointer}
 .card.on{border-color:#f3b34f}.card.off{opacity:.45}.card .n{font-size:12px}.card .p{color:#f3b34f;font-size:12px}.card canvas{display:block;margin:0 auto 2px;width:28px;height:28px}
 #ratio{display:flex;gap:6px}
+#atks{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;max-width:95vw}#atks .a{pointer-events:auto;background:rgba(19,27,48,.88);border:1px solid #7a2c2c;border-radius:8px;padding:4px 6px;display:flex;gap:6px;align-items:center}#atks button{font:700 12px system-ui;border:0;border-radius:6px;padding:4px 8px;background:#a33;color:#fff;cursor:pointer}
 #ncard{position:absolute;left:50%;bottom:150px;transform:translateX(-50%);padding:10px 12px;min-width:230px;display:none}
 #ncard h3{margin:0 0 4px;font-size:15px}#ncard .row{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 #end{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(5,9,20,.7);pointer-events:auto}
@@ -30,11 +31,11 @@ export function createHud(hooks, glyphs) {
   const root = document.createElement("div"); root.id = "hudroot"; document.body.appendChild(root);
   root.innerHTML = `
     <div id=topbar class=glass><span><span class=k>LAND</span><span class=v id=h-land>0</span></span><span><span class=k>TROOPS</span><span class=v id=h-troops>0</span></span>
-      <span><span class=k>GOLD</span><span class=v id=h-gold>0</span></span><span><span class=k>ATTACK</span><span class=v id=h-ratio>25%</span></span></div>
+      <span><span class=k>GOLD</span><span class=v id=h-gold>0</span></span><span><span class=k>ATTACK</span><span class=v id=h-ratio>25%</span></span><button class=btn id=mute style="padding:4px 8px">Sound</button></div>
     <div id=phase class=glass style="display:none"><span id=phasetext></span><div id=phaseact style="margin-top:6px"></div></div>
     <div id=board class=glass></div><div id=feed></div>
     <div id=ncard class=glass></div><div id=confirm class=glass style="position:absolute;left:50%;bottom:170px;transform:translateX(-50%);padding:10px 12px;display:none;text-align:center"></div>
-    <div id=dock><div id=ratio></div><div id=tabs></div><div id=cards></div></div>
+    <div id=dock><div id=atks></div><div id=ratio></div><div id=tabs></div><div id=cards></div></div>
     <div id=end><div class=glass></div></div>`;
   const $ = (id) => root.querySelector("#" + id);
   const ui = { tab: "attack", tool: "attack", ratio: 0.25, data: null };
@@ -47,13 +48,13 @@ export function createHud(hooks, glyphs) {
 
   function render() { // palettes
     for (const b of $("tabs").children) b.classList.toggle("on", b.dataset.t === ui.tab);
-    const cards = $("cards"); cards.innerHTML = ""; cards.style.display = ui.tab === "attack" ? "none" : "flex";
+    const cards = $("cards"); cards.innerHTML = ""; cards.style.display = "flex";
     const d = ui.data || { gold: 0, owned: {}, mirvs: 0, capitals: true };
-    const list = ui.tab === "build" ? BUILDS.map(([id, label, k, col]) => ({ id, label, col, cost: buildCost(id, d.owned[k] || 0, d.capitals) })) : ui.tab === "bombs" ? BOMBS.map(([id, label]) => ({ id, label, col: -1, cost: bombCost(id, d.mirvs) })) : [];
+    const list = ui.tab === "attack" ? [{ id: "boat", label: "Boat invasion", col: -1, cost: null, tool: true }, { id: "reinforce", label: "Reinforce", col: -1, cost: null, act: true }] : ui.tab === "build" ? BUILDS.map(([id, label, k, col]) => ({ id, label, col, cost: buildCost(id, d.owned[k] || 0, d.capitals) })) : ui.tab === "bombs" ? BOMBS.map(([id, label]) => ({ id, label, col: -1, cost: bombCost(id, d.mirvs) })) : [];
     for (const it of list) {
-      const c = document.createElement("div"); c.className = "card" + (ui.tool === it.id ? " on" : "") + (d.gold < it.cost ? " off" : ""); c.dataset.id = it.id;
-      c.appendChild(glyphCanvas(it.col)); const n = document.createElement("div"); n.className = "n"; n.textContent = it.label; const p = document.createElement("div"); p.className = "p"; p.textContent = fmt(it.cost);
-      c.append(n, p); c.onclick = () => setTool(ui.tool === it.id ? "attack" : it.id); cards.appendChild(c);
+      const c = document.createElement("div"); c.className = "card" + (ui.tool === it.id ? " on" : "") + (it.cost != null && d.gold < it.cost ? " off" : ""); c.dataset.id = it.id;
+      c.appendChild(glyphCanvas(it.col)); const n = document.createElement("div"); n.className = "n"; n.textContent = it.label; const p = document.createElement("div"); p.className = "p"; p.textContent = it.cost == null ? "" : fmt(it.cost);
+      c.append(n, p); c.onclick = () => { if (it.act) hooks.intent({ type: it.id }); else setTool(ui.tool === it.id ? "attack" : it.id); }; cards.appendChild(c);
     }
   }
   function refresh() { for (const b of $("ratio").children) b.classList.toggle("on", +b.dataset.r === ui.ratio); $("h-ratio").textContent = Math.round(ui.ratio * 100) + "%"; for (const c of $("cards").children) c.classList.toggle("on", c.dataset.id === ui.tool); }
@@ -77,6 +78,11 @@ export function createHud(hooks, glyphs) {
       c.style.display = "block"; c.innerHTML = `<div style="margin-bottom:8px">${esc(info.label)} &middot; ${esc(info.cost)}${info.warn ? `<div style="color:#f07a19">${esc(info.warn)}</div>` : ""}</div>`;
       const row = document.createElement("div"); row.style.cssText = "display:flex;gap:8px;justify-content:center"; const y = document.createElement("button"); y.className = "btn pri"; y.textContent = "Confirm"; y.onclick = onYes; const n = document.createElement("button"); n.className = "btn"; n.textContent = "Cancel"; n.onclick = onNo; row.append(y, n); c.appendChild(row);
     },
+    /** my running attacks: [{aid, name, troops}] with a Retreat button each */
+    attacks(list) {
+      const a = $("atks"), sig = JSON.stringify(list.map((x) => [x.aid, Math.round(x.troops / 100)])); if (a.dataset.sig === sig) return; a.dataset.sig = sig; a.innerHTML = "";
+      for (const x of list) { const e = document.createElement("div"); e.className = "a"; e.innerHTML = `<span>${esc(x.name)} ${fmt(x.troops / 10)}</span>`; const b = document.createElement("button"); b.textContent = "Retreat"; b.onclick = () => hooks.intent({ type: "retreat", attack_id: x.aid }); e.appendChild(b); a.appendChild(e); }
+    },
     toast(text, kind = "info") { const f = $("feed"), e = document.createElement("div"); e.className = kind; e.textContent = text; f.appendChild(e); while (f.children.length > 6) f.firstChild.remove(); setTimeout(() => e.remove(), 7000); },
     /** nation card: info {id,name,troops,gold,land,allied,reqFromThem} */
     card(info) {
@@ -96,6 +102,7 @@ export function createHud(hooks, glyphs) {
       e.querySelector("#again").onclick = () => location.reload();
     },
   };
+  const mb = $("mute"); const paintMute = () => { mb.textContent = hooks.isMuted() ? "Muted" : "Sound"; }; mb.onclick = () => { hooks.setMuted(!hooks.isMuted()); paintMute(); }; paintMute();
   render(); refresh();
   return api;
 }

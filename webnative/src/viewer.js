@@ -11,7 +11,7 @@ import { createTerritory, attachControls } from "./territory.js";
 import { createHud } from "./hud.js";
 import { NUKE_IDS, BLAST, BUILDS, BOMBS, buildCost, bombCost, fmt } from "./rules.js";
 import { showTitle } from "./title.js";
-import { play as sfx, unlock } from "./audio.js";
+import { play as sfx, unlock, isMuted, setMuted } from "./audio.js";
 
 const qs = new URLSearchParams(location.search);
 const WS = qs.get("ws") || `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`;
@@ -44,6 +44,7 @@ function onTap(x, y) {
     if (o === 1) return;
     intent({ type: "attack", tile, ratio }); return;
   }
+  if (tool === "boat") { intent({ type: "boat", tile, ratio }); return; }
   hud.card(null); setPending({ tool, tile, x: x + .5, y: y + .5 });
 }
 let pending = null;
@@ -88,7 +89,7 @@ async function onPacket(type, pay) {
     if (!overlay) {
       overlay = await createOverlay(document.getElementById("o"), terr, ASSETS);
       units = await createUnits(ASSETS);
-      hud = createHud({ onTool: (t) => { tool = t; if (pending) setPending(null); }, onRatio: (r) => { ratio = r; }, intent, attack: (info) => { const t = hud.ui.cardTile; if (t != null) intent({ type: "attack", tile: t, ratio }); } }, overlay.glyphs);
+      hud = createHud({ isMuted, setMuted, onTool: (t) => { tool = t; if (pending) setPending(null); }, onRatio: (r) => { ratio = r; }, intent, attack: (info) => { const t = hud.ui.cardTile; if (t != null) intent({ type: "attack", tile: t, ratio }); } }, overlay.glyphs);
     }
     overlay.colors = pal; overlay.units = units; units.H = H; overlay.structs = []; mark("sprites + gl ready"); status = "joined";
   } else if (!terr || !hud) {
@@ -151,7 +152,7 @@ function frame(now) {
   if (terr) { if (!("first frame" in marks)) mark("first frame"); upMs = terr.draw(); if (overlay) overlay.draw(W, now); }
   if (terr && overlay && hud && now - landAt > 1500) { landAt = now; updateLand(); }
   if (hud && now - lastHud > 250) {
-    lastHud = now; hud.update(hudData());
+    lastHud = now; hud.update(hudData()); hud.attacks(myAttacks.filter((a) => a.aid > 0).map((a) => ({ aid: a.aid, troops: a.troops, name: a.t > 0 ? nameOf(a.t) : "Neutral land" })));
     if (lobby && lobby.on && !lobby.waiting) hud.action(voted || lobby.voted ? "Voted" : "Vote to start", () => { voted = true; net.send(C.VOTE, { vote: true }); }); else hud.action(null);
     if (dev.style.display !== "none") {
       const s = [...dts].sort((a, b) => a - b), avg = dts.reduce((a, b) => a + b, 0) / dts.length;
