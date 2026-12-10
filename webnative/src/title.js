@@ -24,14 +24,14 @@ export function showTitle(onPlay, wsUrl) {
   let msg = "";
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const box = (html) => { t.innerHTML = `<div class=box>${html}</div>`; return t.firstChild; };
-  const play = (name, mode = "", key = "") => { unlock(); closeHub(); t.remove(); onPlay(name, mode, key); };
+  const play = (name, mode = "", key = "", ranked = false) => { unlock(); closeHub(); t.remove(); onPlay(name, mode, key, ranked); };
   let goParty = (d) => { const s = acct.session; play(s.token && !s.guest ? s.username : localStorage.getItem("fcname") || s.username || "", d.mode || "", d.key); };
 
   function home() {
     const s = acct.session, signed = s.token && !s.guest;
     const b = box(`<h1>FRONTLINE CONQUEST</h1><p>Web-native test client</p>
       ${signed ? `<div>Signed in as <b>${esc(s.username)}</b></div>` : `<input id=nm maxlength=20 placeholder="Your name (blank: guest)" autocomplete=off value="${esc(localStorage.getItem("fcname") || "")}">`}
-      <button class=pri id=go>Play</button><div id=lob></div><div id=party></div>
+      <button class=pri id=go>Play</button>${signed ? `<label style="display:block;margin-top:8px;color:#9db0d8"><input type=checkbox id=rk style="width:auto;margin:0 6px 0 0" ${localStorage.getItem("fcranked") === "1" ? "checked" : ""}>Ranked (Elo)</label>` : ""}<div id=lob></div><div id=party></div>
       <div class=row>${signed ? `<button id=ars>Arsenal</button>` : `<button id=lg>Log in</button><button id=rg>Register</button>`}<button id=lb>Ranking</button></div>
       ${signed ? `<button id=out>Log out</button>` : ""}<div class=err>${esc(msg)}</div><small>Tap the map to pick a start, then attack neutral land.</small>`);
     msg = "";
@@ -39,7 +39,7 @@ export function showTitle(onPlay, wsUrl) {
     const lob = b.querySelector("#lob"), KIND = { ffa: "Public match", world: "World", team: "Team game" };
     paint = () => { if (!lob.isConnected) return; lob.innerHTML = lobbies.filter((l) => l.joinable !== false).slice(0, 4).map((l, i) => `<div class=it><span>${esc(KIND[l.mode] || l.mode || "Match")}: ${esc(l.map_name || l.map)} &middot; ${l.players}/${l.max}${l.live ? " &middot; live" : l.waiting ? " &middot; waiting" : " &middot; " + Math.ceil(l.starts_in) + " s"}</span><button data-i=${i}>Join</button></div>`).join("");
       for (const x of lob.querySelectorAll("[data-i]")) x.onclick = () => joinMode(lobbies.filter((l) => l.joinable !== false)[+x.dataset.i].mode); };
-    const joinMode = async (mode) => { if (signed) return play(s.username, mode); const n = nm.value.trim(); localStorage.setItem("fcname", n); if (!s.token || !s.guest) { try { await acct.guest(); } catch {} } play(n || acct.session.username, mode); };
+    const rkOn = () => !!(b.querySelector("#rk") && b.querySelector("#rk").checked); const joinMode = async (mode) => { if (signed) return play(s.username, mode, "", rkOn()); const n = nm.value.trim(); localStorage.setItem("fcname", n); if (!s.token || !s.guest) { try { await acct.guest(); } catch {} } play(n || acct.session.username, mode); };
     const pt = b.querySelector("#party");
     const paintParty = () => {
       if (!pt.isConnected || pt.contains(document.activeElement) && document.activeElement.tagName === "INPUT") return; const wasOpen = pt.querySelector("details")?.open; const st = party && party.state, mem = (st && st.members) || [], me = party ? party.me : 0;
@@ -55,8 +55,8 @@ export function showTitle(onPlay, wsUrl) {
     };
     const paintLobbies = paint; paint = () => { paintLobbies(); paintParty(); };
     paint();
-    const go = async () => { if (signed) return play(s.username); const n = nm.value.trim(); localStorage.setItem("fcname", n); if (!s.token || !s.guest) { try { await acct.guest(); } catch {} } play(n || (acct.session.username)); };
-    b.querySelector("#go").onclick = go; if (nm) nm.onkeydown = (e) => { if (e.key === "Enter") go(); };
+    const go = async () => { if (signed) return play(s.username, "", "", rkOn()); const n = nm.value.trim(); localStorage.setItem("fcname", n); if (!s.token || !s.guest) { try { await acct.guest(); } catch {} } play(n || (acct.session.username)); };
+    const rk = b.querySelector("#rk"); if (rk) rk.onchange = () => localStorage.setItem("fcranked", rk.checked ? "1" : "0"); b.querySelector("#go").onclick = go; if (nm) nm.onkeydown = (e) => { if (e.key === "Enter") go(); };
     const q = (id, fn) => { const e = b.querySelector(id); if (e) e.onclick = fn; };
     q("#lg", () => form(false)); q("#rg", () => form(true)); q("#lb", ranking); q("#ars", arsenal); q("#out", async () => { await acct.logout(); home(); });
   }
