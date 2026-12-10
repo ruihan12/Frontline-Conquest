@@ -1,6 +1,6 @@
 <!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,user-scalable=no">
-<title>Frontline web-native viewer</title>
+<title>Frontline Conquest (web-native)</title>
 <style>html,body{margin:0;height:100%;background:#0b1224;overflow:hidden}canvas{width:100%;height:100%;display:block;touch-action:none}#o{position:fixed;left:0;top:0;pointer-events:none}
-#hud{position:fixed;left:8px;top:8px;color:#fff;font:12px monospace;background:#0008;padding:6px 8px;border-radius:6px;white-space:pre;max-width:90vw}#ratio{position:fixed;right:8px;bottom:12px;display:flex;gap:6px}#ratio button{font:600 14px system-ui;padding:10px 12px;border:0;border-radius:8px;background:#f3b34f;color:#222}#tools{position:fixed;left:8px;bottom:12px;display:flex;gap:6px;flex-wrap:wrap;max-width:62vw}#tools button{font:600 13px system-ui;padding:9px 10px;border:0;border-radius:8px;background:#27324d;color:#fff}#tools button.on{background:#f3b34f;color:#222}</style>
-<canvas id=c></canvas><canvas id=o></canvas><div id=tools></div><div id=ratio><button data-r=0.1>10%</button><button data-r=0.25>25%</button><button data-r=0.5>50%</button><button data-r=1>100%</button></div><div id=hud>connecting…</div>
+#hud{position:fixed;left:8px;top:8px;color:#fff;font:12px monospace;background:#0008;padding:6px 8px;border-radius:6px;white-space:pre;max-width:90vw;pointer-events:none}</style>
+<canvas id=c></canvas><canvas id=o></canvas><div id=hud>connecting…</div>
 <script type=module src=src/viewer.js></script>

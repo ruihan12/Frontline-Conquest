@@ -11,7 +11,7 @@ req.on("upgrade", (res, sock, head) => {
     if (body.length < 126) h = Buffer.from([0x82, 0x80 | body.length]); else h = Buffer.from([0x82, 0x80 | 126, body.length >> 8, body.length & 255]);
     const m = Buffer.from(body); for (let i = 0; i < m.length; i++) m[i] ^= mask[i & 3]; sock.write(Buffer.concat([h, mask, m])); };
   send(C.JOIN, encode({ name: "webprobe", token: "", party: "", mode: "", ranked: false, build: "webnative", flag: "", skin: "", unlocked: [] }));
-  let samples = {}, timers = 0, timerSample = null, falloutTiles = 0, lastLists = null, attacked = false, lobbyOn = true, voted = false, owned = null, W = 2000, mine1 = 0, spawned = false, buf = Buffer.from(head || []); let ticks = 0, snapTiles = 0, deltaTiles = 0; const seen = {};
+  let mineN = 0, mineSample = null, evCount = 0, evSample = null, samples = {}, timers = 0, timerSample = null, falloutTiles = 0, lastLists = null, attacked = false, lobbyOn = true, voted = false, owned = null, W = 2000, mine1 = 0, spawned = false, buf = Buffer.from(head || []); let ticks = 0, snapTiles = 0, deltaTiles = 0; const seen = {};
   const onData = (d) => {
     buf = d ? Buffer.concat([buf, d]) : buf;
     while (buf.length >= 2) {
@@ -29,13 +29,15 @@ req.on("upgrade", (res, sock, head) => {
         else if (t === S.LISTS) { const L = decode(zlib.inflateSync(pay)); lastLists = Object.assign(lastLists || {}, L); for (const k of Object.keys(L)) if (Array.isArray(L[k]) && L[k].length && !samples[k] && k !== "attacks") { const e = L[k][0]; samples[k] = Object.fromEntries(Object.entries(e).map(([a, b]) => [a, b && b.length > 6 ? `${b.constructor.name}(${b.length})` : b])); } }
         else if (t === S.STIMERS) { const a = structTimers(zlib.inflateSync(pay)); timers += a.length; if (!timerSample && a.length) timerSample = a[0]; }
         else if (t === S.FALLOUT) { falloutTiles += falloutPacket(zlib.inflateSync(pay)).tiles.length; }
+        else if (t === S.MINE) { const p = decode(pay); const n = nationsPacket(zlib.inflateSync(p[0])); const L = decode(zlib.inflateSync(p[1])); mineN++; if (!mineSample) mineSample = JSON.stringify({ n: n[0], attacks: (L.attacks || []).length, ack: p[2] }); }
+        else if (t === S.EVENT) { const e = decode(pay); evCount++; if (e.type === "note" && !evSample) evSample = JSON.stringify(e); }
         else if (t === S.REJECT) console.log("REJECT", JSON.stringify(decode(pay)));
         else if (t === S.TICK) { if (!spawned && owned && !lobbyOn && process.env.SPAWN) { spawned = true; const codes = zlib.inflateSync(fs.readFileSync("../maps/upstream/world.codes.bin")); let tile = -1; for (let q = 700000; q < codes.length; q++) if (codes[q] === 1 && !owned.has(q)) { tile = q; break; } console.log("spawn intent at", tile); send(C.INTENT, encode({ type: "spawn", tile, seq: 1 })); } ticks++; send(C.ACK, encode({ t: pay.readUInt32LE(0) })); }
       } catch (e) { console.log("decode error for", names[t] || t, e.message); }
     }
   };
   sock.on("data", onData); if (buf.length) onData(null);
-  setTimeout(() => { if (lastLists) for (const k of Object.keys(lastLists)) console.log("LIST", k, lastLists[k].length, lastLists[k].length ? JSON.stringify(lastLists[k][0]).slice(0, 260) : ""); for (const [k, v] of Object.entries(samples)) console.log("SAMPLE", k, JSON.stringify(v).slice(0, 330)); console.log("struct timers decoded", timers, JSON.stringify(timerSample), "fallout tiles", falloutTiles); console.log("packets by type", JSON.stringify(seen), "delta tiles", deltaTiles, "owner-1 tiles in deltas", mine1, "ticks", ticks); send(C.LEAVE, encode({})); process.exit(0); }, secs * 1000);
+  setTimeout(() => { if (lastLists) for (const k of Object.keys(lastLists)) console.log("LIST", k, lastLists[k].length, lastLists[k].length ? JSON.stringify(lastLists[k][0]).slice(0, 260) : ""); for (const [k, v] of Object.entries(samples)) console.log("SAMPLE", k, JSON.stringify(v).slice(0, 330)); console.log("MINE", mineN, mineSample, "EVENTS", evCount, evSample); console.log("struct timers decoded", timers, JSON.stringify(timerSample), "fallout tiles", falloutTiles); console.log("packets by type", JSON.stringify(seen), "delta tiles", deltaTiles, "owner-1 tiles in deltas", mine1, "ticks", ticks); send(C.LEAVE, encode({})); process.exit(0); }, secs * 1000);
 });
 req.on("response", (r) => { console.log("HTTP", r.statusCode); process.exit(1); });
 req.on("error", (e) => { console.log("error", e.message); process.exit(1); });

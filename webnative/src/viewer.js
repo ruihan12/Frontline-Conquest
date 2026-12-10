@@ -1,70 +1,85 @@
-// Online viewer: joins a match server over WebSocket, learns the map and nations from S_HELLO, applies S_SNAPSHOT / S_DELTA to the territory
-// texture, acks every tick (the host's flow control), and draws. ?ws=wss://host/ws  ?name=...  ?maps=../maps/upstream
+// Online client: joins a match server over WebSocket, learns the map and nations from S_HELLO, applies S_SNAPSHOT / S_DELTA to the territory
+// texture, keeps the lists (structures, ships, missiles) and the player's own numbers, acks every tick (the host's flow control), draws the map,
+// the overlay and the HUD, and sends the player's orders. ?ws=wss://host/ws  ?name=...  ?maps=...  ?assets=...  ?debug=1 shows the dev readout
 import { decode } from "./variant.js";
-import { S, C, tilesPacket, nationsPacket, structTimers, falloutPacket } from "./rep.js";
+import { S, C, tilesPacket, nationsPacket, structTimers } from "./rep.js";
 import { createOverlay } from "./overlay.js";
 import { createUnits } from "./units.js";
 import { connect, inflateRaw } from "./net.js";
 import { mapIds, loadMap, hexRgb } from "./maps.js";
 import { createTerritory, attachControls } from "./territory.js";
+import { createHud } from "./hud.js";
+import { NUKE_IDS } from "./rules.js";
 
 const qs = new URLSearchParams(location.search);
 const WS = qs.get("ws") || `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`;
 const NAME = qs.get("name") || "webviewer";
 const MAPS = qs.get("maps") || "../maps/upstream";
-const canvas = document.getElementById("c"), hud = document.getElementById("hud");
+const ASSETS = qs.get("assets") || "../assets/rw/map_sprites";
+const canvas = document.getElementById("c"), dev = document.getElementById("hud");
+if (!qs.get("debug")) dev.style.display = "none";
 
 const T0 = performance.now(); const marks = {}; const mark = (k) => { if (!(k in marks)) marks[k] = Math.round(performance.now() - T0); };
-let units = null, overlay = null, listsGot = {}, terr = null, W = 0, H = 0, mapName = "", nationsInfo = [], lobby = null, state = null, nations = [];
-let ticks = 0, deltaTiles = 0, lastTick = 0, status = "connecting";
-const dts = []; let last = performance.now(), lastHud = last, upMs = 0;
+let units = null, overlay = null, hud = null, terr = null, W = 0, H = 0, mapName = "", nationsInfo = [], lobby = null, state = null, nations = [], mine = null, myAttacks = [];
+let ticks = 0, deltaTiles = 0, lastTick = 0, status = "connecting", capitals = true, ended = false;
+const dts = []; let last = performance.now(), lastHud = last, upMs = 0, structsAt = new Map(), seq = 0, ratio = 0.25, tool = "attack";
+let land = null, landAt = 0, landPct = 0, top = [], voted = false;
 let ids = null;
 
-// what a tap does: attack, or place a structure / launch a bomb (kind ids as the server's intents name them, net/intents.gd)
-const TOOLS = [["attack", "Attack"], ["city", "City"], ["port", "Port"], ["factory", "Factory"], ["defense", "Post"], ["sam", "SAM"], ["silo", "Silo"],
-  ["artillery", "Artillery"], ["airfield", "Airfield"], ["railgun", "Railgun"], ["bunker", "Bunker"], ["warship", "Warship"],
-  ["atom", "Atom"], ["hydrogen", "H-bomb"], ["mirv", "MIRV"], ["mega", "Mega"], ["scatter", "Scatter"], ["emp", "EMP"]];
-const NUKES = new Set(["atom", "hydrogen", "mirv", "mega", "scatter", "emp"]);
-let tool = "attack";
-const bar = document.getElementById("tools");
-for (const [id, label] of TOOLS) { const b = document.createElement("button"); b.textContent = label; b.dataset.t = id; b.onclick = () => { tool = id; for (const x of bar.children) x.classList.toggle("on", x === b); }; if (id === "attack") b.classList.add("on"); bar.appendChild(b); }
-let structsAt = new Map(), seq = 0, ratio = 0.25, land = null, landAt = 0, board = "";
 function intent(d) { net.send(C.INTENT, Object.assign({ seq: ++seq }, d)); }
-// tap: spawn during the pick phase, otherwise attack that tile with the chosen share of troops (the server validates both)
+const nameOf = (id) => (nationsInfo[id - 1] ? nationsInfo[id - 1][0] : "Nation " + id);
+const allied = (id) => !!(state && state.allies && state.allies[Math.min(1, id) * 4096 + Math.max(1, id)]);
+const reqFrom = (id) => !!(state && state.reqs && state.reqs[id * 1024 + 1]);
+
+// a tap: spawn in the pick phase; in play, the selected tool decides (attack a neutral tile at once, a nation's tile opens its card first, as touch mode in the Godot client)
 function onTap(x, y) {
-  if (!terr || x < 0 || y < 0 || x >= W || y >= H) return;
-  const tile = y * W + x;
-  if (state && state.state === "pick") intent({ type: "spawn", tile });
-  else if (state && state.state === "play") {
-    if (tool === "attack") intent({ type: "attack", tile, ratio });
-    else if (NUKES.has(tool)) intent({ type: "nuke", kind: tool, tile, amount: 1 });
-    else intent({ type: "build", kind: tool, tile, amount: 1 });
+  if (!terr || x < 0 || y < 0 || x >= W || y >= H || !state) return;
+  const tile = y * W + x, o = terr.owner[tile];
+  if (state.state === "pick") { intent({ type: "spawn", tile }); return; }
+  if (state.state !== "play") return;
+  if (tool === "attack") {
+    if (o > 1) { openCard(o); hud.ui.cardTile = tile; return; }
+    if (o === 1) return;
+    intent({ type: "attack", tile, ratio }); return;
   }
+  hud.card(null);
+  if (NUKE_IDS.has(tool)) intent({ type: "nuke", kind: tool, tile, amount: 1 });
+  else intent({ type: "build", kind: tool, tile, amount: 1 });
 }
-addEventListener("keydown", (e) => { const r = { 1: .1, 2: .25, 3: .5, 4: 1 }[e.key]; if (r) { ratio = r; } });
-for (const b of document.querySelectorAll("#ratio button")) b.onclick = () => { ratio = +b.dataset.r; };
+function openCard(id) {
+  const nn = nations.find((n) => n.id === id);
+  hud.card({ id, name: nameOf(id), land: land ? land[id] || 0 : 0, troops: nn ? nn.troops : 0, gold: nn ? nn.gold : 0, allied: allied(id), reqFromThem: reqFrom(id), myTroops: mine ? mine.troops : 0 });
+}
+addEventListener("keydown", (e) => { const r = { 1: .1, 2: .25, 3: .5, 4: 1 }[e.key]; if (r) { ratio = r; hud && (hud.ui.ratio = r); } });
+
 const net = connect(WS, async (type, pay) => {
   if (type === S.HELLO) {
     mark("hello"); const h = decode(pay);
     ids = ids || await mapIds(MAPS);
     const m = await loadMap(MAPS, ids[Math.min(h.map_i, ids.length - 1)]);
-    mark("map loaded"); W = m.w; H = m.h; mapName = m.name;
+    mark("map loaded"); W = m.w; H = m.h; mapName = m.name; capitals = h.capital_resume !== false;
     if (terr && (terr.w !== W || terr.h !== H)) { location.reload(); return; } // another map: start over
     if (!terr) { terr = createTerritory(canvas, W, H, m.codes); terr.w = W; terr.h = H; terr.fit(); attachControls(canvas, terr, onTap); addEventListener("resize", () => terr.fit()); }
     else terr.clearOwners(); // a new round on the same map
-    nationsInfo = h.nations;
+    nationsInfo = h.nations; ended = false; voted = false; if (hud) hud.end(null);
     const pal = [[0, 0, 0]]; for (const n of h.nations) pal.push(hexRgb(n[1])); terr.setPalette(pal);
-    overlay = await createOverlay(document.getElementById("o"), terr, qs.get("assets") || "../assets/rw/map_sprites");
-    units = await createUnits(qs.get("assets") || "../assets/rw/map_sprites");
-    overlay.colors = pal.map((c) => c); overlay.units = units; mark("sprites + gl ready"); status = "joined";
-  } else if (!terr) {
+    if (!overlay) {
+      overlay = await createOverlay(document.getElementById("o"), terr, ASSETS);
+      units = await createUnits(ASSETS);
+      hud = createHud({ onTool: (t) => { tool = t; }, onRatio: (r) => { ratio = r; }, intent, attack: (info) => { const t = hud.ui.cardTile; if (t != null) intent({ type: "attack", tile: t, ratio }); } }, overlay.glyphs);
+    }
+    overlay.colors = pal; overlay.units = units; overlay.structs = []; mark("sprites + gl ready"); status = "joined";
+  } else if (!terr || !hud) {
     return; // packets before the map is ready are rare (the server waits for the client); drop them rather than guess
   } else if (type === S.SNAPSHOT) {
     mark("snapshot"); terr.clearOwners(); const r = tilesPacket(await inflateRaw(pay)); terr.apply(r.tiles, r.owners);
   } else if (type === S.DELTA) {
     const r = tilesPacket(await inflateRaw(pay)); terr.apply(r.tiles, r.owners); deltaTiles += r.tiles.length;
   } else if (type === S.NATIONS) {
-    nations = nationsPacket(await inflateRaw(pay));
+    nations = nationsPacket(await inflateRaw(pay)); mine = nations.find((n) => n.id === 1) || mine;
+  } else if (type === S.MINE) {
+    const p = decode(pay); const n = nationsPacket(await inflateRaw(p[0])); if (n.length) mine = n[0];
+    const L = decode(await inflateRaw(p[1])); myAttacks = L.attacks || [];
   } else if (type === S.LISTS) {
     const L = decode(await inflateRaw(pay));
     if (L.structs) { overlay.structs = L.structs; structsAt = new Map(L.structs.map((st) => [st.tile, st])); }
@@ -75,37 +90,52 @@ const net = connect(WS, async (type, pay) => {
     state = decode(pay);
   } else if (type === S.LOBBY) {
     lobby = decode(pay);
+  } else if (type === S.EVENT) {
+    const e = decode(pay); if (e && e.type === "note" && e.text) hud.toast(e.text, ({ good: "good", bad: "bad", warn: "warn" })[e.kind] || "info");
+  } else if (type === S.END) {
+    ended = true; const e = decode(pay); const ranks = (e.ranks || []).slice().sort((a, b) => b[1] - a[1]).slice(0, 10);
+    hud.end({ title: e.winner === 1 ? "Victory!" : e.winner > 0 ? nameOf(e.winner) + " wins" : "Match over", rows: ranks.map((r) => ({ name: nameOf(r[0]), land: r[1], me: r[0] === 1 })) });
+  } else if (type === S.REJECT) {
+    status = "rejected: " + JSON.stringify(decode(pay)); hud.toast("The server refused the join: " + (decode(pay).reason || "?"), "bad");
   } else if (type === S.TICK) {
     lastTick = new DataView(pay.buffer, pay.byteOffset, pay.byteLength).getUint32(0, true); ticks++; if (units) units.setTick(lastTick, performance.now()); net.ack(lastTick);
-  } else if (type === S.REJECT) {
-    status = "rejected: " + JSON.stringify(decode(pay));
   }
 }, (s) => { status = s === "open" ? "open, joining" : s; if (s === "open") { mark("ws open"); net.join(NAME); } });
 addEventListener("pagehide", () => net.leave());
 
+function updateLand() { // tiles per nation from the ownership array (about 4 ms on the biggest map), plus name labels at each land's centre
+  const o = terr.owner; land = land && land.length === nationsInfo.length + 2 ? land : new Int32Array(nationsInfo.length + 2); land.fill(0);
+  const sx = new Float64Array(land.length), sy = new Float64Array(land.length);
+  for (let i = 0; i < o.length; i++) { const id = o[i]; if (id) { land[id]++; sx[id] += i % W; sy[id] += (i / W) | 0; } }
+  top = []; for (let id = 1; id <= nationsInfo.length; id++) if (land[id]) top.push(id); top.sort((a, b) => land[b] - land[a]);
+  landPct = state && state.land_total ? land[1] * 100 / state.land_total : 0;
+  overlay.names = top.filter((id) => land[id] > 40).map((id) => { const nn = nations.find((n) => n.id === id); return { name: nameOf(id), x: sx[id] / land[id], y: sy[id] / land[id], tiles: land[id], troops: nn ? nn.troops : null }; });
+}
+
+function hudData() {
+  const owned = {}; for (const st of overlay.structs) if (st.o === 1) owned[st.k] = (owned[st.k] || 0) + 1;
+  owned[6] = units ? units.lists.warships.filter((w) => w.o === 1).length : 0;
+  const rows = top.slice(0, 6).map((id) => ({ id, name: nameOf(id), land: land[id], me: id === 1 })); if (land && land[1] && !rows.some((r) => r.me)) rows.push({ id: 1, name: nameOf(1) + " (you)", land: land[1], me: true });
+  let phase = null;
+  if (lobby && lobby.on) phase = `Waiting room: ${lobby.players}/${lobby.max} players` + (lobby.waiting ? " - waiting for another player" : `, starts in ${Math.ceil(lobby.left)} s`);
+  else if (state && state.state === "pick") phase = `Pick your start: tap the map${state.deploy_t > 0 ? " (" + Math.ceil(state.deploy_t) + " s)" : ""}`;
+  else if (state && state.peace > 0 && state.state === "play") phase = null;
+  return { land: land ? land[1] || 0 : 0, landPct, troops: mine ? mine.troops : 0, gold: mine ? mine.gold : 0, owned, mirvs: state ? state.mirvs : 0, capitals, board: rows, phase };
+}
+
 function frame(now) {
   const dt = now - last; last = now; dts.push(dt); if (dts.length > 600) dts.shift();
   if (terr) { if (!("first frame" in marks)) mark("first frame"); upMs = terr.draw(); if (overlay) overlay.draw(W, now); }
-  if (now - lastHud > 500) {
-    lastHud = now;
-    const s = [...dts].sort((a, b) => a - b), avg = dts.reduce((a, b) => a + b, 0) / dts.length;
-    const mine = nations.find((n) => n.id === 1);
-    if (terr && now - landAt > 2000) { // tiles per nation from the ownership array, every 2 s (about 4 ms on the biggest map)
-      landAt = now; land = land || new Int32Array(nationsInfo.length + 2); land.fill(0); const o = terr.owner;
-      for (let i = 0; i < o.length; i++) if (o[i]) land[o[i]]++;
-      const top = []; for (let id = 1; id <= nationsInfo.length; id++) if (land[id]) top.push(id); top.sort((a, b) => land[b] - land[a]);
-      if (overlay) { const sx = new Float64Array(nationsInfo.length + 2), sy = new Float64Array(nationsInfo.length + 2);
-        for (let i = 0; i < o.length; i++) { const id = o[i]; if (id) { sx[id] += i % W; sy[id] += (i / W) | 0; } }
-        overlay.names = top.filter((id) => land[id] > 40).map((id) => { const nn = nations.find((n) => n.id === id); return { name: nationsInfo[id - 1][0], x: sx[id] / land[id], y: sy[id] / land[id], tiles: land[id], troops: nn ? nn.troops : null }; }); }
-      board = top.slice(0, 8).map((id, k) => `${k + 1}. ${id === 1 ? "YOU " : ""}${nationsInfo[id - 1][0]}  ${land[id]}`).join("\n");
+  if (terr && overlay && hud && now - landAt > 1500) { landAt = now; updateLand(); }
+  if (hud && now - lastHud > 250) {
+    lastHud = now; hud.update(hudData());
+    if (lobby && lobby.on && !lobby.waiting) hud.action(voted || lobby.voted ? "Voted" : "Vote to start", () => { voted = true; net.send(C.VOTE, { vote: true }); }); else hud.action(null);
+    if (dev.style.display !== "none") {
+      const s = [...dts].sort((a, b) => a - b), avg = dts.reduce((a, b) => a + b, 0) / dts.length;
+      dev.textContent = `${status}  ${mapName} ${W}x${H}  nations ${nationsInfo.length}\nload ms: ${Object.entries(marks).map(([k, v]) => k + " " + v).join(" | ")}\n` +
+        `fps ${(1000 / avg).toFixed(0)}  p50 ${s[s.length >> 1].toFixed(1)}  p95 ${s[(s.length * .95) | 0].toFixed(1)}  max ${s[s.length - 1].toFixed(1)} ms  upload ${upMs.toFixed(2)} ms\n` +
+        `tick ${state ? state.tick : "-"} (${state ? state.state : "-"})  ticks ${ticks}  delta tiles ${deltaTiles}`;
     }
-    hud.textContent = `${status}  ${mapName} ${W}x${H}  nations ${nationsInfo.length}\n` +
-      `load ms: ${Object.entries(marks).map(([k, v]) => k + " " + v).join(" | ")}\n` +
-      `fps ${(1000 / avg).toFixed(0)}  p50 ${s[s.length >> 1].toFixed(1)}  p95 ${s[(s.length * .95) | 0].toFixed(1)}  max ${s[s.length - 1].toFixed(1)} ms  upload ${upMs.toFixed(2)} ms\n` +
-      `tick ${state ? state.tick : "-"} (${state ? state.state : "-"})  packets ticks ${ticks}  delta tiles ${deltaTiles}\n` +
-      (lobby && lobby.on ? `waiting room: ${lobby.players}/${lobby.max} players, starts in ${Math.ceil(lobby.left)} s${lobby.waiting ? " (waiting for another player)" : ""}\n` : "") +
-      (mine ? `you: nation 1  troops ${Math.round(mine.troops)}  gold ${Math.round(mine.gold)}  land ${land ? land[1] : 0}\n` : "") +
-      `attack ${Math.round(ratio * 100)}% (keys 1-4 or the buttons)  ${state && state.state === "pick" ? "tap the map to pick your start" : "tool: " + tool + " (tap the map)"}\n` + board;
   }
   requestAnimationFrame(frame);
 }

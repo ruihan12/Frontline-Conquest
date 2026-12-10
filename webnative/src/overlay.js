@@ -21,6 +21,7 @@ export async function createOverlay(canvas, terr, assetBase) {
   }
 
   const api = {
+    glyphs,
     structs: [], names: [], colors: [], units: null,
     resize() { const r = terr.view.dpr; canvas.width = terr.gl.canvas.width; canvas.height = terr.gl.canvas.height; },
     draw(W, now) {
