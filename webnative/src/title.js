@@ -1,6 +1,9 @@
 import { unlock } from "./audio.js";
 import * as acct from "./account.js";
 import { fmt } from "./rules.js";
+import { connect } from "./net.js";
+import { decode } from "./variant.js";
+import { C } from "./rep.js";
 // Title screen: name or account, Play, Arsenal and Ranking panels. The connection starts only after Play (or at once with ?auto=1).
 const CSS = `#title{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 30%,#1c2a52,#0b1224);z-index:10;font-family:system-ui,sans-serif;color:#eef2ff;overflow:auto}
 #title .box{width:min(440px,94vw);padding:24px;text-align:center;background:rgba(19,27,48,.9);border:1px solid rgba(243,179,79,.5);border-radius:16px;margin:12px}
@@ -10,23 +13,33 @@ const CSS = `#title{position:fixed;inset:0;display:flex;align-items:center;justi
 #title button.pri{background:#f3b34f;color:#1b1b1b;font-size:17px;font-weight:800}#title .row{display:flex;gap:8px}#title small{display:block;margin-top:10px;color:#7f90b8}
 #title .err{color:#ff8a7a;min-height:1.2em;margin-top:6px}#title .it{display:flex;justify-content:space-between;align-items:center;padding:7px 0;border-bottom:1px solid #26335a;text-align:left}
 #title .it button{width:auto;margin:0;padding:6px 12px}#title .own{color:#2cef12}`;
-export function showTitle(onPlay) {
+export function showTitle(onPlay, wsUrl) {
+  // the party hub: the same server, a connection that only lists the public matches (S_LOBBIES, once a second)
+  let lobbies = [], hub = null, paint = () => {};
+  const dev = localStorage.getItem("fcdev") || (localStorage.setItem("fcdev", Math.random().toString(36).slice(2, 12)), localStorage.getItem("fcdev"));
+  hub = connect(wsUrl, async (type, pay) => { if (type === 17) { try { lobbies = decode(pay).lobbies || []; paint(); } catch {} } }, (st) => { if (st === "open") { hub.send(C.PARTY, { op: "hello", name: "", dev }); hub.timer = setInterval(() => hub.send(C.PARTY, { op: "ping" }), 5000); } });
+  const closeHub = () => { clearInterval(hub.timer); hub.close(); };
   const st = document.createElement("style"); st.textContent = CSS; document.head.appendChild(st);
   const t = document.createElement("div"); t.id = "title"; document.body.appendChild(t);
   let msg = "";
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const box = (html) => { t.innerHTML = `<div class=box>${html}</div>`; return t.firstChild; };
-  const play = (name) => { unlock(); t.remove(); onPlay(name); };
+  const play = (name, mode = "") => { unlock(); closeHub(); t.remove(); onPlay(name, mode); };
 
   function home() {
     const s = acct.session, signed = s.token && !s.guest;
     const b = box(`<h1>FRONTLINE CONQUEST</h1><p>Web-native test client</p>
       ${signed ? `<div>Signed in as <b>${esc(s.username)}</b></div>` : `<input id=nm maxlength=20 placeholder="Your name (blank: guest)" autocomplete=off value="${esc(localStorage.getItem("fcname") || "")}">`}
-      <button class=pri id=go>Play</button>
+      <button class=pri id=go>Play</button><div id=lob></div>
       <div class=row>${signed ? `<button id=ars>Arsenal</button>` : `<button id=lg>Log in</button><button id=rg>Register</button>`}<button id=lb>Ranking</button></div>
       ${signed ? `<button id=out>Log out</button>` : ""}<div class=err>${esc(msg)}</div><small>Tap the map to pick a start, then attack neutral land.</small>`);
     msg = "";
     const nm = b.querySelector("#nm");
+    const lob = b.querySelector("#lob"), KIND = { ffa: "Public match", world: "World", team: "Team game" };
+    paint = () => { if (!lob.isConnected) return; lob.innerHTML = lobbies.filter((l) => l.joinable !== false).slice(0, 4).map((l, i) => `<div class=it><span>${esc(KIND[l.mode] || l.mode || "Match")}: ${esc(l.map_name || l.map)} &middot; ${l.players}/${l.max}${l.live ? " &middot; live" : l.waiting ? " &middot; waiting" : " &middot; " + Math.ceil(l.starts_in) + " s"}</span><button data-i=${i}>Join</button></div>`).join("");
+      for (const x of lob.querySelectorAll("[data-i]")) x.onclick = () => joinMode(lobbies.filter((l) => l.joinable !== false)[+x.dataset.i].mode); };
+    const joinMode = async (mode) => { if (signed) return play(s.username, mode); const n = nm.value.trim(); localStorage.setItem("fcname", n); if (!s.token || !s.guest) { try { await acct.guest(); } catch {} } play(n || acct.session.username, mode); };
+    paint();
     const go = async () => { if (signed) return play(s.username); const n = nm.value.trim(); localStorage.setItem("fcname", n); if (!s.token || !s.guest) { try { await acct.guest(); } catch {} } play(n || (acct.session.username)); };
     b.querySelector("#go").onclick = go; if (nm) nm.onkeydown = (e) => { if (e.key === "Enter") go(); };
     const q = (id, fn) => { const e = b.querySelector(id); if (e) e.onclick = fn; };
