@@ -1,7 +1,7 @@
 // Sound effects: files from ../sounds/<key with _ as ->.mp3, fetched and decoded the first time they play. The context starts on the first tap (browsers require a gesture).
 const BASE = new URLSearchParams(location.search).get("sounds") || "../sounds";
 let ctx = null; const bufs = new Map(); let muted = localStorage.getItem("fcmute") === "1", last = new Map();
-export function unlock() { if (!ctx) { try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch { ctx = null; } } if (ctx && ctx.state === "suspended") ctx.resume(); }
+export function unlock() { startMusic(muted);  if (!ctx) { try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch { ctx = null; } } if (ctx && ctx.state === "suspended") ctx.resume(); }
 addEventListener("pointerdown", unlock, { once: false });
 async function load(name) {
   if (bufs.has(name)) return bufs.get(name);
@@ -9,7 +9,8 @@ async function load(name) {
   bufs.set(name, p); return p;
 }
 export const isMuted = () => muted;
-export function setMuted(m) { muted = m; localStorage.setItem("fcmute", m ? "1" : "0"); }
+import { startMusic, setMusicMuted } from "./music.js";
+export function setMuted(m) { muted = m; setMusicMuted(m); localStorage.setItem("fcmute", m ? "1" : "0"); }
 /** key as the host names it (atom_hit); volDb is its gain in dB, rate its pitch */
 export async function play(key, volDb = 0, rate = 1) {
   if (muted || !ctx || ctx.state !== "running") return;
