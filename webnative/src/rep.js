@@ -1,0 +1,27 @@
+// Replication decoders (net/rep.gd). Tile packets are zlib(varint count, then count x (varint tile delta, varint owner)); owner 0 = neutral.
+// Everything else is zlib(Variant). `inflate` is injected so the same code runs in the browser (DecompressionStream) and in node (zlib).
+import { decode } from "./variant.js";
+
+export function varints(u8) {
+  let p = 0;
+  const next = () => { let v = 0, m = 1, c; do { c = u8[p++]; v += (c & 0x7f) * m; m *= 128; } while (c >= 0x80); return v; };
+  return { next, get pos() { return p; } };
+}
+
+/** -> { tiles: Int32Array, owners: Uint16Array } (final owner per changed tile, ids in the receiver's space: the viewer is always nation 1) */
+export function tilesPacket(raw) {
+  const r = varints(raw), n = r.next();
+  const tiles = new Int32Array(n), owners = new Uint16Array(n);
+  let t = 0;
+  for (let i = 0; i < n; i++) { t += r.next(); tiles[i] = t; owners[i] = r.next(); }
+  return { tiles, owners };
+}
+
+/** S_NATIONS: [[id, troops, gold, alive, bonus_rate, reinf_cd, don_cd, don_gcd, killer], ...] */
+export function nationsPacket(raw) {
+  return decode(raw).map((e) => ({ id: e[0], troops: e[1], gold: e[2], alive: e[3], bonus: e[4], reinfCd: e[5], donCd: e[6], donGcd: e[7], killer: e[8] }));
+}
+
+export const S = { HELLO: 1, SNAPSHOT: 2, DELTA: 3, NATIONS: 4, LISTS: 5, STATE: 6, EVENT: 7, END: 8, NATION_INFO: 9, REJECT: 10, RESULT: 11, TEAMS: 12, PARTY: 13, GO: 14,
+  NOTICE: 15, LOBBY: 16, MINE: 18, FALLOUT: 19, STIMERS: 20, RTC: 21, TICK: 22 };
+export const C = { JOIN: 1, INTENT: 2, PARTY: 3, VOTE: 4, RTC: 5, ACK: 6, LEAVE: 7, QCHAT: 8, RESYNC: 9 };

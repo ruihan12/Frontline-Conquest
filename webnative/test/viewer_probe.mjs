@@ -1,0 +1,37 @@
+// node test/viewer_probe.mjs <port> [seconds] : joins the game server as a viewer and decodes what it sends with src/variant.js + src/rep.js.
+import http from "node:http"; import crypto from "node:crypto"; import zlib from "node:zlib";
+import { decode, encode } from "../src/variant.js"; import { tilesPacket, nationsPacket, S, C } from "../src/rep.js";
+const port = +process.argv[2] || 8190, secs = +process.argv[3] || 6;
+const key = crypto.randomBytes(16).toString("base64");
+const req = http.request({ host: "127.0.0.1", port, path: process.argv[4] || "/", headers: { Connection: "Upgrade", Upgrade: "websocket", "Sec-WebSocket-Key": key, "Sec-WebSocket-Version": "13" } });
+const names = Object.fromEntries(Object.entries(S).map(([k, v]) => [v, k]));
+req.on("upgrade", (res, sock) => {
+  const send = (type, payload) => { const body = Buffer.concat([Buffer.from([type]), Buffer.from(payload)]); const mask = crypto.randomBytes(4); let h;
+    if (body.length < 126) h = Buffer.from([0x82, 0x80 | body.length]); else h = Buffer.from([0x82, 0x80 | 126, body.length >> 8, body.length & 255]);
+    const m = Buffer.from(body); for (let i = 0; i < m.length; i++) m[i] ^= mask[i & 3]; sock.write(Buffer.concat([h, mask, m])); };
+  send(C.JOIN, encode({ name: "webprobe", token: "", party: "", mode: "", ranked: false, build: "webnative", flag: "", skin: "", unlocked: [] }));
+  let buf = Buffer.alloc(0); let ticks = 0, snapTiles = 0, deltaTiles = 0; const seen = {};
+  sock.on("data", (d) => {
+    buf = Buffer.concat([buf, d]);
+    while (buf.length >= 2) {
+      let len = buf[1] & 0x7f, o = 2; if (len === 126) { if (buf.length < 4) break; len = buf.readUInt16BE(2); o = 4; } else if (len === 127) { if (buf.length < 10) break; len = Number(buf.readBigUInt64BE(2)); o = 10; }
+      if (buf.length < o + len) break;
+      const body = buf.subarray(o, o + len); buf = buf.subarray(o + len);
+      const t = body[0], pay = body.subarray(1); seen[names[t] || t] = (seen[names[t] || t] || 0) + 1;
+      try {
+        if (t === S.HELLO) { const h = decode(pay); console.log("HELLO keys", Object.keys(h).join(","), "map", h.map_tab, h.map_i, "nations", h.nations.length, "my", h.my); }
+        else if (t === S.SNAPSHOT) { const r = tilesPacket(zlib.inflateSync(pay)); snapTiles = r.tiles.length; console.log("SNAPSHOT tiles", snapTiles, "first owners", Array.from(r.owners.slice(0, 5))); }
+        else if (t === S.DELTA) { deltaTiles += tilesPacket(zlib.inflateSync(pay)).tiles.length; }
+        else if (t === S.NATIONS) { const n = nationsPacket(zlib.inflateSync(pay)); if (seen.NATIONS === 1) console.log("NATIONS", n.length, JSON.stringify(n[0])); }
+        else if (t === S.STATE) { const s = decode(pay); if (seen.STATE === 1) console.log("STATE", JSON.stringify(s).slice(0, 200)); }
+        else if (t === S.LOBBY) { if (seen.LOBBY === 1) console.log("LOBBY", JSON.stringify(decode(pay)).slice(0, 240)); }
+        else if (t === S.REJECT) console.log("REJECT", JSON.stringify(decode(pay)));
+        else if (t === S.TICK) { ticks++; send(C.ACK, encode({ t: pay.readUInt32LE(0) })); }
+      } catch (e) { console.log("decode error for", names[t] || t, e.message); }
+    }
+  });
+  setTimeout(() => { console.log("packets by type", JSON.stringify(seen), "delta tiles", deltaTiles, "ticks", ticks); send(C.LEAVE, encode({})); process.exit(0); }, secs * 1000);
+});
+req.on("response", (r) => { console.log("HTTP", r.statusCode); process.exit(1); });
+req.on("error", (e) => { console.log("error", e.message); process.exit(1); });
+req.end();
