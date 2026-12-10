@@ -3,6 +3,18 @@
 const CELL = 13, TS = 2; // atlas cell px; map px per tile (route points are in map px)
 const COL = { TRANSPORT: 0, TRADE: 1, WARSHIP: 2, ATOM: 3, HYDROGEN: 4, MIRV: 5, SAM: 6, SHELL: 7, WARHEAD: 8, TRAIN: 9, CARRIAGE: 10, EMP: 12 };
 const N = { ATOM: 0, HYDROGEN: 1, MIRV: 2, WARHEAD: 3, MEGA: 4, SCATTER: 5, SLUG: 8, EMP: 9 };
+const FLAT = [false, false, false, false, false, false, true, true, true, false]; // Rules.NUKE_FLAT: shell, air strike and slug fly straight
+/** Rules.nuke_arc / munition_arc when a record carries no arc (k_lin taken as 1): a cubic Bezier of 96 samples bowed upward */
+function makeArc(H, from, to, nk) {
+  const [sx, sy] = from, [dx, dy] = to;
+  if (FLAT[nk]) { const len = Math.hypot(dx - sx, dy - sy); return { pts: new Float32Array([sx, sy, dx, dy]), lens: new Float32Array([0, len]), length: len }; }
+  const ddx = dx - sx, ddy = dy - sy, hmax = Math.max(Math.hypot(ddx, ddy) / 3, 50);
+  const cl = (v) => Math.min(H - 1, Math.max(0, v)), p1 = [sx + ddx / 4, cl(sy + ddy / 4 - hmax)], p2 = [sx + ddx * 3 / 4, cl(sy + ddy * 3 / 4 - hmax)];
+  const n = 96, pts = new Float32Array((n + 1) * 2), lens = new Float32Array(n + 1); let total = 0, px = sx, py = sy;
+  for (let i = 0; i <= n; i++) { const t = i / n, u = 1 - t, a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, d = t * t * t;
+    const x = sx * a + p1[0] * b + p2[0] * c + dx * d, y = sy * a + p1[1] * b + p2[1] * c + dy * d; if (i) total += Math.hypot(x - px, y - py); pts[2 * i] = x; pts[2 * i + 1] = y; lens[i] = total; px = x; py = y; }
+  return { pts, lens, length: total };
+}
 const loadImg = (src) => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error(src)); i.src = src; });
 
 export async function createUnits(assetBase) {
@@ -19,7 +31,9 @@ export async function createUnits(assetBase) {
   const routes = new Map(); // "boats|uid" -> { pts, cum }: a route travels once per ship, later packets are "lite"
   const api = {
     lists: { boats: [], traders: [], warships: [], missiles: [], planes: [], munitions: [], wshells: [], samshots: [] },
-    tick: 0, tickAt: 0,
+    fx: [], // explosions: {x,y,r (tiles),t0,ms,col}
+    boom(x, y, r, nk, now) { api.fx.push({ x, y, r: Math.max(2.5, r), t0: now, ms: nk === N.EMP ? 1400 : 1500, emp: nk === N.EMP, big: nk !== N.WARHEAD }); if (api.fx.length > 60) api.fx.shift(); },
+    H: 0, tick: 0, tickAt: 0,
     /** merge an S_LISTS dict into the lists (routes are remembered per ship) */
     ingest(L) {
       for (const name of Object.keys(L)) {
@@ -53,7 +67,8 @@ export async function createUnits(assetBase) {
       // nukes: trail along the arc up to the head, sprite at the head, pulsing ring on the target
       const sub = Math.min(1, Math.max(0, (now - api.tickAt) / 100)), pulse = .2 + .3 * (.5 + .5 * Math.sin(now / 1000 * 6));
       for (const ms of api.lists.missiles) {
-        const arc = ms.arc; if (!arc || !arc.pts) continue;
+        if (!ms.arc || !ms.arc.pts) { if (!ms.from || !ms.to) continue; ms.arc = makeArc(api.H || 1000, ms.from, ms.to, ms.nk ?? 0); }
+        const arc = ms.arc;
         const frac = ms.lt != null ? Math.min(1, Math.max(0, (api.tick - ms.lt + sub) / Math.max(1, ms.ft))) : Math.min(1, (ms.t || 0) / Math.max(.001, ms.dur || 1));
         const lens = arc.lens, total = arc.length, want = frac * total; let hi = 1; while (hi < lens.length - 1 && lens[hi] < want) hi++;
         const lo = hi - 1, seg = lens[hi] - lens[lo], f = seg > 0 ? (want - lens[lo]) / seg : 0;
@@ -66,6 +81,13 @@ export async function createUnits(assetBase) {
         if (nk !== N.MIRV && ms.to) { const rad = Math.max(4 * view.dpr, (ms.r || 3) * ppt), tx = sx(ms.to[0]), ty = sy(ms.to[1]);
           ctx.fillStyle = `rgba(${c[0]},${c[1]},${c[2]},.15)`; ctx.beginPath(); ctx.arc(tx, ty, rad, 0, 6.2832); ctx.fill(); ctx.strokeStyle = `rgba(${c[0]},${c[1]},${c[2]},${1 - pulse})`; ctx.lineWidth = 2 * view.dpr; ctx.stroke(); }
       }
+      // explosions: a flash, then a shock ring that grows to 1.5x the blast radius and fades
+      api.fx = api.fx.filter((e) => now - e.t0 < e.ms);
+      for (const e of api.fx) { const f = (now - e.t0) / e.ms, R = e.r * 1.5 * Math.min(1, f * 1.6) * ppt, x = sx(e.x), y = sy(e.y), a = 1 - f;
+        if (x < -R || y < -R || x > cw + R || y > ch + R) continue;
+        const rgb = e.emp ? "100,230,255" : "255,235,190";
+        if (!e.emp && f < .35) { const gr = ctx.createRadialGradient(x, y, 0, x, y, e.r * ppt * 1.2); gr.addColorStop(0, `rgba(255,250,230,${.9 * (1 - f / .35)})`); gr.addColorStop(1, "rgba(255,150,40,0)"); ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(x, y, e.r * ppt * 1.2, 0, 6.2832); ctx.fill(); }
+        ctx.strokeStyle = `rgba(${rgb},${a * .85})`; ctx.lineWidth = Math.max(2, 3 * view.dpr * a); ctx.beginPath(); ctx.arc(x, y, Math.max(1, R), 0, 6.2832); ctx.stroke(); }
       // SAM missiles: from the SAM to the intercept point over t0..t1
       for (const s of api.lists.samshots) { const f = Math.min(1, Math.max(0, (api.tick - s.t0 + sub) / Math.max(1, s.t1 - s.t0))); const x = s.from[0] + (s.to[0] - s.from[0]) * f, y = s.from[1] + (s.to[1] - s.from[1]) * f; put(COL.SAM, s.o, sx(x), sy(y), spr * .7); }
       // munitions (artillery shells, air strikes, slugs): from -> to over t0..t1 (their "t" is the ticks flown when the packet was made)

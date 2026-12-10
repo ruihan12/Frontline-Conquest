@@ -1,3 +1,4 @@
+import { unlock } from "./audio.js";
 // Title screen: name entry and Play. The connection starts only after Play (or at once with ?auto=1).
 const CSS = `#title{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 30%,#1c2a52,#0b1224);z-index:10;font-family:system-ui,sans-serif;color:#eef2ff}
 #title .box{width:min(420px,92vw);padding:26px;text-align:center;background:rgba(19,27,48,.9);border:1px solid rgba(243,179,79,.5);border-radius:16px}
@@ -11,6 +12,6 @@ export function showTitle(onPlay) {
   t.innerHTML = `<div class=box><h1>FRONTLINE CONQUEST</h1><p>Web-native test client</p><input id=nm maxlength=20 placeholder="Your name (blank: guest)" autocomplete=off><button id=go>Play</button><small>Tap the map to pick a start, then attack neutral land.</small></div>`;
   document.body.appendChild(t);
   const nm = t.querySelector("#nm"); nm.value = localStorage.getItem("fcname") || "";
-  const go = () => { const n = nm.value.trim(); localStorage.setItem("fcname", n); t.remove(); onPlay(n); };
+  const go = () => { unlock(); const n = nm.value.trim(); localStorage.setItem("fcname", n); t.remove(); onPlay(n); };
   t.querySelector("#go").onclick = go; nm.onkeydown = (e) => { if (e.key === "Enter") go(); };
 }

@@ -11,6 +11,7 @@ import { createTerritory, attachControls } from "./territory.js";
 import { createHud } from "./hud.js";
 import { NUKE_IDS } from "./rules.js";
 import { showTitle } from "./title.js";
+import { play as sfx, unlock } from "./audio.js";
 
 const qs = new URLSearchParams(location.search);
 const WS = qs.get("ws") || `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`;
@@ -47,6 +48,17 @@ function onTap(x, y) {
   if (NUKE_IDS.has(tool)) intent({ type: "nuke", kind: tool, tile, amount: 1 });
   else intent({ type: "build", kind: tool, tile, amount: 1 });
 }
+function onEvent(e) {
+  if (!e) return;
+  if (e.type === "note" && e.text) hud.toast(e.text, ({ good: "good", bad: "bad", warn: "warn" })[e.kind] || "info");
+  else if (e.type === "sfx") sfx(e.key, e.vol || 0, e.pitch > 0 ? e.pitch : 1);
+  else if (e.type === "nuke_launch") { if (e.actor === 1) sfx(e.kind === 9 ? "mirv_launch" : (e.kind === 8 || e.kind === 11) ? "hydrogen_launch" : "atom_launch"); else if (e.target === 1) sfx("nuke_warning"); }
+  else if (e.type === "nuke_hit") {
+    const t = e.tile; if (t < 0 || t >= W * H) return; const mineHit = e.actor === 1 || e.target === 1;
+    if (units) units.boom((t % W) + .5, ((t / W) | 0) + .5, Math.min(1000, e.radius || 0), e.nk, performance.now());
+    sfx((e.kind === 8 || e.kind === 11) && e.nk !== 3 ? "hydrogen_hit" : "atom_hit", mineHit ? 0 : -8);
+  } else if (e.type === "sam") sfx("sam_hit");
+}
 function openCard(id) {
   const nn = nations.find((n) => n.id === id);
   hud.card({ id, name: nameOf(id), land: land ? land[id] || 0 : 0, troops: nn ? nn.troops : 0, gold: nn ? nn.gold : 0, allied: allied(id), reqFromThem: reqFrom(id), myTroops: mine ? mine.troops : 0 });
@@ -71,7 +83,7 @@ async function onPacket(type, pay) {
       units = await createUnits(ASSETS);
       hud = createHud({ onTool: (t) => { tool = t; }, onRatio: (r) => { ratio = r; }, intent, attack: (info) => { const t = hud.ui.cardTile; if (t != null) intent({ type: "attack", tile: t, ratio }); } }, overlay.glyphs);
     }
-    overlay.colors = pal; overlay.units = units; overlay.structs = []; mark("sprites + gl ready"); status = "joined";
+    overlay.colors = pal; overlay.units = units; units.H = H; overlay.structs = []; mark("sprites + gl ready"); status = "joined";
   } else if (!terr || !hud) {
     return; // packets before the map is ready are rare (the server waits for the client); drop them rather than guess
   } else if (type === S.SNAPSHOT) {
@@ -94,7 +106,7 @@ async function onPacket(type, pay) {
   } else if (type === S.LOBBY) {
     lobby = decode(pay);
   } else if (type === S.EVENT) {
-    const e = decode(pay); if (e && e.type === "note" && e.text) hud.toast(e.text, ({ good: "good", bad: "bad", warn: "warn" })[e.kind] || "info");
+    const e = decode(pay); onEvent(e);
   } else if (type === S.END) {
     ended = true; const e = decode(pay); const ranks = (e.ranks || []).slice().sort((a, b) => b[1] - a[1]).slice(0, 10);
     hud.end({ title: e.winner === 1 ? "Victory!" : e.winner > 0 ? nameOf(e.winner) + " wins" : "Match over", rows: ranks.map((r) => ({ name: nameOf(r[0]), land: r[1], me: r[0] === 1 })) });
