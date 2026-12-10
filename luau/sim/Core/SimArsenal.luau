@@ -1243,10 +1243,6 @@ local function sam_resolve(ms: any): boolean
 		s:ev(E.EV_SAM_CLEAR, ms.mid, 1, 0, 0)
 		return false
 	end
-	if ms.nk ~= Rules.N_EMP then
-		S.lock_ser[T[j]] = SER[j]
-		S.lock_until[T[j]] = now() + Rules.SAM_EMP_LOCK_TICKS
-	end
 	erase_missile(ms)
 	stat(ST_SAM_HITS, 1)
 	s:ev(E.EV_SAM_HIT, ms.mid, O[j], 0, 0)
@@ -1301,6 +1297,7 @@ local function sam_tick(t: number)
 			if plan >= 0 and plan <= t + 1 then
 				local rem = flight_ticks(ms) - cur_k(ms)
 				local score = (if ms.nk == Rules.N_HYDROGEN then 70001 else 0)
+					- (if ms.nk == Rules.N_EMP then 1000000 else 0) -- CUSTOM (owner 2026-12-09): an EMP is decided after any other bomb this tick
 					+ math.max(0, 200000 - trunc(man_v(tpos(T[j], W), ms.to) * R.k_lin) * 1000)
 					+ math.max(0, 10000 - rem * 100)
 				fires[nf] = { score, ms, j }
@@ -1318,7 +1315,15 @@ local function sam_tick(t: number)
 			if ms.sam_st or ready_missiles(j) <= 0 then
 				continue
 			end
-			fire_shot(j, ms.nk == Rules.N_EMP)
+			local is_emp = ms.nk == Rules.N_EMP
+			if is_emp and S.lock_ser[T[j]] == SER[j] and t < (S.lock_until[T[j]] or 0) then
+				continue -- CUSTOM (owner 2026-12-09)
+			end
+			fire_shot(j, is_emp)
+			if not is_emp then
+				S.lock_ser[T[j]] = SER[j] -- CUSTOM (owner 2026-12-09): firing at any other bomb shuts EMP shot-downs for 10 s
+				S.lock_until[T[j]] = t + Rules.SAM_EMP_LOCK_TICKS
+			end
 			local k = ms.pk[T[j]]
 			local p = traj(ms, k)
 			local sp = tpos(T[j], W)

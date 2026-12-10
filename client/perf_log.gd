@@ -59,7 +59,7 @@ static func _header(g) -> Dictionary:
 static func frame(g, dt: float) -> void:
 	if _done or not enabled():
 		return
-	if g.state != "play" or g.sim_paused or g._attract_active() or g._loading:
+	if g.state != "play" or g.sim_paused or (g.has_method("_attract_active") and g._attract_active()) or g._loading:
 		return
 	if _head.is_empty():
 		_head = _header(g)

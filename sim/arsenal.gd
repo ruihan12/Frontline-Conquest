@@ -9,6 +9,7 @@ var g
 var R: SimRules
 const DT_TICK := 0.02   # missile.t / missile.dur units per sim tick (the old missile-clock view)
 var munitions := []     # shells / air strikes / slugs in flight: {nk,o,from:Vector2,to:Vector2,tile,t0,t1}
+var emp_lock := {}      # CUSTOM (owner 2026-12-09): SAM tile -> [that structure Dictionary, tick until which it will not shoot an EMP down] (kept out of the struct dict: Luau/GD stay byte-identical)
 var sam_shots := []     # SAM missiles in flight (visual): {from:Vector2, to:Vector2, t0, t1, o}
 var stats := {"sam_fired": 0, "sam_hits": 0, "shells": 0, "strikes": 0, "struct_dmg": 0, "struct_down": 0, "killed": 0}
 
@@ -17,7 +18,7 @@ func _init(main, rules: SimRules) -> void:
 	R = rules
 
 func reset() -> void:
-	munitions.clear(); sam_shots.clear()
+	munitions.clear(); sam_shots.clear(); emp_lock.clear()
 	for k in stats: stats[k] = 0
 
 func now() -> int:
@@ -578,6 +579,11 @@ func _sam_plan(ms, st) -> void:
 				return
 	ms.plan_fire[key] = -1
 
+func _emp_locked(st, t: int) -> bool:
+	var e = emp_lock.get(st.tile)
+	return e != null and is_same(e[0], st) and t < int(e[1])
+
+
 func _sam_tick(t: int) -> void:
 	if g.missiles.is_empty(): return
 	var sams = null
@@ -594,7 +600,7 @@ func _sam_tick(t: int) -> void:
 		for st in cands:
 			if not _alive_struct(st) or float(st.get("bt", 0.0)) > 0.0 or st.o == ms.o or g.allied(st.o, ms.o): continue
 			if int(ms.get("nk", 0)) == SimRules.N_EMP and int(st.get("level", 1)) < SimRules.EMP_SAM_MIN_LEVEL: continue
-			if int(ms.get("nk", 0)) == SimRules.N_EMP and t < int(st.get("emp_lock", 0)): continue  # CUSTOM (owner 2026-12-09): it shot down another bomb a moment ago
+			if int(ms.get("nk", 0)) == SimRules.N_EMP and _emp_locked(st, t): continue  # CUSTOM (owner 2026-12-09): it fired at another bomb a moment ago
 			var key: int = st.tile
 			var plan := int(ms.plan_fire.get(key, -3))
 			if plan == -3 or (plan >= 0 and plan < t):
@@ -602,7 +608,9 @@ func _sam_tick(t: int) -> void:
 				plan = int(ms.plan_fire[key])
 			if plan >= 0 and plan <= t + 1:
 				var rem := flight_ticks(ms) - _cur_k(ms)
+				# CUSTOM (owner 2026-12-09): an EMP (-1000000) is decided after any other bomb this tick, so the SAM's EMP lock sees it
 				var score := (70001 if int(ms.get("nk", 0)) == SimRules.N_HYDROGEN else 0) \
+					- (1000000 if int(ms.get("nk", 0)) == SimRules.N_EMP else 0) \
 					+ maxi(0, 200000 - int(_man_v(tpos(st.tile, g.W), ms.to) * R.k_lin) * 1000) \
 					+ maxi(0, 10000 - rem * 100)
 				fires.append([score, ms, st])
@@ -611,7 +619,10 @@ func _sam_tick(t: int) -> void:
 		for f in fires:
 			var ms = f[1]; var st = f[2]
 			if ms.get("sam_st") != null or ready_missiles(st) <= 0: continue
-			fire_shot(st, int(ms.get("nk", 0)) == SimRules.N_EMP)
+			var is_emp := int(ms.get("nk", 0)) == SimRules.N_EMP
+			if is_emp and _emp_locked(st, t): continue  # CUSTOM (owner 2026-12-09)
+			fire_shot(st, is_emp)
+			if not is_emp: emp_lock[st.tile] = [st, t + SimRules.SAM_EMP_LOCK_TICKS]  # CUSTOM (owner 2026-12-09): firing at any other bomb shuts EMP shot-downs for 10 s
 			var k := int(ms.plan_k[st.tile])
 			var p := _traj(ms, k)
 			var sp := tpos(st.tile, g.W)
@@ -639,7 +650,6 @@ func sam_resolve(ms) -> bool:
 		ms["cand_tick"] = now()
 		return false
 	ms["shot_down"] = true  # (read by the client's alert banner: it turns green)
-	if int(ms.get("nk", 0)) != SimRules.N_EMP: st["emp_lock"] = now() + SimRules.SAM_EMP_LOCK_TICKS  # CUSTOM (owner 2026-12-09): no EMP shot-downs for 10 s after
 	SimWarships.erase_ref(g.missiles, ms)
 	stats.sam_hits += 1
 	# MapView._on_nuke_detonated (radius 0): an airburst where the nuke was, a pop ring and the SAM burst

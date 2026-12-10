@@ -153,7 +153,8 @@ func setup(main, layer: Node, at_index: int = -1) -> void:
 	party_model.notice.connect(func(t: String) -> void: main.notify(t, "bad"))
 	main.add_child(PartyNet.new(party_model))
 	title.hub = party_model
-	party_model.changed.connect(func() -> void: title.set_top_commander(party_model.top_commander))
+	party_model.changed.connect(func() -> void:
+		if waiting != null: waiting.set_top_commander(party_model.top_commander))
 	title.open_account.connect(func() -> void: account.open())
 	title.open_multiplayer.connect(func() -> void: lobby.open())
 
@@ -176,6 +177,7 @@ func setup(main, layer: Node, at_index: int = -1) -> void:
 	spawn.visible = false
 	waiting = WaitingRoom.new(ctx, g)
 	root.add_child(waiting)
+	waiting.set_top_commander(party_model.top_commander)
 	feed = EventFeed.new(ctx)
 	root.add_child(feed)
 	alert = AlertBanner.new(ctx)

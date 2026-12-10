@@ -67,3 +67,15 @@ func place(area: Rect2, blockers: Array[Rect2], compact: bool, dock_top: float) 
 				position = candidate.position
 	size = dimensions
 	visible = best_distance < INF
+
+
+## In the waiting room's panel (owner 2026-12-09: the card belongs in the match waiting room, not the title screen):
+## it sits in the panel's column at the compact size instead of floating over the map.
+func show_inline(row: Dictionary) -> void:
+	set_commander(row)
+	_heading.add_theme_font_size_override("font_size", UITheme.raster_px(12))
+	_username.add_theme_font_size_override("font_size", UITheme.raster_px(23))
+	_stats.add_theme_font_size_override("font_size", UITheme.raster_px(14))
+	custom_minimum_size = COMPACT_SIZE
+	size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	visible = not _username.text.is_empty()

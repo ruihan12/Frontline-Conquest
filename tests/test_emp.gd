@@ -192,6 +192,9 @@ func _run() -> void:
 		if float(placed[4].bt) > 0.0 and placed[4].get("emp", false): emp_shut = true
 		if emp_end < 0 and not has_emp:
 			emp_end = t_now
+			for k in 3:
+				m._sim_tick_whole()
+				if float(placed[4].bt) > 0.0 and placed[4].get("emp", false): emp_shut = true
 			break
 	print("LOCK atom_down=", atom_down, " emp_end=", emp_end, " emp_shut=", emp_shut)
 	if atom_down >= 0 and emp_end >= atom_down and emp_end - atom_down <= R.SAM_EMP_LOCK_TICKS:

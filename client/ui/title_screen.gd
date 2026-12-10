@@ -82,7 +82,6 @@ var _tag_row: HBoxContainer
 var _tag_l: Control
 var _tag_r: Control
 var _tag: Label
-var _commander_card = preload("res://client/ui/top_commander_card.gd").new()
 var _dock: GlassPanel
 var _dock_v: VBoxContainer
 var _greet: Label
@@ -201,7 +200,6 @@ func _init(c: UICtx, main) -> void:
 	add_child(_crates_btn)
 	party = PartyPanel.new(c)
 	add_child(party)
-	add_child(_commander_card)
 	visibility_changed.connect(_on_visibility)
 	apply_layout()
 
@@ -855,25 +853,6 @@ func apply_layout() -> void:
 	_place_arsenal_button(compact, head_top)
 	if party != null:
 		party.apply_layout()
-	_place_top_commander()
-
-
-func set_top_commander(row: Dictionary) -> void:
-	_commander_card.set_commander(row)
-	_place_top_commander()
-
-
-func _place_top_commander() -> void:
-	var safe := Rect2(Vector2(ctx.insets.x + 12.0, ctx.insets.y + 12.0),
-		ctx.vp - Vector2(ctx.insets.x + ctx.insets.z + 24.0, ctx.insets.y + ctx.insets.w + 24.0))
-	var blockers: Array[Rect2] = [Rect2(ctx.vp - Vector2(94, 20), Vector2(94, 20))]
-	for widget in [_head, _dock, _solo_panel, _arsenal_btn, _crates_btn, party._panel, party._pill, party._list]:
-		if widget.visible and (widget.get_parent() != party or party.visible):
-			var rect: Rect2 = widget.get_global_rect()
-			rect.position -= global_position
-			blockers.append(rect)
-	var dock: Control = _solo_panel if _solo_panel.visible else _dock
-	_commander_card.place(safe, blockers, ctx.compact, dock.get_global_rect().position.y - global_position.y)
 
 
 ## Top right, level with the head. (Upstream's _place_crate_button: the crate takes this corner and
@@ -1175,6 +1154,5 @@ func _process(delta: float) -> void:
 		_accum = 0.0
 		refresh_mp()
 		_refresh_greeting()
-		_place_top_commander()
 		set_building(bool(g._loading))
 		set_map_name(UIMaps.name_of(g))

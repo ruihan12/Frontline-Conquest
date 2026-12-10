@@ -52,25 +52,14 @@ func _run() -> void:
 	var game = load("res://main.tscn").instantiate()
 	root.add_child(game)
 	await process_frame
-	var title: TitleScreen = game.client.title
-	title.show()
-	for viewport in [Vector2(1600, 900), Vector2(420, 850), Vector2(850, 420)]:
-		title.size = viewport
-		title.ctx.vp = viewport
-		title.ctx.compact = viewport.x < 900
-		title.party.is_open = title.ctx.compact
-		title.apply_layout()
-		await process_frame
-		title.set_top_commander({"username": "CommanderLongName", "wins": 10, "matches": 20})
-		var card: Control = title._commander_card
-		var bounds := card.get_global_rect()
-		var clear := card.visible and Rect2(Vector2.ZERO, viewport).encloses(card.get_rect())
-		for widget in [title._dock, title.party._panel, title.party._pill]:
-			if widget.is_visible_in_tree():
-				clear = clear and not bounds.intersects(widget.get_global_rect())
-		clear = clear and not card.get_rect().intersects(Rect2(viewport - Vector2(94, 20), Vector2(94, 20)))
-		check(clear, "card fits viewport %s at %s" % [viewport, card.get_rect()])
-	title.set_top_commander({})
-	check(not title._commander_card.visible, "no eligible account hides the card")
+	var room: WaitingRoom = game.client.waiting
+	check(not game.client.title.has_method("set_top_commander"), "the title screen no longer carries the card")
+	var card: Control = room._commander
+	check(not card.visible, "no card before a commander is known")
+	room.set_top_commander({"username": "CommanderLongName", "wins": 10, "matches": 20})
+	check(card.visible and room.panel.is_ancestor_of(card), "the card sits in the waiting room panel")
+	check(card._username.text == "CommanderLongName" and "10 wins" in card._stats.text, "it shows the commander and record")
+	room.set_top_commander({})
+	check(not card.visible, "no eligible account hides the card")
 	print("TOP_COMMANDER_TEST ", "PASS" if fails == 0 else "FAIL")
 	quit(0 if fails == 0 else 1)

@@ -21,6 +21,7 @@ var panel: GlassPanel
 var _title: Label
 var _status: Label
 var _players: Label
+var _commander = preload("res://client/ui/top_commander_card.gd").new()
 var _vote: Button
 var _leave: Button
 var _accum := 0.0
@@ -56,6 +57,7 @@ func _init(c: UICtx, game) -> void:
 	_players.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_players.custom_minimum_size = Vector2(340, 0)
 	v.add_child(_players)
+	v.add_child(_commander)
 	_vote = T.button("Vote to start", "PrimaryButton", "play", 44.0)
 	_vote.pressed.connect(_on_vote)
 	_vote.visible = false
@@ -70,6 +72,11 @@ func _init(c: UICtx, game) -> void:
 		_was_open = visible
 		if not visible:
 			_tick_sec = -1)
+
+
+## The top verified commander on this hub (party model), shown in the room; empty hides the card.
+func set_top_commander(row: Dictionary) -> void:
+	_commander.show_inline(row)
 
 
 func _lobby() -> Dictionary:
