@@ -21,3 +21,6 @@ export const buy = (id) => call("POST", "/wallet", { op: "buy", op_id: "wn" + Da
 export const leaderboard = () => call("GET", "/leaderboard?limit=20", null, false);
 export const me = () => call("GET", "/me");
 export { ARSENAL };
+export const progress = async () => (await call("GET", "/progress")).data || {};
+export const saveProgress = (data) => call("PUT", "/progress", { data });
+export const crates = (count) => call("POST", "/wallet", { op: "crates", op_id: "wn" + Date.now() + Math.random().toString(36).slice(2, 8), count });

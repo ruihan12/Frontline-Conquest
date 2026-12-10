@@ -4,6 +4,7 @@ import { fmt } from "./rules.js";
 import { connect } from "./net.js";
 import { decode } from "./variant.js";
 import { C } from "./rep.js";
+import { ITEMS, RARITIES, roll, crateCost, PACK_SIZE } from "./cosmetics.js";
 // Title screen: name or account, Play, Arsenal and Ranking panels. The connection starts only after Play (or at once with ?auto=1).
 const CSS = `#title{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 30%,#1c2a52,#0b1224);z-index:10;font-family:system-ui,sans-serif;color:#eef2ff;overflow:auto}
 #title .box{width:min(440px,94vw);padding:24px;text-align:center;background:rgba(19,27,48,.9);border:1px solid rgba(243,179,79,.5);border-radius:16px;margin:12px}
@@ -32,7 +33,7 @@ export function showTitle(onPlay, wsUrl) {
     const b = box(`<h1>FRONTLINE CONQUEST</h1><p>Web-native test client</p>
       ${signed ? `<div>Signed in as <b>${esc(s.username)}</b></div>` : `<input id=nm maxlength=20 placeholder="Your name (blank: guest)" autocomplete=off value="${esc(localStorage.getItem("fcname") || "")}">`}
       <button class=pri id=go>Play</button>${signed ? `<label style="display:block;margin-top:8px;color:#9db0d8"><input type=checkbox id=rk style="width:auto;margin:0 6px 0 0" ${localStorage.getItem("fcranked") === "1" ? "checked" : ""}>Ranked (Elo)</label>` : ""}<div id=lob></div><div id=party></div>
-      <div class=row>${signed ? `<button id=ars>Arsenal</button>` : `<button id=lg>Log in</button><button id=rg>Register</button>`}<button id=lb>Ranking</button></div>
+      <div class=row>${signed ? `<button id=ars>Arsenal</button><button id=lk>Locker</button>` : `<button id=lg>Log in</button><button id=rg>Register</button>`}<button id=lb>Ranking</button></div>
       ${signed ? `<button id=out>Log out</button>` : ""}<div class=err>${esc(msg)}</div><small>Tap the map to pick a start, then attack neutral land.</small>`);
     msg = "";
     const nm = b.querySelector("#nm");
@@ -58,7 +59,7 @@ export function showTitle(onPlay, wsUrl) {
     const go = async () => { if (signed) return play(s.username, "", "", rkOn()); const n = nm.value.trim(); localStorage.setItem("fcname", n); if (!s.token || !s.guest) { try { await acct.guest(); } catch {} } play(n || (acct.session.username)); };
     const rk = b.querySelector("#rk"); if (rk) rk.onchange = () => localStorage.setItem("fcranked", rk.checked ? "1" : "0"); b.querySelector("#go").onclick = go; if (nm) nm.onkeydown = (e) => { if (e.key === "Enter") go(); };
     const q = (id, fn) => { const e = b.querySelector(id); if (e) e.onclick = fn; };
-    q("#lg", () => form(false)); q("#rg", () => form(true)); q("#lb", ranking); q("#ars", arsenal); q("#out", async () => { await acct.logout(); home(); });
+    q("#lg", () => form(false)); q("#rg", () => form(true)); q("#lb", ranking); q("#ars", arsenal); q("#lk", locker); q("#out", async () => { await acct.logout(); home(); });
   }
   function form(reg) {
     const b = box(`<h1>${reg ? "Register" : "Log in"}</h1><input id=u placeholder=Username maxlength=16 autocomplete=username><input id=p type=password placeholder=Password autocomplete=${reg ? "new-password" : "current-password"}><button class=pri id=ok>${reg ? "Create account" : "Log in"}</button><button id=bk>Back</button><div class=err id=er></div>`);
@@ -77,6 +78,29 @@ export function showTitle(onPlay, wsUrl) {
       for (const x of b.querySelectorAll("[data-id]")) x.onclick = async () => { b.querySelector("#er").textContent = ""; try { const r = await acct.buy(x.dataset.id); draw(r.wallet || r); } catch (e) { b.querySelector("#er").textContent = e.message; } };
     };
     try { draw(await acct.wallet()); } catch (e) { b.querySelector("#w").textContent = e.message; }
+  }
+  async function locker() {
+    const b = box(`<h1>Locker</h1><div id=w>Loading…</div><div class=row><button id=o1>Open crate</button><button id=o10>Open x10</button></div><div id=res></div><div id=l></div><div class=err id=er></div><button id=bk>Back</button>`); b.querySelector("#bk").onclick = home;
+    const er = (m) => { b.querySelector("#er").textContent = m || ""; }, RC = Object.fromEntries(RARITIES.map((r) => [r[0], r[3]])), NM = Object.fromEntries(ITEMS.map((i) => [i.id, i]));
+    let prog = {}, stars = 0; const cos = () => (prog.cosmetics = Object.assign({ owned: {}, skin: "", flag: "", opened: 0, last: "" }, prog.cosmetics));
+    const keepWorn = () => { const c = cos(); localStorage.setItem("fcflag", c.flag || ""); localStorage.setItem("fcskin", c.skin || ""); };
+    const draw = () => {
+      const c = cos(), own = ITEMS.filter((i) => c.owned[i.id]);
+      b.querySelector("#w").innerHTML = `Stars: <b>${fmt(stars)}</b> &middot; ${own.length}/${ITEMS.length} owned &middot; crate ${fmt(crateCost(1))}, x${PACK_SIZE} ${fmt(crateCost(PACK_SIZE))}`;
+      b.querySelector("#o1").disabled = stars < crateCost(1); b.querySelector("#o10").disabled = stars < crateCost(PACK_SIZE);
+      b.querySelector("#l").innerHTML = (own.length ? own : []).map((i) => `<div class=it><span style="color:${RC[i.rarity]}">${esc(i.name)} <small style="display:inline;color:#7f90b8">${i.kind}</small></span><button data-id=${i.id}>${c[i.kind] === i.id ? "Worn" : "Wear"}</button></div>`).join("") || "<small>Nothing yet. Open a crate.</small>";
+      for (const x of b.querySelectorAll("[data-id]")) x.onclick = async () => { const i = NM[x.dataset.id]; c[i.kind] = c[i.kind] === i.id ? "" : i.id; keepWorn(); draw(); try { await acct.saveProgress(prog); } catch (e) { er(e.message); } };
+    };
+    const open = async (n) => {
+      er(); try {
+        const c = cos(), r = await acct.crates(n); if (r.result && r.result.ok === false) return er("Not enough Stars");
+        const got = []; for (let k = 0; k < n; k++) { const id = roll(c.owned); if (!id) break; c.owned[id] = 1; c.opened = (c.opened || 0) + 1; c.last = id; got.push(NM[id]); }
+        const w = r.wallet || r; if (w.stars != null) stars = w.stars; else stars -= crateCost(n);
+        b.querySelector("#res").innerHTML = got.map((i) => `<div style="color:${RC[i.rarity]}">New: ${esc(i.name)} (${i.rarity} ${i.kind})</div>`).join(""); draw(); await acct.saveProgress(prog);
+      } catch (e) { er(e.message); }
+    };
+    b.querySelector("#o1").onclick = () => open(1); b.querySelector("#o10").onclick = () => open(PACK_SIZE);
+    try { [prog, stars] = await Promise.all([acct.progress(), acct.wallet().then((w) => w.stars ?? 0)]); keepWorn(); draw(); } catch (e) { b.querySelector("#w").textContent = e.message; }
   }
   home();
 }
