@@ -14,7 +14,7 @@ uniform vec2 uMap; uniform vec2 uCam; uniform float uZoom; uniform vec2 uView;
 in vec2 uv; out vec4 o;
 uint own(ivec2 p){ return texelFetch(uOwner,p,0).r; }
 void main(){
-  vec2 px=(uv-.5)*uView/uZoom+uCam; ivec2 t=ivec2(floor(px));
+  vec2 px=vec2(uv.x-.5,.5-uv.y)*uView/uZoom+uCam; ivec2 t=ivec2(floor(px));
   if(t.x<0||t.y<0||t.x>=int(uMap.x)||t.y>=int(uMap.y)){o=vec4(.04,.07,.14,1);return;}
   uint l=texelFetch(uLand,t,0).r;
   vec3 col = l==0u? vec3(.12,.27,.45) : l==1u? vec3(.35,.42,.25) : l==2u? vec3(.45,.40,.28) : vec3(.5,.47,.43);
