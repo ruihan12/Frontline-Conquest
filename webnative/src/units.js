@@ -28,6 +28,7 @@ export async function createUnits(assetBase) {
     g.globalCompositeOperation = "destination-in"; g.drawImage(atlas, col * CELL, 0, CELL, CELL, 0, 0, CELL, CELL);
     tint.set(key, c); return c;
   }
+  const speeds = new Map();
   const routes = new Map(); // "boats|uid" -> { pts, cum }: a route travels once per ship, later packets are "lite"
   const api = {
     lists: { boats: [], traders: [], warships: [], missiles: [], planes: [], munitions: [], wshells: [], samshots: [] },
@@ -35,7 +36,7 @@ export async function createUnits(assetBase) {
     boom(x, y, r, nk, now) { api.fx.push({ x, y, r: Math.max(2.5, r), t0: now, ms: nk === N.EMP ? 1400 : 1500, emp: nk === N.EMP, big: nk !== N.WARHEAD }); if (api.fx.length > 60) api.fx.shift(); },
     pings: [], // {x,y,text,t0}
     pending: null, // {x,y,r}: the tapped spot waiting for Confirm (tile units)
-    H: 0, tick: 0, tickAt: 0,
+    H: 0, tick: 0, tickAt: 0, tickMs: 100,
     /** merge an S_LISTS dict into the lists (routes are remembered per ship) */
     ingest(L) {
       for (const name of Object.keys(L)) {
@@ -45,6 +46,9 @@ export async function createUnits(assetBase) {
           const alive = new Set();
           arr = arr.map((e) => {
             const key = name + "|" + e.uid; alive.add(key);
+            const pv = speeds.get(key); // d advances per tick: remembered so the ship keeps gliding between packets
+            if (pv && api.tick > pv.tick && e.d >= pv.d) { const v = (e.d - pv.d) / (api.tick - pv.tick); e.v = Math.min(v, 40); } else e.v = pv ? pv.v : 0;
+            speeds.set(key, { d: e.d, tick: api.tick, v: e.v || 0 });
             if (e.pts) routes.set(key, { pts: e.pts, cum: e.cum }); const r = routes.get(key);
             return r ? Object.assign({}, e, { pts: r.pts, cum: r.cum }) : null;
           }).filter(Boolean);
@@ -53,7 +57,7 @@ export async function createUnits(assetBase) {
         api.lists[name] = arr;
       }
     },
-    setTick(t, now) { api.tick = t; api.tickAt = now; },
+    setTick(t, now) { if (t !== api.tick) { const dt = now - api.tickAt; if (dt > 20 && dt < 1000) api.tickMs = api.tickMs * .8 + dt * .2; } api.tick = t; api.tickAt = now; },
     draw(ctx, view, cw, ch, colors, now) {
       const sx = (tx) => (tx - view.cx) * view.zoom + cw / 2, sy = (ty) => (ty - view.cy) * view.zoom + ch / 2;
       const ppt = view.zoom; // canvas px per tile
@@ -61,13 +65,14 @@ export async function createUnits(assetBase) {
       const colOf = (o) => colors[o] || [255, 200, 60];
       ctx.imageSmoothingEnabled = false;
       const put = (col, o, x, y, size = spr) => { if (x < -size || y < -size || x > cw + size || y > ch + size) return; ctx.drawImage(sprite(col, colOf(o)), x - size / 2, y - size / 2, size, size); };
-      const routePos = (b) => { const { pts, cum } = b; let m = 1; const last = cum.length - 1; while (m < last && cum[m] < b.d) m++; const seg = Math.max(.001, cum[m] - cum[m - 1]), f = Math.min(1, Math.max(0, (b.d - cum[m - 1]) / seg));
+      const subT = Math.min(1.5, Math.max(0, (now - api.tickAt) / api.tickMs));
+      const routePos = (b) => { const { pts, cum } = b; const dd = b.d + (b.v || 0) * subT;  let m = 1; const last = cum.length - 1; while (m < last && cum[m] < dd) m++; const seg = Math.max(.001, cum[m] - cum[m - 1]), f = Math.min(1, Math.max(0, (dd - cum[m - 1]) / seg));
         return [(pts[2 * (m - 1)] + (pts[2 * m] - pts[2 * (m - 1)]) * f) / TS, (pts[2 * (m - 1) + 1] + (pts[2 * m + 1] - pts[2 * (m - 1) + 1]) * f) / TS]; };
       for (const b of api.lists.boats) { if (b.air || !b.pts) continue; const p = routePos(b); put(COL.TRANSPORT, b.a, sx(p[0]), sy(p[1])); }
       for (const b of api.lists.traders) { if (b.air || !b.pts) continue; const p = routePos(b); put(COL.TRADE, b.o > 0 ? b.o : 0, sx(p[0]), sy(p[1])); }
       for (const w of api.lists.warships) { if (!w.pos) continue; put(COL.WARSHIP, w.o, sx(w.pos[0]), sy(w.pos[1])); }
       // nukes: trail along the arc up to the head, sprite at the head, pulsing ring on the target
-      const sub = Math.min(1, Math.max(0, (now - api.tickAt) / 100)), pulse = .2 + .3 * (.5 + .5 * Math.sin(now / 1000 * 6));
+      const sub = Math.min(1, Math.max(0, (now - api.tickAt) / api.tickMs)), pulse = .2 + .3 * (.5 + .5 * Math.sin(now / 1000 * 6));
       for (const ms of api.lists.missiles) {
         if (!ms.arc || !ms.arc.pts) { if (!ms.from || !ms.to) continue; ms.arc = makeArc(api.H || 1000, ms.from, ms.to, ms.nk ?? 0); }
         const arc = ms.arc;
