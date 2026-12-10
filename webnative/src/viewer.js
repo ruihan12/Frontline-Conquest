@@ -3,6 +3,7 @@
 import { decode } from "./variant.js";
 import { S, C, tilesPacket, nationsPacket, structTimers, falloutPacket } from "./rep.js";
 import { createOverlay } from "./overlay.js";
+import { createUnits } from "./units.js";
 import { connect, inflateRaw } from "./net.js";
 import { mapIds, loadMap, hexRgb } from "./maps.js";
 import { createTerritory, attachControls } from "./territory.js";
@@ -14,7 +15,7 @@ const MAPS = qs.get("maps") || "../maps/upstream";
 const canvas = document.getElementById("c"), hud = document.getElementById("hud");
 
 const T0 = performance.now(); const marks = {}; const mark = (k) => { if (!(k in marks)) marks[k] = Math.round(performance.now() - T0); };
-let overlay = null, listsGot = {}, terr = null, W = 0, H = 0, mapName = "", nationsInfo = [], lobby = null, state = null, nations = [];
+let units = null, overlay = null, listsGot = {}, terr = null, W = 0, H = 0, mapName = "", nationsInfo = [], lobby = null, state = null, nations = [];
 let ticks = 0, deltaTiles = 0, lastTick = 0, status = "connecting";
 const dts = []; let last = performance.now(), lastHud = last, upMs = 0;
 let ids = null;
@@ -54,7 +55,8 @@ const net = connect(WS, async (type, pay) => {
     nationsInfo = h.nations;
     const pal = [[0, 0, 0]]; for (const n of h.nations) pal.push(hexRgb(n[1])); terr.setPalette(pal);
     overlay = await createOverlay(document.getElementById("o"), terr, qs.get("assets") || "../assets/rw/map_sprites");
-    overlay.colors = pal.map((c) => c); mark("sprites + gl ready"); status = "joined";
+    units = await createUnits(qs.get("assets") || "../assets/rw/map_sprites");
+    overlay.colors = pal.map((c) => c); overlay.units = units; mark("sprites + gl ready"); status = "joined";
   } else if (!terr) {
     return; // packets before the map is ready are rare (the server waits for the client); drop them rather than guess
   } else if (type === S.SNAPSHOT) {
@@ -66,7 +68,7 @@ const net = connect(WS, async (type, pay) => {
   } else if (type === S.LISTS) {
     const L = decode(await inflateRaw(pay));
     if (L.structs) { overlay.structs = L.structs; structsAt = new Map(L.structs.map((st) => [st.tile, st])); }
-    for (const k of Object.keys(L)) if (k !== "structs") listsGot[k] = L[k];
+    if (units) units.ingest(L);
   } else if (type === S.STIMERS) {
     for (const t of structTimers(await inflateRaw(pay))) { const st = structsAt.get(t.tile); if (st) { st.bt = t.bt; if (t.hp >= 0) st.hp = t.hp; st.shots = t.shots; } }
   } else if (type === S.STATE) {
@@ -74,7 +76,7 @@ const net = connect(WS, async (type, pay) => {
   } else if (type === S.LOBBY) {
     lobby = decode(pay);
   } else if (type === S.TICK) {
-    lastTick = new DataView(pay.buffer, pay.byteOffset, pay.byteLength).getUint32(0, true); ticks++; net.ack(lastTick);
+    lastTick = new DataView(pay.buffer, pay.byteOffset, pay.byteLength).getUint32(0, true); ticks++; if (units) units.setTick(lastTick, performance.now()); net.ack(lastTick);
   } else if (type === S.REJECT) {
     status = "rejected: " + JSON.stringify(decode(pay));
   }

@@ -21,7 +21,7 @@ export async function createOverlay(canvas, terr, assetBase) {
   }
 
   const api = {
-    structs: [], names: [], colors: [],
+    structs: [], names: [], colors: [], units: null,
     resize() { const r = terr.view.dpr; canvas.width = terr.gl.canvas.width; canvas.height = terr.gl.canvas.height; },
     draw(W, now) {
       const v = terr.view, cw = canvas.width, ch = canvas.height;
@@ -39,6 +39,7 @@ export async function createOverlay(canvas, terr, assetBase) {
         ctx.strokeText(n.name, x, y); ctx.fillText(n.name, x, y);
         if (n.troops != null && size > 12 * v.dpr) { const t = Math.round(n.troops / 10); const s2 = size * .75; ctx.font = `600 ${s2.toFixed(1)}px system-ui,sans-serif`; ctx.lineWidth = s2 * .16; const txt = t >= 1e6 ? (t / 1e6).toFixed(1) + "M" : t >= 1e3 ? (t / 1e3).toFixed(1) + "K" : String(t); ctx.strokeText(txt, x, y + size * .85); ctx.fillText(txt, x, y + size * .85); }
       }
+      if (api.units) api.units.draw(ctx, v, cw, ch, api.colors, now);
       // structures: a dot when zoomed out, the plate + glyph when close
       const px = v.zoom / v.dpr; // css px per tile
       for (const st of api.structs) {

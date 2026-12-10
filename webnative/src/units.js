@@ -1,0 +1,78 @@
+// Moving things, drawn on the overlay: transports, trade ships, warships (units_one.png cells, tinted by owner), nukes with their trails and
+// target rings, munitions (shells, slugs), SAM missiles. Positions follow client/map/unit_layer.gd + game/economy.gd _boat_pos + Rules.nuke_arc_at.
+const CELL = 13, TS = 2; // atlas cell px; map px per tile (route points are in map px)
+const COL = { TRANSPORT: 0, TRADE: 1, WARSHIP: 2, ATOM: 3, HYDROGEN: 4, MIRV: 5, SAM: 6, SHELL: 7, WARHEAD: 8, TRAIN: 9, CARRIAGE: 10, EMP: 12 };
+const N = { ATOM: 0, HYDROGEN: 1, MIRV: 2, WARHEAD: 3, MEGA: 4, SCATTER: 5, SLUG: 8, EMP: 9 };
+const loadImg = (src) => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error(src)); i.src = src; });
+
+export async function createUnits(assetBase) {
+  const atlas = await loadImg(`${assetBase}/units_one.png`);
+  const tint = new Map();
+  function sprite(col, rgb) {
+    const key = col + "|" + rgb.join(","); let c = tint.get(key); if (c) return c;
+    c = document.createElement("canvas"); c.width = c.height = CELL; const g = c.getContext("2d");
+    g.drawImage(atlas, col * CELL, 0, CELL, CELL, 0, 0, CELL, CELL);
+    g.globalCompositeOperation = "multiply"; g.fillStyle = `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`; g.fillRect(0, 0, CELL, CELL);
+    g.globalCompositeOperation = "destination-in"; g.drawImage(atlas, col * CELL, 0, CELL, CELL, 0, 0, CELL, CELL);
+    tint.set(key, c); return c;
+  }
+  const routes = new Map(); // "boats|uid" -> { pts, cum }: a route travels once per ship, later packets are "lite"
+  const api = {
+    lists: { boats: [], traders: [], warships: [], missiles: [], planes: [], munitions: [], wshells: [], samshots: [] },
+    tick: 0, tickAt: 0,
+    /** merge an S_LISTS dict into the lists (routes are remembered per ship) */
+    ingest(L) {
+      for (const name of Object.keys(L)) {
+        if (name === "structs" || name === "attacks") continue;
+        let arr = L[name];
+        if (name === "boats" || name === "traders") {
+          const alive = new Set();
+          arr = arr.map((e) => {
+            const key = name + "|" + e.uid; alive.add(key);
+            if (e.pts) routes.set(key, { pts: e.pts, cum: e.cum }); const r = routes.get(key);
+            return r ? Object.assign({}, e, { pts: r.pts, cum: r.cum }) : null;
+          }).filter(Boolean);
+          for (const k of [...routes.keys()]) if (k.startsWith(name + "|") && !alive.has(k)) routes.delete(k);
+        }
+        api.lists[name] = arr;
+      }
+    },
+    setTick(t, now) { api.tick = t; api.tickAt = now; },
+    draw(ctx, view, cw, ch, colors, now) {
+      const sx = (tx) => (tx - view.cx) * view.zoom + cw / 2, sy = (ty) => (ty - view.cy) * view.zoom + ch / 2;
+      const ppt = view.zoom; // canvas px per tile
+      const spr = Math.max(9 * view.dpr, Math.min(26 * view.dpr, ppt * 4)); // sprite size, canvas px
+      const colOf = (o) => colors[o] || [255, 200, 60];
+      ctx.imageSmoothingEnabled = false;
+      const put = (col, o, x, y, size = spr) => { if (x < -size || y < -size || x > cw + size || y > ch + size) return; ctx.drawImage(sprite(col, colOf(o)), x - size / 2, y - size / 2, size, size); };
+      const routePos = (b) => { const { pts, cum } = b; let m = 1; const last = cum.length - 1; while (m < last && cum[m] < b.d) m++; const seg = Math.max(.001, cum[m] - cum[m - 1]), f = Math.min(1, Math.max(0, (b.d - cum[m - 1]) / seg));
+        return [(pts[2 * (m - 1)] + (pts[2 * m] - pts[2 * (m - 1)]) * f) / TS, (pts[2 * (m - 1) + 1] + (pts[2 * m + 1] - pts[2 * (m - 1) + 1]) * f) / TS]; };
+      for (const b of api.lists.boats) { if (b.air || !b.pts) continue; const p = routePos(b); put(COL.TRANSPORT, b.a, sx(p[0]), sy(p[1])); }
+      for (const b of api.lists.traders) { if (b.air || !b.pts) continue; const p = routePos(b); put(COL.TRADE, b.o > 0 ? b.o : 0, sx(p[0]), sy(p[1])); }
+      for (const w of api.lists.warships) { if (!w.pos) continue; put(COL.WARSHIP, w.o, sx(w.pos[0]), sy(w.pos[1])); }
+      // nukes: trail along the arc up to the head, sprite at the head, pulsing ring on the target
+      const sub = Math.min(1, Math.max(0, (now - api.tickAt) / 100)), pulse = .2 + .3 * (.5 + .5 * Math.sin(now / 1000 * 6));
+      for (const ms of api.lists.missiles) {
+        const arc = ms.arc; if (!arc || !arc.pts) continue;
+        const frac = ms.lt != null ? Math.min(1, Math.max(0, (api.tick - ms.lt + sub) / Math.max(1, ms.ft))) : Math.min(1, (ms.t || 0) / Math.max(.001, ms.dur || 1));
+        const lens = arc.lens, total = arc.length, want = frac * total; let hi = 1; while (hi < lens.length - 1 && lens[hi] < want) hi++;
+        const lo = hi - 1, seg = lens[hi] - lens[lo], f = seg > 0 ? (want - lens[lo]) / seg : 0;
+        const hx = arc.pts[2 * lo] + (arc.pts[2 * hi] - arc.pts[2 * lo]) * f, hy = arc.pts[2 * lo + 1] + (arc.pts[2 * hi + 1] - arc.pts[2 * lo + 1]) * f;
+        const c = colOf(ms.o);
+        ctx.strokeStyle = `rgba(${c[0]},${c[1]},${c[2]},.59)`; ctx.lineWidth = Math.max(2 * view.dpr, ppt * .9); ctx.lineJoin = "round"; ctx.beginPath(); ctx.moveTo(sx(arc.pts[0]), sy(arc.pts[1]));
+        for (let i = 1; i <= lo; i++) ctx.lineTo(sx(arc.pts[2 * i]), sy(arc.pts[2 * i + 1])); ctx.lineTo(sx(hx), sy(hy)); ctx.stroke();
+        const nk = ms.nk ?? 0, col = nk === N.HYDROGEN ? COL.HYDROGEN : nk === N.EMP ? COL.EMP : (nk === N.MIRV || nk === N.SCATTER) ? COL.MIRV : nk === N.WARHEAD ? COL.WARHEAD : COL.ATOM;
+        put(col, ms.o, sx(hx), sy(hy), spr * (nk === N.MEGA ? 1.2 : nk === N.ATOM ? .8 : 1));
+        if (nk !== N.MIRV && ms.to) { const rad = Math.max(4 * view.dpr, (ms.r || 3) * ppt), tx = sx(ms.to[0]), ty = sy(ms.to[1]);
+          ctx.fillStyle = `rgba(${c[0]},${c[1]},${c[2]},.15)`; ctx.beginPath(); ctx.arc(tx, ty, rad, 0, 6.2832); ctx.fill(); ctx.strokeStyle = `rgba(${c[0]},${c[1]},${c[2]},${1 - pulse})`; ctx.lineWidth = 2 * view.dpr; ctx.stroke(); }
+      }
+      // SAM missiles: from the SAM to the intercept point over t0..t1
+      for (const s of api.lists.samshots) { const f = Math.min(1, Math.max(0, (api.tick - s.t0 + sub) / Math.max(1, s.t1 - s.t0))); const x = s.from[0] + (s.to[0] - s.from[0]) * f, y = s.from[1] + (s.to[1] - s.from[1]) * f; put(COL.SAM, s.o, sx(x), sy(y), spr * .7); }
+      // munitions (artillery shells, air strikes, slugs): from -> to over t0..t1 (their "t" is the ticks flown when the packet was made)
+      for (const m of api.lists.munitions) { const f = Math.min(1, Math.max(0, ((m.t ?? 0) + sub) / Math.max(1, m.t1 - m.t0))); const x = m.from[0] + (m.to[0] - m.from[0]) * f, y = m.from[1] + (m.to[1] - m.from[1]) * f;
+        if ((m.nk ?? 0) === N.SLUG) { const c = colOf(m.o); ctx.strokeStyle = `rgba(${c[0]},${c[1]},${c[2]},.6)`; ctx.lineWidth = Math.max(2, ppt * .5); ctx.beginPath(); ctx.moveTo(sx(m.from[0]), sy(m.from[1])); ctx.lineTo(sx(x), sy(y)); ctx.stroke(); }
+        put(COL.SHELL, m.o, sx(x), sy(y), spr * .75); }
+    },
+  };
+  return api;
+}
