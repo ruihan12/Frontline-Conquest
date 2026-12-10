@@ -9,7 +9,7 @@ const VS = `#version 300 es
 out vec2 uv; void main(){ vec2 p=vec2(float((gl_VertexID<<1)&2), float(gl_VertexID&2)); uv=p; gl_Position=vec4(p*2.-1.,0,1);}`;
 const FS = `#version 300 es
 precision highp float; precision highp int; precision highp usampler2D;
-uniform usampler2D uOwner; uniform sampler2D uPal; uniform usampler2D uLand;
+uniform usampler2D uOwner; uniform sampler2D uPal; uniform usampler2D uLand; uniform usampler2D uSkin; uniform sampler2D uSkinInfo; uniform sampler2D uPal2;
 uniform vec2 uMap; uniform vec2 uCam; uniform float uZoom; uniform vec2 uView;
 in vec2 uv; out vec4 o;
 uint own(ivec2 p){ return texelFetch(uOwner,p,0).r; }
@@ -20,7 +20,10 @@ void main(){
   vec3 col = l==0u? vec3(.12,.27,.45) : l==1u? vec3(.35,.42,.25) : l==2u? vec3(.45,.40,.28) : vec3(.5,.47,.43);
   uint ow=own(t);
   if(ow!=0u){
-    vec3 pc=texelFetch(uPal,ivec2(int(ow)&255,int(ow)>>8),0).rgb; col=mix(col,pc,.78);
+    ivec2 pi=ivec2(int(ow)&255,int(ow)>>8); vec3 pc=texelFetch(uPal,pi,0).rgb;
+    ivec4 sk=ivec4(round(texelFetch(uSkinInfo,pi,0)*255.)); // an equipped skin: (atlas row, mask w, mask h, scale)
+    if(sk.y>0 && texelFetch(uSkin,ivec2((t.x>>sk.w)%sk.y, sk.x+(t.y>>sk.w)%sk.z),0).r>0u) pc=texelFetch(uPal2,pi,0).rgb;
+    col=mix(col,pc,.78);
     if(uZoom>1.5){
       bool b= own(t+ivec2(1,0))!=ow||own(t-ivec2(1,0))!=ow||own(t+ivec2(0,1))!=ow||own(t-ivec2(0,1))!=ow;
       if(b) col=mix(col,vec3(1),.35);
@@ -47,6 +50,13 @@ export function createTerritory(canvas, W, H, codes) {
   const ownerTex = tex(0, gl.R16UI, gl.RED_INTEGER, gl.UNSIGNED_SHORT, W, H, new Uint16Array(W * H)); gl.uniform1i(U("uOwner"), 0);
   const palTex = tex(1, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, 256, 4, new Uint8Array(256 * 4 * 4)); gl.uniform1i(U("uPal"), 1);
   gl.uniform2f(U("uMap"), W, H);
+  const skinInfoTex = tex(4, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, 256, 4, new Uint8Array(256 * 4 * 4)); gl.uniform1i(U("uSkinInfo"), 4);
+  const pal2Tex = tex(5, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, 256, 4, new Uint8Array(256 * 4 * 4)); gl.uniform1i(U("uPal2"), 5);
+  let skinAtlas = null; // {rows: {id: y0}}, built once from every skin (16 px wide, masks stacked)
+  const buildAtlas = (skins) => { let h = 0; const rows = {}; for (const s of skins) { rows[s.id] = h; h += s.mask.length; } const a = new Uint8Array(16 * Math.max(1, h));
+    for (const s of skins) s.mask.forEach((r, y) => { for (let x = 0; x < r.length && x < 16; x++) a[(rows[s.id] + y) * 16 + x] = r[x] === "#" ? 1 : 0; });
+    tex(3, gl.R8UI, gl.RED_INTEGER, gl.UNSIGNED_BYTE, 16, Math.max(1, h), a); gl.uniform1i(U("uSkin"), 3); skinAtlas = { rows }; };
+  buildAtlas([]);
   const owner = new Uint16Array(W * H);
   const dirtyRows = new Set();
   const view = { zoom: 1, cx: W / 2, cy: H / 2, dpr: 1 };
@@ -59,6 +69,18 @@ export function createTerritory(canvas, W, H, codes) {
       for (let i = 1; i < colors.length && i < 1024; i++) pal.set([colors[i][0], colors[i][1], colors[i][2], 255], i * 4);
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, palTex); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
       gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 256, 4, gl.RGBA, gl.UNSIGNED_BYTE, pal);
+    },
+    /** skins: array by nation id of a skin item ({id, mask, scale, tone, accent}) or null; colors as for setPalette. all: every skin item (the atlas) */
+    setSkins(skins, colors, all) {
+      if (all && (!skinAtlas || !Object.keys(skinAtlas.rows).length)) buildAtlas(all);
+      const info = new Uint8Array(256 * 4 * 4), p2 = new Uint8Array(256 * 4 * 4);
+      for (let i = 1; i < skins.length && i < 1024; i++) { const s = skins[i]; if (!s || skinAtlas.rows[s.id] == null) continue; const c = colors[i] || [128, 128, 128];
+        info.set([skinAtlas.rows[s.id], Math.max(...s.mask.map((r) => r.length)), s.mask.length, s.scale | 0], i * 4);
+        let q; if (s.accent >= 0) q = [(s.accent >> 16) & 255, (s.accent >> 8) & 255, s.accent & 255]; else if (s.tone >= 0) q = c.map((v) => v + (255 - v) * s.tone); else q = c.map((v) => v * (1 + s.tone));
+        p2.set([q[0] | 0, q[1] | 0, q[2] | 0, 255], i * 4); }
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+      gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, skinInfoTex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 256, 4, gl.RGBA, gl.UNSIGNED_BYTE, info);
+      gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, pal2Tex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 256, 4, gl.RGBA, gl.UNSIGNED_BYTE, p2);
     },
     /** apply changed tiles (ids + final owners); the upload happens in draw() so several packets in a frame cost one pass */
     apply(tiles, owners) { for (let i = 0; i < tiles.length; i++) { owner[tiles[i]] = owners[i]; dirtyRows.add((tiles[i] / W) | 0); } },

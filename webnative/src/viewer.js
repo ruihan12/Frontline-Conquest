@@ -7,6 +7,8 @@ import { createOverlay } from "./overlay.js";
 import { createUnits } from "./units.js";
 import { connect, inflateRaw } from "./net.js";
 import { loadReplay, createPlayer } from "./replay.js";
+import { ITEMS } from "./cosmetics.js";
+const SKINS = ITEMS.filter((i) => i.kind === "skin"), SKIN_BY_ID = Object.fromEntries(SKINS.map((s) => [s.id, s]));
 import { mapIds, loadMap, hexRgb } from "./maps.js";
 import { createTerritory, attachControls } from "./territory.js";
 import { createHud } from "./hud.js";
@@ -98,7 +100,7 @@ async function onPacket(type, pay) {
     if (!terr) { terr = createTerritory(canvas, W, H, m.codes); terr.w = W; terr.h = H; terr.fit(); attachControls(canvas, terr, onTap); addEventListener("resize", () => terr.fit()); }
     else terr.clearOwners(); // a new round on the same map
     nationsInfo = h.nations; ended = false; voted = false; if (hud) hud.end(null);
-    const pal = [[0, 0, 0]]; for (const n of h.nations) pal.push(hexRgb(n[1])); terr.setPalette(pal);
+    applyPalette();
     if (!overlay) {
       overlay = await createOverlay(document.getElementById("o"), terr, ASSETS);
       units = await createUnits(ASSETS);
@@ -130,7 +132,7 @@ async function onPacket(type, pay) {
   } else if (type === S.NATION_INFO) { // a late joiner (or a reconnect): [[id, name, #color, alive, human, flag, skin], ...]
     const a = decode(pay); let pal = false;
     for (const [id, name, color, alive, human, flag, skin] of a) { if (id < 1) continue; const o = nationsInfo[id - 1] || []; if (o[1] !== color) pal = true; nationsInfo[id - 1] = [name, color, false, false, human, o[5] || false, alive, flag || "", skin || ""]; }
-    if (pal && terr) { const p = [[0, 0, 0]]; for (const n of nationsInfo) p.push(hexRgb(n ? n[1] : "#888888")); terr.setPalette(p); }
+    if (terr) applyPalette();
   } else if (type === S.TEAMS) { teams = decode(pay);
   } else if (type === S.RESULT) { const r = decode(pay); if (r.ranked && hud) hud.toast(`Ranked: #${r.placement}, Elo ${r.elo_before} → ${r.elo_after}`); if (lastEnd) { lastEnd.elo = r; }
   } else if (type === S.EVENT) {
@@ -157,6 +159,10 @@ async function watchReplay(src) { // a recorded match played through onPacket; e
 }
 if (qs.get("replay")) watchReplay(qs.get("replay")); else if (qs.get("auto") || qs.get("name")) start(); else showTitle((n, mode, key, ranked) => { if (n) playerName = n; joinRanked = !!ranked; joinMode = mode || ""; partyKey = key || ""; start(); }, WS);
 
+function applyPalette() { // nation colours plus each one's worn skin (HELLO nations[i][8], NATION_INFO's skin)
+  const pal = [[0, 0, 0]], sk = [null]; for (const n of nationsInfo) { pal.push(hexRgb(n ? n[1] : "#888888")); sk.push(n && n[8] ? SKIN_BY_ID[n[8]] || null : null); }
+  terr.setPalette(pal); terr.setSkins(sk, pal, SKINS);
+}
 function updateLand() { // tiles per nation from the ownership array (about 4 ms on the biggest map), plus name labels at each land's centre
   const o = terr.owner; land = land && land.length === nationsInfo.length + 2 ? land : new Int32Array(nationsInfo.length + 2); land.fill(0);
   const sx = new Float64Array(land.length), sy = new Float64Array(land.length);
