@@ -112,13 +112,16 @@ export function createTerritory(canvas, W, H, codes) {
 }
 
 /** pointer pan/zoom (mouse drag, wheel, two-finger pinch) wired to a territory renderer */
-export function attachControls(canvas, t, onTap) {
-  const ptrs = new Map(); let pinch = 0, down = null;
+export function attachControls(canvas, t, onTap, onHold) {
+  const ptrs = new Map(); let pinch = 0, down = null, holdT = 0;
+  const hold = (e) => { const r = canvas.getBoundingClientRect(); onHold && onHold(...t.tileAt(e.clientX - r.left, e.clientY - r.top), e.clientX, e.clientY); };
+  canvas.addEventListener("contextmenu", (e) => { e.preventDefault(); hold(e); });
   canvas.addEventListener("wheel", (e) => { e.preventDefault(); t.zoomBy(Math.exp(-e.deltaY * .0015)); }, { passive: false });
-  canvas.addEventListener("pointerdown", (e) => { canvas.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]); pinch = 0; down = ptrs.size === 1 ? { x: e.clientX, y: e.clientY, t: performance.now(), moved: 0 } : null; });
+  canvas.addEventListener("pointerdown", (e) => { clearTimeout(holdT); if (e.pointerType !== "mouse") { const ev = { clientX: e.clientX, clientY: e.clientY }; holdT = setTimeout(() => { if (down && ptrs.size === 1 && down.moved < 8) { down.held = true; hold(ev); } }, 480); } canvas.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]); pinch = 0; down = ptrs.size === 1 ? { x: e.clientX, y: e.clientY, t: performance.now(), moved: 0 } : null; });
   const up = (e) => {
     // a tap = one finger, barely moved, short: hands the map tile to onTap (spawn / attack)
-    if (onTap && down && ptrs.size === 1 && down.moved < 6 && performance.now() - down.t < 500) onTap(...t.tileAt(e.clientX - canvas.getBoundingClientRect().left, e.clientY - canvas.getBoundingClientRect().top), e);
+    clearTimeout(holdT); if (e.button === 2) { down = null; ptrs.delete(e.pointerId); return; }
+    if (onTap && down && !down.held && ptrs.size === 1 && down.moved < 6 && performance.now() - down.t < 500) onTap(...t.tileAt(e.clientX - canvas.getBoundingClientRect().left, e.clientY - canvas.getBoundingClientRect().top), e);
     down = null; ptrs.delete(e.pointerId); pinch = 0;
   };
   canvas.addEventListener("pointerup", up); canvas.addEventListener("pointercancel", up);

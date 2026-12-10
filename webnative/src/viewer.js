@@ -9,6 +9,7 @@ import { connect, inflateRaw } from "./net.js";
 import { loadReplay, createPlayer } from "./replay.js";
 import { ITEMS } from "./cosmetics.js";
 import { createConsole } from "./console.js";
+import { openRadial } from "./radial.js";
 const SKINS = ITEMS.filter((i) => i.kind === "skin"), SKIN_BY_ID = Object.fromEntries(SKINS.map((s) => [s.id, s]));
 import { mapIds, loadMap, hexRgb } from "./maps.js";
 import { createTerritory, attachControls } from "./territory.js";
@@ -43,6 +44,20 @@ const allied = (id) => (teams && teamOf(id) != null && teamOf(id) === teams.me_t
 const reqFrom = (id) => !!(state && state.reqs && state.reqs[id * 1024 + 1]);
 
 // a tap: spawn in the pick phase; in play, the selected tool decides (attack a neutral tile at once, a nation's tile opens its card first, as touch mode in the Godot client)
+function onHold(x, y, cx, cy) { // the radial menu: what can be done at this tile
+  if (!terr || x < 0 || y < 0 || x >= W || y >= H || !state || state.state !== "play") return;
+  const tile = y * W + x, o = terr.owner[tile], g = mine ? mine.gold : 0; lastTapTile = tile;
+  const at = (tl) => () => { hud.card(null); setPending({ tool: tl, tile, x: x + .5, y: y + .5 }); };
+  const bombs = BOMBS.map(([id, label]) => ({ label, off: g < bombCost(id, state.mirvs), color: "#ff6b5a", fn: at(id) }));
+  const builds = BUILDS.map(([id, label]) => ({ label, off: g < buildCost(id, overlay.structs.filter((s) => s.o === 1 && s.k === BUILDS.find((b) => b[0] === id)[2]).length, capitals), fn: at(id) }));
+  const ping = { label: "Ping", fn: () => { const i = PHRASES.findIndex((p) => p[2]); if (i >= 0) net.send(C.QCHAT, { id: i, tile }); } };
+  if (o === 1) return openRadial(cx, cy, [{ label: "Build", sub: builds }, { label: "Bomb", sub: bombs, color: "#ff6b5a" }, { label: "Reinforce", fn: () => intent({ type: "reinforce" }) }, ping]);
+  const items = [];
+  if (!(o > 1 && allied(o))) items.push({ label: "Attack", color: "#f3b34f", fn: () => intent({ type: "attack", tile, ratio }) }, { label: "Boat", fn: () => intent({ type: "boat", tile, ratio }) });
+  if (o > 1) items.push({ label: "Info", fn: () => { openCard(o); hud.ui.cardTile = tile; } });
+  items.push({ label: "Bomb", sub: bombs, color: "#ff6b5a" }, ping);
+  openRadial(cx, cy, items);
+}
 function onTap(x, y) {
   if (!terr || x < 0 || y < 0 || x >= W || y >= H || !state) return;
   const tile = y * W + x, o = terr.owner[tile]; lastTapTile = tile;
@@ -100,7 +115,7 @@ async function onPacket(type, pay) {
     const m = await loadMap(MAPS, ids[Math.min(h.map_i, ids.length - 1)]);
     mark("map loaded"); W = m.w; H = m.h; mapName = m.name; capitals = h.capital_resume !== false;
     if (terr && (terr.w !== W || terr.h !== H)) { location.reload(); return; } // another map: start over
-    if (!terr) { terr = createTerritory(canvas, W, H, m.codes); terr.w = W; terr.h = H; terr.fit(); attachControls(canvas, terr, onTap); addEventListener("resize", () => terr.fit()); }
+    if (!terr) { terr = createTerritory(canvas, W, H, m.codes); terr.w = W; terr.h = H; terr.fit(); attachControls(canvas, terr, onTap, onHold); addEventListener("resize", () => terr.fit()); }
     else terr.clearOwners(); // a new round on the same map
     nationsInfo = h.nations; ended = false; voted = false; if (hud) hud.end(null);
     applyPalette();
