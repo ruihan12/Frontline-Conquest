@@ -1,17 +1,54 @@
 import { unlock } from "./audio.js";
-// Title screen: name entry and Play. The connection starts only after Play (or at once with ?auto=1).
-const CSS = `#title{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 30%,#1c2a52,#0b1224);z-index:10;font-family:system-ui,sans-serif;color:#eef2ff}
-#title .box{width:min(420px,92vw);padding:26px;text-align:center;background:rgba(19,27,48,.9);border:1px solid rgba(243,179,79,.5);border-radius:16px}
-#title h1{margin:0 0 4px;font-size:30px;letter-spacing:1px;color:#f3b34f}#title p{margin:0 0 16px;color:#9db0d8}
-#title input{width:100%;padding:11px;border-radius:9px;border:1px solid #3a4a75;background:#0f1730;color:#fff;font:600 16px system-ui;text-align:center;box-sizing:border-box}
-#title button{margin-top:14px;width:100%;padding:12px;border:0;border-radius:10px;background:#f3b34f;color:#1b1b1b;font:800 17px system-ui;cursor:pointer}
-#title small{display:block;margin-top:12px;color:#7f90b8}`;
+import * as acct from "./account.js";
+import { fmt } from "./rules.js";
+// Title screen: name or account, Play, Arsenal and Ranking panels. The connection starts only after Play (or at once with ?auto=1).
+const CSS = `#title{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 30%,#1c2a52,#0b1224);z-index:10;font-family:system-ui,sans-serif;color:#eef2ff;overflow:auto}
+#title .box{width:min(440px,94vw);padding:24px;text-align:center;background:rgba(19,27,48,.9);border:1px solid rgba(243,179,79,.5);border-radius:16px;margin:12px}
+#title h1{margin:0 0 4px;font-size:30px;letter-spacing:1px;color:#f3b34f}#title p{margin:0 0 14px;color:#9db0d8}
+#title input{width:100%;padding:11px;border-radius:9px;border:1px solid #3a4a75;background:#0f1730;color:#fff;font:600 16px system-ui;text-align:center;box-sizing:border-box;margin-top:8px}
+#title button{margin-top:10px;width:100%;padding:11px;border:0;border-radius:10px;background:#27324d;color:#fff;font:700 15px system-ui;cursor:pointer}
+#title button.pri{background:#f3b34f;color:#1b1b1b;font-size:17px;font-weight:800}#title .row{display:flex;gap:8px}#title small{display:block;margin-top:10px;color:#7f90b8}
+#title .err{color:#ff8a7a;min-height:1.2em;margin-top:6px}#title .it{display:flex;justify-content:space-between;align-items:center;padding:7px 0;border-bottom:1px solid #26335a;text-align:left}
+#title .it button{width:auto;margin:0;padding:6px 12px}#title .own{color:#2cef12}`;
 export function showTitle(onPlay) {
   const st = document.createElement("style"); st.textContent = CSS; document.head.appendChild(st);
-  const t = document.createElement("div"); t.id = "title";
-  t.innerHTML = `<div class=box><h1>FRONTLINE CONQUEST</h1><p>Web-native test client</p><input id=nm maxlength=20 placeholder="Your name (blank: guest)" autocomplete=off><button id=go>Play</button><small>Tap the map to pick a start, then attack neutral land.</small></div>`;
-  document.body.appendChild(t);
-  const nm = t.querySelector("#nm"); nm.value = localStorage.getItem("fcname") || "";
-  const go = () => { unlock(); const n = nm.value.trim(); localStorage.setItem("fcname", n); t.remove(); onPlay(n); };
-  t.querySelector("#go").onclick = go; nm.onkeydown = (e) => { if (e.key === "Enter") go(); };
+  const t = document.createElement("div"); t.id = "title"; document.body.appendChild(t);
+  let msg = "";
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const box = (html) => { t.innerHTML = `<div class=box>${html}</div>`; return t.firstChild; };
+  const play = (name) => { unlock(); t.remove(); onPlay(name); };
+
+  function home() {
+    const s = acct.session, signed = s.token && !s.guest;
+    const b = box(`<h1>FRONTLINE CONQUEST</h1><p>Web-native test client</p>
+      ${signed ? `<div>Signed in as <b>${esc(s.username)}</b></div>` : `<input id=nm maxlength=20 placeholder="Your name (blank: guest)" autocomplete=off value="${esc(localStorage.getItem("fcname") || "")}">`}
+      <button class=pri id=go>Play</button>
+      <div class=row>${signed ? `<button id=ars>Arsenal</button>` : `<button id=lg>Log in</button><button id=rg>Register</button>`}<button id=lb>Ranking</button></div>
+      ${signed ? `<button id=out>Log out</button>` : ""}<div class=err>${esc(msg)}</div><small>Tap the map to pick a start, then attack neutral land.</small>`);
+    msg = "";
+    const nm = b.querySelector("#nm");
+    const go = async () => { if (signed) return play(s.username); const n = nm.value.trim(); localStorage.setItem("fcname", n); if (!s.token || !s.guest) { try { await acct.guest(); } catch {} } play(n || (acct.session.username)); };
+    b.querySelector("#go").onclick = go; if (nm) nm.onkeydown = (e) => { if (e.key === "Enter") go(); };
+    const q = (id, fn) => { const e = b.querySelector(id); if (e) e.onclick = fn; };
+    q("#lg", () => form(false)); q("#rg", () => form(true)); q("#lb", ranking); q("#ars", arsenal); q("#out", async () => { await acct.logout(); home(); });
+  }
+  function form(reg) {
+    const b = box(`<h1>${reg ? "Register" : "Log in"}</h1><input id=u placeholder=Username maxlength=16 autocomplete=username><input id=p type=password placeholder=Password autocomplete=${reg ? "new-password" : "current-password"}><button class=pri id=ok>${reg ? "Create account" : "Log in"}</button><button id=bk>Back</button><div class=err id=er></div>`);
+    const run = async () => { const er = b.querySelector("#er"); er.textContent = ""; try { await (reg ? acct.register : acct.login)(b.querySelector("#u").value.trim(), b.querySelector("#p").value); home(); } catch (e) { er.textContent = e.message; } };
+    b.querySelector("#ok").onclick = run; b.querySelector("#p").onkeydown = (e) => { if (e.key === "Enter") run(); }; b.querySelector("#bk").onclick = home;
+  }
+  async function ranking() {
+    const b = box(`<h1>Ranking</h1><div id=l>Loading…</div><button id=bk>Back</button>`); b.querySelector("#bk").onclick = home;
+    try { const j = await acct.leaderboard(); b.querySelector("#l").innerHTML = (j.players || []).map((p, i) => `<div class=it><span>${i + 1}. ${esc(p.username)}</span><span>${p.elo} Elo &middot; ${p.matches} matches</span></div>`).join("") || "Nobody ranked yet."; } catch (e) { b.querySelector("#l").textContent = e.message; }
+  }
+  async function arsenal() {
+    const b = box(`<h1>Arsenal</h1><div id=w>Loading…</div><div id=l></div><div class=err id=er></div><button id=bk>Back</button>`); b.querySelector("#bk").onclick = home;
+    const draw = (w) => {
+      const own = new Set(w.unlocked || []), stars = w.stars ?? 0; b.querySelector("#w").innerHTML = `Stars: <b>${fmt(stars)}</b>`;
+      b.querySelector("#l").innerHTML = acct.ARSENAL.map(([id, name, price]) => `<div class=it><span>${esc(name)}</span>${own.has(id) ? `<span class=own>Owned</span>` : `<button data-id=${id} ${stars < price ? "disabled" : ""}>${fmt(price)} Stars</button>`}</div>`).join("");
+      for (const x of b.querySelectorAll("[data-id]")) x.onclick = async () => { b.querySelector("#er").textContent = ""; try { const r = await acct.buy(x.dataset.id); draw(r.wallet || r); } catch (e) { b.querySelector("#er").textContent = e.message; } };
+    };
+    try { draw(await acct.wallet()); } catch (e) { b.querySelector("#w").textContent = e.message; }
+  }
+  home();
 }
