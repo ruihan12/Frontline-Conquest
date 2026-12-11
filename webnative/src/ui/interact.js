@@ -156,7 +156,8 @@ export function createInteract(ctx, parts, hooks) {
     else if (kind === "boat") fl(rules.confirm_text(act), "boat", T.CYAN, pos);
   };
   const confirmOrders = () => (ctx.touch ? ctx.setting("confirm_orders", true) : ctx.setting("confirm_orders_desktop", false));
-  function select(tile, kind, act) { targetCard.show_target(tile, kind, act); const own = s.tile_owner(tile); world("selectedOwner", own); ctx.emit("select"); }
+  function select(tile, kind, act) { targetCard.show_target(tile, kind, act); const own = s.tile_owner(tile); world("selectedOwner", own);
+    if (own !== 0 && kind !== "ally") { world("rangeOwner", own); world("rangeMode", "attack_aim"); } world("rangeFocus", tile); ctx.emit("select"); } // (ui_interact.gd _select: that owner's defences and the tile's ring)
   function fireSelected(pos) {
     const t = targetCard.tile, k = targetCard.kind; targetCard.hide_card(); world("selectedOwner", 0);
     const act = Object.assign({}, rules.primary(t));

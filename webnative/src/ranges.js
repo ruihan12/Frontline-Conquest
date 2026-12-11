@@ -24,7 +24,7 @@ export function rangeD2(c, t, w, h) { const cy = Math.floor(c / w), ty = Math.fl
 
 /** hooks: allies(a, b) -> bool, ownerAt(tile), isWater(tile), me() (the local owner, 1 online), k() -> k_lin */
 export function createRanges(hooks) {
-  let mode = "auto", sites = new Map(), lvl = new Map(), hot = new Set(), aimKind = "", aimTile = -1, aimDetail = "", aimLevel = 1, rangeOwner = 0, hoverOwner = 0, hoverFocus = -1;
+  let mode = "auto", sites = new Map(), lvl = new Map(), hot = new Set(), aimKind = "", aimTile = -1, aimDetail = "", aimLevel = 1, rangeOwner = 0, hoverOwner = 0, hoverFocus = -1, uiFocus = -1;
   let want = [], dirty = true, tick = 0, seen = null, W = 1, H = 1, unit = null, lastK = 1;
   const kl = () => Math.max((hooks.k && hooks.k()) || api.k || 1, 0.01);
   const hostile = (o) => o !== hooks.me() && !hooks.allies(o, hooks.me());
@@ -66,7 +66,7 @@ export function createRanges(hooks) {
       else if (s[0] === K_ART) { if (own && bk === K_ART) cls = C_OWN_HI; else if (own && auto) cls = C_OWN_DEF; }
       else if (s[0] === K_AIR) { if (own && (bk === K_AIR || (aimingNuke && aimDetail === "airstrike")) && !pending) cls = C_OWN_HI; }
       else { if (atk !== 0 && s[1] === atk) cls = C_HOSTILE; else if (own && bk === K_DEF) cls = C_OWN_HI; else if (own && auto) cls = C_OWN_DEF; }
-      if ((cls < C_HOSTILE || cls === C_ALL) && auto && hoverFocus === id) cls = C_FOCUS;
+      if ((cls < C_HOSTILE || cls === C_ALL) && ((auto && hoverFocus === id) || uiFocus === id)) cls = C_FOCUS;
       if (cls < 0 && mode === "all") cls = C_ALL; if (cls < 0) continue; if (pending) cls = C_PENDING;
       let col = hooks.color(s[1]);
       if (cls === C_OWN_SAM || cls === C_OWN_DEF || cls === C_OWN_HI) col = mix(col, WHITE, 0.4); else if (cls === C_HOSTILE) col = mix(col, HOSTILE_TINT, 0.62); else if (cls === C_HOT) col = HOT_COLOR;
@@ -84,10 +84,14 @@ export function createRanges(hooks) {
     aim_sams: () => hot.size,
     set_range_owner(id) { if (id !== rangeOwner) { rangeOwner = id; dirty = true; } },
     set_hover_owner(id) { if (id !== hoverOwner) { hoverOwner = id; if (mode === "attack_aim" && !rangeOwner) dirty = true; } },
-    set_hover_tile(tile, pxTiles) {
+    /** _sites_near: the structure site nearest `tile` within pxTiles (at least 1.5) tiles, or -1 */
+    sites_near(tile, pxTiles) {
       let f = -1; if (tile >= 0) { const tx = tile % W, ty = Math.floor(tile / W), rr = Math.max(pxTiles, 1.5); let best = rr * rr; for (const [id, s] of sites) { const dx = (s[2] % W) - tx, dy = Math.floor(s[2] / W) - ty, d = dx * dx + dy * dy; if (d <= best) { best = d; f = id; } } }
-      if (f !== hoverFocus) { hoverFocus = f; dirty = true; }
+      return f;
     },
+    set_hover_tile(tile, pxTiles) { const f = api.sites_near(tile, pxTiles); if (f !== hoverFocus) { hoverFocus = f; dirty = true; } },
+    /** range_layer.gd set_focus_tile: the UI's focus (a structure tile the card or the aim names) lights its ring in any mode */
+    set_focus_tile(tile, pxTiles) { const f = api.sites_near(tile, pxTiles); if (f !== uiFocus) { uiFocus = f; dirty = true; } },
     set_unit_rings(u, v, r, col) { unit = { u, v, r, col: mix(col, WHITE, 0.3) }; },
     clear_unit_rings() { unit = null; },
     /** v: the territory view; structs: the S_LISTS structures; now: ms */
