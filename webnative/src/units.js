@@ -73,7 +73,9 @@ export async function createUnits(assetBase) {
         for (let j = n - 1; j >= 0; j--) put(j === 0 || j === n - 1 ? COL.TRAIN : COL.CARRIAGE, tr.o, sx(p[2 * j]), sy(p[2 * j + 1]), j === 0 ? spr : spr * .85); }
       for (const b of api.lists.boats) { if (b.air || !b.pts) continue; const p = routePos(b); put(COL.TRANSPORT, b.a, sx(p[0]), sy(p[1])); }
       for (const b of api.lists.traders) { if (b.air || !b.pts) continue; const p = routePos(b); put(COL.TRADE, b.o > 0 ? b.o : 0, sx(p[0]), sy(p[1])); }
-      for (const w of api.lists.warships) { if (!w.pos) continue; put(COL.WARSHIP, w.o, sx(w.pos[0]), sy(w.pos[1])); }
+      for (const w of api.lists.warships) { if (!w.pos) continue; const x = sx(w.pos[0]), y = sy(w.pos[1]);
+        if (api.selected && w.uid === api.selected) { ctx.strokeStyle = "rgba(79,209,255,.95)"; ctx.lineWidth = 2 * view.dpr; ctx.beginPath(); ctx.arc(x, y, spr * .75, 0, 6.2832); ctx.stroke(); ctx.strokeStyle = "rgba(79,209,255,.3)"; ctx.lineWidth = 5 * view.dpr; ctx.stroke(); }
+        put(COL.WARSHIP, w.o, x, y); }
       // nukes: trail along the arc up to the head, sprite at the head, pulsing ring on the target
       const sub = Math.min(1, Math.max(0, (now - api.tickAt) / api.tickMs)), pulse = .2 + .3 * (.5 + .5 * Math.sin(now / 1000 * 6));
       for (const ms of api.lists.missiles) {

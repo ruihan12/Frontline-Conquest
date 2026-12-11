@@ -101,7 +101,7 @@ export function showTitle(onPlay, wsUrl) {
   async function arsenal() {
     const b = box(`<h1>Arsenal</h1><div id=w>Loading…</div><div id=l></div><div class=err id=er></div><button id=bk>Back</button>`); b.querySelector("#bk").onclick = home;
     const draw = (w) => {
-      const own = new Set(w.unlocked || []), stars = w.stars ?? 0; b.querySelector("#w").innerHTML = `Stars: <b>${fmt(stars)}</b>`;
+      const own = new Set(w.unlocked || []), stars = w.stars ?? 0; localStorage.setItem("fcunlocks", JSON.stringify([...own])); b.querySelector("#w").innerHTML = `Stars: <b>${fmt(stars)}</b>`;
       b.querySelector("#l").innerHTML = acct.ARSENAL.map(([id, name, price]) => `<div class=it><span>${esc(name)}</span>${own.has(id) ? `<span class=own>Owned</span>` : `<button data-id=${id} ${stars < price ? "disabled" : ""}>${fmt(price)} Stars</button>`}</div>`).join("");
       for (const x of b.querySelectorAll("[data-id]")) x.onclick = async () => { b.querySelector("#er").textContent = ""; try { const r = await acct.buy(x.dataset.id); draw(r.wallet || r); } catch (e) { b.querySelector("#er").textContent = e.message; } };
     };

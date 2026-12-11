@@ -66,7 +66,7 @@ export function createTerritory(canvas, W, H, codes) {
   const view = { zoom: 1, cx: W / 2, cy: H / 2, dpr: 1 };
 
   const api = {
-    gl, owner, view,
+    gl, owner, fall, view,
     /** colors: array of [r,g,b] 0..255 indexed by nation id (index 0 unused); up to 1023 nations */
     setPalette(colors) {
       const pal = new Uint8Array(256 * 4 * 4);
@@ -121,12 +121,16 @@ export function createTerritory(canvas, W, H, codes) {
 }
 
 /** pointer pan/zoom (mouse drag, wheel, two-finger pinch) wired to a territory renderer */
-export function attachControls(canvas, t, onTap, onHold) {
+/** opts: onHover(x, y, e) (mouse over the map), onHoldProgress(clientX, clientY, k 0..1 or -1) (touch hold ring), onMove() (pan / zoom) */
+export function attachControls(canvas, t, onTap, onHold, opts = {}) {
   const ptrs = new Map(); let pinch = 0, down = null, holdT = 0;
+  const HOLD_MS = 480;
+  const holdLoop = () => { if (!down || down.held || ptrs.size !== 1 || down.moved >= 8 || down.mouse) { opts.onHoldProgress && opts.onHoldProgress(0, 0, -1); return; } opts.onHoldProgress && opts.onHoldProgress(down.x, down.y, (performance.now() - down.t) / HOLD_MS); requestAnimationFrame(holdLoop); };
   const hold = (e) => { const r = canvas.getBoundingClientRect(); onHold && onHold(...t.tileAt(e.clientX - r.left, e.clientY - r.top), e.clientX, e.clientY); };
   canvas.addEventListener("contextmenu", (e) => { e.preventDefault(); hold(e); });
-  canvas.addEventListener("wheel", (e) => { e.preventDefault(); t.zoomBy(Math.exp(-e.deltaY * .0015)); }, { passive: false });
-  canvas.addEventListener("pointerdown", (e) => { clearTimeout(holdT); if (e.pointerType !== "mouse") { const ev = { clientX: e.clientX, clientY: e.clientY }; holdT = setTimeout(() => { if (down && ptrs.size === 1 && down.moved < 8) { down.held = true; hold(ev); } }, 480); } canvas.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]); pinch = 0; down = ptrs.size === 1 ? { x: e.clientX, y: e.clientY, t: performance.now(), moved: 0 } : null; });
+  canvas.addEventListener("wheel", (e) => { e.preventDefault(); const r = canvas.getBoundingClientRect(), v = t.view, sx = (e.clientX - r.left) * v.dpr - canvas.width / 2, sy = (e.clientY - r.top) * v.dpr - canvas.height / 2;
+    const wx = sx / v.zoom + v.cx, wy = sy / v.zoom + v.cy; t.zoomBy(Math.exp(-e.deltaY * .0015)); v.cx = wx - sx / v.zoom; v.cy = wy - sy / v.zoom; opts.onMove && opts.onMove(); }, { passive: false });
+  canvas.addEventListener("pointerdown", (e) => { clearTimeout(holdT); if (e.pointerType !== "mouse") { const ev = { clientX: e.clientX, clientY: e.clientY }; holdT = setTimeout(() => { if (down && ptrs.size === 1 && down.moved < 8) { down.held = true; hold(ev); } }, HOLD_MS); } canvas.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]); pinch = 0; down = ptrs.size === 1 ? { x: e.clientX, y: e.clientY, t: performance.now(), moved: 0, mouse: e.pointerType === "mouse" } : null; if (down && !down.mouse) requestAnimationFrame(holdLoop); });
   const up = (e) => {
     // a tap = one finger, barely moved, short: hands the map tile to onTap (spawn / attack)
     clearTimeout(holdT); if (e.button === 2) { down = null; ptrs.delete(e.pointerId); return; }
@@ -135,13 +139,13 @@ export function attachControls(canvas, t, onTap, onHold) {
   };
   canvas.addEventListener("pointerup", up); canvas.addEventListener("pointercancel", up);
   canvas.addEventListener("pointermove", (e) => {
-    const p = ptrs.get(e.pointerId); if (!p) return;
+    const p = ptrs.get(e.pointerId); if (!p) { if (opts.onHover) { const r = canvas.getBoundingClientRect(); opts.onHover(...t.tileAt(e.clientX - r.left, e.clientY - r.top), e); } return; }
     if (down) down.moved = Math.max(down.moved, Math.hypot(e.clientX - down.x, e.clientY - down.y));
-    if (ptrs.size === 1) { t.pan(e.clientX - p[0], e.clientY - p[1]); }
+    if (ptrs.size === 1) { t.pan(e.clientX - p[0], e.clientY - p[1]); opts.onMove && opts.onMove(); }
     else if (ptrs.size === 2) {
       ptrs.set(e.pointerId, [e.clientX, e.clientY]);
       const [a, b] = [...ptrs.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
-      if (pinch) t.zoomBy(d / pinch); pinch = d; return;
+      if (pinch) { t.zoomBy(d / pinch); opts.onMove && opts.onMove(); } pinch = d; return;
     }
     ptrs.set(e.pointerId, [e.clientX, e.clientY]);
   });
