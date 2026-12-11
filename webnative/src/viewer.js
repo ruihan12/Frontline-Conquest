@@ -131,7 +131,7 @@ async function onPacket(type, pay) {
     }
     if (!tut && hud) tut = createTutorial(hud);
     if (!tipsShown && !tut.active) { tipsShown = true; hud.tips(["Tap the map to pick your starting land. The countdown at the top shows how long you have.", "Tap neutral land to expand into it. The percent buttons set how many of your troops go.", "Tap another nation's land for its card: attack, ask for an alliance, donate.", "The Build tab places cities (more troops), ports (boats, trade), factories and defenses. Tap the map, then Confirm.", "Bombs need a silo. Pick one, tap the target, check the red ring, Confirm. SAMs and bunkers protect you."]); }
-    overlay.colors = pal; overlay.units = units; units.H = H; overlay.structs = []; mark("sprites + gl ready"); status = "joined";
+    overlay.colors = curPal; overlay.units = units; units.H = H; overlay.structs = []; mark("sprites + gl ready"); status = "joined";
   } else if (!terr || !hud) {
     return; // packets before the map is ready are rare (the server waits for the client); drop them rather than guess
   } else if (type === S.SNAPSHOT) {
@@ -183,9 +183,10 @@ async function watchReplay(src) { // a recorded match played through onPacket; e
 }
 if (qs.get("replay")) watchReplay(qs.get("replay")); else if (qs.get("auto") || qs.get("name")) start(); else showTitle((n, mode, key, ranked, solo) => { if (n) playerName = n; joinRanked = !!ranked; soloPlay = !!solo; joinMode = mode || ""; partyKey = key || ""; start(); }, WS);
 
+let curPal = [[0, 0, 0]];
 function applyPalette() { // nation colours plus each one's worn skin (HELLO nations[i][8], NATION_INFO's skin)
   const pal = [[0, 0, 0]], sk = [null]; for (const n of nationsInfo) { pal.push(hexRgb(n ? n[1] : "#888888")); sk.push(n && n[8] ? SKIN_BY_ID[n[8]] || null : null); }
-  terr.setPalette(pal); terr.setSkins(sk, pal, SKINS);
+  terr.setPalette(pal); terr.setSkins(sk, pal, SKINS); curPal = pal; if (overlay) overlay.colors = pal;
 }
 function updateLand() { // tiles per nation from the ownership array (about 4 ms on the biggest map), plus name labels at each land's centre
   const o = terr.owner; land = land && land.length === nationsInfo.length + 2 ? land : new Int32Array(nationsInfo.length + 2); land.fill(0);

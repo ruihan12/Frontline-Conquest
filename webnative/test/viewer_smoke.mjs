@@ -1,0 +1,26 @@
+// node test/viewer_smoke.mjs <replay.fcr> [ms]: plays a replay file through the real viewer.js with stubbed DOM / WebGL / Canvas and real files (fetch -> disk).
+import fs from "node:fs"; import path from "node:path"; import zlib from "node:zlib";
+const ROOT = path.resolve(new URL("../..", import.meta.url).pathname), REC = process.argv[2]; // the repo root has webnative/, maps/, assets/, sounds/
+const errors = [];
+const any = (name = "") => new Proxy(function () {}, {
+  get: (t, k) => k === Symbol.toPrimitive ? () => 0 : k === "then" ? undefined : k === "length" ? 0 : k === Symbol.iterator ? function* () {} : k === "style" || k === "dataset" ? {} : any(name + "." + String(k)),
+  apply: () => any(name + "()"), construct: () => any("new " + name), set: () => true });
+const store = {};
+const el = () => { const e = any("el"); return e; };
+Object.assign(globalThis, {
+  location: { search: "?replay=/rec.fcr", protocol: "http:", host: "h", href: "http://h/webnative/viewer.html", reload() { errors.push("reload called"); } },
+  localStorage: { getItem: (k) => store[k] ?? null, setItem: (k, v) => (store[k] = String(v)), removeItem: (k) => delete store[k] },
+  document: any("document"), addEventListener() {}, removeEventListener() {}, innerWidth: 800, innerHeight: 600, devicePixelRatio: 1,
+  requestAnimationFrame() {}, WebSocket: any("WS"), Audio: any("Audio"), performance: globalThis.performance,
+  Image: class { constructor() { this.complete = true; this.naturalWidth = 8; this.width = 8; this.height = 8; setTimeout(() => this.onload && this.onload(), 0); } set src(v) { this._s = v; } },
+  fetch: async (u) => { const url = new URL(u, "http://h/webnative/viewer.html"); const f = url.pathname === "/rec.fcr" ? REC : path.join(ROOT, decodeURIComponent(url.pathname));
+    try { const b = fs.readFileSync(f); return { ok: true, status: 200, body: { pipeThrough: (ds) => ({ u8: b, f: ds.f }) }, arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), json: async () => JSON.parse(b.toString()) }; } catch { return { ok: false, status: 404, json: async () => ({}) }; } },
+});
+globalThis.window = globalThis;
+globalThis.DecompressionStream = class { constructor(f) { this.f = f; } };
+globalThis.Blob = class { constructor(p) { this.u8 = p[0]; } stream() { const u8 = this.u8; return { pipeThrough: (ds) => ({ u8, f: ds.f }) }; } };
+globalThis.Response = class { constructor(x) { this.x = x; } async arrayBuffer() { const b = this.x.f === "deflate-raw" ? zlib.inflateRawSync(Buffer.from(this.x.u8)) : zlib.inflateSync(Buffer.from(this.x.u8)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); } };
+process.on("unhandledRejection", (e) => errors.push("unhandled: " + (e && e.stack || e).toString().split("\n").slice(0, 3).join(" | ")));
+const ce = console.error; console.error = (...a) => { errors.push("console.error: " + a.map((x) => (x && x.stack) || String(x)).join(" ").split("\n").slice(0, 4).join(" | ")); };
+await import(new URL("../src/viewer.js", import.meta.url).href).catch((e) => errors.push("import: " + e.stack.split("\n").slice(0, 3).join(" | ")));
+setTimeout(() => { console.log("errors:", errors.length); process.exitCode = errors.length ? 1 : 0; for (const e of errors.slice(0, 12)) console.log(" ", e.slice(0, 400)); process.exit(errors.length ? 1 : 0); }, +process.argv[3] || 8000);
