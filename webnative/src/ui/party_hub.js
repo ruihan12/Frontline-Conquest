@@ -8,7 +8,7 @@ import { C } from "../rep.js";
 const S_PARTY = 13, S_GO = 14, S_NOTICE = 15, S_LOBBIES = 17, MANUAL_RETRY_MS = 5000, SILENT_MS = 20000;
 
 /** onGo(key, mode, ranked), onNotice(text), nameOf() -> the name to list under */
-export function createHub(wsUrl, { onGo, onNotice, nameOf }) {
+export function createHub(wsUrl, { onGo, onNotice, nameOf, onChange }) {
   const dev = localStorage.getItem("fcdev") || (localStorage.setItem("fcdev", Math.random().toString(36).slice(2, 12)), localStorage.getItem("fcdev"));
   let sock = null, ping = 0, heard = 0, manualAt = -1e9, waiting = false, closed = false, sentName = null;
   const m = {
@@ -28,7 +28,7 @@ export function createHub(wsUrl, { onGo, onNotice, nameOf }) {
   };
   function onPacket(type, pay) {
     let d; try { d = decode(pay); } catch { return; } if (!d || typeof d !== "object") return; heard = performance.now();
-    if (type === S_PARTY && d.state) { m.me = d.me | 0; m.state = d.state; m.players = Array.isArray(d.players) ? d.players : []; m.code = String(d.code || ""); m.hub_name = String(d.name || ""); m.top_commander = d.top_commander || {}; m.online = true; waiting = false; m.changed && m.changed(); }
+    if (type === S_PARTY && d.state) { m.me = d.me | 0; m.state = d.state; m.players = Array.isArray(d.players) ? d.players : []; m.code = String(d.code || ""); m.hub_name = String(d.name || ""); m.top_commander = d.top_commander || {}; m.online = true; waiting = false; m.changed && m.changed(); onChange && onChange(); }
     else if (type === S_GO) { if (d.p2p) { onNotice && onNotice("Browser-hosted matches need the full game client."); return; } onGo && onGo(String(d.key || ""), String(d.mode || "ffa"), !!d.ranked); }
     else if (type === S_NOTICE) onNotice && onNotice(String(d.text || ""));
     else if (type === S_LOBBIES) { m.lobbies = Array.isArray(d.lobbies) ? d.lobbies.slice(0, 8).filter((e) => e && typeof e === "object") : []; m.kinds = Array.isArray(d.kinds) ? d.kinds.filter((k) => ["ffa", "team", "world"].includes(k)) : null; m.ranked_kinds = Array.isArray(d.ranked_kinds) ? d.ranked_kinds.filter((k) => ["ffa", "world", "team"].includes(k)) : []; m.lobbies_at = performance.now(); m.changed && m.changed(); }

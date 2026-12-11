@@ -26,6 +26,7 @@ import { createHudRoot } from "./ui/hud_root.js";
 import { createPauseMenu, createHelpOverlay } from "./ui/pause_menu.js";
 import { samRange } from "./ui/rules.js";
 import { uiScale, uiRoot } from "./ui/theme.js";
+import { createBusyChip } from "./ui/widgets.js";
 
 const SKINS = ITEMS.filter((i) => i.kind === "skin"), SKIN_BY_ID = Object.fromEntries(SKINS.map((s) => [s.id, s]));
 const qs = new URLSearchParams(location.search);
@@ -61,7 +62,7 @@ function aimSams(tile, kind) {
 }
 
 // ---- the HUD
-let pause = null, help = null;
+let pause = null, help = null, busy = null;
 function makeHud() {
   hud = createHudRoot({
     send: intent, sfx: (id, db) => sfx(id, db || 0),
@@ -104,8 +105,9 @@ function start() { net = connect(WS, onPacket, (s) => { status = s === "open" ? 
 async function onPacket(type, pay) {
   if (type === S.HELLO) {
     mark("hello"); const hl = decode(pay);
-    ids = ids || await mapIds(MAPS);
-    const m = await loadMap(MAPS, ids[Math.min(hl.map_i, ids.length - 1)]);
+    busy = busy || createBusyChip(uiRoot()); if (!terr) busy.show_text("Deploying a new world…  0%");
+    ids = ids || await mapIds(MAPS); if (!terr) busy.show_text("Deploying a new world…  30%");
+    const m = await loadMap(MAPS, ids[Math.min(hl.map_i, ids.length - 1)]); busy.show_text("Deploying a new world…  80%"); setTimeout(() => busy.hide_chip(), 0);
     mark("map loaded"); W = m.w; H = m.h; mapName = m.name;
     if (terr && (terr.w !== W || terr.h !== H)) { location.reload(); return; } // another map: start over
     if (!terr) {
@@ -212,7 +214,8 @@ async function refreshWallet() { if (!session.token) return; try { const w = awa
 function startTitle() {
   if (!hud) makeHud();
   const ctx = hud.ctx, top = hud.layers.top;
-  hubM = createHub(WS, { onGo: (key, mode, ranked) => { if (quick) quick.leave(); goJoin(mode, ranked, key); }, onNotice: (t) => hud.toast(t, "info"), nameOf: nameNow });
+  hubM = createHub(WS, {
+    onChange: () => hud.waiting.set_top_commander(hubM.top_commander), onGo: (key, mode, ranked) => { if (quick) quick.leave(); goJoin(mode, ranked, key); }, onNotice: (t) => hud.toast(t, "info"), nameOf: nameNow });
   quick = createQuickPlay(hubM, (kind) => { const [mode, ranked] = joinArgs(kind); goJoin(mode, ranked, ""); });
   account = createAccountWindow(ctx, top, () => refreshWallet());
   arsenalW = createArsenalWindow(ctx, top, (n) => (walletStars = n));

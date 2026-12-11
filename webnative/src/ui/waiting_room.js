@@ -1,10 +1,24 @@
 // Port of client/ui/waiting_room.gd (upstream's queue card): the online waiting room over the match's map: PUBLIC MATCH /
 // TEAM GAME / RANKED and the map, the countdown, the players, Vote to start (tally, the solo rule), Leave, and the
 // BedWars countdown ticks. Data: the last S_LOBBY dict (state.raw.lobby).
-import { T, h, label, icon, glass, button, setText, show, fmtTime } from "./theme.js";
+import { T, css, h, label, icon, glass, button, setText, show, fmtTime } from "./theme.js";
 
 const TICK_FROM_S = 10;
 const teamsLabel = (c) => (c == null ? "" : typeof c === "number" || /^\d+$/.test(String(c)) ? `${+c} Teams` : String(c));
+
+// Port of client/ui/top_commander_card.gd (inline form, as the waiting room shows it): TOP COMMANDER HERE, the name, wins and matches.
+export function topCommanderCard() {
+  const el = h("div", { style: `display:none;flex-direction:column;align-items:center;justify-content:center;gap:1px;align-self:center;min-width:230px;min-height:84px;box-sizing:border-box;padding:6px 12px;border-radius:24px;background:rgba(19,27,48,.93);border:1px solid ${css(T.GOLD, 0.65)};box-shadow:0 3px 7px rgba(3,8,23,.55)` });
+  const heading = label("TOP COMMANDER HERE", 12, 900, T.GOLD, 2), user = label("", 23, 900, T.TEXT), stats = label("", 14, 700, T.TEXT_2);
+  user.style.cssText += ";max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"; el.append(heading, user, stats);
+  return {
+    el,
+    show_inline(row) {
+      const n = String(row.username || ""), w = row.wins | 0, m = row.matches | 0; user.textContent = n;
+      stats.textContent = `${w} ${w === 1 ? "win" : "wins"}  •  ${m} ${m === 1 ? "match" : "matches"}`; el.style.display = n ? "flex" : "none";
+    },
+  };
+}
 
 export function createWaitingRoom(ctx, parent, hooks) {
   const s = ctx.state;
@@ -14,7 +28,8 @@ export function createWaitingRoom(ctx, parent, hooks) {
   players.style.cssText += ";white-space:normal;min-width:340px;max-width:520px;display:block"; status.style.display = "block";
   const vote = button("Vote to start", "b-primary", "play", 44, () => { const lb = lobby(); hooks.vote && hooks.vote(!lb.voted); }); vote.style.display = "none";
   const leave = button("Leave match", "b-glass", "exit", 44, () => hooks.leave && hooks.leave());
-  panel.append(h("div.col", { style: "gap:10px" }, h("div.row", { style: "gap:12px" }, icon("users", 26, T.CYAN), title), status, players, vote, leave));
+  const commander = topCommanderCard();
+  panel.append(h("div.col", { style: "gap:10px" }, h("div.row", { style: "gap:12px" }, icon("users", 26, T.CYAN), title), status, players, commander.el, vote, leave));
   let lbRef = null, lbAt = 0, accum = 0, tickSec = -1, wasOpen = false;
   function lobby() { const lb = s.raw.lobby; if (lb !== lbRef) { lbRef = lb; lbAt = performance.now(); } return lb || {}; }
   const countdown = () => { const lb = lobby(), left = Math.max(0, +lb.left || 0); return lb.waiting ? left : Math.max(0, left - (performance.now() - lbAt) / 1000); };
@@ -27,6 +42,8 @@ export function createWaitingRoom(ctx, parent, hooks) {
   }
   const api = {
     panel,
+    /** the top verified commander on this hub (S_PARTY top_commander); empty hides the card */
+    set_top_commander(row) { commander.show_inline(row || {}); },
     should_show: () => s.stateName === "pick" && !!lobby().on,
     set visible(v) { show(panel, v); if (v && !wasOpen) { ctx.sfx("queue_start"); api.refresh(); } wasOpen = v; if (!v) tickSec = -1; }, get visible() { return panel.style.display !== "none"; },
     apply_layout: place,
