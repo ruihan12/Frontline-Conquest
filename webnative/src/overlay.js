@@ -86,6 +86,14 @@ export async function createOverlay(canvas, terr, assetBase) {
       ctx.globalAlpha = 0.75; ctx.drawImage(ghostPlate(col, a.ok), cx - px / 2, cy - px / 2, px, px);
       const gs = (px * ICON_FILL[col]) / SHAPE_SCALE[col]; ctx.globalAlpha = 0.85; ctx.drawImage(glyphs, col * GLYPH, 0, GLYPH, GLYPH, cx - gs / 2, cy - gs / 2, gs, gs); ctx.globalAlpha = 1; }
   }
+  // map floats (game/planes_fx.gd + economy.gd add_float): 13 px bold, a 3 px black outline, rising 22 px a second, gone after 1.4 s
+  const floats = [];
+  function drawFloats(v, sx, sy, now) {
+    for (let i = floats.length - 1; i >= 0; i--) if (now - floats[i].t0 > 1400) floats.splice(i, 1);
+    if (!floats.length) return; const dpr = v.dpr; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic"; ctx.lineJoin = "round";
+    for (const f of floats) { const t = (now - f.t0) / 1000, a = Math.max(0, Math.min(1, 1 - t / 1.4)), x = sx(f.u), y = sy(f.v) - t * 22 * dpr;
+      rasterText(ctx, f.text, x, y, 13 * dpr, 700, 3 * dpr, `rgba(0,0,0,${0.85 * a})`, `rgba(${f.rgb[0]},${f.rgb[1]},${f.rgb[2]},${a})`); }
+  }
   const ghostPlates = new Map();
   function ghostPlate(col, ok) { const rgb = api.colors[1] || [200, 200, 200], key = col + (ok ? "|" + rgb.join(",") : "|bad"); let c = ghostPlates.get(key); if (c) return c;
     const fill = ok ? rgb.map((x) => x * 0.65) : [217, 51, 51], rim = ok ? rgb.map((x) => x * 0.1) : [89, 13, 13];
@@ -96,6 +104,8 @@ export async function createOverlay(canvas, terr, assetBase) {
   const W0 = () => api.W || Math.round(terr.owner.length / (terr.h || 1));
 
   const api = {
+    /** add_float at a tile's centre */
+    addFloat(tile, text, rgb, now) { const W = api.W || 1; floats.push({ u: (tile % W) + 0.5, v: Math.floor(tile / W) + 0.5, text, rgb, t0: now }); if (floats.length > 200) floats.shift(); },
     glyphs,
     structs: [], names: [], colors: [], units: null,
     resize() { const r = terr.view.dpr; canvas.width = terr.gl.canvas.width; canvas.height = terr.gl.canvas.height; },
@@ -140,6 +150,7 @@ export async function createOverlay(canvas, terr, assetBase) {
         }
       }
       if (api.units) api.units.draw(ctx, v, cw, ch, api.colors, now); // ships over the plates (planes_fx.gd: structure layer, then unit layer)
+      drawFloats(v, sx, sy, now); // game/planes_fx.gd: map floats ("Captured")
       drawCapitals(v, cw, ch, sx, sy); // main.gd _draw_capital_markers
       drawAim(v, sx, sy, now); // main.gd _draw_overlay_inner: the aim disk, crosshair, silo target, ghost, factory rings
       if (api.fx) api.fx.draw(ctx, v, cw, ch); // map effects (client/map/fx_layer.gd)

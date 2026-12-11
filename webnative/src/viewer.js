@@ -203,7 +203,9 @@ async function onPacket(type, pay) {
     // fresh fallout glows (rep.gd apply_fallout: only after the snapshot's first delta, once the match has started)
     if (snapDone && overlay && overlay.glow && hud && hud.ctx.state.stateName === "play") { const now = performance.now(); for (let i = 0; i < r.tiles.length; i++) if (r.owners[i] === 1) overlay.glow.on_fallout(r.tiles[i], now); }
   } else if (type === S.DELTA) { snapDone = true;
-    const r = tilesPacket(await inflateRaw(pay)); terr.apply(r.tiles, r.owners); deltaTiles += r.tiles.length;
+    const r = tilesPacket(await inflateRaw(pay));
+    if (snapDone && overlay && structsAt) { const now = performance.now(); for (let i = 0; i < r.tiles.length; i++) if (r.owners[i] === 1 && terr.owner[r.tiles[i]] !== 1 && structsAt.has(r.tiles[i])) overlay.addFloat(r.tiles[i], "Captured", [102, 224, 140], now); } // (game/map.gd _set_owner: a structure taken, GREEN)
+    terr.apply(r.tiles, r.owners); deltaTiles += r.tiles.length;
   } else if (type === S.NATIONS) {
     nations = nationsPacket(await inflateRaw(pay)); hud.nations(nations);
   } else if (type === S.MINE) {
