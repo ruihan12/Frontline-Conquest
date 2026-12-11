@@ -2,7 +2,7 @@
 // target rings, munitions (shells, slugs), SAM missiles. Positions follow client/map/unit_layer.gd + game/economy.gd _boat_pos + Rules.nuke_arc_at.
 const CELL = 13, TS = 2; // atlas cell px; map px per tile (route points are in map px)
 const COL = { TRANSPORT: 0, TRADE: 1, WARSHIP: 2, ATOM: 3, HYDROGEN: 4, MIRV: 5, SAM: 6, SHELL: 7, WARHEAD: 8, TRAIN: 9, CARRIAGE: 10, EMP: 12 };
-const N = { ATOM: 0, HYDROGEN: 1, MIRV: 2, WARHEAD: 3, MEGA: 4, SCATTER: 5, SLUG: 8, EMP: 9 };
+const N = { ATOM: 0, HYDROGEN: 1, MIRV: 2, WARHEAD: 3, MEGA: 4, SCATTER: 5, SHELL: 6, AIRSTRIKE: 7, SLUG: 8, EMP: 9 };
 const FLAT = [false, false, false, false, false, false, true, true, true, false]; // Rules.NUKE_FLAT: shell, air strike and slug fly straight
 /** Rules.nuke_arc / munition_arc when a record carries no arc (k_lin taken as 1): a cubic Bezier of 96 samples bowed upward */
 function makeArc(H, from, to, nk) {
@@ -30,6 +30,8 @@ export async function createUnits(assetBase) {
   }
   const speeds = new Map();
   const beams = []; // railgun flashes {a, b, t0} (main.beams)
+  const recvAt = {};
+  const samplePos = (w, now) => { if (!w._prev) return w.pos; const f = Math.min(1, Math.max(0, (now - w._recv) / w._dur)); return [w._prev[0] + (w.pos[0] - w._prev[0]) * f, w._prev[1] + (w.pos[1] - w._prev[1]) * f]; };
   const routes = new Map(); // "boats|uid" -> { pts, cum }: a route travels once per ship, later packets are "lite"
   const api = {
     lists: { boats: [], traders: [], warships: [], missiles: [], planes: [], munitions: [], wshells: [], samshots: [], trainpos: [] },
@@ -78,6 +80,10 @@ export async function createUnits(assetBase) {
           }).filter(Boolean);
           for (const k of [...routes.keys()]) if (k.startsWith(name + "|") && !alive.has(k)) routes.delete(k);
         }
+        if (name === "warships") { // ViewerMotion: glide from where it is drawn to the new position over the time between packets (none past 6 tiles)
+          const now = performance.now(), dur = recvAt.warships ? Math.min(250, Math.max(16, now - recvAt.warships)) : 100; recvAt.warships = now;
+          const old = new Map(api.lists.warships.map((w) => [w.uid, w]));
+          for (const w of arr) { const o = w && old.get(w.uid); if (!o || !o.pos || !w.pos) continue; const from = samplePos(o, now); if (Math.hypot(from[0] - w.pos[0], from[1] - w.pos[1]) > 6) continue; w._prev = from; w._recv = now; w._dur = dur; } }
         if (name === "munitions") { // rep.gd _new_slug_beams: a new slug (flown 6 ticks or less) flashes its beam for 0.6 s
           const key = (m) => [m.uid, m.o, m.nk, m.t0, m.from && m.from.join(","), m.to && m.to.join(",")].join("|"), seen = new Set(api.lists.munitions.map(key));
           for (const m of arr) if (m && m.nk === N.SLUG && m.from && m.to && !seen.has(key(m)) && (m.t || 0) <= 6) beams.push({ a: m.from, b: m.to, t0: performance.now() }); }
@@ -108,8 +114,10 @@ export async function createUnits(assetBase) {
           for (let m = 1; m < cum.length && m * 2 + 1 < pts.length && cum[m] < dd; m++) ctx.lineTo(sx(pts[2 * m] / TS), sy(pts[2 * m + 1] / TS)); ctx.lineTo(sx(p[0]), sy(p[1])); ctx.stroke(); }
         put(COL.TRANSPORT, b.a, Math.round(sx(p[0])), Math.round(sy(p[1]))); }
       for (const b of api.lists.traders) { if (b.air || !b.pts) continue; const p = routePos(b); put(COL.TRADE, b.o > 0 ? b.o : 0, sx(p[0]), sy(p[1])); }
-      for (const w of api.lists.warships) { if (!w.pos) continue; const x = sx(w.pos[0]), y = sy(w.pos[1]);
-        if (api.selected && w.uid === api.selected) { ctx.strokeStyle = "rgba(79,209,255,.95)"; ctx.lineWidth = 2 * view.dpr; ctx.beginPath(); ctx.arc(x, y, spr * .75, 0, 6.2832); ctx.stroke(); ctx.strokeStyle = "rgba(79,209,255,.3)"; ctx.lineWidth = 5 * view.dpr; ctx.stroke(); }
+      for (const w of api.lists.warships) { if (!w.pos) continue; const wp = samplePos(w, now), x = sx(wp[0]), y = sy(wp[1]);
+        if (api.selected && w.uid === api.selected && w.o === 1) { // the selected warship: a white ring a sprite wide, its target marked (unit_layer.gd draw)
+          ctx.strokeStyle = "rgba(255,255,255,0.9)"; ctx.lineWidth = 2 * view.dpr; ctx.beginPath(); ctx.arc(x, y, spr, 0, 6.2832); ctx.stroke();
+          if (w.tgt && Math.hypot(w.tgt[0] - w.pos[0], w.tgt[1] - w.pos[1]) > 1.5) { const tx = sx(w.tgt[0]), ty = sy(w.tgt[1]); ctx.strokeStyle = "rgba(255,255,255,0.8)"; ctx.lineWidth = 1.6 * view.dpr; ctx.beginPath(); ctx.arc(tx, ty, 6 * view.dpr, 0, 6.2832); ctx.stroke(); ctx.fillStyle = "rgba(255,255,255,0.8)"; ctx.beginPath(); ctx.arc(tx, ty, 2 * view.dpr, 0, 6.2832); ctx.fill(); } }
         put(COL.WARSHIP, w.o, x, y); }
       // nukes: trail along the arc up to the head, sprite at the head, pulsing ring on the target
       const sub = Math.min(1, Math.max(0, (now - api.tickAt) / api.tickMs)), pulse = .2 + .3 * (.5 + .5 * Math.sin(now / 1000 * 6));
@@ -144,12 +152,27 @@ export async function createUnits(assetBase) {
         if (!e.emp && f < .35) { const gr = ctx.createRadialGradient(x, y, 0, x, y, e.r * ppt * 1.2); gr.addColorStop(0, `rgba(255,250,230,${.9 * (1 - f / .35)})`); gr.addColorStop(1, "rgba(255,150,40,0)"); ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(x, y, e.r * ppt * 1.2, 0, 6.2832); ctx.fill(); }
         ctx.strokeStyle = `rgba(${rgb},${a * .85})`; ctx.lineWidth = Math.max(2, 3 * view.dpr * a); ctx.beginPath(); ctx.arc(x, y, Math.max(1, R), 0, 6.2832); ctx.stroke(); }
       // (the aim preview is the overlay's: src/overlay.js drawAim, main.gd _draw_overlay_inner)
+      // munitions (unit_layer.gd _draw_munitions): a shell's sprite x0.75; an air strike's bomber sprite with its blast ring;
+      // a slug's trail from the railgun, its sprite x1.2 and the pulsing target ring (red over your own land)
+      const kk = Math.max(0.01, api.k || 1), thickM = Math.max(2, Math.round((ppt / view.dpr / kk) * 0.9)) * view.dpr;
+      for (const m of api.lists.munitions) {
+        if (!m.from || !m.to) continue; const f = Math.min(1, Math.max(0, ((m.t ?? 0) + sub) / Math.max(1, m.t1 - m.t0))), x = sx(m.from[0] + (m.to[0] - m.from[0]) * f), y = sy(m.from[1] + (m.to[1] - m.from[1]) * f), c = colOf(m.o), nk = m.nk ?? 0;
+        if (nk === N.SHELL) put(COL.SHELL, m.o, x, y, spr * 0.75);
+        else if (nk === N.AIRSTRIKE) { ctx.beginPath(); ctx.arc(sx(m.to[0]), sy(m.to[1]), (37.5 / kk) * ppt, 0, 6.2832); ctx.strokeStyle = `rgba(${c[0]},${c[1]},${c[2]},0.6)`; ctx.lineWidth = 1.6 * view.dpr; ctx.stroke(); put(COL.SAM, m.o, x, y); }
+        else if (nk === N.SLUG) {
+          ctx.strokeStyle = `rgba(${c[0]},${c[1]},${c[2]},0.588)`; ctx.lineWidth = thickM; ctx.lineCap = "butt"; ctx.beginPath(); ctx.moveTo(sx(m.from[0]), sy(m.from[1])); ctx.lineTo(x, y); ctx.stroke();
+          put(COL.SHELL, m.o, x, y, spr * 1.2);
+          const rad = Math.max(4 * view.dpr, (12.5 / kk) * ppt), tx = sx(m.to[0]), ty = sy(m.to[1]), mine = api.ownerAt && api.ownerAt(Math.floor(m.to[0]), Math.floor(m.to[1])) === 1, rc = mine ? [255, 41, 31] : c;
+          ctx.fillStyle = `rgba(${rc[0]},${rc[1]},${rc[2]},.15)`; ctx.beginPath(); ctx.arc(tx, ty, rad, 0, 6.2832); ctx.fill(); ctx.strokeStyle = `rgba(${rc[0]},${rc[1]},${rc[2]},${1 - pulse})`; ctx.lineWidth = 2 * view.dpr; ctx.stroke();
+        }
+      }
       // SAM missiles: from the SAM to the intercept point over t0..t1
-      for (const s of api.lists.samshots) { const f = Math.min(1, Math.max(0, (api.tick - s.t0 + sub) / Math.max(1, s.t1 - s.t0))); const x = s.from[0] + (s.to[0] - s.from[0]) * f, y = s.from[1] + (s.to[1] - s.from[1]) * f; put(COL.SAM, s.o, sx(x), sy(y), spr * .7); }
-      // munitions (artillery shells, air strikes, slugs): from -> to over t0..t1 (their "t" is the ticks flown when the packet was made)
-      for (const m of api.lists.munitions) { const f = Math.min(1, Math.max(0, ((m.t ?? 0) + sub) / Math.max(1, m.t1 - m.t0))); const x = m.from[0] + (m.to[0] - m.from[0]) * f, y = m.from[1] + (m.to[1] - m.from[1]) * f;
-        if ((m.nk ?? 0) === N.SLUG) { const c = colOf(m.o); ctx.strokeStyle = `rgba(${c[0]},${c[1]},${c[2]},.6)`; ctx.lineWidth = Math.max(2, ppt * .5); ctx.beginPath(); ctx.moveTo(sx(m.from[0]), sy(m.from[1])); ctx.lineTo(sx(x), sy(y)); ctx.stroke(); }
-        put(COL.SHELL, m.o, sx(x), sy(y), spr * .75); }
+      for (const s of api.lists.samshots) { if (!s.from || !s.to) continue; const f = Math.min(1, Math.max(0, ((s.t ?? (api.tick - s.t0)) + sub) / Math.max(1, s.t1 - s.t0))); put(COL.SAM, s.o, sx(s.from[0] + (s.to[0] - s.from[0]) * f), sy(s.from[1] + (s.to[1] - s.from[1]) * f)); }
+      // warship and defense post shells (_draw_viewer_shells): from the shooter to where its target ship is drawn now
+      if (api.lists.wshells.length) { const boatsBy = new Map(api.lists.boats.map((b) => [b.uid, b])), shipsBy = new Map(api.lists.warships.map((w) => [w.uid, w]));
+        for (const sh of api.lists.wshells) { if (!sh.from) continue; const f = Math.min(1, Math.max(0, ((sh.t ?? 0) + sub) / Math.max(1, sh.t1 - sh.t0))); let tp = sh.tp || sh.from;
+          if ((sh.tk || 0) === 0) { const b = boatsBy.get(sh.tid); if (b && b.pts) tp = routePos(b); } else { const w = shipsBy.get(sh.tid); if (w && w.pos) tp = samplePos(w, now); }
+          put(COL.SHELL, sh.o, sx(sh.from[0] + (tp[0] - sh.from[0]) * f), sy(sh.from[1] + (tp[1] - sh.from[1]) * f), spr * 0.75); } }
     },
   };
   return api;
