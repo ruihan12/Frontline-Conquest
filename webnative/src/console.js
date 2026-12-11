@@ -77,5 +77,5 @@ export function createConsole(send, tileAt, nationsOf = () => []) {
   const toggle = async (show) => { if (!(await load())) return; if (!el) build(); const on = show ?? el.style.display === "none"; el.style.display = on ? "block" : "none"; if (on && tab === "term") inp.focus(); else if (on) refresh(); };
   addEventListener("keydown", (e) => { if (e.target && e.target.tagName === "INPUT") return;
     if (e.key === "F2") { e.preventDefault(); toggle(); } else if (e.key === "Escape") escAt = performance.now(); else if (e.key === "Tab" && performance.now() - escAt < 1500) { e.preventDefault(); toggle(); } });
-  return { answer(e) { if (!el) build(); line(e.text || ""); if (e.flags) line("  " + Object.entries(e.flags).map(([k, v]) => `${k} ${v ? "on" : "off"}`).join(" · ")); }, get owner() { return !!tok; } };
+  return { answer(e) { if (!el) build(); line(e.text || ""); if (e.flags) line("  " + Object.entries(e.flags).map(([k, v]) => `${k} ${v ? "on" : "off"}`).join(" · ")); }, get owner() { return !!tok; }, /** whether the account server signs an owner token for this session (asked once) */ async check() { return !!(await load()); }, reset() { tok = null; } };
 }

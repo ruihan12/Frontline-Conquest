@@ -29,6 +29,7 @@ import { uiScale, uiRoot } from "./ui/theme.js";
 import { createBusyChip } from "./ui/widgets.js";
 import { createRoads } from "./roads.js";
 import { createFronts } from "./fronts.js";
+import { createNextMatch } from "./ui/next_match.js";
 import { createFx } from "./fx.js";
 import { createFalloutGlow } from "./fallout_glow.js";
 import { createNames } from "./names.js";
@@ -73,7 +74,7 @@ function aimSams(tile, kind) {
 }
 
 // ---- the HUD
-let pause = null, help = null, busy = null, ranges = null, mapCodes = null, mapTiles = null, hoverOwner = 0, nameNations = [], snapDone = false, mapK = 1;
+let pause = null, help = null, busy = null, nextM = null, adminOk = false, adminFor = "", ranges = null, mapCodes = null, mapTiles = null, hoverOwner = 0, nameNations = [], snapDone = false, mapK = 1;
 function makeHud() {
   hud = createHudRoot({
     send: intent, sfx: (id, db) => sfx(id, db || 0),
@@ -98,6 +99,7 @@ function makeHud() {
     devStats: () => localStorage.getItem("fcdebug") === "1", setDevStats: (on) => { localStorage.setItem("fcdebug", on ? "1" : "0"); dev.style.display = on || qs.get("debug") ? "block" : "none"; },
     chatOff: () => localStorage.getItem("fcqoff") === "1", setChatOff: (on) => localStorage.setItem("fcqoff", on ? "1" : "0"),
     help: () => help.open(), inMatch: () => !!state,
+    staffOrAdmin: () => qs.get("staging") === "1" || adminOk, nextMatch: () => nextM && nextM.open(mapName || "", false),
     newPlayer: () => { for (const k of ["fctut", "fctips", "fcmatches"]) localStorage.removeItem(k); localStorage.setItem("fctutnow", "1"); goJoin("", false, "", true); },
   });
   help = createHelpOverlay(hud.ctx, hud.layers.top);
@@ -239,7 +241,9 @@ function startTitle() {
   hubM = createHub(WS, {
     onChange: () => hud.waiting.set_top_commander(hubM.top_commander), onGo: (key, mode, ranked) => { if (quick) quick.leave(); goJoin(mode, ranked, key); }, onNotice: (t) => hud.toast(t, "info"), nameOf: nameNow });
   quick = createQuickPlay(hubM, (kind) => { const [mode, ranked] = joinArgs(kind); goJoin(mode, ranked, ""); });
-  account = createAccountWindow(ctx, top, () => refreshWallet());
+  account = createAccountWindow(ctx, top, () => { refreshWallet(); if (session.token !== adminFor) { adminFor = session.token; con.reset(); con.check().then((ok) => { adminOk = ok; }); } }); // (re-asked only when the session changes)
+  // NEXT MATCH (client_hud.gd _next_match_go): solo, or Quick Play into the soonest public match
+  nextM = createNextMatch(ctx, top, { solo: () => goJoin("", false, "", true), public: () => quick.join("ffa") });
   arsenalW = createArsenalWindow(ctx, top, (n) => (walletStars = n));
   cratesW = createCratesWindow(ctx, top, (n) => (walletStars = n));
   title = createTitleScreen(ctx, {
@@ -259,7 +263,7 @@ function startTitle() {
   if (localStorage.getItem("fcpartyoff") !== "1") title.party = createPartyPanel(ctx, title.root, hubM, { notice: (t) => hud.toast(t, "info"), joinAddress: (a) => { location.href = location.pathname + "?ws=" + encodeURIComponent(a); } });
   title.show();
   hud.topbar.refresh();
-  (async () => { if (!session.token) { try { await acct.guest(); } catch { /* the account server is away: play as a bare guest */ } } refreshWallet(); })();
+  (async () => { if (!session.token) { try { await acct.guest(); } catch { /* the account server is away: play as a bare guest */ } } refreshWallet(); adminFor = session.token; adminOk = await con.check(); })();
 }
 if (qs.get("replay")) watchReplay(qs.get("replay")); else if (qs.get("auto") || qs.get("name")) start(); else startTitle();
 

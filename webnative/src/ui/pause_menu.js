@@ -77,6 +77,8 @@ export function createPauseMenu(ctx, parent, hooks) {
   const tutSw = switchRow("Tutorial", "help", (on) => ctx.set_setting("tutorial_off", !on)); // (owner request 2026-11-25) off: the tutorial never starts or offers itself
   const newPlayer = left(button("Replay as new player", "GhostButton", "retreat", 44, () => askNewPlayer())); newPlayer.style.fontSize = "13px";
   const tips = left(button("Show tips again", "GhostButton", "info", 44, () => { localStorage.removeItem("fctips"); localStorage.removeItem("fctut"); setText(tips, "Tips will show again"); tips.disabled = true; })); tips.style.fontSize = "13px";
+  // Staging and game admins on the title: try the NEXT MATCH screen (pause_menu.gd _next_preview)
+  const nextPreview = left(button("Next-match screen", "GhostButton", "play", 44, () => { api.close(); hooks.nextMatch && hooks.nextMatch(); })); nextPreview.style.fontSize = "13px";
   const divider = h("div", { style: "height:1px;background:rgba(255,255,255,.08);margin:2px 0" });
   const leave = button("LEAVE MATCH", "SurrenderButton", "exit", 56, () => askLeave());
   const confirm = h("div", { style: "display:none;flex-direction:column;gap:12px;width:336px" }); const confirmText = label("", 14, 500, T.TEXT); confirmText.style.whiteSpace = "normal";
@@ -102,12 +104,13 @@ export function createPauseMenu(ctx, parent, hooks) {
     leave.style.minHeight = (compact ? 46 : 56) + "px"; resume.style.minHeight = (compact ? 46 : 50) + "px";
     headActions.style.display = slim ? "flex" : "none"; sub.style.display = slim ? "none" : ""; title.style.fontSize = (slim ? 18 : 20) + "px";
     let a = [], b2 = [];
-    if (slim) { headActions.replaceChildren(tips, done); done.style.minHeight = "38px"; a = [music.el, pops, devSw, newPlayer]; b2 = [labels, confirmSw, chatSw, sharp, tutSw]; }
-    else if (page === "settings") { done.style.minHeight = "50px"; a = [music.el, pops, labels, confirmSw, chatSw, sharp, tutSw, devSw, tips, newPlayer, done]; }
+    if (slim) { headActions.replaceChildren(tips, done); done.style.minHeight = "38px"; a = [music.el, pops, devSw, newPlayer]; b2 = [labels, confirmSw, chatSw, sharp, tutSw, nextPreview]; }
+    else if (page === "settings") { done.style.minHeight = "50px"; a = [music.el, pops, labels, confirmSw, chatSw, sharp, tutSw, devSw, tips, newPlayer, nextPreview, done]; }
     else if (compact) { a = [resume, helpBtn]; b2 = [settingsBtn, leave]; }
     else a = [resume, helpBtn, settingsBtn, divider, leave];
     if (!hooks.inMatch()) { labels.style.display = "none"; confirmSw.style.display = "none"; } else { labels.style.display = "flex"; confirmSw.style.display = "flex"; }
     newPlayer.style.display = hooks.newPlayer && !hooks.inMatch() ? "" : "none"; // (Godot: staging and admins; here on the title, the tutorial's way in)
+    nextPreview.style.display = !hooks.inMatch() && hooks.staffOrAdmin && hooks.staffOrAdmin() ? "" : "none";
     colA.append(...a); colB.append(...b2);
     const w = compact ? 290 : 336; colA.style.width = colB.style.width = w + "px"; colB.style.display = b2.length ? "flex" : "none";
     panel.style.padding = `${slim ? 12 : compact ? 14 : 22}px ${compact ? 16 : 22}px`;
