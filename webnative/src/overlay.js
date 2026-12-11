@@ -105,6 +105,7 @@ export async function createOverlay(canvas, terr, assetBase) {
 
   const api = {
     /** add_float at a tile's centre */
+    addFloatAt(u, v, text, rgb, now) { floats.push({ u, v, text, rgb, t0: now }); if (floats.length > 200) floats.shift(); },
     addFloat(tile, text, rgb, now) { const W = api.W || 1; floats.push({ u: (tile % W) + 0.5, v: Math.floor(tile / W) + 0.5, text, rgb, t0: now }); if (floats.length > 200) floats.shift(); },
     glyphs,
     structs: [], names: [], colors: [], units: null,

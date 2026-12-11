@@ -34,7 +34,6 @@ export async function createUnits(assetBase) {
     lists: { boats: [], traders: [], warships: [], missiles: [], planes: [], munitions: [], wshells: [], samshots: [], trainpos: [] },
     fx: [], // explosions: {x,y,r (tiles),t0,ms,col}
     boom(x, y, r, nk, now) { api.fx.push({ x, y, r: Math.max(2.5, r), t0: now, ms: nk === N.EMP ? 1400 : 1500, emp: nk === N.EMP, big: nk !== N.WARHEAD }); if (api.fx.length > 60) api.fx.shift(); },
-    pings: [], // {x,y,text,t0}
     /** the owner-tinted atlas cell (col, [r, g, b]) as a canvas; spritePx(view): unit_layer.gd sprite_px in device px */
     sprite: (col, rgb) => sprite(col, rgb),
     spritePx: (view) => Math.max(5, Math.round((13 / Math.max(0.01, api.k || 1)) * view.zoom)),
@@ -113,9 +112,6 @@ export async function createUnits(assetBase) {
         const rgb = e.emp ? "100,230,255" : "255,235,190";
         if (!e.emp && f < .35) { const gr = ctx.createRadialGradient(x, y, 0, x, y, e.r * ppt * 1.2); gr.addColorStop(0, `rgba(255,250,230,${.9 * (1 - f / .35)})`); gr.addColorStop(1, "rgba(255,150,40,0)"); ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(x, y, e.r * ppt * 1.2, 0, 6.2832); ctx.fill(); }
         ctx.strokeStyle = `rgba(${rgb},${a * .85})`; ctx.lineWidth = Math.max(2, 3 * view.dpr * a); ctx.beginPath(); ctx.arc(x, y, Math.max(1, R), 0, 6.2832); ctx.stroke(); }
-      api.pings = api.pings.filter((q) => now - q.t0 < 6000);
-      ctx.font = `bold ${12 * view.dpr}px system-ui`; ctx.textAlign = "center";
-      for (const q of api.pings) { const x = sx(q.x), y = sy(q.y) - 6 * view.dpr - ((now - q.t0) / 6000) * 12 * view.dpr; ctx.fillStyle = "rgba(0,0,0,.6)"; ctx.fillText(q.text, x + 1, y + 1); ctx.fillStyle = "#ffd94d"; ctx.fillText(q.text, x, y); ctx.beginPath(); ctx.arc(sx(q.x), sy(q.y), 4 * view.dpr, 0, 6.2832); ctx.fill(); }
       // (the aim preview is the overlay's: src/overlay.js drawAim, main.gd _draw_overlay_inner)
       // SAM missiles: from the SAM to the intercept point over t0..t1
       for (const s of api.lists.samshots) { const f = Math.min(1, Math.max(0, (api.tick - s.t0 + sub) / Math.max(1, s.t1 - s.t0))); const x = s.from[0] + (s.to[0] - s.from[0]) * f, y = s.from[1] + (s.to[1] - s.from[1]) * f; put(COL.SAM, s.o, sx(x), sy(y), spr * .7); }

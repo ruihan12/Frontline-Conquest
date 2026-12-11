@@ -249,7 +249,7 @@ function overExtra() { // the results screen's web-only lines: the ranked result
 function onEvent(e) {
   if (!e) return;
   if (e.type === "console") { if (con.owner) con.answer(e); else if (e.text) hud.toast(e.text); return; }
-  if (e.type === "qchat") { const ph = PHRASES[e.id]; if (ph && e.actor > 0 && localStorage.getItem("fcqoff") !== "1") { hud.toast(nameOf(e.actor) + ": " + ph[0], "ally"); if (e.tile >= 0 && ph[2] && units) units.pings.push({ x: (e.tile % W) + .5, y: ((e.tile / W) | 0) + .5, text: ph[0], t0: performance.now() }); } return; }
+  if (e.type === "qchat") { const ph = PHRASES[e.id]; if (ph && e.actor > 0 && localStorage.getItem("fcqoff") !== "1") { hud.toast(nameOf(e.actor) + ": " + ph[0], "info"); if (e.tile >= 0 && e.tile < W * H && ph[2] && overlay) overlay.addFloatAt(e.tile % W, (e.tile / W) | 0, "! " + ph[0], [255, 217, 77], performance.now()); } /* (net/quick_chat.gd show: an info note, a ping a map float at the tile) */ return; }
   if (e.type === "replay") { replayCode = e.code || ""; if (ended) overExtra(); return; }
   if (e.type === "sfx") { sfx(e.key, e.vol || 0, e.pitch > 0 ? e.pitch : 1); return; }
   if (e.type === "nuke_launch") { if (e.actor === 1) sfx(e.kind === 9 ? "mirv_launch" : (e.kind === 8 || e.kind === 11) ? "hydrogen_launch" : "atom_launch"); else if (e.target === 1) sfx("nuke_warning"); return; }
