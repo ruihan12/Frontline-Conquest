@@ -10,7 +10,7 @@ req.on("upgrade", (res, sock, head) => {
   const send = (type, payload) => { const body = Buffer.concat([Buffer.from([type]), Buffer.from(payload)]); const mask = crypto.randomBytes(4); let h;
     if (body.length < 126) h = Buffer.from([0x82, 0x80 | body.length]); else h = Buffer.from([0x82, 0x80 | 126, body.length >> 8, body.length & 255]);
     const m = Buffer.from(body); for (let i = 0; i < m.length; i++) m[i] ^= mask[i & 3]; sock.write(Buffer.concat([h, mask, m])); };
-  send(C.JOIN, encode({ name: "webprobe", token: "", party: "", mode: process.env.MODE || "", ranked: false, build: "webnative", flag: "", skin: "", unlocked: [] }));
+  send(C.JOIN, encode({ name: "webprobe", token: "", party: "", mode: process.env.MODE || "", ranked: false, build: "webnative", flag: "", skin: "", unlocked: [], caps: (process.env.CAPS || "").split(",").filter(Boolean) }));
   let mineN = 0, mineSample = null, evCount = 0, evSample = null, samples = {}, timers = 0, timerSample = null, falloutTiles = 0, lastLists = null, attacked = false, lobbyOn = true, voted = false, owned = null, W = 2000, mine1 = 0, spawned = false, buf = Buffer.from(head || []); let ticks = 0, snapTiles = 0, deltaTiles = 0; const seen = {};
   const onData = (d) => {
     buf = d ? Buffer.concat([buf, d]) : buf;

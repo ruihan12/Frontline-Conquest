@@ -141,7 +141,7 @@ async function onPacket(type, pay) {
     busy = busy || createBusyChip(uiRoot()); if (!terr) busy.show_text("Deploying a new world…  0%");
     ids = ids || await mapIds(MAPS); if (!terr) busy.show_text("Deploying a new world…  30%");
     const m = await loadMap(MAPS, ids[Math.min(hl.map_i, ids.length - 1)]); busy.show_text("Deploying a new world…  80%"); setTimeout(() => busy.hide_chip(), 0);
-    mark("map loaded"); W = m.w; H = m.h; mapName = m.name; mapCodes = m.codes; mapTiles = m.tiles || null; mapK = (m.meta && +m.meta.k_lin) || 1; if (units) units.k = mapK;
+    mark("map loaded"); W = m.w; H = m.h; mapName = m.name; mapCodes = m.codes; mapTiles = m.tiles || null; mapK = (m.meta && +m.meta.k_lin) || 1; if (units) units.k = mapK; if (overlay) overlay.k = mapK;
     if (terr && (terr.w !== W || terr.h !== H)) { location.reload(); return; } // another map: start over
     if (!terr) {
       terr = createTerritory(canvas, W, H, m.codes); terr.w = W; terr.h = H; terr.fit();
@@ -154,7 +154,7 @@ async function onPacket(type, pay) {
     } else terr.clearOwners(); // a new round on the same map
     nationsInfo = hl.nations; ended = false; voted = false; state = null; lobby = null; replayCode = ""; lastResult = null;
     applyPalette();
-    if (!overlay) { overlay = await createOverlay(document.getElementById("o"), terr, ASSETS); units = await createUnits(ASSETS); units.k = mapK; overlay.roads = createRoads(ASSETS + "/..");
+    if (!overlay) { overlay = await createOverlay(document.getElementById("o"), terr, ASSETS); units = await createUnits(ASSETS); units.k = mapK; overlay.k = mapK; overlay.roads = createRoads(ASSETS + "/..");
       { const statusImg = new Image(); statusImg.src = ASSETS + "/status.png"; const flagCache = new Map();
         overlay.nameLayer = createNames({ statusImg, troopText: fmtTroops, troopsOf: (id) => { const ow = hud && hud.ctx.state.get_owner(id); return ow ? ow.troops || 0 : 0; }, flagImg: (c) => { let im = flagCache.get(c); if (!im) { im = new Image(); im.src = `${ASSETS}/../flags/${encodeURIComponent(c)}.svg`; flagCache.set(c, im); } return im; } });
         overlay.nameData = () => ({ k: mapK, W, H, owner: terr.owner, fall: terr.fall, tileBytes: mapTiles, nations: nameNations, spawnPhase: !!hud && hud.ctx.state.stateName === "pick", hover: hoverOwner }); }
@@ -243,7 +243,7 @@ async function watchReplay(src) { // a recorded match played through onPacket; e
   const p = createPlayer(packets, onPacket, (t, total, done) => { const s = bar.querySelector("#rpt"); if (s) s.textContent = done ? "End" : `${Math.round((100 * t) / total)}%`; });
   bar.innerHTML = `<span>Replay</span><span id=rpt>0%</span>` + [[0, "Pause"], [1, "1x"], [2, "2x"], [4, "4x"], [8, "8x"]].map(([s, l]) => `<button data-s=${s} style="padding:4px 8px;border:0;border-radius:7px;background:#27324d;color:#fff;font:700 12px Rubik,system-ui;cursor:pointer">${l}</button>`).join("");
   for (const b of bar.querySelectorAll("[data-s]")) b.onclick = () => p.setSpeed(+b.dataset.s);
-  status = "replay"; p.start();
+  status = "replay"; p.start(); { const rs = +(new URLSearchParams(location.search).get("rspeed") || 0); if (rs > 0) p.setSpeed(Math.min(64, rs)); } // (?rspeed=N: start at N x)
 }
 // ---- the title screen (client_hud.gd's title part: title_screen.gd, party panel, Account, Arsenal, Locker, the hub)
 let title = null, hubM = null, quick = null, walletStars = 0, account = null, arsenalW = null, cratesW = null;

@@ -62,4 +62,14 @@ fr.draw(fctx, v, 800, 600, { k: 1, playing: true, attacks: [{ aid: 1, a: 1, t: 2
 const nm = createNetMeter(false); nm.order(1, true, 10, 0); nm.mine(1, 20, 50); nm.tick(1, 50); nm.frame(100, true, 60);
 const mo = createMemOverlay(false); mo.frame(100, { tick: 1, fps: 60, w: 800, h: 600 });
 
+// structure_layer.gd helpers (src/overlay.js): icon scale, border colour, progress bar
+const { iconScale, borderColor, progressOf } = await import("../src/overlay.js");
+assert.deepEqual([0.5, 1.2, 2, 3, 7, 14].map(iconScale).map((x) => +x.toFixed(3)), [0.3, 0.3, 0.667, 1, 1, 2]);
+assert.deepEqual(borderColor([200, 60, 60]).map(Math.round), [153, 43, 43]);
+assert.deepEqual(borderColor([128, 128, 128]).map(Math.round), [96, 96, 96]);
+assert.equal(progressOf({ k: 0, bt: 1, bmax: 2 }, 0), 0.5);
+assert.equal(progressOf({ k: 4, level: 2, shots: [100] }, 145), 0.75); // one of two SAM slots half reloaded
+assert.equal(progressOf({ k: 4, level: 1, shots: [0] }, 200), -1);
+assert.equal(progressOf({ k: 0, cd: 3, cmax: 6 }, 0), 0.5);
+
 console.log("FX_AND_SCALE_TEST PASS");

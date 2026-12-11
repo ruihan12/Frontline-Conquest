@@ -8,7 +8,7 @@ const any = (name = "") => new Proxy(function () {}, {
 const store = {};
 const el = () => { const e = any("el"); return e; };
 Object.assign(globalThis, {
-  location: { search: process.env.TITLE ? "" : "?replay=/rec.fcr", pathname: "/webnative/viewer.html", protocol: "http:", host: "h", href: "http://h/webnative/viewer.html", reload() { errors.push("reload called"); } },
+  location: { search: process.env.TITLE ? "" : "?replay=/rec.fcr" + (process.env.RSPEED ? "&rspeed=" + process.env.RSPEED : ""), pathname: "/webnative/viewer.html", protocol: "http:", host: "h", href: "http://h/webnative/viewer.html", reload() { errors.push("reload called"); } },
   localStorage: { getItem: (k) => store[k] ?? null, setItem: (k, v) => (store[k] = String(v)), removeItem: (k) => delete store[k] },
   document: any("document"), addEventListener() {}, removeEventListener() {}, innerWidth: 800, innerHeight: 600, devicePixelRatio: 1,
   requestAnimationFrame(f) { setTimeout(() => { try { f(performance.now()); } catch (e) { errors.push("frame: " + e.stack.split("\n").slice(0, 4).join(" | ")); } }, 16); }, navigator: { maxTouchPoints: 0, userAgent: "node" }, Node: class {}, HTMLElement: class {}, matchMedia: () => ({ matches: false, addEventListener() {} }), getComputedStyle: () => any("cs"), setInterval: globalThis.setInterval, WebSocket: any("WS"), Audio: any("Audio"), performance: globalThis.performance,
