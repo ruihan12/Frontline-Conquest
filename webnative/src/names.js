@@ -64,7 +64,7 @@ export function createNames(hooks) {
     Object.assign(j, { n, x0, y0, x1, y1 }); return n === 0;
   }
   function placeFromBox(g, n, x0, y0, x1, y1) {
-    const { W, owner, tileBytes: tb, fall } = g, size = Math.min(x1 - x0, y1 - y0), sf = size < 25 ? 1 : size < 50 ? 2 : size < 100 ? 4 : size < 250 ? 8 : size < 500 ? 16 : 32;
+    const { W, owner, tileBytes: tb, fall } = g, k = g.k || 1, size = Math.min(x1 - x0, y1 - y0) * k, sfOf = size < 25 ? 1 : size < 50 ? 2 : size < 100 ? 4 : size < 250 ? 8 : size < 500 ? 16 : 32, sf = Math.max(1, Math.floor(sfOf / k + 0.5));
     const gx0 = Math.floor(x0 / sf), gy0 = Math.floor(y0 / sf), gw = Math.floor(x1 / sf) - gx0 + 1, gh = Math.floor(y1 / sf) - gy0 + 1, heights = new Int32Array(gw);
     let best = 0, bx = 0, by = 0, bw = 0, bh = 0;
     for (let gy = 0; gy < gh; gy++) {
@@ -77,11 +77,11 @@ export function createNames(hooks) {
       }
       const r = largestInHistogram(heights, gw); if (r[1] * r[2] > best) { best = r[1] * r[2]; bx = r[0]; by = gy - r[2] + 1; bw = r[1]; bh = r[2]; }
     }
-    const rw = bw * sf, rh = bh * sf, cx = Math.floor(bx * sf + rw / 2 + gx0 * sf), cy = Math.floor(by * sf + rh / 2 + gy0 * sf), fs = fontSize(rw, rh, n.name);
-    return [cx + 0.5, cy + 0.5 - fs / 3, fs];
+    const rw = bw * sf, rh = bh * sf, cx = Math.floor(bx * sf + rw / 2 + gx0 * sf), cy = Math.floor(by * sf + rh / 2 + gy0 * sf), fs = fontSize(rw * k, rh * k, n.name);
+    return [cx + 0.5, cy + 0.5 - fs / 3 / k, fs];
   }
   function place(g, n) { if (n.land <= 0) return null; if (job) { queue.push(job.id); job = null; } const j = jobFor(g, n); if (!j) return null; fillStep(g, j, -1); return placeFromBox(g, n, j.x0, j.y0, j.x1, j.y1); }
-  function placeSpawn(g, n) { if (n.land <= 0) return null; const d = SPAWN_DIAMETER, fs = fontSize(d, d, n.name), l = Math.max(1, n.land); return [Math.floor(n.sx / l) + 0.5, Math.floor(n.sy / l) + 0.5 - fs / 3, fs]; }
+  function placeSpawn(g, n) { if (n.land <= 0) return null; const d = SPAWN_DIAMETER, k = g.k || 1, fs = fontSize(d, d, n.name), l = Math.max(1, n.land); return [Math.floor(n.sx / l) + 0.5, Math.floor(n.sy / l) + 0.5 - fs / 3 / k, fs]; }
   function placementStep(g, now) {
     const spawn = g.spawnPhase, ns = g.nations;
     if (spawn !== lastPhase) {
@@ -121,7 +121,7 @@ export function createNames(hooks) {
         else if (t[0] !== p.tx || t[1] !== p.ty || t[2] !== p.ts) { const a0 = Math.min(1 - Math.exp(-LERP_SPEED * (sec - p.t0)), 1); p.sx += (p.tx - p.sx) * a0; p.sy += (p.ty - p.sy) * a0; p.ss += (p.ts - p.ss) * a0; p.tx = t[0]; p.ty = t[1]; p.ts = t[2]; p.t0 = sec; }
         const a = Math.min(1 - Math.exp(-LERP_SPEED * (sec - p.t0)), 1), wx = p.sx + (p.tx - p.sx) * a, wy = p.sy + (p.ty - p.sy) * a, ws = p.ss + (p.ts - p.ss) * a;
         const base = Math.max(1, Math.floor(ws)), nameSize = Math.max(4, Math.floor(base * NAME_SCALE_FACTOR)), nameScale = Math.min(base * 0.25, NAME_SCALE_CAP);
-        let linePx = nameSize * nameScale * ppt; if (id === 1) linePx = Math.min(linePx, Math.max(OWN_MAX_MIN_PX, (ch / dpr) * OWN_MAX_VH));
+        let linePx = (nameSize * nameScale / (g.k || 1)) * ppt; if (id === 1) linePx = Math.min(linePx, Math.max(OWN_MAX_MIN_PX, (ch / dpr) * OWN_MAX_VH));
         const hovered = id === g.hover, spx = ((wx - v.cx) * v.zoom + cw / 2) / dpr, spy = ((wy - v.cy) * v.zoom + ch / 2) / dpr, m = linePx * 4;
         const hyst = p.shown ? CULL_HYSTERESIS_PX : 0, cutoff = cullPx - hyst; let fits = false;
         if (!(linePx >= cutoff || hovered) && n.bb) { const eff = Math.max(linePx, MIN_LABEL_PX); fits = (n.bb[2] - n.bb[0] + 1) * ppt * 0.8 >= n.name.length * eff * 0.55 - hyst; if (fits) linePx = eff; }

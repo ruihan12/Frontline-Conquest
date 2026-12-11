@@ -29,6 +29,7 @@ import { uiScale, uiRoot } from "./ui/theme.js";
 import { createBusyChip } from "./ui/widgets.js";
 import { createRoads } from "./roads.js";
 import { createFronts } from "./fronts.js";
+import { createFalloutGlow } from "./fallout_glow.js";
 import { createNames } from "./names.js";
 import { fmtTroops } from "./ui/theme.js";
 import { createRanges, rangeD2 } from "./ranges.js";
@@ -67,7 +68,7 @@ function aimSams(tile, kind) {
 }
 
 // ---- the HUD
-let pause = null, help = null, busy = null, ranges = null, mapCodes = null, mapTiles = null, hoverOwner = 0, nameNations = [];
+let pause = null, help = null, busy = null, ranges = null, mapCodes = null, mapTiles = null, hoverOwner = 0, nameNations = [], snapDone = false, mapK = 1;
 function makeHud() {
   hud = createHudRoot({
     send: intent, sfx: (id, db) => sfx(id, db || 0),
@@ -114,7 +115,7 @@ async function onPacket(type, pay) {
     busy = busy || createBusyChip(uiRoot()); if (!terr) busy.show_text("Deploying a new world…  0%");
     ids = ids || await mapIds(MAPS); if (!terr) busy.show_text("Deploying a new world…  30%");
     const m = await loadMap(MAPS, ids[Math.min(hl.map_i, ids.length - 1)]); busy.show_text("Deploying a new world…  80%"); setTimeout(() => busy.hide_chip(), 0);
-    mark("map loaded"); W = m.w; H = m.h; mapName = m.name; mapCodes = m.codes; mapTiles = m.tiles || null;
+    mark("map loaded"); W = m.w; H = m.h; mapName = m.name; mapCodes = m.codes; mapTiles = m.tiles || null; mapK = (m.meta && +m.meta.k_lin) || 1; if (units) units.k = mapK;
     if (terr && (terr.w !== W || terr.h !== H)) { location.reload(); return; } // another map: start over
     if (!terr) {
       terr = createTerritory(canvas, W, H, m.codes); terr.w = W; terr.h = H; terr.fit();
@@ -127,11 +128,12 @@ async function onPacket(type, pay) {
     } else terr.clearOwners(); // a new round on the same map
     nationsInfo = hl.nations; ended = false; voted = false; state = null; lobby = null; replayCode = ""; lastResult = null;
     applyPalette();
-    if (!overlay) { overlay = await createOverlay(document.getElementById("o"), terr, ASSETS); units = await createUnits(ASSETS); overlay.roads = createRoads(ASSETS + "/..");
+    if (!overlay) { overlay = await createOverlay(document.getElementById("o"), terr, ASSETS); units = await createUnits(ASSETS); units.k = mapK; overlay.roads = createRoads(ASSETS + "/..");
       { const statusImg = new Image(); statusImg.src = ASSETS + "/status.png"; const flagCache = new Map();
         overlay.nameLayer = createNames({ statusImg, troopText: fmtTroops, troopsOf: (id) => { const ow = hud && hud.ctx.state.get_owner(id); return ow ? ow.troops || 0 : 0; }, flagImg: (c) => { let im = flagCache.get(c); if (!im) { im = new Image(); im.src = `${ASSETS}/../flags/${encodeURIComponent(c)}.svg`; flagCache.set(c, im); } return im; } });
-        overlay.nameData = () => ({ W, H, owner: terr.owner, fall: terr.fall, tileBytes: mapTiles, nations: nameNations, spawnPhase: !!hud && hud.ctx.state.stateName === "pick", hover: hoverOwner }); }
-      overlay.fronts = createFronts(); overlay.frontData = () => ({ playing: !!hud && hud.ctx.state.stateName === "play", attacks: (hud && hud.ctx.state.attacks()) || [], owner: terr.owner, mine: terr.mine, W, H, kindOf: (id) => { const o = hud && hud.ctx.state.get_owner(id); return o ? o.kind : 0; } });
+        overlay.nameData = () => ({ k: mapK, W, H, owner: terr.owner, fall: terr.fall, tileBytes: mapTiles, nations: nameNations, spawnPhase: !!hud && hud.ctx.state.stateName === "pick", hover: hoverOwner }); }
+      overlay.glow = createFalloutGlow(W, H); overlay.glowTick = () => (hud ? hud.ctx.state.render_tick : 0);
+      overlay.fronts = createFronts(); overlay.frontData = () => ({ k: mapK, playing: !!hud && hud.ctx.state.stateName === "play", attacks: (hud && hud.ctx.state.attacks()) || [], owner: terr.owner, mine: terr.mine, W, H, kindOf: (id) => { const o = hud && hud.ctx.state.get_owner(id); return o ? o.kind : 0; } });
       overlay.ranges = ranges = createRanges({ me: () => 1, allies: (a, b) => !!(hud && hud.ctx.state.are_allies(a, b)), ownerAt: (t) => terr.owner[t], isWater: (t) => mapCodes[t] === 0, color: (o) => overlay.colors[o] || [136, 136, 136] }); }
     if (!hud) makeHud();
     hud.hello(hl, { codes: m.codes, w: W, h: H, name: m.name }); hud.owner_array(terr.owner, terr.fall); hud.units(units.lists);
@@ -139,9 +141,11 @@ async function onPacket(type, pay) {
   } else if (!terr || !hud) {
     return; // packets before the map is ready are rare (the server waits for the client); drop them rather than guess
   } else if (type === S.SNAPSHOT) {
-    mark("snapshot"); terr.clearOwners(); terr.clearFallout(); /* the snapshot's S_FALLOUT (right after) is the whole picture */ const r = tilesPacket(await inflateRaw(pay)); terr.apply(r.tiles, r.owners);
+    mark("snapshot"); snapDone = false; if (overlay && overlay.glow) overlay.glow.reset(); terr.clearOwners(); terr.clearFallout(); /* the snapshot's S_FALLOUT (right after) is the whole picture */ const r = tilesPacket(await inflateRaw(pay)); terr.apply(r.tiles, r.owners);
   } else if (type === S.FALLOUT) { const r = falloutPacket(await inflateRaw(pay)); terr.setFallout(r.tiles, r.owners);
-  } else if (type === S.DELTA) {
+    // fresh fallout glows (rep.gd apply_fallout: only after the snapshot's first delta, once the match has started)
+    if (snapDone && overlay && overlay.glow && hud && hud.ctx.state.stateName === "play") { const now = performance.now(); for (let i = 0; i < r.tiles.length; i++) if (r.owners[i] === 1) overlay.glow.on_fallout(r.tiles[i], now); }
+  } else if (type === S.DELTA) { snapDone = true;
     const r = tilesPacket(await inflateRaw(pay)); terr.apply(r.tiles, r.owners); deltaTiles += r.tiles.length;
   } else if (type === S.NATIONS) {
     nations = nationsPacket(await inflateRaw(pay)); hud.nations(nations);

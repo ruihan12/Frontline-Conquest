@@ -33,13 +33,13 @@ export function createFronts() {
   const entries = new Map(); let next = 0;
   const cur = (sl, now) => { const f = Math.max(0, Math.min(1, (now - sl.t0) / ANIM_MS)); return [sl.sx + (sl.dx - sl.sx) * f, sl.sy + (sl.dy - sl.sy) * f]; };
   const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-  function setSlots(e, pts, now) {
+  function setSlots(e, pts, now, snap) {
     const olds = e.slots;
     if (olds.length === 2 && pts.length === 2) { const c0 = cur(olds[0], now), c1 = cur(olds[1], now), p0 = [pts[0].x, pts[0].y], p1 = [pts[1].x, pts[1].y]; if (dist(c0, p1) + dist(c1, p0) < dist(c0, p0) + dist(c1, p1)) pts = [pts[1], pts[0]]; }
     e.slots = pts.map((p, i) => {
       const dst = [p.x, p.y]; if (i >= olds.length) return { sx: dst[0], sy: dst[1], dx: dst[0], dy: dst[1], t0: now };
       if (olds[i].dx === dst[0] && olds[i].dy === dst[1]) return olds[i];
-      let c = cur(olds[i], now); if (dist(c, dst) > SNAP) c = dst; return { sx: c[0], sy: c[1], dx: dst[0], dy: dst[1], t0: now };
+      let c = cur(olds[i], now); if (dist(c, dst) > snap) c = dst; return { sx: c[0], sy: c[1], dx: dst[0], dy: dst[1], t0: now };
     });
   }
   /** g: {playing, attacks: [{a, t, troops, aid}], owner, mine (Set), W, H, kindOf(id)} */
@@ -63,9 +63,9 @@ export function createFronts() {
     const clusters = new Map();
     for (const [aid, [oid, incoming, troops]] of todo) {
       if (!byOwner.has(oid)) { entries.delete(aid); continue; }
-      if (!clusters.has(oid)) clusters.set(oid, clustersOf(byOwner.get(oid), W, H, MIN_CLUSTER));
+      if (!clusters.has(oid)) clusters.set(oid, clustersOf(byOwner.get(oid), W, H, MIN_CLUSTER / (g.k || 1)));
       const pts = clusters.get(oid); if (!pts.length) { entries.delete(aid); continue; }
-      const e = entries.get(aid) || { slots: [] }; e.text = fmtTroops(troops); e.incoming = incoming; e.oid = oid; setSlots(e, pts, now); entries.set(aid, e);
+      const e = entries.get(aid) || { slots: [] }; e.text = fmtTroops(troops); e.incoming = incoming; e.oid = oid; setSlots(e, pts, now, SNAP / (g.k || 1)); entries.set(aid, e);
     }
   }
   return {

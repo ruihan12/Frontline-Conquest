@@ -61,7 +61,7 @@ export async function createUnits(assetBase) {
     draw(ctx, view, cw, ch, colors, now) {
       const sx = (tx) => (tx - view.cx) * view.zoom + cw / 2, sy = (ty) => (ty - view.cy) * view.zoom + ch / 2;
       const ppt = view.zoom; // canvas px per tile
-      const spr = Math.max(9 * view.dpr, Math.min(26 * view.dpr, ppt * 4)); // sprite size, canvas px
+      const k = Math.max(0.01, api.k || 1), spr = Math.max(5, Math.round((13 / k) * ppt)); // unit_layer.gd sprite_px: 13 full-size tiles wide, at least 5 device px
       const colOf = (o) => colors[o] || [255, 200, 60];
       ctx.imageSmoothingEnabled = false;
       const put = (col, o, x, y, size = spr) => { if (x < -size || y < -size || x > cw + size || y > ch + size) return; ctx.drawImage(sprite(col, colOf(o)), x - size / 2, y - size / 2, size, size); };
@@ -69,9 +69,14 @@ export async function createUnits(assetBase) {
       const routePos = (b) => { const { pts, cum } = b; const dd = b.d + (b.v || 0) * subT;  let m = 1; const last = cum.length - 1; while (m < last && cum[m] < dd) m++; const seg = Math.max(.001, cum[m] - cum[m - 1]), f = Math.min(1, Math.max(0, (dd - cum[m - 1]) / seg));
         return [(pts[2 * (m - 1)] + (pts[2 * m] - pts[2 * (m - 1)]) * f) / TS, (pts[2 * (m - 1) + 1] + (pts[2 * m + 1] - pts[2 * (m - 1) + 1]) * f) / TS]; };
       // trains (S_LISTS trainpos, asked for in C_JOIN caps): p = engine, 5 cars and the tail engine, map tiles; cars once zoomed in
-      for (const tr of api.lists.trainpos) { const p = tr.p; if (!p || p.length < 2) continue; const n = ppt >= 2.5 ? p.length / 2 : 1;
-        for (let j = n - 1; j >= 0; j--) put(j === 0 || j === n - 1 ? COL.TRAIN : COL.CARRIAGE, tr.o, sx(p[2 * j]), sy(p[2 * j + 1]), j === 0 ? spr : spr * .85); }
-      for (const b of api.lists.boats) { if (b.air || !b.pts) continue; const p = routePos(b); put(COL.TRANSPORT, b.a, sx(p[0]), sy(p[1])); }
+      for (const tr of api.lists.trainpos) { const p = tr.p; if (!p || p.length < 2) continue; const n = (ppt / view.dpr / k) * 2 >= 3 ? p.length / 2 : 1; // cars from CARS_MIN_ZOOM
+        for (let j = n - 1; j >= 0; j--) put(j === 0 || j === n - 1 ? COL.TRAIN : COL.CARRIAGE, tr.o, sx(p[2 * j]), sy(p[2 * j + 1])); }
+      // transports: the wake (the route sailed so far, then the ship; one full-size tile wide, at least 1.5 px, owner colour at 0.588) under the sprite
+      const wakeW = Math.max(1.5 * view.dpr, ppt / k); ctx.lineJoin = "round"; ctx.lineCap = "butt";
+      for (const b of api.lists.boats) { if (b.air || !b.pts) continue; const p = routePos(b), { pts, cum } = b, dd = b.d + (b.v || 0) * subT;
+        if (pts.length >= 4) { const c = colOf(b.a); ctx.strokeStyle = `rgba(${c[0]},${c[1]},${c[2]},0.588)`; ctx.lineWidth = wakeW; ctx.beginPath(); ctx.moveTo(sx(pts[0] / TS), sy(pts[1] / TS));
+          for (let m = 1; m < cum.length && m * 2 + 1 < pts.length && cum[m] < dd; m++) ctx.lineTo(sx(pts[2 * m] / TS), sy(pts[2 * m + 1] / TS)); ctx.lineTo(sx(p[0]), sy(p[1])); ctx.stroke(); }
+        put(COL.TRANSPORT, b.a, Math.round(sx(p[0])), Math.round(sy(p[1]))); }
       for (const b of api.lists.traders) { if (b.air || !b.pts) continue; const p = routePos(b); put(COL.TRADE, b.o > 0 ? b.o : 0, sx(p[0]), sy(p[1])); }
       for (const w of api.lists.warships) { if (!w.pos) continue; const x = sx(w.pos[0]), y = sy(w.pos[1]);
         if (api.selected && w.uid === api.selected) { ctx.strokeStyle = "rgba(79,209,255,.95)"; ctx.lineWidth = 2 * view.dpr; ctx.beginPath(); ctx.arc(x, y, spr * .75, 0, 6.2832); ctx.stroke(); ctx.strokeStyle = "rgba(79,209,255,.3)"; ctx.lineWidth = 5 * view.dpr; ctx.stroke(); }
