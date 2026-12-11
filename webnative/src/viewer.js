@@ -135,7 +135,7 @@ async function onPacket(type, pay) {
   } else if (!terr || !hud) {
     return; // packets before the map is ready are rare (the server waits for the client); drop them rather than guess
   } else if (type === S.SNAPSHOT) {
-    mark("snapshot"); terr.clearOwners(); terr.clearFallout(); // the snapshot's S_FALLOUT (right after) is the whole picture const r = tilesPacket(await inflateRaw(pay)); terr.apply(r.tiles, r.owners);
+    mark("snapshot"); terr.clearOwners(); terr.clearFallout(); /* the snapshot's S_FALLOUT (right after) is the whole picture */ const r = tilesPacket(await inflateRaw(pay)); terr.apply(r.tiles, r.owners);
   } else if (type === S.FALLOUT) { const r = falloutPacket(await inflateRaw(pay)); terr.setFallout(r.tiles, r.owners);
   } else if (type === S.DELTA) {
     const r = tilesPacket(await inflateRaw(pay)); terr.apply(r.tiles, r.owners); deltaTiles += r.tiles.length;
@@ -229,3 +229,4 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
+window.__fcDebug = () => { let owned = 0; if (terr) for (const v of terr.owner) if (v) owned++; return { owned, ticks, nations: nationsInfo.length, status }; }; // test/viewer_smoke.mjs
