@@ -278,9 +278,13 @@ func _admit_party(key: String) -> bool:
 var pending_unlocked := {}
 ## Optional lists a viewer asked for in C_JOIN "caps" (peer -> {cap: true}); a viewer that names none gets exactly
 ## what it got before. "trainpos": the trains' engine and car positions each tick (no client drew trains online:
-## main.trains holds sim records with struct references, which never travel). The web-native client asks for it.
+## main.trains holds sim records with struct references, which never travel). "rails": the railroads' corner tiles
+## when they change (a viewer never builds the rail cache, so no client drew railroads online). The web-native
+## client asks for both.
 var peer_caps := {}
-const CAPS := ["trainpos"]
+const CAPS := ["trainpos", "rails"]
+var _rails_sig := -1  ## the railroads' signature this tick (_rails_now)
+var _rails_pkt := PackedByteArray()
 ## The account server pays Stars for this match (net/mp_node.gd with INTERNAL_KEY): viewers then don't ask for solo Stars.
 var awards_stars := false
 var peak_land := {}  # nid -> most tiles held this match (online Stars, game/strikes.gd online_stars)
@@ -763,6 +767,8 @@ func on_tick() -> void:
 		_send_lists_changed(peer, my, names)
 		if peer_caps.has(peer) and peer_caps[peer].has("trainpos"):
 			_send_trainpos(peer, my)
+		if peer_caps.has(peer) and peer_caps[peer].has("rails") and (catch_up or _ntick % 10 == 0):
+			_send_rails(peer, catch_up)
 		if not ptpkt.is_empty():
 			send.call(peer, ptpkt)  # (after the lists: a structure built this tick is in the viewer's list first)
 		if catch_up or _ntick % 5 == 0:
@@ -820,6 +826,48 @@ func _send_trainpos(peer: int, my: int) -> void:
 			p.append(rj[0].y)
 		out.append({"o": NetRepC.swap_id(int(tr.o), my), "p": p})
 	send.call(peer, _pack_raw(S_LISTS, var_to_bytes({"trainpos": out}).compress(FileAccess.COMPRESSION_DEFLATE)))
+
+
+## S_LISTS {"rails": [PackedInt32Array]} for a viewer that asked for it: every railroad between two finished stations
+## (city, port, factory) as its curve's corner tiles (y * W + x, tile centres, in order), as game/planes_fx.gd lists
+## them for client/map/road_layer.gd. Checked every 10 ticks, sent when the set changed (and on a catch-up).
+func _send_rails(peer: int, force: bool) -> void:
+	if _rails_sig < 0 or int(peers[peer].get("rails_at", -1)) != _ntick:
+		_rails_now()
+	peers[peer]["rails_at"] = _ntick
+	if not force and int(peers[peer].get("rails_sig", -2)) == _rails_sig:
+		return
+	peers[peer]["rails_sig"] = _rails_sig
+	send.call(peer, _rails_pkt)
+
+
+func _rails_now() -> void:
+	if _rails_sig >= 0 and int(get_meta("rails_tick", -1)) == _ntick:
+		return
+	set_meta("rails_tick", _ntick)
+	var seen := {}
+	var out := []
+	var sig := 0
+	for st in g.structs:
+		if not (st.k in g.RAIL_KINDS) or st.get("bt", 0.0) > 0.0:
+			continue
+		for c in g._rail_neighbors_view(st):
+			var lo := mini(st.tile, c.tile)
+			var hi := maxi(st.tile, c.tile)
+			var rk := (lo << 22) | hi
+			if seen.has(rk):
+				continue
+			seen[rk] = true
+			var rc: Array = g._rail_curve_view(lo, hi)
+			if rc.is_empty():
+				continue
+			var pts := PackedInt32Array()
+			for v: Vector2 in rc[0]:
+				pts.append(int(v.y) * g.W + int(v.x))
+			out.append(pts)
+			sig = (sig * 31 + rk + pts.size()) % 2147483647
+	_rails_sig = sig
+	_rails_pkt = _pack_raw(S_LISTS, var_to_bytes({"rails": out}).compress(FileAccess.COMPRESSION_DEFLATE))
 
 
 ## The per-tick entity lists. A list that is empty now, and was empty in the last packet this peer got for it, has

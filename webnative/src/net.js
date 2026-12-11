@@ -20,7 +20,7 @@ export function connect(url, onPacket, onState) {
   const send = (type, d) => { const p = encode(d), out = new Uint8Array(p.length + 1); out[0] = type; out.set(p, 1); if (ws.readyState === 1) ws.send(out); };
   return {
     ws, send,
-    join(name, extra = {}) { send(C.JOIN, Object.assign({ name, token: "", party: "", mode: "", ranked: false, build: "webnative", flag: "", skin: "", unlocked: [], caps: ["trainpos"] }, extra)); },
+    join(name, extra = {}) { send(C.JOIN, Object.assign({ name, token: "", party: "", mode: "", ranked: false, build: "webnative", flag: "", skin: "", unlocked: [], caps: ["trainpos", "rails"] }, extra)); },
     ack(tick) { send(C.ACK, { t: tick }); },
     leave() { send(C.LEAVE, {}); },
     close() { try { ws.close(); } catch (e) { /* already closed */ } },

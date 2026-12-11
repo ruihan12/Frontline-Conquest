@@ -27,6 +27,8 @@ import { createPauseMenu, createHelpOverlay } from "./ui/pause_menu.js";
 import { samRange } from "./ui/rules.js";
 import { uiScale, uiRoot } from "./ui/theme.js";
 import { createBusyChip } from "./ui/widgets.js";
+import { createRoads } from "./roads.js";
+import { createRanges, rangeD2 } from "./ranges.js";
 
 const SKINS = ITEMS.filter((i) => i.kind === "skin"), SKIN_BY_ID = Object.fromEntries(SKINS.map((s) => [s.id, s]));
 const qs = new URLSearchParams(location.search);
@@ -57,12 +59,12 @@ function uiToTile(p) { if (!terr) return -1; const r = canvas.getBoundingClientR
 function focusTile(t, zoomTo = 0) { if (!terr || t < 0) return; const v = view(); v.cx = (t % W) + 0.5; v.cy = Math.floor(t / W) + 0.5; if (zoomTo > 0) v.zoom = zoomTo; else v.zoom = Math.max(v.zoom, Math.min(canvas.width / W, canvas.height / H) * 4); }
 function aimSams(tile, kind) {
   if (!overlay || tile < 0) return 0; const x = tile % W, y = Math.floor(tile / W); let n = 0;
-  for (const st of overlay.structs) { if (st.k !== 4 || st.o === 1 || (st.bt || 0) > 0) continue; if (hud && hud.state.are_allies(1, st.o)) continue; const r = samRange(st.level || 1); if (Math.hypot((st.tile % W) - x, Math.floor(st.tile / W) - y) <= r) n++; }
-  void kind; return n;
+  for (const st of overlay.structs) { if (st.k !== 4 || st.o === 1 || (st.bt || 0) > 0) continue; if (hud && hud.state.are_allies(1, st.o)) continue; const r = samRange(st.level || 1); if (rangeD2(st.tile, tile, W, H) <= r * r) n++; } // (ViewRules.range_d2, as RangeLayer counts its hot SAMs)
+  void kind; void x; void y; return n;
 }
 
 // ---- the HUD
-let pause = null, help = null, busy = null;
+let pause = null, help = null, busy = null, ranges = null, mapCodes = null;
 function makeHud() {
   hud = createHudRoot({
     send: intent, sfx: (id, db) => sfx(id, db || 0),
@@ -77,7 +79,8 @@ function makeHud() {
     musicOn: () => !isMuted(), toggleMusic: () => setMuted(!isMuted()),
     toggleHelp: () => help.toggle(), openSettings: () => pause.open("settings"), openMenu: () => pause.open("menu"),
     closeOverlays: () => help.close() || pause.close(), pauseOpen: () => pause.is_open,
-    world: (name, a) => { if (name === "selectedUnit" && units) units.selected = a > 0 ? a : 0; if (name === "aim" && units) units.pending = a ? { x: (a.tile % W) + 0.5, y: Math.floor(a.tile / W) + 0.5, r: a.radius || 0, reach: a.mode !== "nuke", ok: a.ok } : null; },
+    world: (name, a) => { if (name === "selectedUnit" && units) units.selected = a > 0 ? a : 0; if (name === "aim" && units) units.pending = a ? { x: (a.tile % W) + 0.5, y: Math.floor(a.tile / W) + 0.5, r: a.radius || 0, reach: a.mode !== "nuke", ok: a.ok } : null;
+      if (ranges) { if (name === "aim") ranges.set_aim(a ? (a.mode === "nuke" ? "nuke" : "build") : "", a ? a.tile : -1, a ? a.kind : "", a ? a.level || 1 : 1); else if (name === "rangeMode") ranges.set_mode(a || "auto"); else if (name === "hoverOwner") ranges.set_hover_owner(a || 0); else if (name === "rangeOwner") ranges.set_range_owner(a || 0); } },
   });
   pause = createPauseMenu(hud.ctx, hud.layers.top, {
     leave: () => hud.ctx.hooks && (net && net.leave(), (location.href = location.pathname)), musicOn: () => !isMuted(), setMusic: (on) => setMuted(!on),
@@ -108,12 +111,12 @@ async function onPacket(type, pay) {
     busy = busy || createBusyChip(uiRoot()); if (!terr) busy.show_text("Deploying a new world…  0%");
     ids = ids || await mapIds(MAPS); if (!terr) busy.show_text("Deploying a new world…  30%");
     const m = await loadMap(MAPS, ids[Math.min(hl.map_i, ids.length - 1)]); busy.show_text("Deploying a new world…  80%"); setTimeout(() => busy.hide_chip(), 0);
-    mark("map loaded"); W = m.w; H = m.h; mapName = m.name;
+    mark("map loaded"); W = m.w; H = m.h; mapName = m.name; mapCodes = m.codes;
     if (terr && (terr.w !== W || terr.h !== H)) { location.reload(); return; } // another map: start over
     if (!terr) {
       terr = createTerritory(canvas, W, H, m.codes); terr.w = W; terr.h = H; terr.fit();
       attachControls(canvas, terr, onTap, onHold, {
-        onHover: (x, y) => { if (hud) hud.hover(x < 0 || y < 0 || x >= W || y >= H ? -1 : y * W + x); },
+        onHover: (x, y) => { const t = x < 0 || y < 0 || x >= W || y >= H ? -1 : y * W + x; if (ranges) ranges.set_hover_tile(t, (14 * view().dpr) / Math.max(view().zoom, 1e-3)); if (hud) hud.hover(t); },
         onHoldProgress: (cx, cy, k) => hud && hud.hold(k < 0 ? null : cssToUi(cx, cy), k),
         onMove: () => hud && hud.map_moved(),
       });
@@ -121,7 +124,8 @@ async function onPacket(type, pay) {
     } else terr.clearOwners(); // a new round on the same map
     nationsInfo = hl.nations; ended = false; voted = false; state = null; lobby = null; replayCode = ""; lastResult = null;
     applyPalette();
-    if (!overlay) { overlay = await createOverlay(document.getElementById("o"), terr, ASSETS); units = await createUnits(ASSETS); }
+    if (!overlay) { overlay = await createOverlay(document.getElementById("o"), terr, ASSETS); units = await createUnits(ASSETS); overlay.roads = createRoads(ASSETS + "/..");
+      overlay.ranges = ranges = createRanges({ me: () => 1, allies: (a, b) => !!(hud && hud.state.are_allies(a, b)), ownerAt: (t) => terr.owner[t], isWater: (t) => mapCodes[t] === 0, color: (o) => overlay.colors[o] || [136, 136, 136] }); }
     if (!hud) makeHud();
     hud.hello(hl, { codes: m.codes, w: W, h: H, name: m.name }); hud.owner_array(terr.owner, terr.fall); hud.units(units.lists);
     overlay.colors = curPal; overlay.units = units; units.H = H; overlay.structs = []; mark("sprites + gl ready"); status = "joined";
@@ -140,6 +144,7 @@ async function onPacket(type, pay) {
   } else if (type === S.LISTS) {
     const L = decode(await inflateRaw(pay));
     if (L.structs) { overlay.structs = L.structs; structsAt = new Map(L.structs.map((st) => [st.tile, st])); }
+    if (L.rails && overlay.roads) overlay.roads.set(L.rails, W);
     if (units) units.ingest(L);
     hud.lists(L);
   } else if (type === S.STIMERS) {

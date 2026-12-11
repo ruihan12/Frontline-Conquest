@@ -1,6 +1,7 @@
 # Train positions for viewers that ask for them (C_JOIN "caps": ["trainpos"], net/mp_host.gd _send_trainpos): no client
 # drew trains online before (main.trains holds sim records with structure references, which never travel), so a viewer
 # may now opt in to S_LISTS {"trainpos": [{o, p}]}: the engine, 5 cars and the tail engine on the rails, map tiles.
+# Railroads ("rails" cap, _send_rails): the corner tiles of each railroad, sent when the set changes.
 # Checks: the C_JOIN caps are kept (unknown caps dropped), a train between two of the player's stations is sent with
 # 7 points on the map near the rail, an opted-out peer gets nothing, and an empty list goes out once, then stays quiet.
 #   godot --headless --path . -s res://tests/test_net_trainpos.gd
@@ -103,6 +104,20 @@ func _run() -> void:
 	host._send_trainpos(7, P)
 	var L2 = _lists(got[0][1]) if got.size() >= 1 else null
 	_ok(got.size() == 1 and L2 is Dictionary and (L2.trainpos as Array).is_empty(), "no trains: one empty list, then nothing (%d packets)" % got.size())
+	# railroads ("rails" cap): the factory-city link as its corner tiles, once, then quiet while it is unchanged
+	got.clear()
+	host._send_rails(7, true)
+	var R = _lists(got[0][1]) if got.size() == 1 else null
+	_ok(R is Dictionary and R.has("rails") and (R.rails as Array).size() >= 1, "S_LISTS rails (%s railroads)" % (str((R.rails as Array).size()) if R is Dictionary and R.has("rails") else "none"))
+	if R is Dictionary and R.has("rails"):
+		var found := false
+		for pts: PackedInt32Array in R.rails:
+			var ends := [pts[0], pts[pts.size() - 1]]
+			if pts.size() >= 2 and fac_t in ends and city_t in ends: found = true
+		_ok(found, "the factory-city railroad runs from station to station")
+	got.clear()
+	host._send_rails(7, false)
+	_ok(got.is_empty(), "unchanged railroads: nothing more (%d packets)" % got.size())
 	host.leave(7)
 	_ok(not host.peer_caps.has(7), "leaving drops the caps")
 	print("NET_TRAINPOS_TEST %s fails=%d" % ["PASS" if fails == 0 else "FAIL", fails])
