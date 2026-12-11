@@ -128,38 +128,64 @@ export function createTerritory(canvas, W, H, codes) {
   return api;
 }
 
-/** pointer pan/zoom (mouse drag, wheel, two-finger pinch) wired to a territory renderer */
+/** pointer pan/zoom wired to a territory renderer, as client/map/map_input.gd: a press only drags once it has moved past
+ *  the slop (6 px mouse, 16 px touch), then the map jumps to the pointer and follows it; a press while the map still
+ *  coasts stops it and never taps (it may still be held); a touch held 500 ms without dragging is a long press (radial);
+ *  right-click is the context press; the wheel zooms 1.16x a notch toward the pointer; two fingers pinch about their
+ *  starting midpoint. */
 /** opts: onHover(x, y, e) (mouse over the map), onHoldProgress(clientX, clientY, k 0..1 or -1) (touch hold ring), onMove() (pan / zoom) */
 export function attachControls(canvas, t, onTap, onHold, opts = {}) {
+  const TAP_SLOP_MOUSE = 6, TAP_SLOP_TOUCH = 16, LONG_PRESS_MS = 500, STOP_PX_PER_S = 30;
   const ptrs = new Map(); let pinch = 0, down = null, holdT = 0, pinchAt = null;
-  const HOLD_MS = 480;
-  const holdLoop = () => { if (!down || down.held || ptrs.size !== 1 || down.moved >= 8 || down.mouse) { opts.onHoldProgress && opts.onHoldProgress(0, 0, -1); return; } opts.onHoldProgress && opts.onHoldProgress(down.x, down.y, (performance.now() - down.t) / HOLD_MS); requestAnimationFrame(holdLoop); };
-  const hold = (e) => { const r = canvas.getBoundingClientRect(); onHold && onHold(...t.tileAt(e.clientX - r.left, e.clientY - r.top), e.clientX, e.clientY); };
-  canvas.addEventListener("contextmenu", (e) => { e.preventDefault(); hold(e); });
+  const rel = (e) => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  const holdLoop = () => { if (!down || down.held || down.dragging || down.consumed || ptrs.size !== 1 || down.mouse) { opts.onHoldProgress && opts.onHoldProgress(0, 0, -1); return; } opts.onHoldProgress && opts.onHoldProgress(down.x, down.y, Math.min(1, (performance.now() - down.t) / LONG_PRESS_MS)); requestAnimationFrame(holdLoop); };
+  const hold = (e) => { onHold && onHold(...t.tileAt(...rel(e)), e.clientX, e.clientY); };
+  canvas.addEventListener("contextmenu", (e) => { e.preventDefault(); if (!ptrs.size || (down && down.mouse)) hold(e); });
   canvas.addEventListener("wheel", (e) => { e.preventDefault(); wheelZoom(e); }, { passive: false });
-  // map_input.gd: a wheel notch zooms 1.16x toward the pointer (several notches at once: that many steps); a trackpad's
-  // pinch (ctrl + wheel) and small scroll deltas zoom smoothly; shift + wheel is not map input
-  const wheelZoom = (e) => { if (e.shiftKey) return; const r = canvas.getBoundingClientRect(), at = t.camera.hit(e.clientX - r.left, e.clientY - r.top);
+  // a wheel notch zooms 1.16x toward the pointer (several notches at once: that many steps); a trackpad's pinch (ctrl +
+  // wheel) and small scroll deltas zoom smoothly; shift + wheel is not map input
+  const wheelZoom = (e) => { if (e.shiftKey) return; const at = t.camera.hit(...rel(e));
     let k; if (e.ctrlKey) k = Math.exp(-e.deltaY * 0.01); else { const n = e.deltaMode === 1 ? e.deltaY / 3 : e.deltaMode === 2 ? e.deltaY * 3 : e.deltaY / 100; k = Math.abs(e.deltaY) >= 50 || e.deltaMode ? Math.pow(1.16, -Math.sign(n) * Math.max(Math.abs(n), 1)) : Math.pow(1.16, -n); }
     t.camera.zoomBy(k, at); opts.onMove && opts.onMove(); };
-  canvas.addEventListener("pointerdown", (e) => { clearTimeout(holdT); if (e.pointerType !== "mouse") { const ev = { clientX: e.clientX, clientY: e.clientY }; holdT = setTimeout(() => { if (down && ptrs.size === 1 && down.moved < 8) { down.held = true; hold(ev); } }, HOLD_MS); } canvas.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]); pinch = 0; if (e.button !== 2) { if (ptrs.size === 1) t.camera.beginDrag(); else if (ptrs.size === 2) { t.camera.halt(); const r = canvas.getBoundingClientRect(), [a, b] = [...ptrs.values()]; pinchAt = t.camera.hit((a[0] + b[0]) / 2 - r.left, (a[1] + b[1]) / 2 - r.top); } } down = ptrs.size === 1 ? { x: e.clientX, y: e.clientY, t: performance.now(), moved: 0, mouse: e.pointerType === "mouse" } : null; if (down && !down.mouse) requestAnimationFrame(holdLoop); });
+  const press = (e, mouse) => { // _pointer_down
+    const moving = t.camera.moving(STOP_PX_PER_S); t.camera.halt();
+    down = { x: e.clientX, y: e.clientY, t: performance.now(), dragging: false, consumed: false, held: false, stop: moving, mouse, slop: mouse ? TAP_SLOP_MOUSE : TAP_SLOP_TOUCH };
+    clearTimeout(holdT);
+    if (!mouse) { const ev = { clientX: e.clientX, clientY: e.clientY }; holdT = setTimeout(() => { if (down && ptrs.size === 1 && !down.dragging && !down.consumed) { down.held = true; down.consumed = true; hold(ev); } }, LONG_PRESS_MS); requestAnimationFrame(holdLoop); }
+  };
+  canvas.addEventListener("pointerdown", (e) => {
+    if (e.button === 2) return; // (the context menu event handles it)
+    canvas.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]); pinch = 0;
+    if (ptrs.size === 1) press(e, e.pointerType === "mouse");
+    else if (ptrs.size === 2) { // _pinch_begin: the press is used up
+      clearTimeout(holdT); if (down) { down.consumed = true; if (down.dragging) t.camera.endDrag(); } t.camera.halt();
+      const r = canvas.getBoundingClientRect(), [a, b] = [...ptrs.values()]; pinch = Math.hypot(a[0] - b[0], a[1] - b[1]); pinchAt = t.camera.hit((a[0] + b[0]) / 2 - r.left, (a[1] + b[1]) / 2 - r.top);
+    }
+  });
   const up = (e) => {
-    // a tap = one finger, barely moved, short: hands the map tile to onTap (spawn / attack)
-    clearTimeout(holdT); if (e.button === 2) { down = null; ptrs.delete(e.pointerId); return; }
-    if (onTap && down && !down.held && ptrs.size === 1 && down.moved < 6 && performance.now() - down.t < 500) onTap(...t.tileAt(e.clientX - canvas.getBoundingClientRect().left, e.clientY - canvas.getBoundingClientRect().top), e);
-    down = null; ptrs.delete(e.pointerId); pinch = 0;
-    if (ptrs.size === 0) t.camera.endDrag(); else if (ptrs.size === 1) t.camera.beginDrag(); // (the finger left on the glass drags on)
+    if (!ptrs.has(e.pointerId)) return; ptrs.delete(e.pointerId); clearTimeout(holdT);
+    if (ptrs.size === 1) { const [id, p] = [...ptrs.entries()][0]; press({ clientX: p[0], clientY: p[1] }, false); down.consumed = true; return; } // (the finger left on the glass: a new press that never taps)
+    if (ptrs.size > 0 || !down) return;
+    const d = down; down = null; pinch = 0;
+    if (d.dragging) { t.camera.endDrag(); return; }
+    if (d.consumed || d.stop || d.held || e.type === "pointercancel") return;
+    if (onTap) onTap(...t.tileAt(...rel(e)), e); // _pointer_up: a tap
   };
   canvas.addEventListener("pointerup", up); canvas.addEventListener("pointercancel", up);
   canvas.addEventListener("pointermove", (e) => {
-    const p = ptrs.get(e.pointerId); if (!p) { if (opts.onHover) { const r = canvas.getBoundingClientRect(); opts.onHover(...t.tileAt(e.clientX - r.left, e.clientY - r.top), e); } return; }
-    if (down) down.moved = Math.max(down.moved, Math.hypot(e.clientX - down.x, e.clientY - down.y));
-    if (ptrs.size === 1) { t.pan(e.clientX - p[0], e.clientY - p[1]); opts.onMove && opts.onMove(); }
-    else if (ptrs.size === 2) {
+    const p = ptrs.get(e.pointerId); if (!p) { if (opts.onHover) opts.onHover(...t.tileAt(...rel(e)), e); return; }
+    if (ptrs.size === 2) {
       ptrs.set(e.pointerId, [e.clientX, e.clientY]);
       const [a, b] = [...ptrs.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
-      if (pinch > 1 && d > 1) { t.zoomBy(d / pinch, pinchAt); opts.onMove && opts.onMove(); } pinch = d; return; // (map_input.gd: about the pinch's starting midpoint)
+      if (pinch > 1 && d > 1) { t.camera.zoomBy(d / pinch, pinchAt); opts.onMove && opts.onMove(); } pinch = d; return;
     }
     ptrs.set(e.pointerId, [e.clientX, e.clientY]);
+    if (ptrs.size !== 1 || !down) return;
+    if (!down.dragging) { // _pointer_move: still inside the slop, the map stays put
+      if (Math.hypot(e.clientX - down.x, e.clientY - down.y) <= down.slop) return;
+      down.dragging = true; clearTimeout(holdT); t.camera.beginDrag(); if (opts.onHover) opts.onHover(-1, -1, e);
+      t.camera.dragBy(e.clientX - down.x, e.clientY - down.y);
+    } else t.camera.dragBy(e.clientX - p[0], e.clientY - p[1]);
+    opts.onMove && opts.onMove();
   });
 }

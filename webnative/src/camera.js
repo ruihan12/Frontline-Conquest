@@ -49,7 +49,7 @@ export function createCamera(terr, W, H) {
     /** zoom by factor, easing; with a map point anchor, that point stays under its screen point */
     zoomBy(f, at) { if (f <= 0) return; focusJob = null; target = cam.clampScale(target * f); if (at) { anchor = { map: at, screen: cam.toScreen(at[0], at[1]) }; } else anchor = null; },
     focus(u, v, toScale = 0, dur = 0.8) { const s1 = toScale > 0 ? cam.clampScale(toScale) : scale; focusJob = { from: [view.cx, view.cy, scale], to: [u, v, s1], dur: Math.max(dur, 0.01), t: 0 }; vel = [0, 0]; anchor = null; target = s1; },
-    moving() { return !!focusJob || (!dragging && Math.hypot(vel[0], vel[1]) * scale > 4); },
+    /** is_moving: gliding, or coasting faster than pxPerS CSS px a second */ moving(pxPerS = 4) { if (focusJob) return true; if (dragging) return false; return Math.hypot(vel[0], vel[1]) * scale > pxPerS; },
     tick(dt) {
       scale = cam.clampScale(scale); target = cam.clampScale(target);
       if (focusJob) {
