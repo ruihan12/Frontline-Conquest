@@ -38,7 +38,8 @@ export async function createOverlay(canvas, terr, assetBase) {
         api.ranges.draw(ctx, v, cw, ch, api.structs, W, terr.h || Math.round(terr.owner.length / W), api.units ? api.units.tick : 0, now); } // range rings (client/map/range_layer.gd)
       // names first (under the plates)
       ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.lineJoin = "round";
-      for (const n of (api.showNames === false ? [] : api.names)) {
+      if (api.nameLayer && api.nameData && api.showNames !== false) api.nameLayer.draw(ctx, v, cw, ch, api.nameData(), now); // client/map/name_layer.gd
+      for (const n of (api.showNames === false || api.nameLayer ? [] : api.names)) {
         const px = n.tiles * v.zoom * v.zoom; // area on screen, canvas px^2
         const size = Math.min(34 * v.dpr, Math.sqrt(px) * .22);
         if (size < 9 * v.dpr) continue;
@@ -63,6 +64,7 @@ export async function createOverlay(canvas, terr, assetBase) {
         if (st.level >= 2 && size > 14) { ctx.font = `700 ${(size * .42).toFixed(1)}px system-ui`; ctx.lineWidth = size * .08; ctx.strokeStyle = "#000"; ctx.fillStyle = "#fff"; ctx.strokeText(st.level, x, y - size * .72); ctx.fillText(st.level, x, y - size * .72); }
         if (constructing && st.bmax > 0 && size > 12) { const p = 1 - st.bt / st.bmax, bw = size * 1.1, bx = x - bw / 2, by = y + size * .65; ctx.fillStyle = "#000"; ctx.fillRect(bx - 1, by - 1, bw + 2, size * .2 + 2); ctx.fillStyle = p < .25 ? "#e81919" : p < .5 ? "#f07a19" : p < .75 ? "#cae70f" : "#2cef12"; ctx.fillRect(bx, by, bw * p, size * .2); }
       }
+      if (api.fronts && api.frontData) api.fronts.draw(ctx, v, cw, ch, api.frontData(), now); // troop counts on the fronts (client/map/front_layer.gd)
     },
   };
   return api;

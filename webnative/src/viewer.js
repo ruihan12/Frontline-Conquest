@@ -28,6 +28,9 @@ import { samRange } from "./ui/rules.js";
 import { uiScale, uiRoot } from "./ui/theme.js";
 import { createBusyChip } from "./ui/widgets.js";
 import { createRoads } from "./roads.js";
+import { createFronts } from "./fronts.js";
+import { createNames } from "./names.js";
+import { fmtTroops } from "./ui/theme.js";
 import { createRanges, rangeD2 } from "./ranges.js";
 
 const SKINS = ITEMS.filter((i) => i.kind === "skin"), SKIN_BY_ID = Object.fromEntries(SKINS.map((s) => [s.id, s]));
@@ -59,12 +62,12 @@ function uiToTile(p) { if (!terr) return -1; const r = canvas.getBoundingClientR
 function focusTile(t, zoomTo = 0) { if (!terr || t < 0) return; const v = view(); v.cx = (t % W) + 0.5; v.cy = Math.floor(t / W) + 0.5; if (zoomTo > 0) v.zoom = zoomTo; else v.zoom = Math.max(v.zoom, Math.min(canvas.width / W, canvas.height / H) * 4); }
 function aimSams(tile, kind) {
   if (!overlay || tile < 0) return 0; const x = tile % W, y = Math.floor(tile / W); let n = 0;
-  for (const st of overlay.structs) { if (st.k !== 4 || st.o === 1 || (st.bt || 0) > 0) continue; if (hud && hud.state.are_allies(1, st.o)) continue; const r = samRange(st.level || 1); if (rangeD2(st.tile, tile, W, H) <= r * r) n++; } // (ViewRules.range_d2, as RangeLayer counts its hot SAMs)
+  for (const st of overlay.structs) { if (st.k !== 4 || st.o === 1 || (st.bt || 0) > 0) continue; if (hud && hud.ctx.state.are_allies(1, st.o)) continue; const r = samRange(st.level || 1); if (rangeD2(st.tile, tile, W, H) <= r * r) n++; } // (ViewRules.range_d2, as RangeLayer counts its hot SAMs)
   void kind; void x; void y; return n;
 }
 
 // ---- the HUD
-let pause = null, help = null, busy = null, ranges = null, mapCodes = null;
+let pause = null, help = null, busy = null, ranges = null, mapCodes = null, mapTiles = null, hoverOwner = 0, nameNations = [];
 function makeHud() {
   hud = createHudRoot({
     send: intent, sfx: (id, db) => sfx(id, db || 0),
@@ -80,7 +83,7 @@ function makeHud() {
     toggleHelp: () => help.toggle(), openSettings: () => pause.open("settings"), openMenu: () => pause.open("menu"),
     closeOverlays: () => help.close() || pause.close(), pauseOpen: () => pause.is_open,
     world: (name, a) => { if (name === "selectedUnit" && units) units.selected = a > 0 ? a : 0; if (name === "aim" && units) units.pending = a ? { x: (a.tile % W) + 0.5, y: Math.floor(a.tile / W) + 0.5, r: a.radius || 0, reach: a.mode !== "nuke", ok: a.ok } : null;
-      if (ranges) { if (name === "aim") ranges.set_aim(a ? (a.mode === "nuke" ? "nuke" : "build") : "", a ? a.tile : -1, a ? a.kind : "", a ? a.level || 1 : 1); else if (name === "rangeMode") ranges.set_mode(a || "auto"); else if (name === "hoverOwner") ranges.set_hover_owner(a || 0); else if (name === "rangeOwner") ranges.set_range_owner(a || 0); } },
+      if (ranges) { if (name === "aim") ranges.set_aim(a ? (a.mode === "nuke" ? "nuke" : "build") : "", a ? a.tile : -1, a ? a.kind : "", a ? a.level || 1 : 1); else if (name === "rangeMode") ranges.set_mode(a || "auto"); else if (name === "hoverOwner") { hoverOwner = a || 0; ranges.set_hover_owner(hoverOwner); } else if (name === "rangeOwner") ranges.set_range_owner(a || 0); } },
   });
   pause = createPauseMenu(hud.ctx, hud.layers.top, {
     leave: () => hud.ctx.hooks && (net && net.leave(), (location.href = location.pathname)), musicOn: () => !isMuted(), setMusic: (on) => setMuted(!on),
@@ -111,7 +114,7 @@ async function onPacket(type, pay) {
     busy = busy || createBusyChip(uiRoot()); if (!terr) busy.show_text("Deploying a new world…  0%");
     ids = ids || await mapIds(MAPS); if (!terr) busy.show_text("Deploying a new world…  30%");
     const m = await loadMap(MAPS, ids[Math.min(hl.map_i, ids.length - 1)]); busy.show_text("Deploying a new world…  80%"); setTimeout(() => busy.hide_chip(), 0);
-    mark("map loaded"); W = m.w; H = m.h; mapName = m.name; mapCodes = m.codes;
+    mark("map loaded"); W = m.w; H = m.h; mapName = m.name; mapCodes = m.codes; mapTiles = m.tiles || null;
     if (terr && (terr.w !== W || terr.h !== H)) { location.reload(); return; } // another map: start over
     if (!terr) {
       terr = createTerritory(canvas, W, H, m.codes); terr.w = W; terr.h = H; terr.fit();
@@ -125,7 +128,11 @@ async function onPacket(type, pay) {
     nationsInfo = hl.nations; ended = false; voted = false; state = null; lobby = null; replayCode = ""; lastResult = null;
     applyPalette();
     if (!overlay) { overlay = await createOverlay(document.getElementById("o"), terr, ASSETS); units = await createUnits(ASSETS); overlay.roads = createRoads(ASSETS + "/..");
-      overlay.ranges = ranges = createRanges({ me: () => 1, allies: (a, b) => !!(hud && hud.state.are_allies(a, b)), ownerAt: (t) => terr.owner[t], isWater: (t) => mapCodes[t] === 0, color: (o) => overlay.colors[o] || [136, 136, 136] }); }
+      { const statusImg = new Image(); statusImg.src = ASSETS + "/status.png"; const flagCache = new Map();
+        overlay.nameLayer = createNames({ statusImg, troopText: fmtTroops, troopsOf: (id) => { const ow = hud && hud.ctx.state.get_owner(id); return ow ? ow.troops || 0 : 0; }, flagImg: (c) => { let im = flagCache.get(c); if (!im) { im = new Image(); im.src = `${ASSETS}/../flags/${encodeURIComponent(c)}.svg`; flagCache.set(c, im); } return im; } });
+        overlay.nameData = () => ({ W, H, owner: terr.owner, fall: terr.fall, tileBytes: mapTiles, nations: nameNations, spawnPhase: !!hud && hud.ctx.state.stateName === "pick", hover: hoverOwner }); }
+      overlay.fronts = createFronts(); overlay.frontData = () => ({ playing: !!hud && hud.ctx.state.stateName === "play", attacks: (hud && hud.ctx.state.attacks()) || [], owner: terr.owner, mine: terr.mine, W, H, kindOf: (id) => { const o = hud && hud.ctx.state.get_owner(id); return o ? o.kind : 0; } });
+      overlay.ranges = ranges = createRanges({ me: () => 1, allies: (a, b) => !!(hud && hud.ctx.state.are_allies(a, b)), ownerAt: (t) => terr.owner[t], isWater: (t) => mapCodes[t] === 0, color: (o) => overlay.colors[o] || [136, 136, 136] }); }
     if (!hud) makeHud();
     hud.hello(hl, { codes: m.codes, w: W, h: H, name: m.name }); hud.owner_array(terr.owner, terr.fall); hud.units(units.lists);
     overlay.colors = curPal; overlay.units = units; units.H = H; overlay.structs = []; mark("sprites + gl ready"); status = "joined";
@@ -257,6 +264,11 @@ function updateLand() { // tiles per nation from the ownership array (about 4 ms
   for (let i = 0; i < o.length; i++) { const id = o[i]; if (id) { land[id]++; sx[id] += i % W; sy[id] += (i / W) | 0; } }
   const top = []; for (let id = 1; id <= nationsInfo.length; id++) if (land[id]) top.push(id); top.sort((a, b) => land[b] - land[a]);
   labels = new Map(); for (const id of top) labels.set(id, Math.min(W * H - 1, Math.round(sy[id] / land[id]) * W + Math.round(sx[id] / land[id])));
+  { const st = hud.ctx.state, bb = new Int32Array(land.length * 4); for (let id = 0; id < land.length; id++) { bb[id * 4] = W; bb[id * 4 + 1] = H; bb[id * 4 + 2] = -1; bb[id * 4 + 3] = -1; }
+    for (let i = 0; i < o.length; i++) { const id = o[i]; if (!id) continue; const x = i % W, y = (i / W) | 0, k = id * 4; if (x < bb[k]) bb[k] = x; if (y < bb[k + 1]) bb[k + 1] = y; if (x > bb[k + 2]) bb[k + 2] = x; if (y > bb[k + 3]) bb[k + 3] = y; }
+    const arr = [null]; for (let id = 1; id <= nationsInfo.length; id++) { const ow = st.get_owner(id), ni = nationsInfo[id - 1] || [];
+      arr.push({ id, name: nameOf(id), alive: ow ? ow.alive !== false : true, land: land[id] || 0, sx: sx[id], sy: sy[id], bb: land[id] ? [bb[id * 4], bb[id * 4 + 1], bb[id * 4 + 2], bb[id * 4 + 3]] : null, kind: ow ? ow.kind : 0, troops: ow ? ow.troops || 0 : 0, flag: ni[7] || "", color: overlay.colors[id] || [136, 136, 136] }); }
+    nameNations = arr; }
   overlay.names = top.filter((id) => land[id] > 40).map((id) => { const nn = nations.find((n) => n.id === id); return { name: nameOf(id), flag: nationsInfo[id - 1] ? nationsInfo[id - 1][7] || "" : "", x: sx[id] / land[id], y: sy[id] / land[id], tiles: land[id], troops: nn ? nn.troops : null }; });
   hud.land(land);
 }
@@ -275,4 +287,5 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
-window.__fcDebug = () => { let owned = 0; if (terr) for (const v of terr.owner) if (v) owned++; return { owned, ticks, nations: nationsInfo.length, status }; }; // test/viewer_smoke.mjs
+let maxFronts = 0; setInterval(() => { if (overlay && overlay.fronts) maxFronts = Math.max(maxFronts, overlay.fronts.entries.size); }, 250);
+window.__fcDebug = () => { let owned = 0; if (terr) for (const v of terr.owner) if (v) owned++; return { owned, ticks, nations: nationsInfo.length, status, mine: terr ? terr.mine.size : 0, fronts: overlay && overlay.fronts ? overlay.fronts.entries.size : 0, roads: overlay && overlay.roads ? overlay.roads.count : 0, maxFronts }; }; // test/viewer_smoke.mjs

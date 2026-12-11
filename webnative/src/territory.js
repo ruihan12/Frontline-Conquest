@@ -61,7 +61,7 @@ export function createTerritory(canvas, W, H, codes) {
     for (const s of skins) s.mask.forEach((r, y) => { for (let x = 0; x < r.length && x < 16; x++) a[(rows[s.id] + y) * 16 + x] = r[x] === "#" ? 1 : 0; });
     tex(3, gl.R8UI, gl.RED_INTEGER, gl.UNSIGNED_BYTE, 16, Math.max(1, h), a); gl.uniform1i(U("uSkin"), 3); skinAtlas = { rows }; };
   buildAtlas([]);
-  const owner = new Uint16Array(W * H);
+  const owner = new Uint16Array(W * H), mine = new Set();
   const dirtyRows = new Set();
   const view = { zoom: 1, cx: W / 2, cy: H / 2, dpr: 1 };
 
@@ -87,11 +87,13 @@ export function createTerritory(canvas, W, H, codes) {
       gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, pal2Tex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 256, 4, gl.RGBA, gl.UNSIGNED_BYTE, p2);
     },
     /** apply changed tiles (ids + final owners); the upload happens in draw() so several packets in a frame cost one pass */
-    apply(tiles, owners) { for (let i = 0; i < tiles.length; i++) { owner[tiles[i]] = owners[i]; dirtyRows.add((tiles[i] / W) | 0); } },
+    apply(tiles, owners) { for (let i = 0; i < tiles.length; i++) { const t = tiles[i]; if (owners[i] === 1) mine.add(t); else if (owner[t] === 1) mine.delete(t); owner[t] = owners[i]; dirtyRows.add((t / W) | 0); } },
+    /** the local player's tiles (owner 1 in the viewer's id space), kept by apply (the front layer reads its border) */
+    mine,
     /** S_FALLOUT: tiles and 1 (fallout now) / 0 (ended) */
     setFallout(tiles, vals) { for (let i = 0; i < tiles.length; i++) { fall[tiles[i]] = vals[i] ? 1 : 0; fallRows.add((tiles[i] / W) | 0); } },
     clearFallout() { fall.fill(0); for (let y = 0; y < H; y++) fallRows.add(y); },
-    clearOwners() { owner.fill(0); for (let y = 0; y < H; y++) dirtyRows.add(y); },
+    clearOwners() { owner.fill(0); mine.clear(); for (let y = 0; y < H; y++) dirtyRows.add(y); },
     resize() {
       const r = Math.min(devicePixelRatio || 1, +(localStorage.getItem("fcres") || 1.5)); view.dpr = r;
       canvas.width = Math.max(1, Math.floor(canvas.clientWidth * r)); canvas.height = Math.max(1, Math.floor(canvas.clientHeight * r));
