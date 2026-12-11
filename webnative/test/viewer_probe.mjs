@@ -10,7 +10,7 @@ req.on("upgrade", (res, sock, head) => {
   const send = (type, payload) => { const body = Buffer.concat([Buffer.from([type]), Buffer.from(payload)]); const mask = crypto.randomBytes(4); let h;
     if (body.length < 126) h = Buffer.from([0x82, 0x80 | body.length]); else h = Buffer.from([0x82, 0x80 | 126, body.length >> 8, body.length & 255]);
     const m = Buffer.from(body); for (let i = 0; i < m.length; i++) m[i] ^= mask[i & 3]; sock.write(Buffer.concat([h, mask, m])); };
-  send(C.JOIN, encode({ name: "webprobe", token: "", party: "", mode: "", ranked: false, build: "webnative", flag: "", skin: "", unlocked: [] }));
+  send(C.JOIN, encode({ name: "webprobe", token: "", party: "", mode: process.env.MODE || "", ranked: false, build: "webnative", flag: "", skin: "", unlocked: [] }));
   let mineN = 0, mineSample = null, evCount = 0, evSample = null, samples = {}, timers = 0, timerSample = null, falloutTiles = 0, lastLists = null, attacked = false, lobbyOn = true, voted = false, owned = null, W = 2000, mine1 = 0, spawned = false, buf = Buffer.from(head || []); let ticks = 0, snapTiles = 0, deltaTiles = 0; const seen = {};
   const onData = (d) => {
     buf = d ? Buffer.concat([buf, d]) : buf;
@@ -25,7 +25,7 @@ req.on("upgrade", (res, sock, head) => {
         else if (t === S.DELTA) { { const r = tilesPacket(zlib.inflateSync(pay)); deltaTiles += r.tiles.length; for (let i = 0; i < r.owners.length; i++) if (r.owners[i] === 1) { mine1++; if (!attacked && process.env.SPAWN) { attacked = true; setTimeout(() => { console.log("attack intent at", r.tiles[i] + 1); send(C.INTENT, encode({ type: "attack", tile: r.tiles[i] + 3, ratio: 0.25, seq: 2 })); }, 3000); } } } }
         else if (t === S.NATIONS) { const n = nationsPacket(zlib.inflateSync(pay)); if (seen.NATIONS === 1) console.log("NATIONS", n.length, JSON.stringify(n[0])); }
         else if (t === S.STATE) { const s = decode(pay); if (seen.STATE === 1) console.log("STATE", JSON.stringify(s).slice(0, 200)); }
-        else if (t === S.LOBBY) { const lb = decode(pay); lobbyOn = !!lb.on; if (process.env.VOTE && lb.on && !voted && lb.players >= 2) { voted = true; send(C.VOTE, encode({ vote: true })); console.log("voted"); } if (seen.LOBBY === 1) console.log("LOBBY", JSON.stringify(lb).slice(0, 240)); }
+        else if (t === S.LOBBY) { const lb = decode(pay); lobbyOn = !!lb.on; if (process.env.VOTE && lb.on && !voted && (lb.humans ?? lb.players) >= (lb.vote_min ?? 2)) { voted = true; send(C.VOTE, encode({ vote: true })); console.log("voted"); } if (seen.LOBBY === 1) console.log("LOBBY", JSON.stringify(lb).slice(0, 240)); }
         else if (t === S.LISTS) { const L = decode(zlib.inflateSync(pay)); lastLists = Object.assign(lastLists || {}, L); for (const k of Object.keys(L)) if (Array.isArray(L[k]) && L[k].length && !samples[k] && k !== "attacks") { const e = L[k][0]; samples[k] = Object.fromEntries(Object.entries(e).map(([a, b]) => [a, b && b.length > 6 ? `${b.constructor.name}(${b.length})` : b])); } }
         else if (t === S.STIMERS) { const a = structTimers(zlib.inflateSync(pay)); timers += a.length; if (!timerSample && a.length) timerSample = a[0]; }
         else if (t === S.FALLOUT) { falloutTiles += falloutPacket(zlib.inflateSync(pay)).tiles.length; }

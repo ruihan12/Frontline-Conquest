@@ -276,6 +276,11 @@ func _admit_party(key: String) -> bool:
 ## A person arrives. Returns their nation id or -1 (full / match over).
 ## Arsenal unlocks a joining person sent (C_JOIN "unlocked"), until join() gives them a nation.
 var pending_unlocked := {}
+## Optional lists a viewer asked for in C_JOIN "caps" (peer -> {cap: true}); a viewer that names none gets exactly
+## what it got before. "trainpos": the trains' engine and car positions each tick (no client drew trains online:
+## main.trains holds sim records with struct references, which never travel). The web-native client asks for it.
+var peer_caps := {}
+const CAPS := ["trainpos"]
 ## The account server pays Stars for this match (net/mp_node.gd with INTERNAL_KEY): viewers then don't ask for solo Stars.
 var awards_stars := false
 var peak_land := {}  # nid -> most tiles held this match (online Stars, game/strikes.gd online_stars)
@@ -550,6 +555,7 @@ func _resume(peer: int, token: String) -> bool:
 
 func leave(peer: int) -> void:
 	_votes.erase(peer)
+	peer_caps.erase(peer)
 	pending_party.erase(peer)
 	pending_unlocked.erase(peer)
 	team_groups.erase(peer)
@@ -755,6 +761,8 @@ func on_tick() -> void:
 		if catch_up or sv_changed:
 			names.append("structs")
 		_send_lists_changed(peer, my, names)
+		if peer_caps.has(peer) and peer_caps[peer].has("trainpos"):
+			_send_trainpos(peer, my)
 		if not ptpkt.is_empty():
 			send.call(peer, ptpkt)  # (after the lists: a structure built this tick is in the viewer's list first)
 		if catch_up or _ntick % 5 == 0:
@@ -786,6 +794,32 @@ func _hold(p: Dictionary, tiles: PackedInt32Array, ftiles: PackedInt32Array) -> 
 		p.held.tiles[t] = true
 	for t in ftiles:
 		p.held.fallout[t] = true
+
+
+## S_LISTS {"trainpos": [{o, p}]} for a viewer that asked for it (peer_caps): o the owner (receiver's id space), p the
+## engine then each car back to the tail, as flat map-tile x, y pairs (PackedFloat32Array), placed on the rails as
+## client/map/unit_layer.gd draws them (TRAIN_CARRIAGES 5 cars and a tail engine, TRAIN_SPACING 2 full-size tiles).
+## Sent each tick while there are trains, and once more when the last one is gone.
+func _send_trainpos(peer: int, my: int) -> void:
+	var none: bool = g.trains.is_empty()
+	if none and bool(peers[peer].get("trainpos_empty", false)):
+		return
+	peers[peer]["trainpos_empty"] = none
+	var out := []
+	var k: float = maxf(0.01, float(g.sim_rules.k_lin))
+	for tr in g.trains:
+		if not g._has_rail_link_view(tr.src, tr.dst):
+			continue
+		var f: float = clampf(float(tr.t) / maxf(0.01, float(tr.dur)), 0.0, 1.0)
+		var rp: Array = g._rail_pos(tr.src, tr.dst, f)
+		var tot: float = maxf(4.0, float(rp[2]))
+		var p := PackedFloat32Array([rp[0].x, rp[0].y])
+		for j in range(1, 7):  # 5 carriages and the tail engine
+			var rj: Array = g._rail_pos(tr.src, tr.dst, clampf(f - float(j) * 2.0 / k / tot, 0.0, 1.0))
+			p.append(rj[0].x)
+			p.append(rj[0].y)
+		out.append({"o": NetRepC.swap_id(int(tr.o), my), "p": p})
+	send.call(peer, _pack_raw(S_LISTS, var_to_bytes({"trainpos": out}).compress(FileAccess.COMPRESSION_DEFLATE)))
 
 
 ## The per-tick entity lists. A list that is empty now, and was empty in the last packet this peer got for it, has
@@ -962,6 +996,11 @@ func on_message(peer: int, pkt: PackedByteArray) -> void:
 			print("MPSERVER join peer=%d name=%s build=%s%s" % [peer, _clean_name(str(d.get("name", ""))), cb if cb != "" else "unknown",
 				"" if cb == build_id else " (server %s)" % build_id])
 			pending_unlocked[peer] = clean_unlocked(d.get("unlocked", null))
+			if d.get("caps") is Array:
+				var cp := {}
+				for c in d.caps:
+					if CAPS.has(str(c)): cp[str(c)] = true
+				if not cp.is_empty(): peer_caps[peer] = cp
 			var pk := str(d.get("party", ""))
 			if pk != "" and party_valid.is_valid() and party_valid.call(pk):
 				pending_party[peer] = pk

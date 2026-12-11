@@ -109,7 +109,8 @@ function openCard(id) { tutCard = true;
 }
 addEventListener("keydown", (e) => { const r = { 1: .1, 2: .25, 3: .5, 4: 1 }[e.key]; if (r) { ratio = r; hud && (hud.ui.ratio = r); } });
 
-let joinRanked = false; let net = null, playerName = NAME, joinMode = "", partyKey = "";
+let joinRanked = false, soloPlay = false;
+const lobbyLonely = () => !!lobby && (lobby.humans ?? lobby.players) < (lobby.vote_min ?? 2); // a vote needs vote_min people (1 once alone 30 s) let net = null, playerName = NAME, joinMode = "", partyKey = "";
 function start() { net = connect(WS, onPacket, (s) => { status = s === "open" ? "open, joining" : s; if (s === "open") { mark("ws open"); net.join(playerName, { token: session.guest ? "" : session.token || "", mode: joinMode, party: partyKey, ranked: joinRanked, flag: session.guest ? "" : localStorage.getItem("fcflag") || "", skin: session.guest ? "" : localStorage.getItem("fcskin") || "" }); } }); }
 async function onPacket(type, pay) {
   if (type === S.HELLO) {
@@ -179,7 +180,7 @@ async function watchReplay(src) { // a recorded match played through onPacket; e
   for (const b of bar.querySelectorAll("[data-s]")) b.onclick = () => p.setSpeed(+b.dataset.s);
   status = "replay"; p.start();
 }
-if (qs.get("replay")) watchReplay(qs.get("replay")); else if (qs.get("auto") || qs.get("name")) start(); else showTitle((n, mode, key, ranked) => { if (n) playerName = n; joinRanked = !!ranked; joinMode = mode || ""; partyKey = key || ""; start(); }, WS);
+if (qs.get("replay")) watchReplay(qs.get("replay")); else if (qs.get("auto") || qs.get("name")) start(); else showTitle((n, mode, key, ranked, solo) => { if (n) playerName = n; joinRanked = !!ranked; soloPlay = !!solo; joinMode = mode || ""; partyKey = key || ""; start(); }, WS);
 
 function applyPalette() { // nation colours plus each one's worn skin (HELLO nations[i][8], NATION_INFO's skin)
   const pal = [[0, 0, 0]], sk = [null]; for (const n of nationsInfo) { pal.push(hexRgb(n ? n[1] : "#888888")); sk.push(n && n[8] ? SKIN_BY_ID[n[8]] || null : null); }
@@ -199,7 +200,7 @@ function hudData() {
   owned[6] = units ? units.lists.warships.filter((w) => w.o === 1).length : 0;
   const rows = top.slice(0, 6).map((id) => ({ id, name: (teams && teamOf(id) != null ? `[${teamName(teamOf(id))}] ` : "") + nameOf(id), land: land[id], me: id === 1 })); if (land && land[1] && !rows.some((r) => r.me)) rows.push({ id: 1, name: nameOf(1) + " (you)", land: land[1], me: true });
   let phase = null;
-  if (lobby && lobby.on) phase = `Waiting room: ${lobby.players}/${lobby.max} players` + (lobby.waiting ? " - waiting for another player" : `, starts in ${Math.ceil(lobby.left)} s`);
+  if (lobby && lobby.on) phase = `Waiting room: ${lobby.players}/${lobby.max} players` + (lobby.waiting ? " - waiting for players" : `, starts in ${Math.ceil(lobby.left)} s`) + (lobbyLonely() && lobby.solo_in > 0 ? ` - alone: vote in ${Math.ceil(lobby.solo_in)} s` : "");
   else if (state && state.state === "pick") phase = `Pick your start: tap the map${state.deploy_t > 0 ? " (" + Math.ceil(state.deploy_t) + " s)" : ""}`;
   else if (state && state.peace > 0 && state.state === "play") phase = null;
   return { land: land ? land[1] || 0 : 0, landPct, troops: mine ? mine.troops : 0, gold: mine ? mine.gold : 0, owned, mirvs: state ? state.mirvs : 0, capitals, board: rows, phase };
@@ -211,7 +212,10 @@ function frame(now) {
   if (terr && overlay && hud && now - landAt > 1500) { landAt = now; updateLand(); }
   if (hud && now - lastHud > 250) {
     lastHud = now; { const hd = hudData(); hud.update(hd); if (tut) tut.check({ land: hd.land, owned: hd.owned, radial: tutRadial, cardOpened: tutCard }); } hud.attacks(myAttacks.filter((a) => a.aid > 0).map((a) => ({ aid: a.aid, troops: a.troops, name: a.t > 0 ? nameOf(a.t) : "Neutral land" })));
-    if (lobby && lobby.on && !lobby.waiting) hud.action(voted || lobby.voted ? "Voted" : "Vote to start", () => { voted = true; net.send(C.VOTE, { vote: true }); }); else hud.action(null);
+    if (lobby && lobby.on && !lobby.waiting && !lobbyLonely()) { const on = voted || lobby.voted, tally = `${Math.min(lobby.votes || 0, lobby.need || 0)} / ${lobby.need || 0}`;
+      if (soloPlay && !on && !lobby.vote_started) { voted = true; net.send(C.VOTE, { vote: true }); } // Play solo: vote as soon as the server allows it
+      hud.action(lobby.vote_started ? "Starting…" : on ? `Voted · ${tally} (undo)` : `Vote to start · ${tally}`, () => { if (lobby.vote_started) return; voted = !on; net.send(C.VOTE, { vote: voted }); }); }
+    else hud.action(null);
     if (dev.style.display !== "none") {
       const s = [...dts].sort((a, b) => a - b), avg = dts.reduce((a, b) => a + b, 0) / dts.length;
       dev.textContent = `${status}  ${mapName} ${W}x${H}  nations ${nationsInfo.length}\nload ms: ${Object.entries(marks).map(([k, v]) => k + " " + v).join(" | ")}\n` +

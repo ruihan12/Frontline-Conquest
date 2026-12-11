@@ -31,7 +31,7 @@ export async function createUnits(assetBase) {
   const speeds = new Map();
   const routes = new Map(); // "boats|uid" -> { pts, cum }: a route travels once per ship, later packets are "lite"
   const api = {
-    lists: { boats: [], traders: [], warships: [], missiles: [], planes: [], munitions: [], wshells: [], samshots: [] },
+    lists: { boats: [], traders: [], warships: [], missiles: [], planes: [], munitions: [], wshells: [], samshots: [], trainpos: [] },
     fx: [], // explosions: {x,y,r (tiles),t0,ms,col}
     boom(x, y, r, nk, now) { api.fx.push({ x, y, r: Math.max(2.5, r), t0: now, ms: nk === N.EMP ? 1400 : 1500, emp: nk === N.EMP, big: nk !== N.WARHEAD }); if (api.fx.length > 60) api.fx.shift(); },
     pings: [], // {x,y,text,t0}
@@ -68,6 +68,9 @@ export async function createUnits(assetBase) {
       const subT = Math.min(1.5, Math.max(0, (now - api.tickAt) / api.tickMs));
       const routePos = (b) => { const { pts, cum } = b; const dd = b.d + (b.v || 0) * subT;  let m = 1; const last = cum.length - 1; while (m < last && cum[m] < dd) m++; const seg = Math.max(.001, cum[m] - cum[m - 1]), f = Math.min(1, Math.max(0, (dd - cum[m - 1]) / seg));
         return [(pts[2 * (m - 1)] + (pts[2 * m] - pts[2 * (m - 1)]) * f) / TS, (pts[2 * (m - 1) + 1] + (pts[2 * m + 1] - pts[2 * (m - 1) + 1]) * f) / TS]; };
+      // trains (S_LISTS trainpos, asked for in C_JOIN caps): p = engine, 5 cars and the tail engine, map tiles; cars once zoomed in
+      for (const tr of api.lists.trainpos) { const p = tr.p; if (!p || p.length < 2) continue; const n = ppt >= 2.5 ? p.length / 2 : 1;
+        for (let j = n - 1; j >= 0; j--) put(j === 0 || j === n - 1 ? COL.TRAIN : COL.CARRIAGE, tr.o, sx(p[2 * j]), sy(p[2 * j + 1]), j === 0 ? spr : spr * .85); }
       for (const b of api.lists.boats) { if (b.air || !b.pts) continue; const p = routePos(b); put(COL.TRANSPORT, b.a, sx(p[0]), sy(p[1])); }
       for (const b of api.lists.traders) { if (b.air || !b.pts) continue; const p = routePos(b); put(COL.TRADE, b.o > 0 ? b.o : 0, sx(p[0]), sy(p[1])); }
       for (const w of api.lists.warships) { if (!w.pos) continue; put(COL.WARSHIP, w.o, sx(w.pos[0]), sy(w.pos[1])); }
