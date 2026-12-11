@@ -110,7 +110,8 @@ function openCard(id) { tutCard = true;
 addEventListener("keydown", (e) => { const r = { 1: .1, 2: .25, 3: .5, 4: 1 }[e.key]; if (r) { ratio = r; hud && (hud.ui.ratio = r); } });
 
 let joinRanked = false, soloPlay = false;
-const lobbyLonely = () => !!lobby && (lobby.humans ?? lobby.players) < (lobby.vote_min ?? 2); // a vote needs vote_min people (1 once alone 30 s) let net = null, playerName = NAME, joinMode = "", partyKey = "";
+const lobbyLonely = () => !!lobby && (lobby.humans ?? lobby.players) < (lobby.vote_min ?? 2); // a vote needs vote_min people (1 once alone 30 s)
+let net = null, playerName = NAME, joinMode = "", partyKey = "";
 function start() { net = connect(WS, onPacket, (s) => { status = s === "open" ? "open, joining" : s; if (s === "open") { mark("ws open"); net.join(playerName, { token: session.guest ? "" : session.token || "", mode: joinMode, party: partyKey, ranked: joinRanked, flag: session.guest ? "" : localStorage.getItem("fcflag") || "", skin: session.guest ? "" : localStorage.getItem("fcskin") || "" }); } }); }
 async function onPacket(type, pay) {
   if (type === S.HELLO) {
