@@ -1,6 +1,7 @@
 // Canvas2D layer over the territory canvas: structures (the game's own plate + glyph atlases, tinted by owner), nation names and troop counts.
 // Everything is drawn from the viewer's data each frame; a few hundred sprites cost well under a millisecond.
 import { rasterText, rasterPx as rasterPxOf } from "./raster.js";
+import { ASSET_ROOT } from "./ui/theme.js";
 const S_OF = { 0: 0, 1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 10: 6, 14: 7, 15: 8, 17: 9 }; // game kind id -> plate/glyph column
 const PLATE = 112, GLYPH = 64;
 const ICON_SIZE = 30, DEVICE_RATIO = 2, DOTS_ZOOM = 1.2, DOT_SCALE = 0.3, SCALE_FACTOR_OUT = 3, GROW_ZOOM = 7;
@@ -51,24 +52,64 @@ export async function createOverlay(canvas, terr, assetBase) {
     tint.set(key, c); return c;
   }
 
+  const target = new Image(); target.src = `${ASSET_ROOT}/rw/ui_icons/target.png`; const targetTint = new Map();
+  const tinted = (img, rgba) => { const key = rgba.join(","); let c = targetTint.get(key); if (c || !img.complete || !img.naturalWidth) return c || null;
+    c = document.createElement("canvas"); c.width = img.naturalWidth; c.height = img.naturalHeight; const g = c.getContext("2d"); g.drawImage(img, 0, 0);
+    g.globalCompositeOperation = "multiply"; g.fillStyle = `rgb(${rgba[0]},${rgba[1]},${rgba[2]})`; g.fillRect(0, 0, c.width, c.height); g.globalCompositeOperation = "destination-in"; g.drawImage(img, 0, 0);
+    targetTint.set(key, c); return c; };
+  // the capital crowns: shrinking with the zoom (full from 6 screen px a tile, down to a quarter), zoomed far out only your own;
+  // above the city's level number (or the plate); gold with the shield up, grey without (main.gd _draw_capital_markers)
+  function drawCapitals(v, cw, ch, sx, sy) {
+    const caps = api.capitals ? api.capitals() : null; if (!caps) return;
+    const dpr = v.dpr, k = api.k || 1, ppt = v.zoom / dpr, sc = Math.max(0.25, Math.min(1, ppt / 6)), plate = Math.round(ICON_SIZE * iconScale((ppt / k) * DEVICE_RATIO));
+    for (const id of Object.keys(caps)) { const cap = caps[id]; if (!cap || cap.tile == null) continue; if (sc < 0.4 && +id !== 1) continue;
+      const city = api.structs.find((st) => st.tile === cap.tile && st.k === 0), lv = city ? city.level || 1 : 1, lift = (plate * (lv >= 2 ? 1 : 0.5) + 2 + 7 * sc) * dpr;
+      const x = sx(cap.tile % W0() + 0.5), y = sy(((cap.tile / W0()) | 0) + 0.5) - lift; if (x < -16 * dpr || y < -16 * dpr || x > cw + 16 * dpr || y > ch + 16 * dpr) continue;
+      const u = sc * dpr, P = [[-9, -5], [-4, -1], [0, -7], [4, -1], [9, -5], [7, 5], [-7, 5]];
+      ctx.beginPath(); P.forEach(([a, b], i) => (i ? ctx.lineTo(x + a * u, y + b * u) : ctx.moveTo(x + a * u, y + b * u))); ctx.closePath();
+      ctx.fillStyle = cap.shield ? "#ffd168" : "#a9b5c4"; ctx.fill(); ctx.strokeStyle = "#201a22"; ctx.lineWidth = Math.max(1, 1.5 * sc) * dpr; ctx.lineJoin = "miter"; ctx.stroke(); }
+  }
+  // the aim preview (api.aim: {tile, build (game id), ok, rr (tiles), red, cross, silo, ghost (plate column or -1), warship, factories})
+  function drawAim(v, sx, sy) {
+    const a = api.aim; if (!a || a.tile == null || a.tile < 0) return;
+    const dpr = v.dpr, x = sx(a.tile % W0() + 0.5), y = sy(((a.tile / W0()) | 0) + 0.5), zt = v.zoom; // device px per map tile
+    if (a.factories) for (const st of api.structs) if (st.o === 1 && st.k === 2) { const fx0 = sx(st.tile % W0() + 0.5), fy0 = sy(((st.tile / W0()) | 0) + 0.5), r = a.factories * zt;
+      ctx.beginPath(); ctx.arc(fx0, fy0, r, 0, 6.2832); ctx.fillStyle = "rgba(242,217,102,0.06)"; ctx.fill(); ctx.strokeStyle = "rgba(242,217,102,0.8)"; ctx.lineWidth = 2 * dpr; ctx.stroke(); }
+    if (a.rr > 0) { const cc = a.red ? [255, 77, 64] : [77, 153, 255], r = a.rr * zt;
+      ctx.beginPath(); ctx.arc(x, y, r, 0, 6.2832); ctx.fillStyle = `rgba(${cc},0.12)`; ctx.fill(); ctx.strokeStyle = `rgba(${cc},0.85)`; ctx.lineWidth = 2 * dpr; ctx.stroke(); }
+    if (a.nuke) { const t = tinted(target, a.silo ? [255, 77, 64] : [128, 128, 128]); if (t) { ctx.globalAlpha = a.silo ? 1 : 0.8; ctx.drawImage(t, x - 14 * dpr, y - 14 * dpr, 28 * dpr, 28 * dpr); ctx.globalAlpha = 1; } }
+    if (a.cross) { ctx.strokeStyle = "rgb(255,77,64)"; ctx.lineWidth = 2 * dpr; ctx.beginPath(); ctx.moveTo(x - 10 * dpr, y); ctx.lineTo(x + 10 * dpr, y); ctx.moveTo(x, y - 10 * dpr); ctx.lineTo(x, y + 10 * dpr); ctx.stroke(); return; }
+    if (a.warship && api.units && api.units.sprite) { const rgb = a.ok ? api.colors[1] || [255, 255, 255] : [230, 51, 51]; ctx.globalAlpha = 0.7; ctx.imageSmoothingEnabled = false; const px = api.units.spritePx(v);
+      ctx.drawImage(api.units.sprite(2, rgb), Math.round(x - px / 2), Math.round(y - px / 2), px, px); ctx.globalAlpha = 1; return; }
+    if (a.ghost >= 0) { // StructureLayer.draw_ghost: the kind's plate in the player's colours, translucent, or red
+      const k = api.k || 1, col = a.ghost, px = Math.round(ICON_SIZE * iconScale((v.zoom / dpr / k) * DEVICE_RATIO) * SHAPE_SCALE[col] * dpr), cx = Math.round(x), cy = Math.round(y);
+      ctx.globalAlpha = 0.75; ctx.drawImage(ghostPlate(col, a.ok), cx - px / 2, cy - px / 2, px, px);
+      const gs = (px * ICON_FILL[col]) / SHAPE_SCALE[col]; ctx.globalAlpha = 0.85; ctx.drawImage(glyphs, col * GLYPH, 0, GLYPH, GLYPH, cx - gs / 2, cy - gs / 2, gs, gs); ctx.globalAlpha = 1; }
+  }
+  const ghostPlates = new Map();
+  function ghostPlate(col, ok) { const rgb = api.colors[1] || [200, 200, 200], key = col + (ok ? "|" + rgb.join(",") : "|bad"); let c = ghostPlates.get(key); if (c) return c;
+    const fill = ok ? rgb.map((x) => x * 0.65) : [217, 51, 51], rim = ok ? rgb.map((x) => x * 0.1) : [89, 13, 13];
+    c = document.createElement("canvas"); c.width = c.height = PLATE; const g = c.getContext("2d");
+    for (const [row, t] of [[0, rim], [1, fill]]) { const l = document.createElement("canvas"); l.width = l.height = PLATE; const lg = l.getContext("2d"); lg.drawImage(plates, col * PLATE, row * PLATE, PLATE, PLATE, 0, 0, PLATE, PLATE);
+      lg.globalCompositeOperation = "multiply"; lg.fillStyle = `rgb(${t[0] | 0},${t[1] | 0},${t[2] | 0})`; lg.fillRect(0, 0, PLATE, PLATE); lg.globalCompositeOperation = "destination-in"; lg.drawImage(plates, col * PLATE, row * PLATE, PLATE, PLATE, 0, 0, PLATE, PLATE); g.drawImage(l, 0, 0); }
+    ghostPlates.set(key, c); return c; }
+  const W0 = () => api.W || Math.round(terr.owner.length / (terr.h || 1));
+
   const api = {
     glyphs,
     structs: [], names: [], colors: [], units: null,
     resize() { const r = terr.view.dpr; canvas.width = terr.gl.canvas.width; canvas.height = terr.gl.canvas.height; },
     draw(W, now) {
+      api.W = W;
       const v = terr.view, cw = canvas.width, ch = canvas.height;
       if (cw !== terr.gl.canvas.width || ch !== terr.gl.canvas.height) api.resize();
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       const sx = (x) => (x - v.cx) * v.zoom + cw / 2, sy = (y) => (y - v.cy) * v.zoom + ch / 2; // map tile -> canvas px
       if (api.glow) api.glow.draw(ctx, v, cw, ch, terr.fall, terr.owner, api.glowTick ? api.glowTick() : 0, now); // fresh fallout glow (client/map/fallout_glow.gd)
-      if (api.roads) api.roads.draw(ctx, v, cw, ch, terr.owner, api.colors, 1, now); // railroads under everything (game/planes_fx.gd)
       if (api.ranges) { const sel = api.units && api.units.selected ? api.units.lists.warships.find((s) => s.uid === api.units.selected && s.o === 1) : null;
         if (sel && sel.pos) api.ranges.set_unit_rings(sel.pos[0], sel.pos[1], 130, api.colors[1] || [255, 255, 255]); else api.ranges.clear_unit_rings();
         api.ranges.draw(ctx, v, cw, ch, api.structs, W, terr.h || Math.round(terr.owner.length / W), api.units ? api.units.tick : 0, now); } // range rings (client/map/range_layer.gd)
-      // names first (under the plates)
-      ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.lineJoin = "round";
-      if (api.nameLayer && api.nameData && api.showNames !== false) api.nameLayer.draw(ctx, v, cw, ch, api.nameData(), now); // client/map/name_layer.gd
-      if (api.units) api.units.draw(ctx, v, cw, ch, api.colors, now);
+      if (api.roads) api.roads.draw(ctx, v, cw, ch, terr.owner, api.colors, 1, now); // railroads under the plates (game/planes_fx.gd)
       // structures (client/map/structure_layer.gd): the kind's plate (rim + fill rows of plates.png), the white glyph, the
       // level above, a progress bar below (construction, or missiles reloading); sizes follow the zoom as StructureLayer
       {
@@ -98,7 +139,12 @@ export async function createOverlay(canvas, terr, assetBase) {
           }
         }
       }
+      if (api.units) api.units.draw(ctx, v, cw, ch, api.colors, now); // ships over the plates (planes_fx.gd: structure layer, then unit layer)
+      drawCapitals(v, cw, ch, sx, sy); // main.gd _draw_capital_markers
+      drawAim(v, sx, sy, now); // main.gd _draw_overlay_inner: the aim disk, crosshair, silo target, ghost, factory rings
       if (api.fx) api.fx.draw(ctx, v, cw, ch); // map effects (client/map/fx_layer.gd)
+      ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.lineJoin = "round";
+      if (api.nameLayer && api.nameData && api.showNames !== false) api.nameLayer.draw(ctx, v, cw, ch, api.nameData(), now); // client/map/name_layer.gd (over the overlay and effects)
       if (api.fronts && api.frontData) api.fronts.draw(ctx, v, cw, ch, api.frontData(), now); // troop counts on the fronts (client/map/front_layer.gd)
     },
   };

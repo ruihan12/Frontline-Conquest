@@ -76,6 +76,18 @@ function focusOwner(id) { const n = nameNations[id]; if (!terr || !n || !n.land)
 // map_view.gd set_hover_owner / set_selected_owner + MapSurface: the surface highlights an owner once the pointer has rested
 // 0.08 s on it (a pointer crossing nations on its way highlights none), else the selected one; the fill only up to 30,000
 // tiles. Alliances and teammates tint borders green (gpu_map.gd _build_allies, rebuilt when they change).
+// main.gd _draw_overlay_inner's aim preview: bombs and strikes a red disk of the blast (MIRV: its spread) with a crosshair and,
+// for bombs, the target icon (red with a silo ready); builds the plate ghost (warship: its sprite), defense / SAM /
+// artillery / airfield rings left to the range layer; a factory shows every own factory's reach
+const PLATE_COL = { city: 0, port: 1, factory: 2, defense: 3, sam: 4, silo: 5, artillery: 6, airfield: 7, railgun: 8, bunker: 9 };
+const AIM_NUKES = new Set(["atom", "hydrogen", "mirv", "mega", "scatter", "emp"]);
+function aimPreview(a) {
+  if (!a || a.tile == null || a.tile < 0 || !hud) return null;
+  const rules = hud.ctx.rules, kind = a.kind || "", strike = (kind === "airfield" || kind === "railgun") && terr && terr.owner[a.tile] !== 1, nuke = AIM_NUKES.has(kind);
+  let rr = 0; if (nuke) rr = kind === "mirv" ? Math.floor(1500 / Math.max(0.01, mapK)) : rules.nuke_radii(kind)[1]; else if (strike) rr = rules.nuke_radii(kind === "airfield" ? "airstrike" : "slug")[1];
+  let silo = false; if (nuke) { const tick = units ? units.tick || 0 : 0; for (const st of overlay.structs) if (st.o === 1 && st.k === 5 && !(st.bt > 0)) { let busy = 0; for (const t of st.shots || []) if (tick - t < 90) busy++; if (busy < Math.max(1, st.level || 1)) { silo = true; break; } } }
+  return { tile: a.tile, ok: !!a.ok, rr, red: nuke || strike, nuke, cross: nuke || strike, silo, warship: kind === "warship", ghost: !nuke && !strike && kind in PLATE_COL ? PLATE_COL[kind] : -1, factories: kind === "factory" ? 110 / Math.max(0.01, mapK) : 0 };
+}
 let selectedOwner = 0, wantHover = -1, wantAt = 0, allySig = "";
 function wantSurfaceHover(id, delayS) { if (wantHover === id) return; wantHover = id; wantAt = performance.now() + delayS * 1000; }
 function surfaceStep(now) {
@@ -125,7 +137,7 @@ function makeHud() {
     musicOn: () => !isMuted(), toggleMusic: () => setMuted(!isMuted()),
     toggleHelp: () => help.toggle(), openSettings: () => pause.open("settings"), openMenu: () => pause.open("menu"),
     closeOverlays: () => help.close() || pause.close(), pauseOpen: () => pause.is_open,
-    world: (name, a) => { if (name === "selectedUnit" && units) units.selected = a > 0 ? a : 0; if (name === "aim" && units) units.pending = a ? { x: (a.tile % W) + 0.5, y: Math.floor(a.tile / W) + 0.5, r: a.radius || 0, reach: a.mode !== "nuke", ok: a.ok } : null;
+    world: (name, a) => { if (name === "selectedUnit" && units) units.selected = a > 0 ? a : 0; if (name === "aim" && overlay) overlay.aim = aimPreview(a);
       if (ranges) { if (name === "aim") ranges.set_aim(a ? (a.mode === "nuke" ? "nuke" : "build") : "", a ? a.tile : -1, a ? a.kind : "", a ? a.level || 1 : 1); else if (name === "rangeMode") ranges.set_mode(a || "auto"); else if (name === "hoverOwner") { hoverOwner = a || 0; ranges.set_hover_owner(hoverOwner); wantSurfaceHover(hoverOwner > 0 ? hoverOwner : selectedOwner, 0.08); } else if (name === "selectedOwner") { selectedOwner = a || 0; if (hoverOwner <= 0) wantSurfaceHover(selectedOwner, 0); } else if (name === "rangeOwner") ranges.set_range_owner(a || 0); else if (name === "rangeFocus") ranges.set_focus_tile(a == null ? -1 : a, 12 / Math.max(0.01, view().zoom / view().dpr)); } /* (map_view.gd set_range_focus: within 12 screen px) */ },
   });
   pause = createPauseMenu(hud.ctx, hud.layers.top, {
@@ -175,7 +187,7 @@ async function onPacket(type, pay) {
     if (!overlay) { overlay = await createOverlay(document.getElementById("o"), terr, ASSETS); units = await createUnits(ASSETS); units.k = mapK; overlay.k = mapK; overlay.roads = createRoads(ASSETS + "/..");
       { const statusImg = new Image(); statusImg.src = ASSETS + "/status.png"; const flagCache = new Map();
         overlay.nameLayer = createNames({ statusImg, troopText: fmtTroops, troopsOf: (id) => { const ow = hud && hud.ctx.state.get_owner(id); return ow ? ow.troops || 0 : 0; }, flagImg: (c) => { let im = flagCache.get(c); if (!im) { im = new Image(); im.src = `${ASSETS}/../flags/${encodeURIComponent(c)}.svg`; flagCache.set(c, im); } return im; } });
-        overlay.nameData = () => ({ k: mapK, W, H, owner: terr.owner, fall: terr.fall, tileBytes: mapTiles, nations: nameNations, spawnPhase: !!hud && hud.ctx.state.stateName === "pick", hover: hoverOwner }); }
+        overlay.capitals = () => (hud ? hud.ctx.state.capitals() : null); overlay.nameData = () => ({ k: mapK, W, H, owner: terr.owner, fall: terr.fall, tileBytes: mapTiles, nations: nameNations, spawnPhase: !!hud && hud.ctx.state.stateName === "pick", hover: hoverOwner }); }
       overlay.glow = createFalloutGlow(W, H); overlay.glowTick = () => (hud ? hud.ctx.state.render_tick : 0);
       overlay.fx = createFx(ASSETS + "/../map_fx/map_fx.png"); overlay.fx.k = mapK; overlay.fx.W = W; overlay.fx.warheadsFlying = () => units.lists.missiles.filter((m) => m.nk === 3).length; units.onSamHit = (u, v) => overlay.fx.sam(u, v);
       overlay.fronts = createFronts(); overlay.frontData = () => ({ k: mapK, playing: !!hud && hud.ctx.state.stateName === "play", attacks: (hud && hud.ctx.state.attacks()) || [], owner: terr.owner, mine: terr.mine, W, H, kindOf: (id) => { const o = hud && hud.ctx.state.get_owner(id); return o ? o.kind : 0; } });
@@ -346,4 +358,5 @@ function frame(now) {
 }
 requestAnimationFrame(frame);
 let maxFronts = 0, maxFx = 0, maxGlow = 0; setInterval(() => { if (!overlay) return; if (overlay.fronts) maxFronts = Math.max(maxFronts, overlay.fronts.entries.size); if (overlay.fx) { const c = overlay.fx.counts; maxFx = Math.max(maxFx, c.rings + c.bursts + c.debris); } if (overlay.glow) maxGlow = Math.max(maxGlow, overlay.glow.hotCount); }, 250);
+window.__fcTest = { aim: (a) => { if (overlay) overlay.aim = aimPreview(a); return overlay ? overlay.aim : null; } }; // (test/viewer_smoke.mjs: an aim preview through the real draw)
 window.__fcDebug = () => { let owned = 0; if (terr) for (const v of terr.owner) if (v) owned++; return { owned, ticks, nations: nationsInfo.length, status, mine: terr ? terr.mine.size : 0, fronts: overlay && overlay.fronts ? overlay.fronts.entries.size : 0, roads: overlay && overlay.roads ? overlay.roads.count : 0, maxFronts, maxFx, maxGlow, plates: overlay && overlay.nameLayer ? nameNations.filter((n) => n && overlay.nameLayer.name_location(n.id)).length : 0 }; }; // test/viewer_smoke.mjs
