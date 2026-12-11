@@ -25,6 +25,7 @@ export function createCamera(terr, W, H) {
   const cam = {
     get scale() { return scale; },
     viewport(w, h) { vw = Math.max(1, w); vh = Math.max(1, h); },
+    viewportHeight() { return vh; },
     minScale() { return Math.min(vw / W, vh / H) * FIT_MARGIN; },
     maxScale() { return Math.max((MAX_SCALE_900 * Math.max(vh, 300)) / 900, cam.minScale() * 2); },
     clampScale(s) { return Math.max(cam.minScale(), Math.min(cam.maxScale(), s)); },

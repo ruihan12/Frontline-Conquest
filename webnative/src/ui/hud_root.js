@@ -39,7 +39,7 @@ export function createHudRoot(hooks) {
   const state = createState();
   const ctx = createCtx(state, {
     sfx: (id, db) => hooks.sfx && hooks.sfx(id, db || 0), send: (d) => hooks.send && hooks.send(d), musicOn: () => (hooks.musicOn ? hooks.musicOn() : true),
-    hasUnlock: (k) => (hooks.hasUnlock ? hooks.hasUnlock(k) : false), focusOwner: (id) => hooks.focusOwner && hooks.focusOwner(id), focusTile: (t) => hooks.focusTile && hooks.focusTile(t),
+    hasUnlock: (k) => (hooks.hasUnlock ? hooks.hasUnlock(k) : false), focusOwner: (id) => hooks.focusOwner && hooks.focusOwner(id), focusTile: (t, z, d) => hooks.focusTile && hooks.focusTile(t, z, d),
     hoverOwner: (id) => hooks.world && hooks.world("hoverOwner", id), tileScreen: (t) => (hooks.tileScreen ? hooks.tileScreen(t) : null),
   });
   ctx.ui_root = root; ctx.ui_scale = uiScale(); ctx.vp = viewport(); ctx.touch = touchDevice;
@@ -83,7 +83,7 @@ export function createHudRoot(hooks) {
   const interact = createInteract(ctx, { tooltip, radial, bar, targetCard, placeConfirm, floatLayer: layers.float }, {
     world: (name, ...a) => { if (name === "selectedUnit") { if (a[0] > 0) unitCard.show_unit(a[0]); else unitCard.hide_card(); } return hooks.world && hooks.world(name, ...a); }, tileAt: (p) => (hooks.tileAt ? hooks.tileAt(p) : -1), worldToUi: (x, y) => (hooks.worldToUi ? hooks.worldToUi(x, y) : null),
     pxPerTile: () => (hooks.pxPerTile ? hooks.pxPerTile() : 1), labelTile: (id) => (hooks.labelTile ? hooks.labelTile(id) : -1), aimSams: (t, k) => (hooks.aimSams ? hooks.aimSams(t, k) : 0),
-    openArsenal: (k, f) => hooks.openArsenal && hooks.openArsenal(k, f), focusTile: (t) => hooks.focusTile && hooks.focusTile(t), ping: (t) => hooks.qchat && hooks.qchat(1, t),
+    openArsenal: (k, f) => hooks.openArsenal && hooks.openArsenal(k, f), focusTile: (t, z, d) => hooks.focusTile && hooks.focusTile(t, z, d), ping: (t) => hooks.qchat && hooks.qchat(1, t),
     screen: () => api.screen(), toggleHelp: () => hooks.toggleHelp && hooks.toggleHelp(), toggleQuickChat: () => quickChat.toggle(), toggleLeaderboard: () => board.toggle(),
     closeOverlays: () => { if (quickChat.is_open()) { quickChat.close(); return true; } return !!(hooks.closeOverlays && hooks.closeOverlays()); }, pauseOpen: () => !!(hooks.pauseOpen && hooks.pauseOpen()), shiftDown: () => shiftDown,
   });
@@ -91,7 +91,7 @@ export function createHudRoot(hooks) {
   placeConfirm.confirmed = () => interact.confirm_ghost(); placeConfirm.cancelled = () => interact.cancel_aim();
   placeConfirm.blockers = () => [board.visible ? ctx.rect_of(board.panel) : null, attacks.visible ? ctx.rect_of(attacks.panel) : null, top.visible ? ctx.rect_of(top.panel) : null].filter(Boolean);
   radial.picked = (id, t) => interact.on_radial(id, t);
-  tutorial = createTutorial(ctx, layers.float, { top, bar, placeConfirm, interact, advisorFrontier: () => advisor.frontier_point(), labelTile: (id) => (hooks.labelTile ? hooks.labelTile(id) : -1), focusTile: (t) => hooks.focusTile && hooks.focusTile(t) });
+  tutorial = createTutorial(ctx, layers.float, { top, bar, placeConfirm, interact, advisorFrontier: () => advisor.frontier_point(), labelTile: (id) => (hooks.labelTile ? hooks.labelTile(id) : -1), focusTile: (t, z, d) => hooks.focusTile && hooks.focusTile(t, z, d) });
   tutorial.closed = () => (coach.muted = false);
   tutorial.finished = (how) => { if (how === "done") for (const id of ["expand", "ratio", "city", "contact", "select"]) coach.complete(id); };
   unitCard.closed = () => { interact.selected_unit = 0; hooks.world && hooks.world("selectedUnit", -1); };
@@ -99,7 +99,7 @@ export function createHudRoot(hooks) {
   top.rankProvider = () => board.my_rank(); top.onTap = () => board.toggle();
   board.toggled = () => queueLayout(); attacks.toggled = () => queueLayout();
   // the capital alert (client_hud _capital_alert): a red chip over the bar while our capital is threatened
-  const capAlert = button("Your capital is under threat!", "b-danger", "target", 40, () => { const c = state.capital_of(ctx.me()); if (c) hooks.focusTile && hooks.focusTile(c.tile); });
+  const capAlert = button("Your capital is under threat!", "b-danger", "target", 40, () => { const c = state.capital_of(ctx.me()); if (c) hooks.focusTile && hooks.focusTile(c.tile, 0, 0.35); }); // (0.35 s glide, zoom kept)
   Object.assign(capAlert.style, { position: "absolute", left: "50%", transform: "translateX(-50%)", display: "none", pointerEvents: "auto" }); L.append(capAlert);
 
   let phase = -2, wasPlay = false, stateSeen = "", statsT = 0, growthT = 0, layoutQueued = false, spectating = false, shiftDown = false, matchStats = null, capNext = 0, capUntil = 0, lastStructs = [], warBegun = false;

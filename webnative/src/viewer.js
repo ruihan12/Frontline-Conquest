@@ -67,7 +67,11 @@ const view = () => terr.view;
 function tileCss(tx, ty) { const r = canvas.getBoundingClientRect(), v = view(); const x = ((tx - v.cx) * v.zoom + canvas.width / 2) / v.dpr, y = ((ty - v.cy) * v.zoom + canvas.height / 2) / v.dpr; if (x < 0 || y < 0 || x > r.width || y > r.height) return null; return [x + r.left, y + r.top]; }
 const cssToUi = (x, y) => [x / uiScale(), y / uiScale()];
 function uiToTile(p) { if (!terr) return -1; const r = canvas.getBoundingClientRect(); const [x, y] = terr.tileAt(p[0] * uiScale() - r.left, p[1] * uiScale() - r.top); return x < 0 || y < 0 || x >= W || y >= H ? -1 : y * W + x; }
-function focusTile(t, zoomTo = 0) { if (!terr || t < 0) return; const c = terr.camera; const to = zoomTo > 0 ? zoomTo / view().dpr : Math.max(c.scale, (c.minScale() / 0.9) * 4); c.focus((t % W) + 0.5, Math.floor(t / W) + 0.5, to, 0.8); } // (map_view.gd focus_tile: an eased glide)
+function focusTile(t, zoomTo = 0, dur = 0.8) { if (!terr || t < 0) return; terr.camera.focus((t % W) + 0.5, Math.floor(t / W) + 0.5, zoomTo > 0 ? zoomTo / view().dpr : 0, dur); } // (map_view.gd focus_tile: an eased glide, the zoom kept)
+/** map_view.gd focus_owner: fly to an owner's land, framing it (its diameter a sixth of the view height, never closer than 30% of the zoom range) */
+function focusOwner(id) { const n = nameNations[id]; if (!terr || !n || !n.land) { const l = labels.get(id); if (l != null) focusTile(l); return; }
+  const c = terr.camera, land = Math.max(1, n.land), diam = 2 * Math.sqrt(land / Math.PI), lo = c.minScale(), hi = c.maxScale();
+  const s = Math.min(c.viewportHeight() / Math.max(diam * 6, 8), lo + (hi - lo) * 0.3); c.focus(n.sx / land + 0.5, n.sy / land + 0.5, c.clampScale(s), 1.0); }
 // map_input.gd _keyboard: WASD / arrows pan 0.55 view heights a second (not while typing)
 const panKeys = new Set();
 addEventListener("keydown", (e) => { const tg = e.target; if (tg && (tg.tagName === "INPUT" || tg.tagName === "TEXTAREA" || tg.isContentEditable)) return; if (e.ctrlKey || e.metaKey || e.altKey) return; const k = PAN_KEY[e.code]; if (k) panKeys.add(e.code); });
@@ -94,7 +98,7 @@ function makeHud() {
     send: intent, sfx: (id, db) => sfx(id, db || 0),
     vote: (on) => { voted = on; net.send(C.VOTE, { vote: on }); },
     qchat: (id, tile) => net && net.send(C.QCHAT, { id, tile: PHRASES[id] && PHRASES[id][2] && tile >= 0 ? tile : -1 }),
-    mapName: () => mapName, focusTile: (t) => focusTile(t), focusOwner: (id) => { const l = labels.get(id); if (l) focusTile(l); },
+    mapName: () => mapName, focusTile: (t, z, d) => focusTile(t, z || 0, d || 0.8), focusOwner: (id) => focusOwner(id),
     tileScreen: (t) => (terr && t >= 0 ? tileCss((t % W) + 0.5, Math.floor(t / W) + 0.5) : null),
     tileAt: (p) => uiToTile(p), worldToUi: (x, y) => { const c = terr ? tileCss(x, y) : null; return c ? cssToUi(c[0], c[1]) : null; },
     pxPerTile: () => (terr ? view().zoom / view().dpr / uiScale() : 1), labelTile: (id) => labels.get(id) ?? -1, aimSams,
@@ -123,7 +127,7 @@ function makeHud() {
     if (e.code === "Escape" && !pause.is_open && !hud.interact.escape() && !help.close() && state) { pause.open("menu"); e.preventDefault(); return; }
     if (e.code === "Escape" && pause.is_open) { pause.close(); e.preventDefault(); return; }
     if (e.code === "KeyM" && !e.ctrlKey && !e.metaKey) { setMuted(!isMuted()); hud.topbar.refresh(); return; }
-    if (e.code === "Home" && labels.has(1)) { focusTile(labels.get(1)); return; }
+    if (e.code === "Home" && labels.has(1)) { focusOwner(1); return; } // (main.gd KEY_HOME: focus_owner(PLAYER))
     if (hud.key(e)) e.preventDefault();
   });
 }
