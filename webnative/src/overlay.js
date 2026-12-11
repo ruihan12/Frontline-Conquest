@@ -120,6 +120,7 @@ export async function createOverlay(canvas, terr, assetBase) {
       if (api.ranges) { const sel = api.units && api.units.selected ? api.units.lists.warships.find((s) => s.uid === api.units.selected && s.o === 1) : null;
         if (sel && sel.pos) api.ranges.set_unit_rings(sel.pos[0], sel.pos[1], 130, api.colors[1] || [255, 255, 255]); else api.ranges.clear_unit_rings();
         api.ranges.draw(ctx, v, cw, ch, api.structs, W, terr.h || Math.round(terr.owner.length / W), api.units ? api.units.tick : 0, now); } // range rings (client/map/range_layer.gd)
+      if (api.units) api.units.drawMeta(ctx, v, cw, ch, api.colors, now); // bombers and railgun beams (game/strikes.gd _draw_meta_fx, first in the overlay)
       if (api.roads) api.roads.draw(ctx, v, cw, ch, terr.owner, api.colors, 1, now); // railroads under the plates (game/planes_fx.gd)
       // structures (client/map/structure_layer.gd): the kind's plate (rim + fill rows of plates.png), the white glyph, the
       // level above, a progress bar below (construction, or missiles reloading); sizes follow the zoom as StructureLayer

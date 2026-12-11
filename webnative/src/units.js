@@ -29,6 +29,7 @@ export async function createUnits(assetBase) {
     tint.set(key, c); return c;
   }
   const speeds = new Map();
+  const beams = []; // railgun flashes {a, b, t0} (main.beams)
   const routes = new Map(); // "boats|uid" -> { pts, cum }: a route travels once per ship, later packets are "lite"
   const api = {
     lists: { boats: [], traders: [], warships: [], missiles: [], planes: [], munitions: [], wshells: [], samshots: [], trainpos: [] },
@@ -38,6 +39,28 @@ export async function createUnits(assetBase) {
     sprite: (col, rgb) => sprite(col, rgb),
     spritePx: (view) => Math.max(5, Math.round((13 / Math.max(0.01, api.k || 1)) * view.zoom)),
     H: 0, tick: 0, tickAt: 0, tickMs: 100,
+    /** game/strikes.gd _draw_meta_fx: bombers (the flight path in the owner's colour, twin contrails, the swept-wing
+     *  silhouette lightened 25% with a dark rim, an 8-tile ring at the target) and railgun beams (cyan glow + white core, 0.6 s) */
+    drawMeta(ctx, view, cw, ch, colors, now) {
+      const sx = (tx) => (tx - view.cx) * view.zoom + cw / 2, sy = (ty) => (ty - view.cy) * view.zoom + ch / 2, u = view.dpr, colOf = (o) => colors[o] || [200, 200, 200];
+      for (let i = beams.length - 1; i >= 0; i--) if (now - beams[i].t0 > 600) beams.splice(i, 1);
+      ctx.lineCap = "butt";
+      for (const bm of beams) { const a = Math.max(0, Math.min(1, 1 - (now - bm.t0) / 600)), x0 = sx(bm.a[0]), y0 = sy(bm.a[1]), x1 = sx(bm.b[0]), y1 = sy(bm.b[1]);
+        ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.strokeStyle = `rgba(153,230,255,${a})`; ctx.lineWidth = (4 * a + 1) * u; ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.strokeStyle = `rgba(255,255,255,${a})`; ctx.lineWidth = 1.5 * u; ctx.stroke(); }
+      for (const pl of api.lists.planes) {
+        if (!pl.from || !pl.to || !pl.dur) continue; const f = Math.min(1, Math.max(0, (pl.t + (now - api.tickAt) / 1000) / pl.dur));
+        const px = sx(pl.from[0] + (pl.to[0] - pl.from[0]) * f), py = sy(pl.from[1] + (pl.to[1] - pl.from[1]) * f), c = colOf(pl.o);
+        let dx = pl.to[0] - pl.from[0], dy = pl.to[1] - pl.from[1]; const l = Math.hypot(dx, dy); if (l > 0) { dx /= l; dy /= l; } else { dx = 1; dy = 0; } const nx = -dy, ny = dx;
+        const line = (ax, ay, bx, by, style, w) => { ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.strokeStyle = style; ctx.lineWidth = w * u; ctx.stroke(); };
+        line(sx(pl.from[0]), sy(pl.from[1]), px, py, `rgba(${c[0]},${c[1]},${c[2]},0.65)`, 2.4);
+        for (const sgn of [1, -1]) line(px + (-dx * 22 + nx * 3.5 * sgn) * u, py + (-dy * 22 + ny * 3.5 * sgn) * u, px + (-dx * 5 + nx * 3.5 * sgn) * u, py + (-dy * 5 + ny * 3.5 * sgn) * u, "rgba(255,255,255,0.65)", 1.8);
+        const k = 1.45 * u, P = [[11, 0], [-1, 2.5], [-5, 11], [-4.5, 2.5], [-10, 4.5], [-8, 0], [-10, -4.5], [-4.5, -2.5], [-5, -11], [-1, -2.5]];
+        ctx.beginPath(); P.forEach(([a, b], i) => { const x = px + (dx * a + nx * b) * k, y = py + (dy * a + ny * b) * k; if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); }); ctx.closePath();
+        const lc = c.map((v) => Math.round(v + (255 - v) * 0.25)); ctx.fillStyle = `rgb(${lc[0]},${lc[1]},${lc[2]})`; ctx.fill(); ctx.strokeStyle = "rgba(15,20,36,0.95)"; ctx.lineWidth = 1.8 * u; ctx.lineJoin = "miter"; ctx.stroke();
+        ctx.beginPath(); ctx.arc(sx(pl.to[0]), sy(pl.to[1]), 8 * view.zoom, 0, 6.2832); ctx.strokeStyle = "rgba(255,140,51,0.65)"; ctx.lineWidth = 1.8 * u; ctx.stroke();
+      }
+    },
     /** merge an S_LISTS dict into the lists (routes are remembered per ship) */
     ingest(L) {
       for (const name of Object.keys(L)) {
@@ -55,6 +78,9 @@ export async function createUnits(assetBase) {
           }).filter(Boolean);
           for (const k of [...routes.keys()]) if (k.startsWith(name + "|") && !alive.has(k)) routes.delete(k);
         }
+        if (name === "munitions") { // rep.gd _new_slug_beams: a new slug (flown 6 ticks or less) flashes its beam for 0.6 s
+          const key = (m) => [m.uid, m.o, m.nk, m.t0, m.from && m.from.join(","), m.to && m.to.join(",")].join("|"), seen = new Set(api.lists.munitions.map(key));
+          for (const m of arr) if (m && m.nk === N.SLUG && m.from && m.to && !seen.has(key(m)) && (m.t || 0) <= 6) beams.push({ a: m.from, b: m.to, t0: performance.now() }); }
         if (name === "samshots" && api.onSamHit) { // rep.gd _new_sam_bursts: once per shot, the first packet where its "hit" shows
           const key = (s) => [s.o, s.from && s.from.join(","), s.t0, s.t1].join("|"), seen = new Set(api.lists.samshots.filter((s) => s.hit).map(key));
           for (const s of arr) if (s && s.hit && s.to && !seen.has(key(s))) api.onSamHit(s.to[0], s.to[1]); }
@@ -102,9 +128,7 @@ export async function createUnits(assetBase) {
         if (nk !== N.MIRV && ms.to) { const rad = Math.max(4 * view.dpr, (ms.r || 3) * ppt), tx = sx(ms.to[0]), ty = sy(ms.to[1]);
           ctx.fillStyle = `rgba(${c[0]},${c[1]},${c[2]},.15)`; ctx.beginPath(); ctx.arc(tx, ty, rad, 0, 6.2832); ctx.fill(); ctx.strokeStyle = `rgba(${c[0]},${c[1]},${c[2]},${1 - pulse})`; ctx.lineWidth = 2 * view.dpr; ctx.stroke(); }
       }
-      // bombers (Air Strike): a small arrow from the airfield to the target over dur seconds
-      for (const pl of api.lists.planes) { if (!pl.from || !pl.to || !pl.dur) continue; const f = Math.min(1, Math.max(0, (pl.t + (now - api.tickAt) / 1000) / pl.dur)), x = sx(pl.from[0] + (pl.to[0] - pl.from[0]) * f), y = sy(pl.from[1] + (pl.to[1] - pl.from[1]) * f), c = colOf(pl.o), a = Math.atan2(pl.to[1] - pl.from[1], pl.to[0] - pl.from[0]), r = 5 * view.dpr;
-        ctx.save(); ctx.translate(x, y); ctx.rotate(a); ctx.fillStyle = `rgb(${c[0]},${c[1]},${c[2]})`; ctx.strokeStyle = "#000"; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(r * 1.4, 0); ctx.lineTo(-r, r); ctx.lineTo(-r * .4, 0); ctx.lineTo(-r, -r); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore(); }
+      // (bombers and slug beams: drawMeta, under the plates as game/strikes.gd _draw_meta_fx)
       // explosions: a flash, then a shock ring that grows to 1.5x the blast radius and fades
       api.fx = api.fx.filter((e) => now - e.t0 < e.ms);
       for (const e of api.fx) { const f = (now - e.t0) / e.ms, R = e.r * 1.5 * Math.min(1, f * 1.6) * ppt, x = sx(e.x), y = sy(e.y), a = 1 - f;
