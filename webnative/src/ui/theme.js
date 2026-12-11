@@ -181,6 +181,12 @@ export function uiRoot() {
   addEventListener("resize", fit); fit();
   return root;
 }
+/** client_hud.gd _add_version_tag: the version bottom right on every screen, over everything (11 px, 600, white 0.6, shadow) */
+export function versionTag(text) {
+  const r = uiRoot(); let el = r.querySelector("#fc-version"); if (!el) { el = document.createElement("div"); el.id = "fc-version"; r.append(el); }
+  Object.assign(el.style, { position: "absolute", right: "5px", bottom: "1px", width: "85px", height: "15px", textAlign: "right", font: "600 11px Rubik, system-ui, sans-serif", color: "rgba(255,255,255,0.6)", textShadow: "1px 1px 0 rgba(0,0,0,0.9)", pointerEvents: "none", zIndex: 1000, whiteSpace: "nowrap" });
+  el.textContent = text; return el;
+}
 export function onLayout(fn) { layoutFns.push(fn); if (root) fn(vp); }
 export function relayout() { for (const f of layoutFns) f(vp); }
 

@@ -15,7 +15,7 @@ import { createTerritory, attachControls } from "./territory.js";
 import { PHRASES } from "./rules.js";
 import { session } from "./account.js";
 import * as acct from "./account.js";
-import { createTitleScreen, joinArgs } from "./ui/title_screen.js";
+import { createTitleScreen, joinArgs, VERSION } from "./ui/title_screen.js";
 import { createHub, createQuickPlay } from "./ui/party_hub.js";
 import { createPartyPanel } from "./ui/party_panel.js";
 import { createAccountWindow } from "./ui/account_window.js";
@@ -25,7 +25,7 @@ import { play as sfx, unlock, isMuted, setMuted } from "./audio.js";
 import { createHudRoot } from "./ui/hud_root.js";
 import { createPauseMenu, createHelpOverlay } from "./ui/pause_menu.js";
 import { samRange } from "./ui/rules.js";
-import { uiScale, uiRoot } from "./ui/theme.js";
+import { uiScale, uiRoot, versionTag } from "./ui/theme.js";
 import { createBusyChip } from "./ui/widgets.js";
 import { createRoads } from "./roads.js";
 import { createFronts } from "./fronts.js";
@@ -38,6 +38,7 @@ import { fmtTroops } from "./ui/theme.js";
 import { createRanges, rangeD2 } from "./ranges.js";
 import { createNetMeter } from "./net_meter.js";
 import { createMemOverlay } from "./mem_overlay.js";
+try { versionTag(VERSION); } catch (_) { /* (no DOM in some tests) */ }
 
 const SKINS = ITEMS.filter((i) => i.kind === "skin"), SKIN_BY_ID = Object.fromEntries(SKINS.map((s) => [s.id, s]));
 const qs = new URLSearchParams(location.search);

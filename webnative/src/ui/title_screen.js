@@ -189,7 +189,7 @@ export function createTitleScreen(ctx, hooks) {
   }
   // ---- credits, version, corner buttons
   const credits = label(CREDITS, 11, 500, [...T.TEXT_3.slice(0, 3), 0.85], 1); Object.assign(credits.style, { position: "absolute", left: "0", right: "0", textAlign: "center", opacity: 0 }); root.append(credits);
-  const version = label(VERSION, 11, 600, [...T.TEXT_3.slice(0, 3), 0.8]); Object.assign(version.style, { position: "absolute", right: "10px", bottom: "6px" }); root.append(version);
+  // (the version is the HUD's own tag on every screen: src/ui/theme.js versionTag, client_hud.gd _add_version_tag)
   const arsenal = cornerButton("arsenal", "ARSENAL", true, () => hooks.openArsenal()); arsenal.el.style.opacity = 0;
   const crates = cornerButton("crate", "CRATES", false, () => hooks.openCrates()); crates.el.style.opacity = 0;
   root.append(arsenal.el, crates.el);
