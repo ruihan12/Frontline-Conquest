@@ -8,34 +8,104 @@ function mk(gl, type, src) {
 }
 const VS = `#version 300 es
 out vec2 uv; void main(){ vec2 p=vec2(float((gl_VertexID<<1)&2), float(gl_VertexID&2)); uv=p; gl_Position=vec4(p*2.-1.,0,1);}`;
+// The territory drawn as client/map/gpu_map.gd (MapSurface's rules, the upstream look): terrain from the map's tile bytes
+// (game/map.gd terrain_pixel); owned land the owner's colour (saturation 0.85) at 150/255 over it; border tiles (a
+// 4-neighbour with another owner, off the map counts) opaque in the border colour (HSL lightness - 0.125); the hovered
+// owner: fill contrast x1.25 (only up to 30,000 tiles), border 25% to white and one tile thicker (Chebyshev 1); a
+// border next to an ally 35% toward green; fallout ground opaque green noise; a skin's secondary tiles at 190/255; each
+// screen pixel averages the tiles it covers (the box filter of game/state.gd MAP_SHADER); 8-bit texels as the CPU path.
 const FS = `#version 300 es
 precision highp float; precision highp int; precision highp usampler2D;
-uniform usampler2D uOwner; uniform sampler2D uPal; uniform usampler2D uLand; uniform usampler2D uSkin; uniform sampler2D uSkinInfo; uniform sampler2D uPal2; uniform usampler2D uFall;
-uniform vec2 uMap; uniform vec2 uCam; uniform float uZoom; uniform vec2 uView;
+uniform usampler2D uOwner; uniform sampler2D uTer; uniform usampler2D uFall; uniform sampler2D uPal; uniform usampler2D uAlly;
+uniform usampler2D uSkin; uniform sampler2D uSkinInfo; uniform highp sampler2D uFn;
+uniform vec2 uMap; uniform vec2 uCam; uniform float uZoom; uniform vec2 uView; uniform int uHover; uniform bool uHoverFill;
+uniform int uPalN; uniform int uAllyN; uniform int uPalH;
 in vec2 uv; out vec4 o;
-uint own(ivec2 p){ return texelFetch(uOwner,p,0).r; }
-void main(){
-  vec2 px=vec2(uv.x-.5,.5-uv.y)*uView/uZoom+uCam; ivec2 t=ivec2(floor(px));
-  if(t.x<0||t.y<0||t.x>=int(uMap.x)||t.y>=int(uMap.y)){o=vec4(.04,.07,.14,1);return;}
-  uint l=texelFetch(uLand,t,0).r;
-  vec3 col = l==0u? vec3(.12,.27,.45) : l==1u? vec3(.35,.42,.25) : l==2u? vec3(.45,.40,.28) : vec3(.5,.47,.43);
-  uint ow=own(t);
-  if(texelFetch(uFall,t,0).r>0u && l!=0u){ // fallout: a sickly green over the land, mottled per tile (until recaptured)
-    float n=fract(sin(dot(vec2(t),vec2(12.9898,78.233)))*43758.5453); col=mix(col,vec3(.42,.52,.10)+n*.10,.55); }
-  if(ow!=0u){
-    ivec2 pi=ivec2(int(ow)&255,int(ow)>>8); vec3 pc=texelFetch(uPal,pi,0).rgb;
-    ivec4 sk=ivec4(round(texelFetch(uSkinInfo,pi,0)*255.)); // an equipped skin: (atlas row, mask w, mask h, scale)
-    if(sk.y>0 && texelFetch(uSkin,ivec2((t.x>>sk.w)%sk.y, sk.x+(t.y>>sk.w)%sk.z),0).r>0u) pc=texelFetch(uPal2,pi,0).rgb;
-    col=mix(col,pc,.78);
-    if(uZoom>1.5){
-      bool b= own(t+ivec2(1,0))!=ow||own(t-ivec2(1,0))!=ow||own(t+ivec2(0,1))!=ow||own(t-ivec2(0,1))!=ow;
-      if(b) col=mix(col,vec3(1),.35);
-    }
-  }
-  o=vec4(col,1);
+const int OFF_MAP = 65535;
+ivec2 MS;
+int own_at(ivec2 c) { if (c.x < 0 || c.y < 0 || c.x >= MS.x || c.y >= MS.y) return OFF_MAP; return int(texelFetch(uOwner, c, 0).r); }
+vec3 pal(int ow, int k) { return texelFetch(uPal, ivec2(ow & 255, k * uPalH + (ow >> 8)), 0).rgb; }
+bool ally(int ow, int n) { return n > 0 && n != ow && n < uAllyN && texelFetch(uAlly, ivec2(n, ow), 0).r > 0u; }
+vec3 fallout_col(ivec2 a) { // (0.05, 0.55, 0.07) + fract(sin(x * 12.9898 + y * 78.233) * 43758.5453) * 0.05, sines from double-precision tables
+  vec4 tx = texelFetch(uFn, ivec2(a.x % 1024, a.x / 1024), 0), ty = texelFetch(uFn, ivec2(a.y % 1024, a.y / 1024), 0);
+  float hs = (tx.x * ty.w + tx.y * ty.z) * 43758.5453; float h = (hs - floor(hs)) * 0.05; return vec3(0.05 + h, 0.55 + h, 0.07 + h);
+}
+vec3 q8(vec3 c) { return floor(clamp(c, 0.0, 1.0) * 255.0 + 0.5) / 255.0; }
+vec3 tile_col(ivec2 c) {
+  c = clamp(c, ivec2(0), MS - ivec2(1));
+  vec4 te = texelFetch(uTer, c, 0); vec3 tc = te.rgb; bool land = te.a > 0.5;
+  int ow = own_at(c);
+  if (land && texelFetch(uFall, c, 0).r > 0u) return q8(fallout_col(c));
+  if (ow <= 0 || ow >= uPalN || !land) return tc;
+  int nw = own_at(c + ivec2(-1, 0)), ne = own_at(c + ivec2(1, 0)), nn = own_at(c + ivec2(0, -1)), ns = own_at(c + ivec2(0, 1));
+  bool hl = ow == uHover, border = nw != ow || ne != ow || nn != ow || ns != ow;
+  if (!border && hl) border = own_at(c + ivec2(-1, -1)) != ow || own_at(c + ivec2(1, -1)) != ow || own_at(c + ivec2(-1, 1)) != ow || own_at(c + ivec2(1, 1)) != ow;
+  if (border) { bool al = ally(ow, nw) || ally(ow, ne) || ally(ow, nn) || ally(ow, ns); return q8(pal(ow, al ? (hl ? 5 : 4) : (hl ? 3 : 2))); }
+  bool hf = hl && uHoverFill;
+  ivec4 sk = ivec4(round(texelFetch(uSkinInfo, ivec2(ow & 255, ow >> 8), 0) * 255.)); // an equipped skin: (atlas row, mask w, mask h, scale)
+  if (sk.y > 0 && texelFetch(uSkin, ivec2((c.x >> sk.w) % sk.y, sk.x + (c.y >> sk.w) % sk.z), 0).r > 0u) return q8(mix(tc, pal(ow, hf ? 7 : 6), 190.0 / 255.0));
+  return q8(mix(tc, pal(ow, hf ? 1 : 0), 150.0 / 255.0));
+}
+void main() {
+  MS = ivec2(uMap);
+  vec2 p = vec2(uv.x - .5, .5 - uv.y) * uView / uZoom + uCam; // map tiles
+  if (p.x < 0. || p.y < 0. || p.x >= uMap.x || p.y >= uMap.y) { o = vec4(0.20, 0.42, 0.62, 1); return; } // (game/map.gd: the clear colour)
+  vec2 fw = max(fwidth(p), vec2(1e-4));
+  if (fw.x <= 1.0 && fw.y <= 1.0) {
+    vec2 lo = p - 0.5 * fw, hi = p + 0.5 * fw; ivec2 c0 = ivec2(floor(lo)), c1 = ivec2(floor(hi));
+    float wx = (c1.x == c0.x) ? 1.0 : clamp((float(c0.x + 1) - lo.x) / fw.x, 0.0, 1.0), wy = (c1.y == c0.y) ? 1.0 : clamp((float(c0.y + 1) - lo.y) / fw.y, 0.0, 1.0);
+    vec3 a00 = tile_col(c0), a10 = (c1.x != c0.x) ? tile_col(ivec2(c1.x, c0.y)) : a00, a01 = (c1.y != c0.y) ? tile_col(ivec2(c0.x, c1.y)) : a00;
+    vec3 a11 = (c1.y != c0.y) ? ((c1.x != c0.x) ? tile_col(c1) : a01) : a10;
+    o = vec4(mix(mix(a11, a01, wx), mix(a10, a00, wx), wy), 1.0);
+  } else o = vec4(tile_col(ivec2(floor(p))), 1.0);
 }`;
 
-export function createTerritory(canvas, W, H, codes) {
+// ---- MapSurface colour helpers (client/map/map_surface.gd), colours as [r, g, b] 0..1
+export function rgbToHsl([r, g, b]) { const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2; if (mx === mn) return [0, 0, l];
+  const d = mx - mn, s = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn); const h = mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; return [h / 6, s, l]; }
+const hue = (p, q, t) => { if (t < 0) t += 1; else if (t > 1) t -= 1; return t < 1 / 6 ? p + (q - p) * 6 * t : t < 0.5 ? q : t < 2 / 3 ? p + (q - p) * (2 / 3 - t) * 6 : p; };
+export function hslToRgb(h, s, l) { if (s === 0) return [l, l, l]; const q = l < 0.5 ? l * (1 + s) : l + s - l * s, p = 2 * l - q; return [hue(p, q, h + 1 / 3), hue(p, q, h), hue(p, q, h - 1 / 3)]; }
+export const darken = (c, a) => { const [h, s, l] = rgbToHsl(c); return hslToRgb(h, s, Math.max(0, l - a)); };
+export const saturate = (c, k) => { const y = c[0] * 0.299 + c[1] * 0.587 + c[2] * 0.114; return c.map((v) => y + (v - y) * k); };
+const contrast = (v, k) => Math.max(0, Math.min(1, (v - 0.5) * k + 0.5));
+/** CosmeticsRules.secondary: a skin's second colour from the fill */
+export function skinSecondary(sk, c) { if (sk.accent >= 0) return [((sk.accent >> 16) & 255) / 255, ((sk.accent >> 8) & 255) / 255, (sk.accent & 255) / 255]; const t = sk.tone == null ? -0.2 : sk.tone; return t >= 0 ? c.map((v) => v + (1 - v) * t) : c.map((v) => v * (1 + t)); }
+/** MapSurface._palette rows: fill, fill_hi, border, border_hi, border_ally, border_ally_hi, fill2, fill2_hi */
+export function surfacePalette(rgb255, skin) {
+  const c = rgb255.map((v) => v / 255), f = saturate(c, 0.85), hk = 1.25, b = darken(c, 0.125), t = 0.25, ft = 0.35;
+  const bh = b.map((v) => v + (1 - v) * t), al = (x) => [x[0] * (1 - ft), x[1] + (1 - x[1]) * ft, x[2] * (1 - ft)], hi = (x) => x.map((v) => contrast(v, hk));
+  const f2 = skin ? skinSecondary(skin, f) : f;
+  return [f, hi(f), b, bh, al(b), al(bh), f2, hi(f2)];
+}
+/** game/map.gd terrain_pixel: a tile byte (bit 7 land, bit 6 shore, low 5 bits magnitude) -> [r, g, b] 0..255 */
+export function terrainPixel(tb) {
+  const land = tb >= 128, shore = (tb & 64) !== 0, mag = tb & 31;
+  if (land && mag === 31) return [0x3c, 0x3c, 0x3c];
+  if (land && shore) return [0xcc, 0xcb, 0x9e];
+  if (land) { if (mag < 10) return [0xbe, 0xdc - 2 * mag, 0x8a]; if (mag < 20) { const m = mag - 10; return [0xdc + 2 * m, 0xcb + 2 * m, 0x9e + 2 * m]; } const mm = mag >> 1; return [Math.min(255, 0xe6 + mm), Math.min(255, 0xe6 + mm), Math.min(255, 0xe6 + mm)]; }
+  if (shore) return [Math.round(0.7 * 0x47 + 76.5), Math.round(0.7 * 0x85 + 76.5), Math.round(0.7 * 0xb5 + 76.5)];
+  const d = Math.min(mag, 10); return [0x47 - d, 0x85 - d, 0xb5 - d];
+}
+/** the terrain texture (RGBA8, alpha = land): from tile bytes, else from the land codes (0 water, 1 plains, 2 highland,
+ *  3 mountain, 4 snow) with shores and the ocean's depth by distance from the coast, as game/map.gd _rw_terrain */
+export function terrainRGBA(W, H, codes, tiles) {
+  const out = new Uint8Array(W * H * 4);
+  if (tiles && tiles.length === W * H) { const lut = []; for (let b = 0; b < 256; b++) lut.push(terrainPixel(b));
+    for (let i = 0; i < W * H; i++) { const c = lut[tiles[i]]; out[i * 4] = c[0]; out[i * 4 + 1] = c[1]; out[i * 4 + 2] = c[2]; out[i * 4 + 3] = tiles[i] >= 128 ? 255 : 0; } return out; }
+  const water = (i) => codes[i] === 0, dist = new Uint8Array(W * H).fill(99), q = [];
+  const shoreOf = (i) => { const x = i % W, w = water(i); return (x > 0 && water(i - 1) !== w) || (x < W - 1 && water(i + 1) !== w) || (i >= W && water(i - W) !== w) || (i + W < W * H && water(i + W) !== w); };
+  for (let i = 0; i < W * H; i++) if (water(i) && shoreOf(i)) { dist[i] = 1; q.push(i); }
+  for (let h = 0; h < q.length; h++) { const i = q[h], d = dist[i]; if (d >= 11) continue; const x = i % W;
+    for (const j of [x > 0 ? i - 1 : -1, x < W - 1 ? i + 1 : -1, i - W, i + W]) if (j >= 0 && j < W * H && water(j) && dist[j] > d + 1) { dist[j] = d + 1; q.push(j); } }
+  for (let i = 0; i < W * H; i++) { let c; const cd = codes[i], sh = shoreOf(i);
+    if (cd === 0) c = sh ? terrainPixel(64) : terrainPixel(Math.min(10, Math.max(0, dist[i] - 1)));
+    else if (cd === 4) c = [0xf4, 0xf7, 0xfa]; else if (sh) c = [0xcc, 0xcb, 0x9e];
+    else if (cd >= 3) c = [0xe6 + 3, 0xe6 + 3, 0xe6 + 3]; else if (cd === 2) c = [0xdc + 6, 0xcb + 6, 0x9e + 6]; else c = [0xbe, 0xdc - 6, 0x8a];
+    out[i * 4] = c[0]; out[i * 4 + 1] = c[1]; out[i * 4 + 2] = c[2]; out[i * 4 + 3] = cd === 0 ? 0 : 255; }
+  return out;
+}
+
+export function createTerritory(canvas, W, H, codes, tiles = null) {
   const gl = canvas.getContext("webgl2", { antialias: false, alpha: false, powerPreference: "high-performance" });
   if (!gl) throw new Error("WebGL2 is not available");
   const prog = gl.createProgram(); gl.attachShader(prog, mk(gl, gl.VERTEX_SHADER, VS)); gl.attachShader(prog, mk(gl, gl.FRAGMENT_SHADER, FS)); gl.linkProgram(prog);
@@ -49,12 +119,17 @@ export function createTerritory(canvas, W, H, codes) {
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texImage2D(gl.TEXTURE_2D, 0, ifmt, w, h, 0, fmt, type, data);
     return t;
   };
-  tex(2, gl.R8UI, gl.RED_INTEGER, gl.UNSIGNED_BYTE, W, H, codes); gl.uniform1i(U("uLand"), 2);
+  tex(2, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, W, H, terrainRGBA(W, H, codes, tiles)); gl.uniform1i(U("uTer"), 2);
   const ownerTex = tex(0, gl.R16UI, gl.RED_INTEGER, gl.UNSIGNED_SHORT, W, H, new Uint16Array(W * H)); gl.uniform1i(U("uOwner"), 0);
-  const palTex = tex(1, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, 256, 4, new Uint8Array(256 * 4 * 4)); gl.uniform1i(U("uPal"), 1);
+  const PAL_H = 4; // palette: 256 wide, 8 rows of PAL_H (owner = x + 256 * y), up to 1023 owners
+  const palTex = tex(1, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, 256, 8 * PAL_H, new Uint8Array(256 * 8 * PAL_H * 4)); gl.uniform1i(U("uPal"), 1); gl.uniform1i(U("uPalH"), PAL_H);
   gl.uniform2f(U("uMap"), W, H);
   const skinInfoTex = tex(4, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, 256, 4, new Uint8Array(256 * 4 * 4)); gl.uniform1i(U("uSkinInfo"), 4);
-  const pal2Tex = tex(5, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, 256, 4, new Uint8Array(256 * 4 * 4)); gl.uniform1i(U("uPal2"), 5);
+  let allyTex = tex(5, gl.R8UI, gl.RED_INTEGER, gl.UNSIGNED_BYTE, 1, 1, new Uint8Array(1)); gl.uniform1i(U("uAlly"), 5); gl.uniform1i(U("uAllyN"), 1);
+  { const n = Math.max(W, H) + 2, fh = Math.ceil(n / 1024), fn = new Float32Array(1024 * fh * 4); // the fallout noise's sine tables (gpu_map.gd _make_noise_tables)
+    for (let k = 0; k < n; k++) { const ax = k * 12.9898, ay = k * 78.233; fn.set([Math.sin(ax), Math.cos(ax), Math.sin(ay), Math.cos(ay)], k * 4); }
+    tex(7, gl.RGBA32F, gl.RGBA, gl.FLOAT, 1024, fh, fn); gl.uniform1i(U("uFn"), 7); }
+  gl.uniform1i(U("uHover"), 0); gl.uniform1i(U("uHoverFill"), 0);
   const fall = new Uint8Array(W * H), fallRows = new Set();
   const fallTex = tex(6, gl.R8UI, gl.RED_INTEGER, gl.UNSIGNED_BYTE, W, H, fall); gl.uniform1i(U("uFall"), 6);
   let skinAtlas = null; // {rows: {id: y0}}, built once from every skin (16 px wide, masks stacked)
@@ -63,30 +138,37 @@ export function createTerritory(canvas, W, H, codes) {
     tex(3, gl.R8UI, gl.RED_INTEGER, gl.UNSIGNED_BYTE, 16, Math.max(1, h), a); gl.uniform1i(U("uSkin"), 3); skinAtlas = { rows }; };
   buildAtlas([]);
   const owner = new Uint16Array(W * H), mine = new Set();
+  let palColors = [], palSkins = [], hover = 0, hoverFill = false;
+  const buildPalette = () => { // MapSurface._palette for every owner, 8 rows
+    const pal = new Uint8Array(256 * 8 * PAL_H * 4);
+    for (let i = 1; i < palColors.length && i < 256 * PAL_H; i++) { if (!palColors[i]) continue; const rows = surfacePalette(palColors[i], palSkins[i]);
+      for (let k = 0; k < 8; k++) { const o = (((k * PAL_H) + (i >> 8)) * 256 + (i & 255)) * 4, c = rows[k]; pal[o] = Math.round(c[0] * 255); pal[o + 1] = Math.round(c[1] * 255); pal[o + 2] = Math.round(c[2] * 255); pal[o + 3] = 255; } }
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, palTex); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 256, 8 * PAL_H, gl.RGBA, gl.UNSIGNED_BYTE, pal); gl.uniform1i(U("uPalN"), Math.min(palColors.length, 256 * PAL_H));
+  };
   const dirtyRows = new Set();
   const view = { zoom: 1, cx: W / 2, cy: H / 2, dpr: 1 };
 
   const api = {
     gl, owner, fall, view,
     /** colors: array of [r,g,b] 0..255 indexed by nation id (index 0 unused); up to 1023 nations */
-    setPalette(colors) {
-      const pal = new Uint8Array(256 * 4 * 4);
-      for (let i = 1; i < colors.length && i < 1024; i++) pal.set([colors[i][0], colors[i][1], colors[i][2], 255], i * 4);
-      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, palTex); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 256, 4, gl.RGBA, gl.UNSIGNED_BYTE, pal);
-    },
+    setPalette(colors) { palColors = colors; buildPalette(); },
     /** skins: array by nation id of a skin item ({id, mask, scale, tone, accent}) or null; colors as for setPalette. all: every skin item (the atlas) */
     setSkins(skins, colors, all) {
       if (all && (!skinAtlas || !Object.keys(skinAtlas.rows).length)) buildAtlas(all);
-      const info = new Uint8Array(256 * 4 * 4), p2 = new Uint8Array(256 * 4 * 4);
-      for (let i = 1; i < skins.length && i < 1024; i++) { const s = skins[i]; if (!s || skinAtlas.rows[s.id] == null) continue; const c = colors[i] || [128, 128, 128];
-        info.set([skinAtlas.rows[s.id], Math.max(...s.mask.map((r) => r.length)), s.mask.length, s.scale | 0], i * 4);
-        let q; if (s.accent >= 0) q = [(s.accent >> 16) & 255, (s.accent >> 8) & 255, s.accent & 255]; else if (s.tone >= 0) q = c.map((v) => v + (255 - v) * s.tone); else q = c.map((v) => v * (1 + s.tone));
-        p2.set([q[0] | 0, q[1] | 0, q[2] | 0, 255], i * 4); }
+      const info = new Uint8Array(256 * 4 * 4); palSkins = [];
+      for (let i = 1; i < skins.length && i < 1024; i++) { const s = skins[i]; if (!s || skinAtlas.rows[s.id] == null) continue; palSkins[i] = s;
+        info.set([skinAtlas.rows[s.id], Math.max(...s.mask.map((r) => r.length)), s.mask.length, s.scale | 0], i * 4); }
       gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
       gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, skinInfoTex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 256, 4, gl.RGBA, gl.UNSIGNED_BYTE, info);
-      gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, pal2Tex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 256, 4, gl.RGBA, gl.UNSIGNED_BYTE, p2);
+      if (colors) palColors = colors; buildPalette();
     },
+    /** MapSurface.set_hover: the highlighted owner (0 none); its fill only up to 30,000 tiles (HOVER_FILL_MAX) */
+    setHover(id, fill) { hover = id | 0; hoverFill = !!fill; },
+    get hover() { return hover; },
+    /** gpu_map.gd _build_allies: n owners, pairs [a, b] friendly to each other (alliances and teammates) */
+    setAllies(n, pairs) { n = Math.max(1, Math.min(1024, n)); const m = new Uint8Array(n * n); for (const [a, b] of pairs) if (a > 0 && b > 0 && a < n && b < n) { m[a * n + b] = 1; m[b * n + a] = 1; }
+      gl.deleteTexture(allyTex); allyTex = tex(5, gl.R8UI, gl.RED_INTEGER, gl.UNSIGNED_BYTE, n, n, m); gl.useProgram(prog); gl.uniform1i(U("uAllyN"), n); },
     /** apply changed tiles (ids + final owners); the upload happens in draw() so several packets in a frame cost one pass */
     apply(tiles, owners) { for (let i = 0; i < tiles.length; i++) { const t = tiles[i]; if (owners[i] === 1) mine.add(t); else if (owner[t] === 1) mine.delete(t); owner[t] = owners[i]; dirtyRows.add((t / W) | 0); } },
     /** the local player's tiles (owner 1 in the viewer's id space), kept by apply (the front layer reads its border) */
@@ -119,7 +201,7 @@ export function createTerritory(canvas, W, H, codes) {
       }
       if (fallRows.size) { gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, fallTex); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
         for (const y of fallRows) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, y, W, 1, gl.RED_INTEGER, gl.UNSIGNED_BYTE, fall, y * W); fallRows.clear(); }
-      gl.uniform2f(U("uCam"), view.cx, view.cy); gl.uniform1f(U("uZoom"), view.zoom); gl.uniform2f(U("uView"), canvas.width, canvas.height);
+      gl.uniform2f(U("uCam"), view.cx, view.cy); gl.uniform1f(U("uZoom"), view.zoom); gl.uniform2f(U("uView"), canvas.width, canvas.height); gl.uniform1i(U("uHover"), hover); gl.uniform1i(U("uHoverFill"), hoverFill ? 1 : 0);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       return uploadMs;
     },

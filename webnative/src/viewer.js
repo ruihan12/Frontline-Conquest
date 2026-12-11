@@ -73,6 +73,23 @@ function focusTile(t, zoomTo = 0, dur = 0.8) { if (!terr || t < 0) return; terr.
 function focusOwner(id) { const n = nameNations[id]; if (!terr || !n || !n.land) { const l = labels.get(id); if (l != null) focusTile(l); return; }
   const c = terr.camera, land = Math.max(1, n.land), diam = 2 * Math.sqrt(land / Math.PI), lo = c.minScale(), hi = c.maxScale();
   const s = Math.min(c.viewportHeight() / Math.max(diam * 6, 8), lo + (hi - lo) * 0.3); c.focus(n.sx / land + 0.5, n.sy / land + 0.5, c.clampScale(s), 1.0); }
+// map_view.gd set_hover_owner / set_selected_owner + MapSurface: the surface highlights an owner once the pointer has rested
+// 0.08 s on it (a pointer crossing nations on its way highlights none), else the selected one; the fill only up to 30,000
+// tiles. Alliances and teammates tint borders green (gpu_map.gd _build_allies, rebuilt when they change).
+let selectedOwner = 0, wantHover = -1, wantAt = 0, allySig = "";
+function wantSurfaceHover(id, delayS) { if (wantHover === id) return; wantHover = id; wantAt = performance.now() + delayS * 1000; }
+function surfaceStep(now) {
+  if (!terr) return;
+  if (wantHover >= 0 && now >= wantAt) { const id = state ? wantHover : 0; wantHover = -1; terr.setHover(id, id > 0 && land && (land[id] || 0) <= 30000); }
+  if (!hud || (now - (surfaceStep.t || 0)) < 250) return; surfaceStep.t = now;
+  const st = hud.ctx.state, al = (st.raw.state && st.raw.state.allies) || {}, n = nationsInfo.length + 1, team = st.is_team_game();
+  const sig = n + "|" + Object.keys(al).join(",") + (team ? "|t" + nationsInfo.map((_, i) => st.team_of(i + 1)).join(",") : "");
+  if (sig === allySig) return; allySig = sig;
+  const pairs = []; for (const k of Object.keys(al)) { const key = +k; pairs.push([Math.floor(key / 4096), key % 4096]); }
+  if (team) { const by = new Map(); for (let id = 1; id < n; id++) { const t = st.team_of(id); if (!t) continue; if (!by.has(t)) by.set(t, []); by.get(t).push(id); }
+    for (const ids of by.values()) for (let a = 0; a < ids.length; a++) for (let b = a + 1; b < ids.length; b++) pairs.push([ids[a], ids[b]]); }
+  terr.setAllies(n, pairs);
+}
 // map_input.gd _keyboard: WASD / arrows pan 0.55 view heights a second (not while typing)
 const panKeys = new Set();
 addEventListener("keydown", (e) => { const tg = e.target; if (tg && (tg.tagName === "INPUT" || tg.tagName === "TEXTAREA" || tg.isContentEditable)) return; if (e.ctrlKey || e.metaKey || e.altKey) return; const k = PAN_KEY[e.code]; if (k) panKeys.add(e.code); });
@@ -109,7 +126,7 @@ function makeHud() {
     toggleHelp: () => help.toggle(), openSettings: () => pause.open("settings"), openMenu: () => pause.open("menu"),
     closeOverlays: () => help.close() || pause.close(), pauseOpen: () => pause.is_open,
     world: (name, a) => { if (name === "selectedUnit" && units) units.selected = a > 0 ? a : 0; if (name === "aim" && units) units.pending = a ? { x: (a.tile % W) + 0.5, y: Math.floor(a.tile / W) + 0.5, r: a.radius || 0, reach: a.mode !== "nuke", ok: a.ok } : null;
-      if (ranges) { if (name === "aim") ranges.set_aim(a ? (a.mode === "nuke" ? "nuke" : "build") : "", a ? a.tile : -1, a ? a.kind : "", a ? a.level || 1 : 1); else if (name === "rangeMode") ranges.set_mode(a || "auto"); else if (name === "hoverOwner") { hoverOwner = a || 0; ranges.set_hover_owner(hoverOwner); } else if (name === "rangeOwner") ranges.set_range_owner(a || 0); } },
+      if (ranges) { if (name === "aim") ranges.set_aim(a ? (a.mode === "nuke" ? "nuke" : "build") : "", a ? a.tile : -1, a ? a.kind : "", a ? a.level || 1 : 1); else if (name === "rangeMode") ranges.set_mode(a || "auto"); else if (name === "hoverOwner") { hoverOwner = a || 0; ranges.set_hover_owner(hoverOwner); wantSurfaceHover(hoverOwner > 0 ? hoverOwner : selectedOwner, 0.08); } else if (name === "selectedOwner") { selectedOwner = a || 0; if (hoverOwner <= 0) wantSurfaceHover(selectedOwner, 0); } else if (name === "rangeOwner") ranges.set_range_owner(a || 0); } },
   });
   pause = createPauseMenu(hud.ctx, hud.layers.top, {
     leave: () => hud.ctx.hooks && (net && net.leave(), (location.href = location.pathname)), musicOn: () => !isMuted(), setMusic: (on) => setMuted(!on),
@@ -145,7 +162,7 @@ async function onPacket(type, pay) {
     mark("map loaded"); W = m.w; H = m.h; mapName = m.name; mapCodes = m.codes; mapTiles = m.tiles || null; mapK = (m.meta && +m.meta.k_lin) || 1; if (units) units.k = mapK; if (overlay) overlay.k = mapK;
     if (terr && (terr.w !== W || terr.h !== H)) { location.reload(); return; } // another map: start over
     if (!terr) {
-      terr = createTerritory(canvas, W, H, m.codes); terr.w = W; terr.h = H; terr.fit();
+      terr = createTerritory(canvas, W, H, m.codes, m.tiles || null); terr.w = W; terr.h = H; terr.fit();
       attachControls(canvas, terr, onTap, onHold, {
         onHover: (x, y) => { const t = x < 0 || y < 0 || x >= W || y >= H ? -1 : y * W + x; if (ranges) ranges.set_hover_tile(t, (14 * view().dpr) / Math.max(view().zoom, 1e-3)); if (hud) hud.hover(t); },
         onHoldProgress: (cx, cy, k) => hud && hud.hold(k < 0 ? null : cssToUi(cx, cy), k),
@@ -311,6 +328,7 @@ function frame(now) {
   const dt = now - last; last = now; dts.push(dt); if (dts.length > 600) dts.shift();
   gov.set_frozen(!!state && !!hud && (hud.ctx.state.stateName === "pick" || hud.ctx.state.stateName === "play")); // no level change during a match
   if (gov.feed(dt / 1000)) govApply();
+  surfaceStep(now);
   keyPan(Math.min(0.25, dt / 1000));
   if (terr) { if (!("first frame" in marks)) mark("first frame"); upMs = terr.draw(); if (overlay) overlay.draw(W, now); }
   if (terr && overlay && hud && now - landAt > 500) { landAt = now; updateLand(); }
