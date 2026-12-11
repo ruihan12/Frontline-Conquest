@@ -76,6 +76,6 @@ func run(H) -> void:
 	H.section("parity_sort", "parity_sort.luau")
 	_compare(H, _sort_lines(), "res://tests/fixtures/parity/sort_ref.txt", "Array.sort_custom orders ties exactly like upstream's reference")
 	H.section("map_scale", "map_scale.luau")
-	H.intentional("public matches play a map at 80 % (world@80) with k_lin scaled", "no public matches in this single-player port; maps always play at full size")
+	H.intentional("public matches play a map at 80 % (world@80) with k_lin scaled", "maps always play at full size, online public matches included")
 	H.section("sim_smoke / sim_matches / sim_gamestate / sim_mirror / sliced_step / sim_coop", "sim_bots.luau")
 	H.intentional("GameState snapshot / client mirror / sliced stepping / co-op netcode", "networking layer of the Roblox server; the port runs one local Sim")
