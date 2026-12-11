@@ -29,6 +29,7 @@ import { uiScale, uiRoot } from "./ui/theme.js";
 import { createBusyChip } from "./ui/widgets.js";
 import { createRoads } from "./roads.js";
 import { createFronts } from "./fronts.js";
+import { createFx } from "./fx.js";
 import { createFalloutGlow } from "./fallout_glow.js";
 import { createNames } from "./names.js";
 import { fmtTroops } from "./ui/theme.js";
@@ -133,6 +134,7 @@ async function onPacket(type, pay) {
         overlay.nameLayer = createNames({ statusImg, troopText: fmtTroops, troopsOf: (id) => { const ow = hud && hud.ctx.state.get_owner(id); return ow ? ow.troops || 0 : 0; }, flagImg: (c) => { let im = flagCache.get(c); if (!im) { im = new Image(); im.src = `${ASSETS}/../flags/${encodeURIComponent(c)}.svg`; flagCache.set(c, im); } return im; } });
         overlay.nameData = () => ({ k: mapK, W, H, owner: terr.owner, fall: terr.fall, tileBytes: mapTiles, nations: nameNations, spawnPhase: !!hud && hud.ctx.state.stateName === "pick", hover: hoverOwner }); }
       overlay.glow = createFalloutGlow(W, H); overlay.glowTick = () => (hud ? hud.ctx.state.render_tick : 0);
+      overlay.fx = createFx(ASSETS + "/../map_fx/map_fx.png"); overlay.fx.k = mapK; overlay.fx.W = W; overlay.fx.warheadsFlying = () => units.lists.missiles.filter((m) => m.nk === 3).length; units.onSamHit = (u, v) => overlay.fx.sam(u, v);
       overlay.fronts = createFronts(); overlay.frontData = () => ({ k: mapK, playing: !!hud && hud.ctx.state.stateName === "play", attacks: (hud && hud.ctx.state.attacks()) || [], owner: terr.owner, mine: terr.mine, W, H, kindOf: (id) => { const o = hud && hud.ctx.state.get_owner(id); return o ? o.kind : 0; } });
       overlay.ranges = ranges = createRanges({ me: () => 1, allies: (a, b) => !!(hud && hud.ctx.state.are_allies(a, b)), ownerAt: (t) => terr.owner[t], isWater: (t) => mapCodes[t] === 0, color: (o) => overlay.colors[o] || [136, 136, 136] }); }
     if (!hud) makeHud();
@@ -196,7 +198,7 @@ function onEvent(e) {
   if (e.type === "nuke_launch") { if (e.actor === 1) sfx(e.kind === 9 ? "mirv_launch" : (e.kind === 8 || e.kind === 11) ? "hydrogen_launch" : "atom_launch"); else if (e.target === 1) sfx("nuke_warning"); return; }
   if (e.type === "nuke_hit") {
     const t = e.tile; if (t < 0 || t >= W * H) return; const mineHit = e.actor === 1 || e.target === 1;
-    if (units) units.boom((t % W) + .5, ((t / W) | 0) + .5, Math.min(1000, e.radius || 0), e.nk, performance.now());
+    if (overlay && overlay.fx) overlay.fx.nuke(e.nk, t, Math.max(0, Math.min(1000, e.radius || 0))); else if (units) units.boom((t % W) + .5, ((t / W) | 0) + .5, Math.min(1000, e.radius || 0), e.nk, performance.now());
     sfx((e.kind === 8 || e.kind === 11) && e.nk !== 3 ? "hydrogen_hit" : "atom_hit", mineHit ? 0 : -8); return;
   }
   if (e.type === "sam") { sfx("sam_hit"); return; }

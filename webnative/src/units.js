@@ -54,6 +54,9 @@ export async function createUnits(assetBase) {
           }).filter(Boolean);
           for (const k of [...routes.keys()]) if (k.startsWith(name + "|") && !alive.has(k)) routes.delete(k);
         }
+        if (name === "samshots" && api.onSamHit) { // rep.gd _new_sam_bursts: once per shot, the first packet where its "hit" shows
+          const key = (s) => [s.o, s.from && s.from.join(","), s.t0, s.t1].join("|"), seen = new Set(api.lists.samshots.filter((s) => s.hit).map(key));
+          for (const s of arr) if (s && s.hit && s.to && !seen.has(key(s))) api.onSamHit(s.to[0], s.to[1]); }
         api.lists[name] = arr;
       }
     },
