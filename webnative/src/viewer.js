@@ -29,6 +29,7 @@ import { uiScale, uiRoot } from "./ui/theme.js";
 import { createBusyChip } from "./ui/widgets.js";
 import { createRoads } from "./roads.js";
 import { createFronts } from "./fronts.js";
+import { createGovernor, namesPlaceMs } from "./governor.js";
 import { createNextMatch } from "./ui/next_match.js";
 import { createFx } from "./fx.js";
 import { createFalloutGlow } from "./fallout_glow.js";
@@ -74,6 +75,13 @@ function aimSams(tile, kind) {
 }
 
 // ---- the HUD
+// auto quality (game/quality_governor.gd): ?autoq=0 turns it off for this run (the switch shows off, greyed out)
+const gov = createGovernor(), autoqForcedOff = qs.get("autoq") === "0"; gov.enabled = !autoqForcedOff && localStorage.getItem("fcautoq") !== "0";
+function govApply() {
+  if (overlay && overlay.nameLayer) overlay.nameLayer.set_lod(namesPlaceMs(gov.level));
+  if (terr) { const touch = (navigator.maxTouchPoints || 0) > 0 && matchMedia("(pointer:coarse)").matches; const cap = gov.level >= 3 && !touch && Math.min(devicePixelRatio || 1, +(localStorage.getItem("fcres") || 1.5)) >= 1.15 ? 1 : 0;
+    if (cap !== (terr.dprCap || 0)) { terr.dprCap = cap; terr.resize(); if (overlay) overlay.resize(); } } // (GOV_RES_MIN_GAIN 1.15; not on touch devices)
+}
 let pause = null, help = null, busy = null, nextM = null, adminOk = false, adminFor = "", ranges = null, mapCodes = null, mapTiles = null, hoverOwner = 0, nameNations = [], snapDone = false, mapK = 1;
 function makeHud() {
   hud = createHudRoot({
@@ -99,6 +107,7 @@ function makeHud() {
     devStats: () => localStorage.getItem("fcdebug") === "1", setDevStats: (on) => { localStorage.setItem("fcdebug", on ? "1" : "0"); dev.style.display = on || qs.get("debug") ? "block" : "none"; },
     chatOff: () => localStorage.getItem("fcqoff") === "1", setChatOff: (on) => localStorage.setItem("fcqoff", on ? "1" : "0"),
     help: () => help.open(), inMatch: () => !!state,
+    autoQuality: () => gov.enabled, autoQualityLocked: () => autoqForcedOff, setAutoQuality: (on) => { localStorage.setItem("fcautoq", on ? "1" : "0"); if (gov.set_enabled(on)) govApply(); },
     staffOrAdmin: () => qs.get("staging") === "1" || adminOk, nextMatch: () => nextM && nextM.open(mapName || "", false),
     newPlayer: () => { for (const k of ["fctut", "fctips", "fcmatches"]) localStorage.removeItem(k); localStorage.setItem("fctutnow", "1"); goJoin("", false, "", true); },
   });
@@ -288,6 +297,8 @@ function updateLand() { // tiles per nation from the ownership array (about 4 ms
 
 function frame(now) {
   const dt = now - last; last = now; dts.push(dt); if (dts.length > 600) dts.shift();
+  gov.set_frozen(!!state && !!hud && (hud.ctx.state.stateName === "pick" || hud.ctx.state.stateName === "play")); // no level change during a match
+  if (gov.feed(dt / 1000)) govApply();
   if (terr) { if (!("first frame" in marks)) mark("first frame"); upMs = terr.draw(); if (overlay) overlay.draw(W, now); }
   if (terr && overlay && hud && now - landAt > 500) { landAt = now; updateLand(); }
   if (hud) hud.frame(Math.min(0.25, dt / 1000));
@@ -297,7 +308,7 @@ function frame(now) {
   if (dev.style.display !== "none" && dts.length % 15 === 0) {
     const s = [...dts].sort((a, b) => a - b);
     dev.textContent = `${status}  ${mapName} ${W}x${H}  nations ${nationsInfo.length}\nload ms: ${Object.entries(marks).map(([k, v]) => k + " " + v).join(" | ")}\n` +
-      `fps ${(1000 / avg).toFixed(0)}  p50 ${s[s.length >> 1].toFixed(1)}  p95 ${s[(s.length * .95) | 0].toFixed(1)}  max ${s[s.length - 1].toFixed(1)} ms  upload ${upMs.toFixed(2)} ms\n` +
+      `fps ${(1000 / avg).toFixed(0)}  p50 ${s[s.length >> 1].toFixed(1)}  p95 ${s[(s.length * .95) | 0].toFixed(1)}  max ${s[s.length - 1].toFixed(1)} ms  upload ${upMs.toFixed(2)} ms  ${gov.label()}\n` +
       `tick ${state ? state.tick : "-"} (${state ? state.state : "-"})  ticks ${ticks}  delta tiles ${deltaTiles}`;
   }
   requestAnimationFrame(frame);

@@ -95,7 +95,7 @@ export function createTerritory(canvas, W, H, codes) {
     clearFallout() { fall.fill(0); for (let y = 0; y < H; y++) fallRows.add(y); },
     clearOwners() { owner.fill(0); mine.clear(); for (let y = 0; y < H; y++) dirtyRows.add(y); },
     resize() {
-      const r = Math.min(devicePixelRatio || 1, +(localStorage.getItem("fcres") || 1.5)); view.dpr = r;
+      const r = Math.min(devicePixelRatio || 1, +(localStorage.getItem("fcres") || 1.5), api.dprCap || 99); view.dpr = r; // (dprCap: auto quality floor)
       canvas.width = Math.max(1, Math.floor(canvas.clientWidth * r)); canvas.height = Math.max(1, Math.floor(canvas.clientHeight * r));
       gl.viewport(0, 0, canvas.width, canvas.height);
     },

@@ -13,7 +13,7 @@
 import { rasterPx } from "./raster.js";
 
 const NAME_SCALE_FACTOR = 0.4, NAME_SCALE_CAP = 3, TROOP_SIZE_MULT = 0.6, LERP_SPEED = 18, CULL_VW = 0.004, CULL_MIN_PX = 6, CULL_HYSTERESIS_PX = 0.5;
-const MIN_LABEL_PX = 7, SHADE_NATION = 0.3, SHADE_BOT = 0.4, OUTLINE_K = 0.085, REPLACE_PLAY_MS = 100, SPAWN_DIAMETER = 8, BUDGET_MS = 3, FILL_CHECK = 2048;
+const MIN_LABEL_PX = 7, SHADE_NATION = 0.3, SHADE_BOT = 0.4, OUTLINE_K = 0.085, SPAWN_DIAMETER = 8, BUDGET_MS = 3, FILL_CHECK = 2048;
 const OWN_MAX_VH = 0.04, OWN_MAX_MIN_PX = 18, CROWN_MIN_PX = 16, STATUS_CELL = 256, STATUS_PAD = 16, KIND_NATION = 0, KIND_TRIBE = 1;
 
 /** largest rectangle under a histogram: [x, width, height] */
@@ -34,6 +34,7 @@ export const fontSize = (w, h, text) => Math.min((w / Math.max(text.length, 1)) 
 /** g (read each frame): {W, H, owner, fall, tileBytes (upstream tile bytes or null), nations: [{id, name, alive, land, sx, sy, bb:[x0,y0,x1,y1], kind, troops, flag, color:[r,g,b]}] by id, spawnPhase, hover}
  *  hooks: flagImg(code), statusImg, troopText(v) */
 export function createNames(hooks) {
+  let placeMs = 100; // REPLACE_PLAY_S (owner custom 0.1 s); the auto quality level stretches it (set_lod)
   let plates = new Map(), targets = new Map(), queue = [], job = null, lastPlaceAt = -1e9, lastPhase = null, crown = 0, crownAt = 0;
   let visit = null, visitGen = 0, stack = null; const labelTiles = new Map();
   const live = (n) => n && n.alive && n.land > 0;
@@ -92,7 +93,7 @@ export function createNames(hooks) {
       for (const n of ns) if (live(n)) { const t = spawn ? placeSpawn(g, n) : place(g, n); if (t) targets.set(n.id, t); }
       return;
     }
-    if (!queue.length && !job && now - lastPlaceAt >= (spawn ? 1 : REPLACE_PLAY_MS)) { lastPlaceAt = now; for (const n of ns) if (live(n)) queue.push(n.id); }
+    if (!queue.length && !job && now - lastPlaceAt >= (spawn ? 1 : placeMs)) { lastPlaceAt = now; for (const n of ns) if (live(n)) queue.push(n.id); }
     const t0 = performance.now();
     for (const n of ns) if (live(n) && !targets.has(n.id)) { const t = spawn ? placeSpawn(g, n) : place(g, n); if (t) targets.set(n.id, t); }
     while (performance.now() - t0 < BUDGET_MS) {
@@ -106,6 +107,7 @@ export function createNames(hooks) {
     }
   }
   const api = {
+    /** auto quality (governor.js namesPlaceMs) */ set_lod(ms) { placeMs = ms; },
     /** the owner's name position in tiles [u, v], or null */
     name_location(id) { const t = targets.get(id); return t ? [t[0], t[1]] : null; },
     local_label_rect() { const p = plates.get(1); return p && p.shown ? p.rect : null; },

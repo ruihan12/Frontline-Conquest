@@ -74,6 +74,8 @@ export function createPauseMenu(ctx, parent, hooks) {
   const chatSw = switchRow("Quick chat from others", "users", (on) => hooks.setChatOff(!on));
   const sharp = switchRow("Sharper map (more GPU)", "eye", (on) => hooks.setSharpness(on ? 2 : 1));
   const devSw = switchRow("Frame stats", "info", (on) => hooks.setDevStats(on));
+  // Auto quality (pause_menu.gd _auto_sw): on by default; greyed out when ?autoq=0 forced it off for this run
+  const autoSw = switchRow("Auto quality", "eye", (on) => hooks.setAutoQuality && hooks.setAutoQuality(on));
   const tutSw = switchRow("Tutorial", "help", (on) => ctx.set_setting("tutorial_off", !on)); // (owner request 2026-11-25) off: the tutorial never starts or offers itself
   const newPlayer = left(button("Replay as new player", "GhostButton", "retreat", 44, () => askNewPlayer())); newPlayer.style.fontSize = "13px";
   const tips = left(button("Show tips again", "GhostButton", "info", 44, () => { localStorage.removeItem("fctips"); localStorage.removeItem("fctut"); setText(tips, "Tips will show again"); tips.disabled = true; })); tips.style.fontSize = "13px";
@@ -100,12 +102,12 @@ export function createPauseMenu(ctx, parent, hooks) {
   function reflow() {
     for (const c of [colA, colB]) c.replaceChildren();
     const compact = ctx.compact, slim = compact && page === "settings", hh = compact ? 44 : 46;
-    for (const b of [helpBtn, settingsBtn, labels, music.el, pops, confirmSw, chatSw, sharp, devSw, tutSw]) b.style.minHeight = hh + "px";
+    for (const b of [helpBtn, settingsBtn, labels, music.el, pops, confirmSw, chatSw, sharp, devSw, tutSw, autoSw]) b.style.minHeight = hh + "px";
     leave.style.minHeight = (compact ? 46 : 56) + "px"; resume.style.minHeight = (compact ? 46 : 50) + "px";
     headActions.style.display = slim ? "flex" : "none"; sub.style.display = slim ? "none" : ""; title.style.fontSize = (slim ? 18 : 20) + "px";
     let a = [], b2 = [];
-    if (slim) { headActions.replaceChildren(tips, done); done.style.minHeight = "38px"; a = [music.el, pops, devSw, newPlayer]; b2 = [labels, confirmSw, chatSw, sharp, tutSw, nextPreview]; }
-    else if (page === "settings") { done.style.minHeight = "50px"; a = [music.el, pops, labels, confirmSw, chatSw, sharp, tutSw, devSw, tips, newPlayer, nextPreview, done]; }
+    if (slim) { headActions.replaceChildren(tips, done); done.style.minHeight = "38px"; a = [music.el, pops, devSw, newPlayer]; b2 = [labels, confirmSw, chatSw, sharp, tutSw, autoSw, nextPreview]; }
+    else if (page === "settings") { done.style.minHeight = "50px"; a = [music.el, pops, labels, confirmSw, chatSw, sharp, tutSw, autoSw, devSw, tips, newPlayer, nextPreview, done]; }
     else if (compact) { a = [resume, helpBtn]; b2 = [settingsBtn, leave]; }
     else a = [resume, helpBtn, settingsBtn, divider, leave];
     if (!hooks.inMatch()) { labels.style.display = "none"; confirmSw.style.display = "none"; } else { labels.style.display = "flex"; confirmSw.style.display = "flex"; }
@@ -123,7 +125,7 @@ export function createPauseMenu(ctx, parent, hooks) {
       if (api.is_open) { if (p === "settings" && page !== "settings") { fromMenu = true; showPage("settings"); } return; }
       api.is_open = true; fromMenu = false;
       labels.snap(hooks.showNames()); music.set_value(hooks.musicOn() ? musicVolume() : 0); pops.snap(ctx.pops_enabled());
-      confirmSw.snap(!!ctx.setting(confirmKey(), ctx.touch)); chatSw.snap(!hooks.chatOff()); sharp.snap(hooks.sharpness() >= 2); devSw.snap(hooks.devStats()); tutSw.snap(!ctx.setting("tutorial_off", false));
+      confirmSw.snap(!!ctx.setting(confirmKey(), ctx.touch)); chatSw.snap(!hooks.chatOff()); sharp.snap(hooks.sharpness() >= 2); devSw.snap(hooks.devStats()); if (hooks.autoQuality) { autoSw.snap(hooks.autoQuality()); const lk = !!(hooks.autoQualityLocked && hooks.autoQualityLocked()); autoSw.disabled = lk; autoSw.style.opacity = lk ? "0.45" : ""; } tutSw.snap(!ctx.setting("tutorial_off", false));
       setText(tips, "Show tips again"); tips.disabled = false;
       const o = ctx.my(); const alive = o && o.alive && ctx.state.phase === PHASE_PLAYING; setText(leave, alive ? "SURRENDER" : "LEAVE MATCH"); show(leave, hooks.inMatch());
       root.style.display = ""; showPage(p === "settings" ? "settings" : "menu");
