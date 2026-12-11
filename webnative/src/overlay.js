@@ -72,7 +72,7 @@ export async function createOverlay(canvas, terr, assetBase) {
   // the aim preview (api.aim: {tile, build (game id), ok, rr (tiles), red, cross, silo, ghost (plate column or -1), warship, factories})
   function drawAim(v, sx, sy) {
     const a = api.aim; if (!a || a.tile == null || a.tile < 0) return;
-    const dpr = v.dpr, x = sx(a.tile % W0() + 0.5), y = sy(((a.tile / W0()) | 0) + 0.5), zt = v.zoom; // device px per map tile
+    const dpr = v.dpr, m = !a.locked && api.mouse, x = m ? m[0] : sx(a.tile % W0() + 0.5), y = m ? m[1] : sy(((a.tile / W0()) | 0) + 0.5), zt = v.zoom; // device px per map tile (at the mouse, as main.gd; a touch ghost on its tile)
     if (a.factories) for (const st of api.structs) if (st.o === 1 && st.k === 2) { const fx0 = sx(st.tile % W0() + 0.5), fy0 = sy(((st.tile / W0()) | 0) + 0.5), r = a.factories * zt;
       ctx.beginPath(); ctx.arc(fx0, fy0, r, 0, 6.2832); ctx.fillStyle = "rgba(242,217,102,0.06)"; ctx.fill(); ctx.strokeStyle = "rgba(242,217,102,0.8)"; ctx.lineWidth = 2 * dpr; ctx.stroke(); }
     if (a.rr > 0) { const cc = a.red ? [255, 77, 64] : [77, 153, 255], r = a.rr * zt;

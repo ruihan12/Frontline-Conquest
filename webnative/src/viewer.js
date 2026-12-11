@@ -86,7 +86,7 @@ function aimPreview(a) {
   const rules = hud.ctx.rules, kind = a.kind || "", strike = (kind === "airfield" || kind === "railgun") && terr && terr.owner[a.tile] !== 1, nuke = AIM_NUKES.has(kind);
   let rr = 0; if (nuke) rr = kind === "mirv" ? Math.floor(1500 / Math.max(0.01, mapK)) : rules.nuke_radii(kind)[1]; else if (strike) rr = rules.nuke_radii(kind === "airfield" ? "airstrike" : "slug")[1];
   let silo = false; if (nuke) { const tick = units ? units.tick || 0 : 0; for (const st of overlay.structs) if (st.o === 1 && st.k === 5 && !(st.bt > 0)) { let busy = 0; for (const t of st.shots || []) if (tick - t < 90) busy++; if (busy < Math.max(1, st.level || 1)) { silo = true; break; } } }
-  return { tile: a.tile, ok: !!a.ok, rr, red: nuke || strike, nuke, cross: nuke || strike, silo, warship: kind === "warship", ghost: !nuke && !strike && kind in PLATE_COL ? PLATE_COL[kind] : -1, factories: kind === "factory" ? 110 / Math.max(0.01, mapK) : 0 };
+  return { tile: a.tile, locked: !!a.locked, ok: !!a.ok, rr, red: nuke || strike, nuke, cross: nuke || strike, silo, warship: kind === "warship", ghost: !nuke && !strike && kind in PLATE_COL ? PLATE_COL[kind] : -1, factories: kind === "factory" ? 110 / Math.max(0.01, mapK) : 0 };
 }
 let selectedOwner = 0, wantHover = -1, wantAt = 0, allySig = "";
 function wantSurfaceHover(id, delayS) { if (wantHover === id) return; wantHover = id; wantAt = performance.now() + delayS * 1000; }
@@ -175,6 +175,9 @@ async function onPacket(type, pay) {
     if (terr && (terr.w !== W || terr.h !== H)) { location.reload(); return; } // another map: start over
     if (!terr) {
       terr = createTerritory(canvas, W, H, m.codes, m.tiles || null); terr.w = W; terr.h = H; terr.fit();
+      /* the aim preview follows a mouse (main.gd _draw_overlay_inner draws it at the mouse position); touch keeps it on the tile */
+      canvas.addEventListener("pointermove", (e) => { if (!overlay) return; if (e.pointerType !== "mouse") { overlay.mouse = null; return; } const r = canvas.getBoundingClientRect(), d = view().dpr; overlay.mouse = [(e.clientX - r.left) * d, (e.clientY - r.top) * d]; });
+      canvas.addEventListener("pointerleave", () => { if (overlay) overlay.mouse = null; });
       attachControls(canvas, terr, onTap, onHold, {
         onHover: (x, y) => { const t = x < 0 || y < 0 || x >= W || y >= H ? -1 : y * W + x; if (ranges) ranges.set_hover_tile(t, (14 * view().dpr) / Math.max(view().zoom, 1e-3)); if (hud) hud.hover(t); },
         onHoldProgress: (cx, cy, k) => hud && hud.hold(k < 0 ? null : cssToUi(cx, cy), k),
