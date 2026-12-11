@@ -9,7 +9,7 @@ const VS = `#version 300 es
 out vec2 uv; void main(){ vec2 p=vec2(float((gl_VertexID<<1)&2), float(gl_VertexID&2)); uv=p; gl_Position=vec4(p*2.-1.,0,1);}`;
 const FS = `#version 300 es
 precision highp float; precision highp int; precision highp usampler2D;
-uniform usampler2D uOwner; uniform sampler2D uPal; uniform usampler2D uLand; uniform usampler2D uSkin; uniform sampler2D uSkinInfo; uniform sampler2D uPal2;
+uniform usampler2D uOwner; uniform sampler2D uPal; uniform usampler2D uLand; uniform usampler2D uSkin; uniform sampler2D uSkinInfo; uniform sampler2D uPal2; uniform usampler2D uFall;
 uniform vec2 uMap; uniform vec2 uCam; uniform float uZoom; uniform vec2 uView;
 in vec2 uv; out vec4 o;
 uint own(ivec2 p){ return texelFetch(uOwner,p,0).r; }
@@ -19,6 +19,8 @@ void main(){
   uint l=texelFetch(uLand,t,0).r;
   vec3 col = l==0u? vec3(.12,.27,.45) : l==1u? vec3(.35,.42,.25) : l==2u? vec3(.45,.40,.28) : vec3(.5,.47,.43);
   uint ow=own(t);
+  if(texelFetch(uFall,t,0).r>0u && l!=0u){ // fallout: a sickly green over the land, mottled per tile (until recaptured)
+    float n=fract(sin(dot(vec2(t),vec2(12.9898,78.233)))*43758.5453); col=mix(col,vec3(.42,.52,.10)+n*.10,.55); }
   if(ow!=0u){
     ivec2 pi=ivec2(int(ow)&255,int(ow)>>8); vec3 pc=texelFetch(uPal,pi,0).rgb;
     ivec4 sk=ivec4(round(texelFetch(uSkinInfo,pi,0)*255.)); // an equipped skin: (atlas row, mask w, mask h, scale)
@@ -52,6 +54,8 @@ export function createTerritory(canvas, W, H, codes) {
   gl.uniform2f(U("uMap"), W, H);
   const skinInfoTex = tex(4, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, 256, 4, new Uint8Array(256 * 4 * 4)); gl.uniform1i(U("uSkinInfo"), 4);
   const pal2Tex = tex(5, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, 256, 4, new Uint8Array(256 * 4 * 4)); gl.uniform1i(U("uPal2"), 5);
+  const fall = new Uint8Array(W * H), fallRows = new Set();
+  const fallTex = tex(6, gl.R8UI, gl.RED_INTEGER, gl.UNSIGNED_BYTE, W, H, fall); gl.uniform1i(U("uFall"), 6);
   let skinAtlas = null; // {rows: {id: y0}}, built once from every skin (16 px wide, masks stacked)
   const buildAtlas = (skins) => { let h = 0; const rows = {}; for (const s of skins) { rows[s.id] = h; h += s.mask.length; } const a = new Uint8Array(16 * Math.max(1, h));
     for (const s of skins) s.mask.forEach((r, y) => { for (let x = 0; x < r.length && x < 16; x++) a[(rows[s.id] + y) * 16 + x] = r[x] === "#" ? 1 : 0; });
@@ -84,6 +88,9 @@ export function createTerritory(canvas, W, H, codes) {
     },
     /** apply changed tiles (ids + final owners); the upload happens in draw() so several packets in a frame cost one pass */
     apply(tiles, owners) { for (let i = 0; i < tiles.length; i++) { owner[tiles[i]] = owners[i]; dirtyRows.add((tiles[i] / W) | 0); } },
+    /** S_FALLOUT: tiles and 1 (fallout now) / 0 (ended) */
+    setFallout(tiles, vals) { for (let i = 0; i < tiles.length; i++) { fall[tiles[i]] = vals[i] ? 1 : 0; fallRows.add((tiles[i] / W) | 0); } },
+    clearFallout() { fall.fill(0); for (let y = 0; y < H; y++) fallRows.add(y); },
     clearOwners() { owner.fill(0); for (let y = 0; y < H; y++) dirtyRows.add(y); },
     resize() {
       const r = Math.min(devicePixelRatio || 1, +(localStorage.getItem("fcres") || 1.5)); view.dpr = r;
@@ -103,6 +110,8 @@ export function createTerritory(canvas, W, H, codes) {
         for (const y of dirtyRows) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, y, W, 1, gl.RED_INTEGER, gl.UNSIGNED_SHORT, owner, y * W);
         dirtyRows.clear(); uploadMs = performance.now() - u0;
       }
+      if (fallRows.size) { gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, fallTex); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+        for (const y of fallRows) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, y, W, 1, gl.RED_INTEGER, gl.UNSIGNED_BYTE, fall, y * W); fallRows.clear(); }
       gl.uniform2f(U("uCam"), view.cx, view.cy); gl.uniform1f(U("uZoom"), view.zoom); gl.uniform2f(U("uView"), canvas.width, canvas.height);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       return uploadMs;

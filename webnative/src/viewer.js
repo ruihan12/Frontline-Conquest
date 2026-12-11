@@ -2,7 +2,7 @@
 // texture, keeps the lists (structures, ships, missiles) and the player's own numbers, acks every tick (the host's flow control), draws the map,
 // the overlay and the HUD, and sends the player's orders. ?ws=wss://host/ws  ?name=...  ?maps=...  ?assets=...  ?debug=1 shows the dev readout
 import { decode } from "./variant.js";
-import { S, C, tilesPacket, nationsPacket, structTimers } from "./rep.js";
+import { S, C, tilesPacket, nationsPacket, structTimers, falloutPacket } from "./rep.js";
 import { createOverlay } from "./overlay.js";
 import { createUnits } from "./units.js";
 import { connect, inflateRaw } from "./net.js";
@@ -135,7 +135,8 @@ async function onPacket(type, pay) {
   } else if (!terr || !hud) {
     return; // packets before the map is ready are rare (the server waits for the client); drop them rather than guess
   } else if (type === S.SNAPSHOT) {
-    mark("snapshot"); terr.clearOwners(); const r = tilesPacket(await inflateRaw(pay)); terr.apply(r.tiles, r.owners);
+    mark("snapshot"); terr.clearOwners(); terr.clearFallout(); // the snapshot's S_FALLOUT (right after) is the whole picture const r = tilesPacket(await inflateRaw(pay)); terr.apply(r.tiles, r.owners);
+  } else if (type === S.FALLOUT) { const r = falloutPacket(await inflateRaw(pay)); terr.setFallout(r.tiles, r.owners);
   } else if (type === S.DELTA) {
     const r = tilesPacket(await inflateRaw(pay)); terr.apply(r.tiles, r.owners); deltaTiles += r.tiles.length;
   } else if (type === S.NATIONS) {
