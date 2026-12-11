@@ -113,21 +113,28 @@ export async function createUnits(assetBase) {
         put(COL.WARSHIP, w.o, x, y); }
       // nukes: trail along the arc up to the head, sprite at the head, pulsing ring on the target
       const sub = Math.min(1, Math.max(0, (now - api.tickAt) / api.tickMs)), pulse = .2 + .3 * (.5 + .5 * Math.sin(now / 1000 * 6));
+      // (unit_layer.gd draw_nukes: every trail first, then the sprites and the target rings)
+      const thick = Math.max(2, Math.round((ppt / view.dpr / k) * 0.9)) * view.dpr, ringsForWarheads = api.lists.missiles.length <= 24, heads = [];
       for (const ms of api.lists.missiles) {
-        if (!ms.arc || !ms.arc.pts) { if (!ms.from || !ms.to) continue; ms.arc = makeArc(api.H || 1000, ms.from, ms.to, ms.nk ?? 0); }
+        if (!ms.arc || !ms.arc.pts) { if (!ms.from || !ms.to) { heads.push(null); continue; } ms.arc = makeArc(api.H || 1000, ms.from, ms.to, ms.nk ?? 0); }
         const arc = ms.arc;
         const frac = ms.lt != null ? Math.min(1, Math.max(0, (api.tick - ms.lt + sub) / Math.max(1, ms.ft))) : Math.min(1, (ms.t || 0) / Math.max(.001, ms.dur || 1));
         const lens = arc.lens, total = arc.length, want = frac * total; let hi = 1; while (hi < lens.length - 1 && lens[hi] < want) hi++;
         const lo = hi - 1, seg = lens[hi] - lens[lo], f = seg > 0 ? (want - lens[lo]) / seg : 0;
         const hx = arc.pts[2 * lo] + (arc.pts[2 * hi] - arc.pts[2 * lo]) * f, hy = arc.pts[2 * lo + 1] + (arc.pts[2 * hi + 1] - arc.pts[2 * lo + 1]) * f;
-        const c = colOf(ms.o);
-        ctx.strokeStyle = `rgba(${c[0]},${c[1]},${c[2]},.59)`; ctx.lineWidth = Math.max(2 * view.dpr, ppt * .9); ctx.lineJoin = "round"; ctx.beginPath(); ctx.moveTo(sx(arc.pts[0]), sy(arc.pts[1]));
+        heads.push([hx, hy]); const c = colOf(ms.o);
+        ctx.strokeStyle = `rgba(${c[0]},${c[1]},${c[2]},0.588)`; ctx.lineWidth = thick; ctx.lineJoin = "round"; ctx.beginPath(); ctx.moveTo(sx(arc.pts[0]), sy(arc.pts[1]));
         for (let i = 1; i <= lo; i++) ctx.lineTo(sx(arc.pts[2 * i]), sy(arc.pts[2 * i + 1])); ctx.lineTo(sx(hx), sy(hy)); ctx.stroke();
-        const nk = ms.nk ?? 0, col = nk === N.HYDROGEN ? COL.HYDROGEN : nk === N.EMP ? COL.EMP : (nk === N.MIRV || nk === N.SCATTER) ? COL.MIRV : nk === N.WARHEAD ? COL.WARHEAD : COL.ATOM;
-        put(col, ms.o, sx(hx), sy(hy), spr * (nk === N.MEGA ? 1.2 : nk === N.ATOM ? .8 : 1));
-        if (nk !== N.MIRV && ms.to) { const rad = Math.max(4 * view.dpr, (ms.r || 3) * ppt), tx = sx(ms.to[0]), ty = sy(ms.to[1]);
-          ctx.fillStyle = `rgba(${c[0]},${c[1]},${c[2]},.15)`; ctx.beginPath(); ctx.arc(tx, ty, rad, 0, 6.2832); ctx.fill(); ctx.strokeStyle = `rgba(${c[0]},${c[1]},${c[2]},${1 - pulse})`; ctx.lineWidth = 2 * view.dpr; ctx.stroke(); }
       }
+      api.lists.missiles.forEach((ms, idx) => {
+        const h = heads[idx]; if (!h) return; const nk = ms.nk ?? 0, c = colOf(ms.o);
+        const col = nk === N.HYDROGEN ? COL.HYDROGEN : nk === N.EMP ? COL.EMP : (nk === N.MIRV || nk === N.SCATTER) ? COL.MIRV : nk === N.WARHEAD ? COL.WARHEAD : COL.ATOM;
+        put(col, ms.o, Math.round(sx(h[0])), Math.round(sy(h[1])), spr * (nk === N.ATOM ? 7 / 9 : nk === N.MEGA ? (7 / 9) * 1.5 : nk === N.EMP ? 11 / 13 : 1));
+        if (nk === N.MIRV || (nk === N.WARHEAD && !ringsForWarheads) || !ms.to) return;
+        const rad = Math.max(4 * view.dpr, (ms.r || 3) * ppt), tx = sx(ms.to[0]), ty = sy(ms.to[1]); if (tx < -rad || ty < -rad || tx > cw + rad || ty > ch + rad) return;
+        const mine = api.ownerAt && api.ownerAt(Math.floor(ms.to[0]), Math.floor(ms.to[1])) === 1, rc = mine ? [255, 41, 31] : c; // (red over your own land)
+        ctx.fillStyle = `rgba(${rc[0]},${rc[1]},${rc[2]},.15)`; ctx.beginPath(); ctx.arc(tx, ty, rad, 0, 6.2832); ctx.fill(); ctx.strokeStyle = `rgba(${rc[0]},${rc[1]},${rc[2]},${1 - pulse})`; ctx.lineWidth = 2 * view.dpr; ctx.stroke();
+      });
       // (bombers and slug beams: drawMeta, under the plates as game/strikes.gd _draw_meta_fx)
       // explosions: a flash, then a shock ring that grows to 1.5x the blast radius and fades
       api.fx = api.fx.filter((e) => now - e.t0 < e.ms);

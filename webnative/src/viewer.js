@@ -184,7 +184,7 @@ async function onPacket(type, pay) {
     } else terr.clearOwners(); // a new round on the same map
     nationsInfo = hl.nations; ended = false; voted = false; state = null; lobby = null; replayCode = ""; lastResult = null;
     applyPalette();
-    if (!overlay) { overlay = await createOverlay(document.getElementById("o"), terr, ASSETS); units = await createUnits(ASSETS); units.k = mapK; overlay.k = mapK; overlay.roads = createRoads(ASSETS + "/..");
+    if (!overlay) { overlay = await createOverlay(document.getElementById("o"), terr, ASSETS); units = await createUnits(ASSETS); units.k = mapK; units.ownerAt = (x, y) => (x >= 0 && y >= 0 && x < W && y < H ? terr.owner[y * W + x] : 0); overlay.k = mapK; overlay.roads = createRoads(ASSETS + "/..");
       { const statusImg = new Image(); statusImg.src = ASSETS + "/status.png"; const flagCache = new Map();
         overlay.nameLayer = createNames({ statusImg, troopText: fmtTroops, troopsOf: (id) => { const ow = hud && hud.ctx.state.get_owner(id); return ow ? ow.troops || 0 : 0; }, flagImg: (c) => { let im = flagCache.get(c); if (!im) { im = new Image(); im.src = `${ASSETS}/../flags/${encodeURIComponent(c)}.svg`; flagCache.set(c, im); } return im; } });
         overlay.capitals = () => (hud ? hud.ctx.state.capitals() : null); overlay.nameData = () => ({ k: mapK, W, H, owner: terr.owner, fall: terr.fall, tileBytes: mapTiles, nations: nameNations, spawnPhase: !!hud && hud.ctx.state.stateName === "pick", hover: hoverOwner }); }
