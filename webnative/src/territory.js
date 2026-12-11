@@ -1,4 +1,5 @@
 // WebGL2 territory renderer. Ownership is a R16UI texture (one texel per tile); one fragment shader colours land by owner from a palette
+import { createCamera } from "./camera.js";
 // texture, draws borders, and pans/zooms by uniforms. Only the rows the sim changed are re-uploaded.
 function mk(gl, type, src) {
   const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
@@ -98,13 +99,17 @@ export function createTerritory(canvas, W, H, codes) {
       const r = Math.min(devicePixelRatio || 1, +(localStorage.getItem("fcres") || 1.5), api.dprCap || 99); view.dpr = r; // (dprCap: auto quality floor)
       canvas.width = Math.max(1, Math.floor(canvas.clientWidth * r)); canvas.height = Math.max(1, Math.floor(canvas.clientHeight * r));
       gl.viewport(0, 0, canvas.width, canvas.height);
+      api.camera.viewport(canvas.clientWidth || canvas.width / r, canvas.clientHeight || canvas.height / r); api.camera.sync();
     },
-    fit() { api.resize(); view.zoom = Math.min(canvas.width / W, canvas.height / H); view.cx = W / 2; view.cy = H / 2; },
-    zoomBy(k) { view.zoom = Math.max(.2, Math.min(40, view.zoom * k)); },
-    pan(dxPx, dyPx) { view.cx -= dxPx * view.dpr / view.zoom; view.cy -= dyPx * view.dpr / view.zoom; },
+    /** the map camera (src/camera.js, map_camera.gd) */
+    camera: null,
+    fit() { api.resize(); api.camera.fit(); },
+    zoomBy(k, at) { api.camera.zoomBy(k, at); },
+    pan(dxPx, dyPx) { api.camera.dragBy(dxPx, dyPx); },
     /** screen (css px) -> map tile */
     tileAt(sx, sy) { const x = (sx * view.dpr - canvas.width / 2) / view.zoom + view.cx, y = (sy * view.dpr - canvas.height / 2) / view.zoom + view.cy; return [Math.floor(x), Math.floor(y)]; },
     draw() {
+      { const t = performance.now(), dt = Math.min(0.25, Math.max(0, (t - (api._camAt || t)) / 1000)); api._camAt = t; api.camera.tick(dt); } // camera easing and coasting (map_camera.gd tick)
       let uploadMs = 0;
       if (dirtyRows.size) {
         const u0 = performance.now();
@@ -119,25 +124,31 @@ export function createTerritory(canvas, W, H, codes) {
       return uploadMs;
     },
   };
+  api.camera = createCamera(api, W, H);
   return api;
 }
 
 /** pointer pan/zoom (mouse drag, wheel, two-finger pinch) wired to a territory renderer */
 /** opts: onHover(x, y, e) (mouse over the map), onHoldProgress(clientX, clientY, k 0..1 or -1) (touch hold ring), onMove() (pan / zoom) */
 export function attachControls(canvas, t, onTap, onHold, opts = {}) {
-  const ptrs = new Map(); let pinch = 0, down = null, holdT = 0;
+  const ptrs = new Map(); let pinch = 0, down = null, holdT = 0, pinchAt = null;
   const HOLD_MS = 480;
   const holdLoop = () => { if (!down || down.held || ptrs.size !== 1 || down.moved >= 8 || down.mouse) { opts.onHoldProgress && opts.onHoldProgress(0, 0, -1); return; } opts.onHoldProgress && opts.onHoldProgress(down.x, down.y, (performance.now() - down.t) / HOLD_MS); requestAnimationFrame(holdLoop); };
   const hold = (e) => { const r = canvas.getBoundingClientRect(); onHold && onHold(...t.tileAt(e.clientX - r.left, e.clientY - r.top), e.clientX, e.clientY); };
   canvas.addEventListener("contextmenu", (e) => { e.preventDefault(); hold(e); });
-  canvas.addEventListener("wheel", (e) => { e.preventDefault(); const r = canvas.getBoundingClientRect(), v = t.view, sx = (e.clientX - r.left) * v.dpr - canvas.width / 2, sy = (e.clientY - r.top) * v.dpr - canvas.height / 2;
-    const wx = sx / v.zoom + v.cx, wy = sy / v.zoom + v.cy; t.zoomBy(Math.exp(-e.deltaY * .0015)); v.cx = wx - sx / v.zoom; v.cy = wy - sy / v.zoom; opts.onMove && opts.onMove(); }, { passive: false });
-  canvas.addEventListener("pointerdown", (e) => { clearTimeout(holdT); if (e.pointerType !== "mouse") { const ev = { clientX: e.clientX, clientY: e.clientY }; holdT = setTimeout(() => { if (down && ptrs.size === 1 && down.moved < 8) { down.held = true; hold(ev); } }, HOLD_MS); } canvas.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]); pinch = 0; down = ptrs.size === 1 ? { x: e.clientX, y: e.clientY, t: performance.now(), moved: 0, mouse: e.pointerType === "mouse" } : null; if (down && !down.mouse) requestAnimationFrame(holdLoop); });
+  canvas.addEventListener("wheel", (e) => { e.preventDefault(); wheelZoom(e); }, { passive: false });
+  // map_input.gd: a wheel notch zooms 1.16x toward the pointer (several notches at once: that many steps); a trackpad's
+  // pinch (ctrl + wheel) and small scroll deltas zoom smoothly; shift + wheel is not map input
+  const wheelZoom = (e) => { if (e.shiftKey) return; const r = canvas.getBoundingClientRect(), at = t.camera.hit(e.clientX - r.left, e.clientY - r.top);
+    let k; if (e.ctrlKey) k = Math.exp(-e.deltaY * 0.01); else { const n = e.deltaMode === 1 ? e.deltaY / 3 : e.deltaMode === 2 ? e.deltaY * 3 : e.deltaY / 100; k = Math.abs(e.deltaY) >= 50 || e.deltaMode ? Math.pow(1.16, -Math.sign(n) * Math.max(Math.abs(n), 1)) : Math.pow(1.16, -n); }
+    t.camera.zoomBy(k, at); opts.onMove && opts.onMove(); };
+  canvas.addEventListener("pointerdown", (e) => { clearTimeout(holdT); if (e.pointerType !== "mouse") { const ev = { clientX: e.clientX, clientY: e.clientY }; holdT = setTimeout(() => { if (down && ptrs.size === 1 && down.moved < 8) { down.held = true; hold(ev); } }, HOLD_MS); } canvas.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]); pinch = 0; if (e.button !== 2) { if (ptrs.size === 1) t.camera.beginDrag(); else if (ptrs.size === 2) { t.camera.halt(); const r = canvas.getBoundingClientRect(), [a, b] = [...ptrs.values()]; pinchAt = t.camera.hit((a[0] + b[0]) / 2 - r.left, (a[1] + b[1]) / 2 - r.top); } } down = ptrs.size === 1 ? { x: e.clientX, y: e.clientY, t: performance.now(), moved: 0, mouse: e.pointerType === "mouse" } : null; if (down && !down.mouse) requestAnimationFrame(holdLoop); });
   const up = (e) => {
     // a tap = one finger, barely moved, short: hands the map tile to onTap (spawn / attack)
     clearTimeout(holdT); if (e.button === 2) { down = null; ptrs.delete(e.pointerId); return; }
     if (onTap && down && !down.held && ptrs.size === 1 && down.moved < 6 && performance.now() - down.t < 500) onTap(...t.tileAt(e.clientX - canvas.getBoundingClientRect().left, e.clientY - canvas.getBoundingClientRect().top), e);
     down = null; ptrs.delete(e.pointerId); pinch = 0;
+    if (ptrs.size === 0) t.camera.endDrag(); else if (ptrs.size === 1) t.camera.beginDrag(); // (the finger left on the glass drags on)
   };
   canvas.addEventListener("pointerup", up); canvas.addEventListener("pointercancel", up);
   canvas.addEventListener("pointermove", (e) => {
@@ -147,7 +158,7 @@ export function attachControls(canvas, t, onTap, onHold, opts = {}) {
     else if (ptrs.size === 2) {
       ptrs.set(e.pointerId, [e.clientX, e.clientY]);
       const [a, b] = [...ptrs.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
-      if (pinch) { t.zoomBy(d / pinch); opts.onMove && opts.onMove(); } pinch = d; return;
+      if (pinch > 1 && d > 1) { t.zoomBy(d / pinch, pinchAt); opts.onMove && opts.onMove(); } pinch = d; return; // (map_input.gd: about the pinch's starting midpoint)
     }
     ptrs.set(e.pointerId, [e.clientX, e.clientY]);
   });

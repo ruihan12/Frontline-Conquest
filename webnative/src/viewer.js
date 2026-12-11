@@ -67,7 +67,13 @@ const view = () => terr.view;
 function tileCss(tx, ty) { const r = canvas.getBoundingClientRect(), v = view(); const x = ((tx - v.cx) * v.zoom + canvas.width / 2) / v.dpr, y = ((ty - v.cy) * v.zoom + canvas.height / 2) / v.dpr; if (x < 0 || y < 0 || x > r.width || y > r.height) return null; return [x + r.left, y + r.top]; }
 const cssToUi = (x, y) => [x / uiScale(), y / uiScale()];
 function uiToTile(p) { if (!terr) return -1; const r = canvas.getBoundingClientRect(); const [x, y] = terr.tileAt(p[0] * uiScale() - r.left, p[1] * uiScale() - r.top); return x < 0 || y < 0 || x >= W || y >= H ? -1 : y * W + x; }
-function focusTile(t, zoomTo = 0) { if (!terr || t < 0) return; const v = view(); v.cx = (t % W) + 0.5; v.cy = Math.floor(t / W) + 0.5; if (zoomTo > 0) v.zoom = zoomTo; else v.zoom = Math.max(v.zoom, Math.min(canvas.width / W, canvas.height / H) * 4); }
+function focusTile(t, zoomTo = 0) { if (!terr || t < 0) return; const c = terr.camera; const to = zoomTo > 0 ? zoomTo / view().dpr : Math.max(c.scale, (c.minScale() / 0.9) * 4); c.focus((t % W) + 0.5, Math.floor(t / W) + 0.5, to, 0.8); } // (map_view.gd focus_tile: an eased glide)
+// map_input.gd _keyboard: WASD / arrows pan 0.55 view heights a second (not while typing)
+const panKeys = new Set();
+addEventListener("keydown", (e) => { const tg = e.target; if (tg && (tg.tagName === "INPUT" || tg.tagName === "TEXTAREA" || tg.isContentEditable)) return; if (e.ctrlKey || e.metaKey || e.altKey) return; const k = PAN_KEY[e.code]; if (k) panKeys.add(e.code); });
+addEventListener("keyup", (e) => panKeys.delete(e.code)); addEventListener("blur", () => panKeys.clear());
+const PAN_KEY = { KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0], KeyW: [0, -1], ArrowUp: [0, -1], KeyS: [0, 1], ArrowDown: [0, 1] };
+function keyPan(dt) { if (!terr || !panKeys.size) return; let x = 0, y = 0; for (const c of panKeys) { x += PAN_KEY[c][0]; y += PAN_KEY[c][1]; } const l = Math.hypot(x, y); if (l > 0) { terr.camera.pan(x / l, y / l, 0.55 * dt); if (hud) hud.map_moved(); } }
 function aimSams(tile, kind) {
   if (!overlay || tile < 0) return 0; const x = tile % W, y = Math.floor(tile / W); let n = 0;
   for (const st of overlay.structs) { if (st.k !== 4 || st.o === 1 || (st.bt || 0) > 0) continue; if (hud && hud.ctx.state.are_allies(1, st.o)) continue; const r = samRange(st.level || 1) / Math.max(mapK, 0.01); if (rangeD2(st.tile, tile, W, H) <= r * r) n++; } // (ViewRules.range_d2, as RangeLayer counts its hot SAMs)
@@ -299,6 +305,7 @@ function frame(now) {
   const dt = now - last; last = now; dts.push(dt); if (dts.length > 600) dts.shift();
   gov.set_frozen(!!state && !!hud && (hud.ctx.state.stateName === "pick" || hud.ctx.state.stateName === "play")); // no level change during a match
   if (gov.feed(dt / 1000)) govApply();
+  keyPan(Math.min(0.25, dt / 1000));
   if (terr) { if (!("first frame" in marks)) mark("first frame"); upMs = terr.draw(); if (overlay) overlay.draw(W, now); }
   if (terr && overlay && hud && now - landAt > 500) { landAt = now; updateLand(); }
   if (hud) hud.frame(Math.min(0.25, dt / 1000));
@@ -314,5 +321,5 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
-let maxFronts = 0; setInterval(() => { if (overlay && overlay.fronts) maxFronts = Math.max(maxFronts, overlay.fronts.entries.size); }, 250);
-window.__fcDebug = () => { let owned = 0; if (terr) for (const v of terr.owner) if (v) owned++; return { owned, ticks, nations: nationsInfo.length, status, mine: terr ? terr.mine.size : 0, fronts: overlay && overlay.fronts ? overlay.fronts.entries.size : 0, roads: overlay && overlay.roads ? overlay.roads.count : 0, maxFronts }; }; // test/viewer_smoke.mjs
+let maxFronts = 0, maxFx = 0, maxGlow = 0; setInterval(() => { if (!overlay) return; if (overlay.fronts) maxFronts = Math.max(maxFronts, overlay.fronts.entries.size); if (overlay.fx) { const c = overlay.fx.counts; maxFx = Math.max(maxFx, c.rings + c.bursts + c.debris); } if (overlay.glow) maxGlow = Math.max(maxGlow, overlay.glow.hotCount); }, 250);
+window.__fcDebug = () => { let owned = 0; if (terr) for (const v of terr.owner) if (v) owned++; return { owned, ticks, nations: nationsInfo.length, status, mine: terr ? terr.mine.size : 0, fronts: overlay && overlay.fronts ? overlay.fronts.entries.size : 0, roads: overlay && overlay.roads ? overlay.roads.count : 0, maxFronts, maxFx, maxGlow, plates: overlay && overlay.nameLayer ? nameNations.filter((n) => n && overlay.nameLayer.name_location(n.id)).length : 0 }; }; // test/viewer_smoke.mjs
