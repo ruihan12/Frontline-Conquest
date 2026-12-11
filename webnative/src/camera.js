@@ -19,6 +19,7 @@ const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) 
 /** terr: the territory (view {cx, cy, zoom, dpr}, canvas); W, H: map size */
 export function createCamera(terr, W, H) {
   const view = terr.view; let vw = 1600, vh = 900;
+  let shakeAmp = 0, shakeT = 0, shakeOff = [0, 0];
   let scale = 1, target = 1, dragging = false, lastDrag = 0, vel = [0, 0], anchor = null, focusJob = null;
   const now = () => performance.now();
   const cam = {
@@ -43,6 +44,8 @@ export function createCamera(terr, W, H) {
       dragging = false; if (now() - lastDrag > INERTIA_HOLD_MS) vel = [0, 0];
       const cap = (2.5 * vw) / scale, l = Math.hypot(vel[0], vel[1]); if (l > cap) vel = [(vel[0] / l) * cap, (vel[1] / l) * cap];
     },
+    /** main.gd _fx_shake_at / map shake: strength x 10 CSS px, only for a blast within 200 px of the screen */
+    shakeAt(u, v, strength) { const [x, y] = cam.toScreen(u, v); if (x < -200 || y < -200 || x > vw + 200 || y > vh + 200) return; shakeAmp = Math.max(shakeAmp, strength * 10); },
     halt() { dragging = false; vel = [0, 0]; focusJob = null; target = scale; anchor = null; },
     /** pan by dir (unit vector) * amount view heights (keys) */
     pan(dx, dy, amount) { focusJob = null; view.cx += (dx * amount * vh) / scale; view.cy += (dy * amount * vh) / scale; cam.clamp(); cam.sync(); },
@@ -51,6 +54,7 @@ export function createCamera(terr, W, H) {
     focus(u, v, toScale = 0, dur = 0.8) { const s1 = toScale > 0 ? cam.clampScale(toScale) : scale; focusJob = { from: [view.cx, view.cy, scale], to: [u, v, s1], dur: Math.max(dur, 0.01), t: 0 }; vel = [0, 0]; anchor = null; target = s1; },
     /** is_moving: gliding, or coasting faster than pxPerS CSS px a second */ moving(pxPerS = 4) { if (focusJob) return true; if (dragging) return false; return Math.hypot(vel[0], vel[1]) * scale > pxPerS; },
     tick(dt) {
+      view.cx -= shakeOff[0]; view.cy -= shakeOff[1]; shakeOff = [0, 0]; // (the shake is drawn on top, never kept)
       scale = cam.clampScale(scale); target = cam.clampScale(target);
       if (focusJob) {
         const j = focusJob; j.t += dt / j.dur; const t = easeInOut(Math.min(j.t, 1)), a = j.from, b = j.to;
@@ -63,7 +67,9 @@ export function createCamera(terr, W, H) {
         if (anchor) { view.cx = anchor.map[0] - (anchor.screen[0] - vw / 2) / scale; view.cy = anchor.map[1] - (anchor.screen[1] - vh / 2) / scale; }
       } else anchor = null;
       if (!dragging && !focusJob && Math.hypot(vel[0], vel[1]) > 1e-3) { view.cx += vel[0] * dt; view.cy += vel[1] * dt; const d = Math.pow(INERTIA_DECAY, dt); vel = [vel[0] * d, vel[1] * d]; if (Math.hypot(vel[0], vel[1]) * scale < 4) vel = [0, 0]; }
-      cam.clamp(); cam.sync();
+      cam.clamp();
+      if (shakeAmp > 0.05) { shakeT += dt * 42; shakeAmp = Math.max(0, shakeAmp - shakeAmp * 14 * dt - 4 * dt); shakeOff = [(Math.sin(shakeT * 1.9 + 0.5) * shakeAmp) / scale, (Math.cos(shakeT * 2.5) * shakeAmp) / scale]; view.cx += shakeOff[0]; view.cy += shakeOff[1]; } else shakeAmp = 0;
+      cam.sync();
     },
   };
   return cam;

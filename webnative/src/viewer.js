@@ -219,6 +219,7 @@ function onEvent(e) {
   if (e.type === "nuke_launch") { if (e.actor === 1) sfx(e.kind === 9 ? "mirv_launch" : (e.kind === 8 || e.kind === 11) ? "hydrogen_launch" : "atom_launch"); else if (e.target === 1) sfx("nuke_warning"); return; }
   if (e.type === "nuke_hit") {
     const t = e.tile; if (t < 0 || t >= W * H) return; const mineHit = e.actor === 1 || e.target === 1;
+    if (terr) terr.camera.shakeAt((t % W) + 0.5, ((t / W) | 0) + 0.5, e.nk === 1 || e.nk === 4 ? 0.9 : 0.5); // (game/nukes.gd detonate: hydrogen and Mega shake harder)
     if (overlay && overlay.fx) overlay.fx.nuke(e.nk, t, Math.max(0, Math.min(1000, e.radius || 0))); else if (units) units.boom((t % W) + .5, ((t / W) | 0) + .5, Math.min(1000, e.radius || 0), e.nk, performance.now());
     sfx((e.kind === 8 || e.kind === 11) && e.nk !== 3 ? "hydrogen_hit" : "atom_hit", mineHit ? 0 : -8); return;
   }
