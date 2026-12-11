@@ -279,7 +279,6 @@ function updateLand() { // tiles per nation from the ownership array (about 4 ms
     const arr = [null]; for (let id = 1; id <= nationsInfo.length; id++) { const ow = st.get_owner(id), ni = nationsInfo[id - 1] || [];
       arr.push({ id, name: nameOf(id), alive: ow ? ow.alive !== false : true, land: land[id] || 0, sx: sx[id], sy: sy[id], bb: land[id] ? [bb[id * 4], bb[id * 4 + 1], bb[id * 4 + 2], bb[id * 4 + 3]] : null, kind: ow ? ow.kind : 0, troops: ow ? ow.troops || 0 : 0, flag: ni[7] || "", color: overlay.colors[id] || [136, 136, 136] }); }
     nameNations = arr; }
-  overlay.names = top.filter((id) => land[id] > 40).map((id) => { const nn = nations.find((n) => n.id === id); return { name: nameOf(id), flag: nationsInfo[id - 1] ? nationsInfo[id - 1][7] || "" : "", x: sx[id] / land[id], y: sy[id] / land[id], tiles: land[id], troops: nn ? nn.troops : null }; });
   hud.land(land);
 }
 

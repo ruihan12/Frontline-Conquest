@@ -10,6 +10,8 @@
 //   size, when hovered, or when it fits inside its own territory on screen. Positions glide (LERP_SPEED 18).
 //   style: fill black for people, 0.3 grey nations, 0.4 grey tribes; outline in the owner's colour; the flag left of
 //   the name; a crown over the owner with the most land.
+import { rasterPx } from "./raster.js";
+
 const NAME_SCALE_FACTOR = 0.4, NAME_SCALE_CAP = 3, TROOP_SIZE_MULT = 0.6, LERP_SPEED = 18, CULL_VW = 0.004, CULL_MIN_PX = 6, CULL_HYSTERESIS_PX = 0.5;
 const MIN_LABEL_PX = 7, SHADE_NATION = 0.3, SHADE_BOT = 0.4, OUTLINE_K = 0.085, REPLACE_PLAY_MS = 100, SPAWN_DIAMETER = 8, BUDGET_MS = 3, FILL_CHECK = 2048;
 const OWN_MAX_VH = 0.04, OWN_MAX_MIN_PX = 18, CROWN_MIN_PX = 16, STATUS_CELL = 256, STATUS_PAD = 16, KIND_NATION = 0, KIND_TRIBE = 1;
@@ -127,20 +129,24 @@ export function createNames(hooks) {
         if (!(linePx >= cutoff || hovered) && n.bb) { const eff = Math.max(linePx, MIN_LABEL_PX); fits = (n.bb[2] - n.bb[0] + 1) * ppt * 0.8 >= n.name.length * eff * 0.55 - hyst; if (fits) linePx = eff; }
         const vis = (linePx >= cutoff || hovered || fits) && spx >= -m && spy >= -m && spx <= cw / dpr + m && spy <= ch / dpr + m; p.shown = vis; if (!vis) continue;
         const shade = n.kind === KIND_NATION ? SHADE_NATION : n.kind === KIND_TRIBE ? SHADE_BOT : 0, fill = `rgb(${shade * 255},${shade * 255},${shade * 255})`, col = `rgb(${n.color.join(",")})`;
-        const px = Math.floor(linePx * 2 + 0.5) / 2, tfs = px * TROOP_SIZE_MULT, stroke = Math.max(1, Math.round(Math.max(1, px * OUTLINE_K) * 2)), tstroke = Math.max(1, Math.round(Math.max(1, px * OUTLINE_K * TROOP_SIZE_MULT) * 2));
-        const top = Math.round(spy - px * 0.5), tt = hooks.troopText(hooks.troopsOf ? hooks.troopsOf(id) : n.troops || 0);
-        ctx.font = `700 ${px}px Rubik, system-ui, sans-serif`; const nw = ctx.measureText(n.name).width, asc = px * 0.93, nh = px * 1.19;
-        ctx.font = `700 ${tfs}px Rubik, system-ui, sans-serif`; const tw = ctx.measureText(tt).width;
+        // rasterised at a fixed size (UITheme.raster_px of the device size), drawn scaled by sk to the exact size, as name_layer.gd
+        const px = Math.floor(linePx * 2 + 0.5) / 2, fs = rasterPx(px * dpr), sk = (px * dpr) / fs, tfsR = Math.max(1, Math.round(fs * TROOP_SIZE_MULT));
+        const stroke = Math.max(1, Math.round(Math.max(1, fs * OUTLINE_K) * 2)), tstroke = Math.max(1, Math.round(Math.max(1, fs * OUTLINE_K * TROOP_SIZE_MULT) * 2));
+        const top = Math.round(spy - px * 0.5), tt = hooks.troopText(hooks.troopsOf ? hooks.troopsOf(id) : n.troops || 0), u = sk / dpr; // css px per raster px
+        if (p.c_text !== n.name || p.c_fs !== fs || p.c_tt !== tt) { p.c_text = n.name; p.c_fs = fs; p.c_tt = tt; ctx.font = `700 ${fs}px Rubik, system-ui, sans-serif`; p.c_nw = ctx.measureText(n.name).width; ctx.font = `700 ${tfsR}px Rubik, system-ui, sans-serif`; p.c_tw = ctx.measureText(tt).width; }
+        const nw = p.c_nw * u, asc = fs * 0.93 * u, nh = fs * 1.19 * u, tw = p.c_tw * u;
         const im = n.flag && n.flag.startsWith("flag_") ? hooks.flagImg(n.flag.slice(5)) : null, hasFlag = !!(im && im.complete && im.naturalWidth);
         let fbw = 0, fbh = 0, gap = 0; if (hasFlag) { const tsz = Math.min(px, 100), sc = px / tsz, fhTs = Math.max(4, Math.round(tsz * 0.78)); fbh = fhTs * sc; fbw = Math.round(fhTs * 1.5) * sc; gap = 3 * sc; }
         const lw = fbw + gap + nw, lx = Math.round(spx - lw * 0.5);
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         if (hasFlag) { const fit = Math.min(fbw / Math.max(1, im.naturalWidth), fbh / Math.max(1, im.naturalHeight)), dw = im.naturalWidth * fit, dh = im.naturalHeight * fit; ctx.drawImage(im, lx + (fbw - dw) / 2, top + (nh - dh) / 2, dw, dh); }
         // (Godot's outline_size is the width added outside the glyph: a canvas stroke of twice that, the fill over it)
-        ctx.font = `700 ${px}px Rubik, system-ui, sans-serif`; ctx.lineWidth = stroke * 2; ctx.strokeStyle = col; ctx.strokeText(n.name, lx + fbw + gap, top + asc); ctx.fillStyle = fill; ctx.fillText(n.name, lx + fbw + gap, top + asc);
-        ctx.font = `700 ${tfs}px Rubik, system-ui, sans-serif`; ctx.lineWidth = tstroke * 2; const tx = Math.round(spx - tw * 0.5), ty = top + nh + tfs * 0.93;
-        ctx.strokeText(tt, tx, ty); ctx.fillText(tt, tx, ty);
-        p.rect = { x: spx - Math.max(lw, tw) / 2, y: top, w: Math.max(lw, tw), h: nh + tfs * 1.19 };
+        ctx.setTransform(sk, 0, 0, sk, 0, 0); const k2 = dpr / sk; // css px -> raster px
+        ctx.font = `700 ${fs}px Rubik, system-ui, sans-serif`; ctx.lineWidth = stroke * 2; ctx.strokeStyle = col; ctx.strokeText(n.name, (lx + fbw + gap) * k2, (top + asc) * k2); ctx.fillStyle = fill; ctx.fillText(n.name, (lx + fbw + gap) * k2, (top + asc) * k2);
+        const tx = Math.round(spx - tw * 0.5), ty = top + nh + tfsR * 0.93 * u;
+        ctx.font = `700 ${tfsR}px Rubik, system-ui, sans-serif`; ctx.lineWidth = tstroke * 2; ctx.strokeText(tt, tx * k2, ty * k2); ctx.fillText(tt, tx * k2, ty * k2);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        p.rect = { x: spx - Math.max(lw, tw) / 2, y: top, w: Math.max(lw, tw), h: nh + tfsR * 1.19 * u };
         if (id === crown && hooks.statusImg && hooks.statusImg.complete && hooks.statusImg.naturalWidth) { const icon = Math.max(linePx * 1.1, CROWN_MIN_PX); ctx.drawImage(hooks.statusImg, STATUS_PAD, STATUS_PAD, STATUS_CELL - 2 * STATUS_PAD, STATUS_CELL - 2 * STATUS_PAD, Math.round(spx) - icon / 2, Math.round(spy - linePx * 1.4), icon, icon); }
         ctx.setTransform(1, 0, 0, 1, 0, 0);
       }
