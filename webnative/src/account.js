@@ -8,7 +8,7 @@ async function call(method, path, body, auth = true) {
   const h = { "content-type": "application/json" }; if (auth && session.token) h.authorization = "Bearer " + session.token;
   const r = await fetch(API + path, { method, headers: h, body: body ? JSON.stringify(body) : undefined });
   let j = {}; try { j = await r.json(); } catch {}
-  if (!r.ok) throw Object.assign(new Error(j.message || j.error || "HTTP " + r.status), { code: j.error });
+  if (!r.ok) throw Object.assign(new Error(j.message || j.error || "HTTP " + r.status), { code: j.error, status: r.status });
   return j;
 }
 function keep(j, guest) { session.token = j.token || ""; session.username = j.username || j.name || ""; session.guest = !!guest; localStorage.setItem("fctoken", session.token); localStorage.setItem("fcuser", session.username); localStorage.setItem("fcguest", guest ? "1" : "0"); }

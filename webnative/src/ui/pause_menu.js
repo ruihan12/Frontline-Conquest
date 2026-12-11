@@ -74,15 +74,22 @@ export function createPauseMenu(ctx, parent, hooks) {
   const chatSw = switchRow("Quick chat from others", "users", (on) => hooks.setChatOff(!on));
   const sharp = switchRow("Sharper map (more GPU)", "eye", (on) => hooks.setSharpness(on ? 2 : 1));
   const devSw = switchRow("Frame stats", "info", (on) => hooks.setDevStats(on));
+  const tutSw = switchRow("Tutorial", "help", (on) => ctx.set_setting("tutorial_off", !on)); // (owner request 2026-11-25) off: the tutorial never starts or offers itself
+  const newPlayer = left(button("Replay as new player", "GhostButton", "retreat", 44, () => askNewPlayer())); newPlayer.style.fontSize = "13px";
   const tips = left(button("Show tips again", "GhostButton", "info", 44, () => { localStorage.removeItem("fctips"); localStorage.removeItem("fctut"); setText(tips, "Tips will show again"); tips.disabled = true; })); tips.style.fontSize = "13px";
   const divider = h("div", { style: "height:1px;background:rgba(255,255,255,.08);margin:2px 0" });
   const leave = button("LEAVE MATCH", "SurrenderButton", "exit", 56, () => askLeave());
   const confirm = h("div", { style: "display:none;flex-direction:column;gap:12px;width:336px" }); const confirmText = label("", 14, 500, T.TEXT); confirmText.style.whiteSpace = "normal";
   const crow = h("div.row", { style: "gap:10px" });
   const stay = button("Stay", "GlassButton", "", 46, () => { confirm.style.display = "none"; main.style.display = "flex"; center(); }); stay.style.flex = "1";
-  const go = button("Leave", "SurrenderButton", "exit", 46, () => { api.close(); hooks.leave(); }); go.style.flex = "1";
+  const go = button("Leave", "SurrenderButton", "exit", 46, () => { api.close(); if (confirmAction === "new_player") hooks.newPlayer && hooks.newPlayer(); else hooks.leave(); }); go.style.flex = "1";
   crow.append(stay, go); confirm.append(confirmText, crow); v.append(confirm);
+  function askNewPlayer() {
+    confirmAction = "new_player"; confirmText.textContent = "Play as a new player again? Your match count and the tutorial start over" + (hooks.inMatch() ? ", and this match ends." : ".") + " What you own stays.";
+    setText(go, "Replay"); main.style.display = "none"; confirm.style.display = "flex"; center();
+  }
   function askLeave() {
+    confirmAction = "leave"; setText(go, "Leave");
     if (!hooks.inMatch()) { api.close(); hooks.leave(); return; }
     const o = ctx.my(); const alive = o && o.alive && ctx.state.phase === PHASE_PLAYING;
     confirmText.textContent = alive ? "Surrender and return to the title screen? A bot takes over. You cannot reclaim this seat." : "Return to the title screen?";
@@ -91,15 +98,16 @@ export function createPauseMenu(ctx, parent, hooks) {
   function reflow() {
     for (const c of [colA, colB]) c.replaceChildren();
     const compact = ctx.compact, slim = compact && page === "settings", hh = compact ? 44 : 46;
-    for (const b of [helpBtn, settingsBtn, labels, music.el, pops, confirmSw, chatSw, sharp, devSw]) b.style.minHeight = hh + "px";
+    for (const b of [helpBtn, settingsBtn, labels, music.el, pops, confirmSw, chatSw, sharp, devSw, tutSw]) b.style.minHeight = hh + "px";
     leave.style.minHeight = (compact ? 46 : 56) + "px"; resume.style.minHeight = (compact ? 46 : 50) + "px";
     headActions.style.display = slim ? "flex" : "none"; sub.style.display = slim ? "none" : ""; title.style.fontSize = (slim ? 18 : 20) + "px";
     let a = [], b2 = [];
-    if (slim) { headActions.replaceChildren(tips, done); done.style.minHeight = "38px"; a = [music.el, pops, devSw]; b2 = [labels, confirmSw, chatSw, sharp]; }
-    else if (page === "settings") { done.style.minHeight = "50px"; a = [music.el, pops, labels, confirmSw, chatSw, sharp, devSw, tips, done]; }
+    if (slim) { headActions.replaceChildren(tips, done); done.style.minHeight = "38px"; a = [music.el, pops, devSw, newPlayer]; b2 = [labels, confirmSw, chatSw, sharp, tutSw]; }
+    else if (page === "settings") { done.style.minHeight = "50px"; a = [music.el, pops, labels, confirmSw, chatSw, sharp, tutSw, devSw, tips, newPlayer, done]; }
     else if (compact) { a = [resume, helpBtn]; b2 = [settingsBtn, leave]; }
     else a = [resume, helpBtn, settingsBtn, divider, leave];
     if (!hooks.inMatch()) { labels.style.display = "none"; confirmSw.style.display = "none"; } else { labels.style.display = "flex"; confirmSw.style.display = "flex"; }
+    newPlayer.style.display = hooks.newPlayer && !hooks.inMatch() ? "" : "none"; // (Godot: staging and admins; here on the title, the tutorial's way in)
     colA.append(...a); colB.append(...b2);
     const w = compact ? 290 : 336; colA.style.width = colB.style.width = w + "px"; colB.style.display = b2.length ? "flex" : "none";
     panel.style.padding = `${slim ? 12 : compact ? 14 : 22}px ${compact ? 16 : 22}px`;
@@ -112,7 +120,7 @@ export function createPauseMenu(ctx, parent, hooks) {
       if (api.is_open) { if (p === "settings" && page !== "settings") { fromMenu = true; showPage("settings"); } return; }
       api.is_open = true; fromMenu = false;
       labels.snap(hooks.showNames()); music.set_value(hooks.musicOn() ? musicVolume() : 0); pops.snap(ctx.pops_enabled());
-      confirmSw.snap(!!ctx.setting(confirmKey(), ctx.touch)); chatSw.snap(!hooks.chatOff()); sharp.snap(hooks.sharpness() >= 2); devSw.snap(hooks.devStats());
+      confirmSw.snap(!!ctx.setting(confirmKey(), ctx.touch)); chatSw.snap(!hooks.chatOff()); sharp.snap(hooks.sharpness() >= 2); devSw.snap(hooks.devStats()); tutSw.snap(!ctx.setting("tutorial_off", false));
       setText(tips, "Show tips again"); tips.disabled = false;
       const o = ctx.my(); const alive = o && o.alive && ctx.state.phase === PHASE_PLAYING; setText(leave, alive ? "SURRENDER" : "LEAVE MATCH"); show(leave, hooks.inMatch());
       root.style.display = ""; showPage(p === "settings" ? "settings" : "menu");

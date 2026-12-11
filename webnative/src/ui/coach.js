@@ -131,6 +131,7 @@ export function createAdvisor(ctx, hud) {
     const lt = hud.labelTile ? hud.labelTile(me) : -1; return lt >= 0 ? ctx.tile_screen_pos(lt) : null;
   }
   return {
+    frontier_point: frontierPoint,
     reset() { warned.clear(); },
     check_threats() {
       const s = ctx.state, o = ctx.my(); if (!o || !ctx.alive_player() || s.phase !== PHASE_PLAYING || o.troops <= 0) return;

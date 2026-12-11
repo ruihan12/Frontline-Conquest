@@ -25,6 +25,7 @@ import { createTopbar, createQuickChat } from "./topbar.js";
 import { WIN_SHARE } from "./ctx.js";
 import { createUnitCard } from "./unit_card.js";
 import { createCoach, createAdvisor } from "./coach.js";
+import { createTutorial } from "./tutorial.js";
 
 export { flagUrl };
 
@@ -34,6 +35,7 @@ export { flagUrl };
  *  labelTile(id), aimSams(tile, kind), shiftDown() */
 export function createHudRoot(hooks) {
   const root = uiRoot();
+  let tutorial = null;
   const state = createState();
   const ctx = createCtx(state, {
     sfx: (id, db) => hooks.sfx && hooks.sfx(id, db || 0), send: (d) => hooks.send && hooks.send(d), musicOn: () => (hooks.musicOn ? hooks.musicOn() : true),
@@ -89,6 +91,9 @@ export function createHudRoot(hooks) {
   placeConfirm.confirmed = () => interact.confirm_ghost(); placeConfirm.cancelled = () => interact.cancel_aim();
   placeConfirm.blockers = () => [board.visible ? ctx.rect_of(board.panel) : null, attacks.visible ? ctx.rect_of(attacks.panel) : null, top.visible ? ctx.rect_of(top.panel) : null].filter(Boolean);
   radial.picked = (id, t) => interact.on_radial(id, t);
+  tutorial = createTutorial(ctx, layers.float, { top, bar, placeConfirm, interact, advisorFrontier: () => advisor.frontier_point(), labelTile: (id) => (hooks.labelTile ? hooks.labelTile(id) : -1), focusTile: (t) => hooks.focusTile && hooks.focusTile(t) });
+  tutorial.closed = () => (coach.muted = false);
+  tutorial.finished = (how) => { if (how === "done") for (const id of ["expand", "ratio", "city", "contact", "select"]) coach.complete(id); };
   unitCard.closed = () => { interact.selected_unit = 0; hooks.world && hooks.world("selectedUnit", -1); };
   let lastDest = -1;
   top.rankProvider = () => board.my_rank(); top.onTap = () => board.toggle();
@@ -172,13 +177,14 @@ export function createHudRoot(hooks) {
   let diploT = 0;
 
   const api = {
-    state, ctx, layers, root, unitCard, coach, advisor, top, board, bar, attacks, feed, alert, spawn, waiting, over, tooltip, radial, interact, targetCard, placeConfirm, quickChat, topbar,
+    state, ctx, layers, root, unitCard, coach, advisor, tutorial, top, board, bar, attacks, feed, alert, spawn, waiting, over, tooltip, radial, interact, targetCard, placeConfirm, quickChat, topbar,
     screen() { if (!state.raw.hello) return "title"; if (state.stateName === "pick") return "spawn"; if (state.stateName === "play") return "play"; return "over"; },
     // ---- packets
     hello(hl, map) {
       state.raw.hello = hl; state.raw.diff = hl.diff | 0; state.raw.ranked = !!hl.ranked; state.raw.teamGame = !!hl.team_game; state.raw.state = null; state.raw.structs = []; state.raw.attacks = []; state.raw.lobby = null; state.raw.teams = null;
       state.map = createMapInfo(map.codes, map.w, map.h); state.map.name = map.name;
       state.raw.nations = (hl.nations || []).map((n, i) => ({ id: i + 1, name: n[0], color: n[1], ai: n[2], bot: n[3], human: n[4], prot: n[5], alive: n[6] !== false, flag: n[7] || "", skin: n[8] || "", troops: 0, gold: 0 }));
+      if (localStorage.getItem("fctutnow") === "1") { localStorage.removeItem("fctutnow"); if (!ctx.setting("tutorial_off", false)) { tutorial.begin(); coach.muted = true; } }
       state.bump(); over.close(); alert.clear(); feed.clear(); interact.cancel_aim(false); targetCard.hide_card(); radial.close(false); phase = -2; stateSeen = ""; topbar.refresh(); layout();
     },
     nation_info(list) { for (const [id, name, color, alive, human, flag, skin] of list) { if (id < 1) continue; const n = state.raw.nations[id - 1] || (state.raw.nations[id - 1] = { id, troops: 0, gold: 0 }); Object.assign(n, { name, color, alive: alive !== false, human, flag: flag || "", skin: skin || "" }); } state.bump(); },
@@ -247,7 +253,7 @@ export function createHudRoot(hooks) {
       top.visible && top.update(dt); spawn.update(dt); waiting.update(dt); feed.update(dt); notices.update(dt); over.update(dt); tooltip.update(dt); radial.update(dt); placeConfirm.update(); targetCard.update(dt); interact.update(dt); unitCard.update(dt);
       if (interact.unit_dest !== lastDest) { lastDest = interact.unit_dest; if (lastDest >= 0) { unitCard.mark_destination(lastDest); interact.unit_dest = -1; lastDest = -1; } }
       diploT += dt; if (diploT >= 0.25) { diploT = 0; syncDiplomacy(); }
-      coach.visible = (play || ss === "pick") && !over.is_open; coach.eff_a = radial.is_open || interact.aim_kind ? 0 : 1; coach.update(dt);
+      coach.visible = (play || ss === "pick") && !over.is_open; tutorial.visible = (play || ss === "pick") && !over.is_open; tutorial.update(dt); coach.eff_a = radial.is_open || interact.aim_kind ? 0 : 1; coach.update(dt);
       adviseT += dt; if (adviseT >= 0.5 && inMatch) { adviseT = 0; advisor.check_threats(); advisor.check_tips(); if (!attackedSeen && state.attacks().some((a) => a.t === ctx.me() && a.a !== ctx.me())) { attackedSeen = true; coach.offer("attacked", () => (attacks.visible ? (() => { const r = ctx.rect_of(attacks.panel); return r.w ? [r.x + r.w / 2, r.y + 12] : null; })() : null)); } }
       if (!play) return;
       statsT += dt; if (statsT >= 0.25) { statsT = 0; bar.refresh(true); board.mark_dirty(); }

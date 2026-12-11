@@ -13,13 +13,19 @@ import { createConsole } from "./console.js";
 import { mapIds, loadMap, hexRgb } from "./maps.js";
 import { createTerritory, attachControls } from "./territory.js";
 import { PHRASES } from "./rules.js";
-import { showTitle } from "./title.js";
 import { session } from "./account.js";
+import * as acct from "./account.js";
+import { createTitleScreen, joinArgs } from "./ui/title_screen.js";
+import { createHub, createQuickPlay } from "./ui/party_hub.js";
+import { createPartyPanel } from "./ui/party_panel.js";
+import { createAccountWindow } from "./ui/account_window.js";
+import { createArsenalWindow } from "./ui/arsenal_window.js";
+import { createCratesWindow } from "./ui/crates_window.js";
 import { play as sfx, unlock, isMuted, setMuted } from "./audio.js";
 import { createHudRoot } from "./ui/hud_root.js";
 import { createPauseMenu, createHelpOverlay } from "./ui/pause_menu.js";
 import { samRange } from "./ui/rules.js";
-import { uiScale } from "./ui/theme.js";
+import { uiScale, uiRoot } from "./ui/theme.js";
 
 const SKINS = ITEMS.filter((i) => i.kind === "skin"), SKIN_BY_ID = Object.fromEntries(SKINS.map((s) => [s.id, s]));
 const qs = new URLSearchParams(location.search);
@@ -79,6 +85,7 @@ function makeHud() {
     devStats: () => localStorage.getItem("fcdebug") === "1", setDevStats: (on) => { localStorage.setItem("fcdebug", on ? "1" : "0"); dev.style.display = on || qs.get("debug") ? "block" : "none"; },
     chatOff: () => localStorage.getItem("fcqoff") === "1", setChatOff: (on) => localStorage.setItem("fcqoff", on ? "1" : "0"),
     help: () => help.open(), inMatch: () => !!state,
+    newPlayer: () => { for (const k of ["fctut", "fctips", "fcmatches"]) localStorage.removeItem(k); localStorage.setItem("fctutnow", "1"); goJoin("", false, "", true); },
   });
   help = createHelpOverlay(hud.ctx, hud.layers.top);
   addEventListener("keydown", (e) => {
@@ -192,7 +199,44 @@ async function watchReplay(src) { // a recorded match played through onPacket; e
   for (const b of bar.querySelectorAll("[data-s]")) b.onclick = () => p.setSpeed(+b.dataset.s);
   status = "replay"; p.start();
 }
-if (qs.get("replay")) watchReplay(qs.get("replay")); else if (qs.get("auto") || qs.get("name")) start(); else showTitle((n, mode, key, ranked, solo) => { if (n) playerName = n; joinRanked = !!ranked; soloPlay = !!solo; joinMode = mode || ""; partyKey = key || ""; start(); }, WS);
+// ---- the title screen (client_hud.gd's title part: title_screen.gd, party panel, Account, Arsenal, Locker, the hub)
+let title = null, hubM = null, quick = null, walletStars = 0, account = null, arsenalW = null, cratesW = null;
+const signedIn = () => !!session.token && !session.guest;
+const nameNow = () => (signedIn() ? session.username : session.username || localStorage.getItem("fcname") || "");
+function goJoin(mode, ranked, key = "", solo = false) {
+  if (net) return; playerName = nameNow() || NAME; joinMode = mode || ""; joinRanked = !!ranked; partyKey = key || ""; soloPlay = solo; unlock();
+  if (title) title.hide(); for (const w of [account, arsenalW, cratesW]) if (w && w.is_open) w.close(); if (help) help.close(); if (pause) pause.close();
+  start();
+}
+async function refreshWallet() { if (!session.token) return; try { const w = await acct.wallet(); walletStars = (w && w.stars) | 0; if (Array.isArray(w.unlocked)) localStorage.setItem("fcunlocks", JSON.stringify(w.unlocked)); } catch { /* offline: keep the last number */ } }
+function startTitle() {
+  if (!hud) makeHud();
+  const ctx = hud.ctx, top = hud.layers.top;
+  hubM = createHub(WS, { onGo: (key, mode, ranked) => { if (quick) quick.leave(); goJoin(mode, ranked, key); }, onNotice: (t) => hud.toast(t, "info"), nameOf: nameNow });
+  quick = createQuickPlay(hubM, (kind) => { const [mode, ranked] = joinArgs(kind); goJoin(mode, ranked, ""); });
+  account = createAccountWindow(ctx, top, () => refreshWallet());
+  arsenalW = createArsenalWindow(ctx, top, (n) => (walletStars = n));
+  cratesW = createCratesWindow(ctx, top, (n) => (walletStars = n));
+  title = createTitleScreen(ctx, {
+    soloPlay: () => goJoin("", false, "", true),
+    joinKind: (kind) => {
+      const [mode, ranked] = joinArgs(kind);
+      if (hubM.in_party()) { if (!hubM.is_leader()) { hud.toast("Your party leader picks the match.", "bad"); return; } hubM.request_go(ranked, mode); return; } // NetLobbyModel._party_gate
+      quick.join(kind);
+    },
+    leaveLine: () => quick.leave(), retry: () => hubM.retry_now(),
+    openHelp: () => help.open(), openAccount: () => account.open(), openArsenal: () => arsenalW.open(), openCrates: () => cratesW.open(),
+    signedIn, username: nameNow, stars: () => walletStars,
+    quick: () => { quick.tick(); return quick; },
+    hub: () => ({ status: hubM.hub_status(), lobbies: hubM.lobbies, kinds: hubM.kinds, ranked_kinds: hubM.ranked_kinds, at: hubM.lobbies_at, inParty: hubM.in_party(), isLeader: hubM.is_leader() }),
+  });
+  uiRoot().prepend(title.root); // under the HUD's top bar, help and settings (client_hud.gd: the title sits under every other part)
+  if (localStorage.getItem("fcpartyoff") !== "1") title.party = createPartyPanel(ctx, title.root, hubM, { notice: (t) => hud.toast(t, "info"), joinAddress: (a) => { location.href = location.pathname + "?ws=" + encodeURIComponent(a); } });
+  title.show();
+  hud.topbar.refresh();
+  (async () => { if (!session.token) { try { await acct.guest(); } catch { /* the account server is away: play as a bare guest */ } } refreshWallet(); })();
+}
+if (qs.get("replay")) watchReplay(qs.get("replay")); else if (qs.get("auto") || qs.get("name")) start(); else startTitle();
 
 let curPal = [[0, 0, 0]];
 function applyPalette() { // nation colours plus each one's worn skin (HELLO nations[i][8], NATION_INFO's skin)

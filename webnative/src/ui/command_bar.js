@@ -319,7 +319,7 @@ export function createCommandBar(ctx, parent, hooks) {
   function refreshRatio() { ratioPct.textContent = Math.round(ctx.ratio * 100) + "%"; ratioSends.textContent = fmtTroops(ctx.troops_for_ratio()); ratioSub.textContent = `Sends ${fmtTroops(ctx.troops_for_ratio())} troops`; }
   ctx.on("ratio", refreshRatio);
   const api = {
-    panel, tray, buttons, slider, placeChip, trayBtn,
+    panel, tray, buttons, slider, placeChip, trayBtn, troopsEl: () => (troopsBox.offsetParent !== null ? troopsBox : mStats),
     apply_layout() {
       let f = WIDE; if (ctx.compact) f = COMPACT; else if (!ctx.wide) f = STACKED;
       if (f !== flow || (f === STACKED && ctx.vp.x !== stackVp)) { flow = f; reflow(); }

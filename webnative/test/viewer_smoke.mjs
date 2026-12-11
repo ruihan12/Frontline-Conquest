@@ -8,7 +8,7 @@ const any = (name = "") => new Proxy(function () {}, {
 const store = {};
 const el = () => { const e = any("el"); return e; };
 Object.assign(globalThis, {
-  location: { search: "?replay=/rec.fcr", protocol: "http:", host: "h", href: "http://h/webnative/viewer.html", reload() { errors.push("reload called"); } },
+  location: { search: process.env.TITLE ? "" : "?replay=/rec.fcr", pathname: "/webnative/viewer.html", protocol: "http:", host: "h", href: "http://h/webnative/viewer.html", reload() { errors.push("reload called"); } },
   localStorage: { getItem: (k) => store[k] ?? null, setItem: (k, v) => (store[k] = String(v)), removeItem: (k) => delete store[k] },
   document: any("document"), addEventListener() {}, removeEventListener() {}, innerWidth: 800, innerHeight: 600, devicePixelRatio: 1,
   requestAnimationFrame(f) { setTimeout(() => { try { f(performance.now()); } catch (e) { errors.push("frame: " + e.stack.split("\n").slice(0, 4).join(" | ")); } }, 16); }, navigator: { maxTouchPoints: 0, userAgent: "node" }, Node: class {}, HTMLElement: class {}, matchMedia: () => ({ matches: false, addEventListener() {} }), getComputedStyle: () => any("cs"), setInterval: globalThis.setInterval, WebSocket: any("WS"), Audio: any("Audio"), performance: globalThis.performance,
@@ -17,10 +17,11 @@ Object.assign(globalThis, {
     try { const b = fs.readFileSync(f); return { ok: true, status: 200, body: { pipeThrough: (ds) => ({ u8: b, f: ds.f }) }, arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), json: async () => JSON.parse(b.toString()) }; } catch { return { ok: false, status: 404, json: async () => ({}) }; } },
 });
 globalThis.window = globalThis;
+globalThis.WebSocket = class { constructor(u) { this.url = u; this.readyState = 0; } send() {} close() {} }; // TITLE=1: the title screen with a hub that never answers
 globalThis.DecompressionStream = class { constructor(f) { this.f = f; } };
 globalThis.Blob = class { constructor(p) { this.u8 = p[0]; } stream() { const u8 = this.u8; return { pipeThrough: (ds) => ({ u8, f: ds.f }) }; } };
 globalThis.Response = class { constructor(x) { this.x = x; } async arrayBuffer() { const b = this.x.f === "deflate-raw" ? zlib.inflateRawSync(Buffer.from(this.x.u8)) : zlib.inflateSync(Buffer.from(this.x.u8)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); } };
 process.on("unhandledRejection", (e) => errors.push("unhandled: " + (e && e.stack || e).toString().split("\n").slice(0, 3).join(" | ")));
 globalThis.__smokeErrors = errors; const ce = console.error; console.error = (...a) => { errors.push("console.error: " + a.map((x) => (x && x.stack) || String(x)).join(" ").split("\n").slice(0, 4).join(" | ")); };
 await import(new URL("../src/viewer.js", import.meta.url).href).catch((e) => errors.push("import: " + e.stack.split("\n").slice(0, 3).join(" | ")));
-setTimeout(() => { const d = globalThis.__fcDebug ? globalThis.__fcDebug() : null; console.log("state:", JSON.stringify(d)); if (!d || !d.owned) errors.push("no territory drawn (snapshot or deltas not applied)"); if (!d || !d.ticks) errors.push("no ticks played"); console.log("errors:", errors.length); process.exitCode = errors.length ? 1 : 0; for (const e of errors.slice(0, 12)) console.log(" ", e.slice(0, 400)); process.exit(errors.length ? 1 : 0); }, +process.argv[3] || 8000);
+setTimeout(() => { const d = globalThis.__fcDebug ? globalThis.__fcDebug() : null; console.log("state:", JSON.stringify(d)); if (!process.env.TITLE) { if (!d || !d.owned) errors.push("no territory drawn (snapshot or deltas not applied)"); if (!d || !d.ticks) errors.push("no ticks played"); } console.log("errors:", errors.length); process.exitCode = errors.length ? 1 : 0; for (const e of errors.slice(0, 12)) console.log(" ", e.slice(0, 400)); process.exit(errors.length ? 1 : 0); }, +process.argv[3] || 8000);
