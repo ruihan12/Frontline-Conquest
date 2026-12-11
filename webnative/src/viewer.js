@@ -34,6 +34,8 @@ import { createFalloutGlow } from "./fallout_glow.js";
 import { createNames } from "./names.js";
 import { fmtTroops } from "./ui/theme.js";
 import { createRanges, rangeD2 } from "./ranges.js";
+import { createNetMeter } from "./net_meter.js";
+import { createMemOverlay } from "./mem_overlay.js";
 
 const SKINS = ITEMS.filter((i) => i.kind === "skin"), SKIN_BY_ID = Object.fromEntries(SKINS.map((s) => [s.id, s]));
 const qs = new URLSearchParams(location.search);
@@ -51,8 +53,10 @@ const dts = []; let last = performance.now(), upMs = 0, structsAt = new Map(), s
 let land = null, landAt = 0, labels = new Map(), voted = false;
 let ids = null, lastTapTile = -1, replayCode = "", lastResult = null;
 
-function intent(d) { if (net) net.send(C.INTENT, Object.assign({ seq: ++seq }, d)); }
-const con = createConsole((d) => net && intent(d), () => lastTapTile);
+const netMeter = createNetMeter(qs.get("netmeter") === "1");
+const memOverlay = createMemOverlay(qs.get("mem") === "1" && qs.get("nomem") !== "1");
+function intent(d) { if (net) { net.send(C.INTENT, Object.assign({ seq: ++seq }, d)); netMeter.order(seq, d.type === "attack" || d.type === "boat", land ? land[1] || 0 : 0, performance.now()); } }
+const con = createConsole((d) => net && intent(d), () => lastTapTile, () => (hud && hud.ctx.state.nations()) || []);
 const nameOf = (id) => (nationsInfo[id - 1] ? nationsInfo[id - 1][0] : "Nation " + id);
 const unlocks = () => { try { return new Set(JSON.parse(localStorage.getItem("fcunlocks") || "[]")); } catch { return new Set(); } };
 
@@ -64,7 +68,7 @@ function uiToTile(p) { if (!terr) return -1; const r = canvas.getBoundingClientR
 function focusTile(t, zoomTo = 0) { if (!terr || t < 0) return; const v = view(); v.cx = (t % W) + 0.5; v.cy = Math.floor(t / W) + 0.5; if (zoomTo > 0) v.zoom = zoomTo; else v.zoom = Math.max(v.zoom, Math.min(canvas.width / W, canvas.height / H) * 4); }
 function aimSams(tile, kind) {
   if (!overlay || tile < 0) return 0; const x = tile % W, y = Math.floor(tile / W); let n = 0;
-  for (const st of overlay.structs) { if (st.k !== 4 || st.o === 1 || (st.bt || 0) > 0) continue; if (hud && hud.ctx.state.are_allies(1, st.o)) continue; const r = samRange(st.level || 1); if (rangeD2(st.tile, tile, W, H) <= r * r) n++; } // (ViewRules.range_d2, as RangeLayer counts its hot SAMs)
+  for (const st of overlay.structs) { if (st.k !== 4 || st.o === 1 || (st.bt || 0) > 0) continue; if (hud && hud.ctx.state.are_allies(1, st.o)) continue; const r = samRange(st.level || 1) / Math.max(mapK, 0.01); if (rangeD2(st.tile, tile, W, H) <= r * r) n++; } // (ViewRules.range_d2, as RangeLayer counts its hot SAMs)
   void kind; void x; void y; return n;
 }
 
@@ -136,9 +140,9 @@ async function onPacket(type, pay) {
       overlay.glow = createFalloutGlow(W, H); overlay.glowTick = () => (hud ? hud.ctx.state.render_tick : 0);
       overlay.fx = createFx(ASSETS + "/../map_fx/map_fx.png"); overlay.fx.k = mapK; overlay.fx.W = W; overlay.fx.warheadsFlying = () => units.lists.missiles.filter((m) => m.nk === 3).length; units.onSamHit = (u, v) => overlay.fx.sam(u, v);
       overlay.fronts = createFronts(); overlay.frontData = () => ({ k: mapK, playing: !!hud && hud.ctx.state.stateName === "play", attacks: (hud && hud.ctx.state.attacks()) || [], owner: terr.owner, mine: terr.mine, W, H, kindOf: (id) => { const o = hud && hud.ctx.state.get_owner(id); return o ? o.kind : 0; } });
-      overlay.ranges = ranges = createRanges({ me: () => 1, allies: (a, b) => !!(hud && hud.ctx.state.are_allies(a, b)), ownerAt: (t) => terr.owner[t], isWater: (t) => mapCodes[t] === 0, color: (o) => overlay.colors[o] || [136, 136, 136] }); }
+      overlay.ranges = ranges = createRanges({ me: () => 1, allies: (a, b) => !!(hud && hud.ctx.state.are_allies(a, b)), ownerAt: (t) => terr.owner[t], isWater: (t) => mapCodes[t] === 0, color: (o) => overlay.colors[o] || [136, 136, 136], k: () => mapK }); }
     if (!hud) makeHud();
-    hud.hello(hl, { codes: m.codes, w: W, h: H, name: m.name }); hud.owner_array(terr.owner, terr.fall); hud.units(units.lists);
+    hud.hello(hl, { codes: m.codes, w: W, h: H, name: m.name, meta: m.meta }); hud.owner_array(terr.owner, terr.fall); hud.units(units.lists);
     overlay.colors = curPal; overlay.units = units; units.H = H; overlay.structs = []; mark("sprites + gl ready"); status = "joined";
   } else if (!terr || !hud) {
     return; // packets before the map is ready are rare (the server waits for the client); drop them rather than guess
@@ -153,7 +157,7 @@ async function onPacket(type, pay) {
     nations = nationsPacket(await inflateRaw(pay)); hud.nations(nations);
   } else if (type === S.MINE) {
     const p = decode(pay); const n = nationsPacket(await inflateRaw(p[0]));
-    const L = decode(await inflateRaw(p[1])); hud.mine(n.length ? n[0] : null, (L.attacks || []).filter((a) => a.aid > 0));
+    const L = decode(await inflateRaw(p[1])); netMeter.mine(L.ack || 0, n.length ? n[0].land || 0 : 0, performance.now()); hud.mine(n.length ? n[0] : null, (L.attacks || []).filter((a) => a.aid > 0));
   } else if (type === S.LISTS) {
     const L = decode(await inflateRaw(pay));
     if (L.structs) { overlay.structs = L.structs; structsAt = new Map(L.structs.map((st) => [st.tile, st])); }
@@ -180,7 +184,7 @@ async function onPacket(type, pay) {
   } else if (type === S.REJECT) {
     const r = decode(pay); status = "rejected: " + JSON.stringify(r); hud.toast("The server refused the join: " + (r.reason || "?"), "bad");
   } else if (type === S.TICK) {
-    lastTick = new DataView(pay.buffer, pay.byteOffset, pay.byteLength).getUint32(0, true); ticks++; if (units) units.setTick(lastTick, performance.now()); hud.tick(lastTick); net.ack(lastTick);
+    lastTick = new DataView(pay.buffer, pay.byteOffset, pay.byteLength).getUint32(0, true); ticks++; netMeter.tick(lastTick, performance.now()); if (units) units.setTick(lastTick, performance.now()); hud.tick(lastTick); net.ack(lastTick);
   }
 }
 function overExtra() { // the results screen's web-only lines: the ranked result and the replay link
@@ -284,8 +288,11 @@ function frame(now) {
   if (terr) { if (!("first frame" in marks)) mark("first frame"); upMs = terr.draw(); if (overlay) overlay.draw(W, now); }
   if (terr && overlay && hud && now - landAt > 500) { landAt = now; updateLand(); }
   if (hud) hud.frame(Math.min(0.25, dt / 1000));
+  const avg = dts.reduce((a, b) => a + b, 0) / dts.length, fps = 1000 / Math.max(avg, 1);
+  netMeter.frame(now, !!(net && status === "joined" && !qs.get("replay")), fps);
+  memOverlay.frame(now, { tick: state ? state.tick : lastTick, fps, w: canvas.width, h: canvas.height });
   if (dev.style.display !== "none" && dts.length % 15 === 0) {
-    const s = [...dts].sort((a, b) => a - b), avg = dts.reduce((a, b) => a + b, 0) / dts.length;
+    const s = [...dts].sort((a, b) => a - b);
     dev.textContent = `${status}  ${mapName} ${W}x${H}  nations ${nationsInfo.length}\nload ms: ${Object.entries(marks).map(([k, v]) => k + " " + v).join(" | ")}\n` +
       `fps ${(1000 / avg).toFixed(0)}  p50 ${s[s.length >> 1].toFixed(1)}  p95 ${s[(s.length * .95) | 0].toFixed(1)}  max ${s[s.length - 1].toFixed(1)} ms  upload ${upMs.toFixed(2)} ms\n` +
       `tick ${state ? state.tick : "-"} (${state ? state.state : "-"})  ticks ${ticks}  delta tiles ${deltaTiles}`;

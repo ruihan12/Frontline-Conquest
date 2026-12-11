@@ -22,16 +22,17 @@ const defenseRange = (lv) => R.DEFENSE_RANGE * defenseRangeMult(lv), artilleryRa
 /** ViewRules.range_d2: the sim's range metric (x shrinks with latitude, wraps east-west) */
 export function rangeD2(c, t, w, h) { const cy = Math.floor(c / w), ty = Math.floor(t / w); let dx = Math.abs((c % w) - (t % w)); dx = Math.min(dx, w - dx); const xs = Math.max(Math.cos((0.5 - (ty + 0.5) / h) * Math.PI), 0.08), dy = cy - ty; return dx * xs * (dx * xs) + dy * dy; }
 
-/** hooks: allies(a, b) -> bool, ownerAt(tile), isWater(tile), me() (the local owner, 1 online) */
+/** hooks: allies(a, b) -> bool, ownerAt(tile), isWater(tile), me() (the local owner, 1 online), k() -> k_lin */
 export function createRanges(hooks) {
   let mode = "auto", sites = new Map(), lvl = new Map(), hot = new Set(), aimKind = "", aimTile = -1, aimDetail = "", aimLevel = 1, rangeOwner = 0, hoverOwner = 0, hoverFocus = -1;
-  let want = [], dirty = true, tick = 0, seen = null, W = 1, H = 1, unit = null;
+  let want = [], dirty = true, tick = 0, seen = null, W = 1, H = 1, unit = null, lastK = 1;
+  const kl = () => Math.max((hooks.k && hooks.k()) || api.k || 1, 0.01);
   const hostile = (o) => o !== hooks.me() && !hooks.allies(o, hooks.me());
   const sid = (st) => st.tile; // (one structure per tile)
   function rangeOf(id, kind) {
-    const l = lvl.get(id) || [1, 0, -1e5];
-    if (kind === K_ART) return artilleryRange(l[0]); if (kind === K_AIR) return airfieldRange(l[0]); if (kind !== K_SAM) return defenseRange(l[0]);
-    return samRangeAt(l[0], tick - l[2]);
+    const l = lvl.get(id) || [1, 0, -1e5], k = kl();
+    if (kind === K_ART) return artilleryRange(l[0]) / k; if (kind === K_AIR) return airfieldRange(l[0]) / k; if (kind !== K_SAM) return defenseRange(l[0]) / k;
+    return samRangeAt(l[0], tick - l[2]) / k;
   }
   function reload(structs) {
     const live = new Set();
@@ -47,7 +48,7 @@ export function createRanges(hooks) {
   function updateHot() {
     hot = new Set(); if (aimKind !== "nuke" || aimTile < 0) return;
     const nk = NUKE_NAMES.indexOf(aimDetail), mirv = nk === 2; if (nk >= 0 && NUKE_INTERCEPT_P[mirv ? 3 : nk] <= 0) return;
-    const tg = mirv ? hooks.ownerAt(aimTile) : 0, spread = R.NUKE_OUTER_FULL[2] || 0;
+    const tg = mirv ? hooks.ownerAt(aimTile) : 0, spread = (R.NUKE_OUTER_FULL[2] || 0) / kl();
     for (const [id, s] of sites) {
       const l = lvl.get(id); if (s[0] !== K_SAM || !hostile(s[1]) || (l && l[1])) continue;
       const r = rangeOf(id, s[0]), d2 = rangeD2(s[2], aimTile, W, H);
@@ -72,8 +73,9 @@ export function createRanges(hooks) {
       else if (cls === C_FOCUS) col = hos ? mix(col, HOSTILE_TINT, 0.55) : mix(col, WHITE, 0.3); else col = hos ? mix(col, HOSTILE_TINT, 0.35) : mix(col, WHITE, 0.3);
       want.push([s[2], r, cls, col, id]);
     }
-    if (bk >= 0 && aimTile >= 0) want.push([aimTile, bk === K_SAM ? samRange(aimLevel) : bk === K_FACTORY ? FACTORY_RANGE : bk === K_ART ? artilleryRange(aimLevel) : bk === K_AIR ? airfieldRange(aimLevel) : defenseRange(aimLevel), C_BUILD, WHITE, -1]);
-    else if (aimTile >= 0 && aimDetail === "warship" && hooks.isWater(aimTile)) want.push([aimTile, WARSHIP_RANGE, C_BUILD, WHITE, -1]); // (no ring on land)
+    const k = kl();
+    if (bk >= 0 && aimTile >= 0) want.push([aimTile, (bk === K_SAM ? samRange(aimLevel) : bk === K_FACTORY ? FACTORY_RANGE : bk === K_ART ? artilleryRange(aimLevel) : bk === K_AIR ? airfieldRange(aimLevel) : defenseRange(aimLevel)) / k, C_BUILD, WHITE, -1]);
+    else if (aimTile >= 0 && aimDetail === "warship" && hooks.isWater(aimTile)) want.push([aimTile, WARSHIP_RANGE / k, C_BUILD, WHITE, -1]); // (no ring on land)
   }
   const api = {
     set_mode(m) { if (m !== mode) { mode = m; dirty = true; } },
@@ -90,6 +92,7 @@ export function createRanges(hooks) {
     clear_unit_rings() { unit = null; },
     /** v: the territory view; structs: the S_LISTS structures; now: ms */
     draw(ctx, v, cw, ch, structs, mapW, mapH, curTick, now) {
+      const kNow = kl(); if (kNow !== lastK) { lastK = kNow; dirty = true; }
       W = mapW; H = mapH; tick = curTick; if (structs !== seen) { seen = structs; reload(structs); }
       if (dirty) { dirty = false; updateHot(); rebuild(); }
       const ppt = v.zoom, dpr = v.dpr || 1, camD = 1 + (DIST_K * ch) / Math.max(ppt, 1e-3), kSam = 1 - smooth01(OWN_SAM_FADE[0], OWN_SAM_FADE[1], camD), kDef = 1 - smooth01(OWN_DEF_FADE[0], OWN_DEF_FADE[1], camD);

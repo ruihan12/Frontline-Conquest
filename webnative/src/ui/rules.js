@@ -81,16 +81,17 @@ import { ARSENAL_ITEMS, arsenalItem } from "./arsenal_data.js";
 export { ARSENAL_ITEMS, arsenalItem };
 
 /** map facts from the terrain codes, plus the owner array for borders (client/borders.gd, the parts the UI needs) */
-export function createMapInfo(codes, W, H, ownerFn) {
+export function createMapInfo(codes, W, H, kLin = 1) {
   const land = (t) => codes[t] > 0;
   const coastal = (t) => { if (!land(t)) return false; const x = t % W, y = (t / W) | 0; return (x > 0 && !codes[t - 1]) || (x < W - 1 && !codes[t + 1]) || (y > 0 && !codes[t - W]) || (y < H - 1 && !codes[t + W]); };
-  return { W, H, k_lin: 1, is_land: land, is_water: (t) => codes[t] === 0, is_coastal: coastal, is_contestable: land, terrain: (t) => codes[t] };
+  return { W, H, k_lin: kLin || 1, is_land: land, is_water: (t) => codes[t] === 0, is_coastal: coastal, is_contestable: land, terrain: (t) => codes[t] };
 }
 
 export function createRules(ctx) {
   const s = ctx.state;
   let pc = { tile: -1, at: 0, tick: -1, ratio: -1, res: null }, mineCache = null;
   const map = () => s.map;
+  const kl = () => Math.max((map() && map().k_lin) || 1, 0.01);
   const me = () => ctx.me();
   const rules = {
     TITLES, SHORT,
@@ -99,7 +100,7 @@ export function createRules(ctx) {
       return (BLURBS[kind] || "").replace(/\{(\w+)\}/g, (m, k) => (k in v ? v[k] : m));
     },
     arsenal_locked(kind) { const it = arsenalItem(kind); if (!it) return false; return !(ctx.hooks.hasUnlock ? ctx.hooks.hasUnlock(it.key) : false); },
-    nuke_radii(kind) { const k = NUKE_NAMES.indexOf(kind); if (k < 0) return [0, 0]; return [R.NUKE_INNER_FULL[k], R.NUKE_OUTER_FULL[k]]; },
+    nuke_radii(kind) { const k = NUKE_NAMES.indexOf(kind); if (k < 0) return [0, 0]; const d = kl(); return [R.NUKE_INNER_FULL[k] / d, R.NUKE_OUTER_FULL[k] / d]; },
     nuke_radius(kind) { return Math.round(rules.nuke_radii(kind)[1]); },
     blast_text(kind) { const r = rules.nuke_radii(kind); if (kind === "mirv") return `Up to ${R.MIRV_WARHEADS} warheads across the target nation`; return r[0] > 0 ? `${Math.round(r[1])} tiles (${Math.round(r[0])} wiped out)` : `${Math.round(r[1])} tiles`; },
     // the local player's structures by kind: level sums, finished / building counts, soonest finish, the list
@@ -189,7 +190,7 @@ export function createRules(ctx) {
       const W = map().W, cd = R.RELOAD_TICKS[skind];
       for (const st of rules._mine().list[skind] || []) {
         if ((st.bt || 0) > 0) continue; let busy = 0; for (const t of st.shots || []) if (t + cd > s.tick) busy++;
-        if (busy < (st.level || 1)) { const dx = (st.tile % W) - (tile % W), dy = ((st.tile / W) | 0) - ((tile / W) | 0); const reach = nkind === N_AIRSTRIKE ? R.AIRFIELD_RANGE_FULL * defenseRangeMult(st.level || 1) : 0; if (reach <= 0 || dx * dx + dy * dy <= reach * reach) return true; }
+        if (busy < (st.level || 1)) { const dx = (st.tile % W) - (tile % W), dy = ((st.tile / W) | 0) - ((tile / W) | 0); const reach = nkind === N_AIRSTRIKE ? (R.AIRFIELD_RANGE_FULL * defenseRangeMult(st.level || 1)) / kl() : 0; if (reach <= 0 || dx * dx + dy * dy <= reach * reach) return true; }
       }
       return false;
     },
@@ -216,7 +217,7 @@ export function createRules(ctx) {
       const m = map(); if (!m || tile < 0) return -1;
       if (!s.raw.myCoast) return -1; // none of our coasts reach any water
       if (m.is_coastal(tile)) return tile;
-      const own = s.tile_owner(tile), W = m.W, H = m.H, rmax = 120, cx = tile % W, cy = (tile / W) | 0; let best = -1, bd = Infinity;
+      const own = s.tile_owner(tile), W = m.W, H = m.H, rmax = Math.ceil(120 / kl()), cx = tile % W, cy = (tile / W) | 0; let best = -1, bd = Infinity;
       for (let r = 1; r <= rmax; r++) {
         for (let dy = -r; dy <= r; dy++) { const y = cy + dy; if (y < 0 || y >= H) continue; const edge = dy === -r || dy === r;
           for (let dx = -r; dx <= r; dx += edge ? 1 : 2 * r) { const x = cx + dx; if (x < 0 || x >= W) continue; const t = y * W + x; if (m.is_coastal(t) && s.tile_owner(t) === own) { const d = dx * dx + dy * dy; if (d < bd) { bd = d; best = t; } } } }

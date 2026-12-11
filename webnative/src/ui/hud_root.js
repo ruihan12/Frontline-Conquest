@@ -182,7 +182,7 @@ export function createHudRoot(hooks) {
     // ---- packets
     hello(hl, map) {
       state.raw.hello = hl; state.raw.diff = hl.diff | 0; state.raw.ranked = !!hl.ranked; state.raw.teamGame = !!hl.team_game; state.raw.state = null; state.raw.structs = []; state.raw.attacks = []; state.raw.lobby = null; state.raw.teams = null;
-      state.map = createMapInfo(map.codes, map.w, map.h); state.map.name = map.name;
+      state.map = createMapInfo(map.codes, map.w, map.h, (map.meta && +map.meta.k_lin) || 1); state.map.name = map.name;
       state.raw.nations = (hl.nations || []).map((n, i) => ({ id: i + 1, name: n[0], color: n[1], ai: n[2], bot: n[3], human: n[4], prot: n[5], alive: n[6] !== false, flag: n[7] || "", skin: n[8] || "", troops: 0, gold: 0 }));
       if (localStorage.getItem("fctutnow") === "1") { localStorage.removeItem("fctutnow"); if (!ctx.setting("tutorial_off", false)) { tutorial.begin(); coach.muted = true; } }
       state.bump(); over.close(); alert.clear(); feed.clear(); interact.cancel_aim(false); targetCard.hide_card(); radial.close(false); phase = -2; stateSeen = ""; topbar.refresh(); layout();
