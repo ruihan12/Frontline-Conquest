@@ -11,11 +11,12 @@ Object.assign(globalThis, {
   location: { search: process.env.TITLE ? "" : "?replay=/rec.fcr" + (process.env.RSPEED ? "&rspeed=" + process.env.RSPEED : ""), pathname: "/webnative/viewer.html", protocol: "http:", host: "h", href: "http://h/webnative/viewer.html", reload() { errors.push("reload called"); } },
   localStorage: { getItem: (k) => store[k] ?? null, setItem: (k, v) => (store[k] = String(v)), removeItem: (k) => delete store[k] },
   document: any("document"), addEventListener() {}, removeEventListener() {}, innerWidth: 800, innerHeight: 600, devicePixelRatio: 1,
-  requestAnimationFrame(f) { setTimeout(() => { try { f(performance.now()); } catch (e) { errors.push("frame: " + e.stack.split("\n").slice(0, 4).join(" | ")); } }, 16); }, navigator: { maxTouchPoints: 0, userAgent: "node" }, Node: class {}, HTMLElement: class {}, matchMedia: () => ({ matches: false, addEventListener() {} }), getComputedStyle: () => any("cs"), setInterval: globalThis.setInterval, WebSocket: any("WS"), Audio: any("Audio"), performance: globalThis.performance,
+  requestAnimationFrame(f) { setTimeout(() => { try { f(performance.now()); } catch (e) { errors.push("frame: " + e.stack.split("\n").slice(0, 4).join(" | ")); } }, 16); }, Node: class {}, HTMLElement: class {}, matchMedia: () => ({ matches: false, addEventListener() {} }), getComputedStyle: () => any("cs"), setInterval: globalThis.setInterval, WebSocket: any("WS"), Audio: any("Audio"), performance: globalThis.performance,
   Image: class { constructor() { this.complete = true; this.naturalWidth = 8; this.width = 8; this.height = 8; setTimeout(() => this.onload && this.onload(), 0); } set src(v) { this._s = v; } },
   fetch: async (u) => { const url = new URL(u, "http://h/webnative/viewer.html"); const f = url.pathname === "/rec.fcr" ? REC : path.join(ROOT, decodeURIComponent(url.pathname));
     try { const b = fs.readFileSync(f); return { ok: true, status: 200, body: { pipeThrough: (ds) => ({ u8: b, f: ds.f }) }, arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), json: async () => JSON.parse(b.toString()) }; } catch { return { ok: false, status: 404, json: async () => ({}) }; } },
 });
+Object.defineProperty(globalThis, "navigator", { value: { maxTouchPoints: 0, userAgent: "node" }, configurable: true, writable: true });
 globalThis.window = globalThis;
 globalThis.WebSocket = class { constructor(u) { this.url = u; this.readyState = 0; } send() {} close() {} }; // TITLE=1: the title screen with a hub that never answers
 globalThis.DecompressionStream = class { constructor(f) { this.f = f; } };
