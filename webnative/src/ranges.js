@@ -6,7 +6,7 @@
 // Modes "auto" (default), "nuke_aim", "attack_aim", "all", "none" as upstream.
 import { samRange, defenseRangeMult, R } from "./ui/rules.js";
 
-const NEAR_AIM = 2, MAX_RINGS = 300, DIST_K = 0.0044, SAM_UPGRADE_TICKS = 45, FACTORY_RANGE = 110, WARSHIP_RANGE = 130;
+const WARSHIP_PATROL = 100, NEAR_AIM = 2, MAX_RINGS = 300, DIST_K = 0.0044, SAM_UPGRADE_TICKS = 45, FACTORY_RANGE = 110, WARSHIP_RANGE = 130;
 const C_OWN_SAM = 0, C_OWN_DEF = 1, C_OWN_HI = 2, C_HOSTILE = 3, C_HOT = 4, C_FOCUS = 5, C_BUILD = 6, C_ALL = 7, C_PENDING = 8;
 const RING_A = [0.62, 0.55, 0.92, 0.62, 1.0, 0.95, 1.0, 0.6, 0.7], WIDTH = [1.5, 1.5, 2.0, 2.0, 3.0, 2.2, 2.6, 1.5, 1.6];
 const FILL_A = [0.045, 0.04, 0.075, 0.03, 0.055, 0.085, 0.2, 0.03, 0.0], PULSE = [false, false, false, false, true, false, true, false, false];
@@ -92,7 +92,9 @@ export function createRanges(hooks) {
     set_hover_tile(tile, pxTiles) { const f = api.sites_near(tile, pxTiles); if (f !== hoverFocus) { hoverFocus = f; dirty = true; } },
     /** range_layer.gd set_focus_tile: the UI's focus (a structure tile the card or the aim names) lights its ring in any mode */
     set_focus_tile(tile, pxTiles) { const f = api.sites_near(tile, pxTiles); if (f !== uiFocus) { uiFocus = f; dirty = true; } },
-    set_unit_rings(u, v, r, col) { unit = { u, v, r, col: mix(col, WHITE, 0.3) }; },
+    /** range_layer.gd set_unit_rings: the patrol ring (own ship; around its patrol point, patrol_r tiles, C_OWN_HI, 0.4 white) and the targeting ring (around the ship, target_r, C_FOCUS, 0.3 white); radii in full-size tiles */
+    set_unit_rings(pu, pv, patrolR, au, av, targetR, col) { unit = { pu, pv, patrolR, au, av, targetR, patrolCol: mix(col, WHITE, 0.4), targetCol: mix(col, WHITE, 0.3) }; },
+    warshipRanges: () => ({ patrol: WARSHIP_PATROL / kl(), target: WARSHIP_RANGE / kl() }),
     clear_unit_rings() { unit = null; },
     /** v: the territory view; structs: the S_LISTS structures; now: ms */
     draw(ctx, v, cw, ch, structs, mapW, mapH, curTick, now) {
@@ -114,7 +116,7 @@ export function createRanges(hooks) {
         if (wt[4] >= 0 && sites.has(wt[4]) && sites.get(wt[4])[0] === K_SAM) r = rangeOf(wt[4], K_SAM); // a SAM's range grows for a while after an upgrade
         ring((wt[0] % W) + 0.5, Math.floor(wt[0] / W) + 0.5, r, wt[2], wt[3], k);
       }
-      if (unit) ring(unit.u, unit.v, unit.r, C_FOCUS, unit.col, 1);
+      if (unit) { if (unit.patrolR > 0) ring(unit.pu, unit.pv, unit.patrolR, C_OWN_HI, unit.patrolCol, 1); ring(unit.au, unit.av, unit.targetR, C_FOCUS, unit.targetCol, 1); }
       ctx.restore();
     },
   };
