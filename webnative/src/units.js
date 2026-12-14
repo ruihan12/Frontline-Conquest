@@ -115,7 +115,7 @@ export async function createUnits(assetBase) {
         put(COL.TRANSPORT, b.a, Math.round(sx(p[0])), Math.round(sy(p[1]))); }
       for (const b of api.lists.traders) { if (b.air || !b.pts) continue; const p = routePos(b); put(COL.TRADE, b.o > 0 ? b.o : 0, sx(p[0]), sy(p[1])); }
       for (const w of api.lists.warships) { if (!w.pos) continue; const wp = samplePos(w, now), x = sx(wp[0]), y = sy(wp[1]);
-        if (api.selected && w.uid === api.selected && w.o === 1) { // the selected warship: a white ring a sprite wide, its target marked (unit_layer.gd draw)
+        if (api.selected && w.uid === api.selected) { // the selected warship: a white ring a sprite wide, its target marked (unit_layer.gd draw)
           ctx.strokeStyle = "rgba(255,255,255,0.9)"; ctx.lineWidth = 2 * view.dpr; ctx.beginPath(); ctx.arc(x, y, spr, 0, 6.2832); ctx.stroke();
           if (w.tgt && Math.hypot(w.tgt[0] - w.pos[0], w.tgt[1] - w.pos[1]) > 1.5) { const tx = sx(w.tgt[0]), ty = sy(w.tgt[1]); ctx.strokeStyle = "rgba(255,255,255,0.8)"; ctx.lineWidth = 1.6 * view.dpr; ctx.beginPath(); ctx.arc(tx, ty, 6 * view.dpr, 0, 6.2832); ctx.stroke(); ctx.fillStyle = "rgba(255,255,255,0.8)"; ctx.beginPath(); ctx.arc(tx, ty, 2 * view.dpr, 0, 6.2832); ctx.fill(); } }
         put(COL.WARSHIP, w.o, x, y); }

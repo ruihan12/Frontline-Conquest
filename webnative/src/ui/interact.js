@@ -128,10 +128,10 @@ export function createInteract(ctx, parts, hooks) {
     if (radial.is_open) { radial.close(); return; }
     pos = pos || tapPos(tile);
     if (!ix.aim_kind) {
-      const onLand = tile >= 0 && s.map.is_land(tile), steering = ix.selected_unit && !onLand;
+      const onLand = tile >= 0 && s.map.is_land(tile), mine = selOwn(), steering = ix.selected_unit && mine && !onLand; // (ui_interact.gd: any warship can be picked; only your own steers)
       const uid = unitAt(pos, onLand || steering ? 12 : -1);
       if (uid && !(steering && uid === ix.selected_unit)) { selectUnit(uid); return; }
-      if (ix.selected_unit) { if (tile >= 0 && s.map.is_water(tile)) moveSelected(tile, pos); else deselectUnit(); return; }
+      if (ix.selected_unit) { if (mine && tile >= 0 && s.map.is_water(tile)) moveSelected(tile, pos); else deselectUnit(); return; }
     }
     tile = pick(tile, pos); ix.last_pick = tile;
     if (ix.aim_kind) { place(tile, pos); return; }
@@ -291,10 +291,11 @@ export function createInteract(ctx, parts, hooks) {
   // ---- warships
   function unitAt(pos, radius = -1) {
     const r = radius > 0 ? radius : ctx.touch ? UNIT_PICK_TOUCH : UNIT_PICK_MOUSE, ws = (s.raw.units && s.raw.units.warships) || []; let best = 0, bd = r * r;
-    for (const w of ws) { if (!w.pos || w.o !== ctx.me()) continue; const p = hooks.worldToUi ? hooks.worldToUi(w.pos[0], w.pos[1]) : null; if (!p) continue; const d = (p[0] - pos[0]) ** 2 + (p[1] - pos[1]) ** 2; if (d <= bd && (d < bd || !best || w.uid < best)) { bd = d; best = w.uid; } }
+    for (const w of ws) { if (!w.pos) continue; const p = hooks.worldToUi ? hooks.worldToUi(w.pos[0], w.pos[1]) : null; if (!p) continue; const d = (p[0] - pos[0]) ** 2 + (p[1] - pos[1]) ** 2; if (d <= bd && (d < bd || !best || w.uid < best)) { bd = d; best = w.uid; } }
     return best;
   }
-  function selectUnit(uid) { targetCard.hide_card(); tooltip.hide(); ix.selected_unit = uid; world("selectedUnit", uid); fl(ctx.touch ? "Warship selected · tap water to move it" : "Warship selected · click water to move it", "warship", T.CYAN, ctx.mouse_pos()); }
+  function selOwn() { const ws = (s.raw.units && s.raw.units.warships) || [], w = ix.selected_unit ? ws.find((x) => x.uid === ix.selected_unit) : null; return !!w && w.o === ctx.me() && ctx.me() !== 0; }
+  function selectUnit(uid) { targetCard.hide_card(); tooltip.hide(); ix.selected_unit = uid; world("selectedUnit", uid); }
   function deselectUnit() { ix.selected_unit = 0; world("selectedUnit", -1); }
   function moveSelected(tile, pos) { ctx.send({ type: "move_warship", uid: ix.selected_unit, tile }); ix.unit_dest = tile; ctx.sfx("click", -4); fl("Warship moving", "warship", T.CYAN, pos); }
 
