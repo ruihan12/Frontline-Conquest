@@ -432,7 +432,7 @@ var fallout_count := 0
 var real_nations := []
 var nation_limit := -1  # >= 0: only that many of the map's nations, picked at random (online Humans Vs Nations; 0 in other online team games; used once)
 var snow_src := PackedByteArray()  # current map codes; 4 = snow (Antarctica): plains rules, white colour
-const SNOW_COL := Color8(0xF4, 0xF7, 0xFA)
+const SNOW_COL := Color8(0xDE, 0xE4, 0xE9)  # CUSTOM 2026-12-11: the live terrain's snow (was #F4F7FA)
 ## exact upstream WorldMap tile bytes of the current map (bit7 land, bit6 shore, bits0-4 magnitude);
 ## empty for generated maps. MapSurface.terrain_pixel colours the terrain from these.
 var tile_bytes := PackedByteArray()
@@ -444,8 +444,8 @@ var nations_ver := 0
 var _gt_t := 0
 var _gen_cache := {}
 var _async_gen := false
-# RoWorld MapSurface.terrain_pixel (src/client/Map/MapSurface.luau): OCEAN #4785b5 darkened by depth,
-# shoreline water 0.7*OCEAN+76.5, coastal land SAND #CCCB9E, PLAINS #BEDC8A, HIGHLAND #DCCB9E, MOUNTAIN #e6e6e6.
+# Terrain colours: UpstreamMaps.terrain_color (CUSTOM palette of the live RoWorld, 2026-12-11; upstream c422466's
+# MapSurface.terrain_pixel was OCEAN #4785b5, SAND #CCCB9E, PLAINS #BEDC8A, HIGHLAND #DCCB9E, MOUNTAIN #e6e6e6).
 var _DIRS4 := PackedInt32Array([1, -1, W, -W])
 var _qual_c := -1
 # Repaints are deferred to the next drawn frame so a tile flipped by several captures in one frame

@@ -607,16 +607,10 @@ func _rw_terrain_all() -> void:
 	var om := owner_map; var cdist := coast_dist; var el := elev_map; var mt := mtn
 	var N := W * H
 	var bc := PackedColorArray(); bc.resize(N)
-	var shore_w := Color8(int(0.7 * 0x47 + 76.5), int(0.7 * 0x85 + 76.5), int(0.7 * 0xB5 + 76.5))
-	var sand := Color8(0xCC, 0xCB, 0x9E)
-	var ocean := []
-	for m in 11: ocean.append(Color8(0x47 - m, 0x85 - m, 0xB5 - m))
-	var mtc := []
-	for mm in 7: mtc.append(Color8(0xE6 + mm, 0xE6 + mm, 0xE6 + mm))
-	var hic := []
-	for mh in 10: hic.append(Color8(0xDC + 2 * mh, 0xCB + 2 * mh, 0x9E + 2 * mh))
-	var plc := []
-	for mp in 10: plc.append(Color8(0xBE, 0xDC - 2 * mp, 0x8A))
+	var shore_w: Color = UpstreamMaps.PAL_SHORE_WATER
+	var sand: Color = UpstreamMaps.PAL_SAND
+	var hic: Array = UpstreamMaps.PAL_HIGHLAND
+	var plc: Array = UpstreamMaps.PAL_PLAINS
 	for i in N:
 		var o: int = om[i]
 		var w := o == WATER
@@ -627,13 +621,13 @@ func _rw_terrain_all() -> void:
 		elif i >= W and (om[i - W] == WATER) != w: shore = true
 		elif i + W < N and (om[i + W] == WATER) != w: shore = true
 		if w:
-			bc[i] = shore_w if shore else ocean[mini(maxi(cdist[i] - 1, 0), 10)]
+			bc[i] = shore_w if shore else UpstreamMaps.water_color(cdist[i])
 		elif snow_src.size() == N and snow_src[i] == 4: bc[i] = SNOW_COL
 		elif shore: bc[i] = sand
 		else:
 			var e: float = el[i]
 			var k: int = mt[i]
-			if k == 2: bc[i] = mtc[clampi(int((e - 0.4) * 30.0), 0, 6)]
+			if k == 2: bc[i] = UpstreamMaps.PAL_SNOW
 			elif k == 1: bc[i] = hic[clampi(int((e - 0.2) * 40.0), 0, 9)]
 			else: bc[i] = plc[clampi(int(e * 30.0), 0, 9)]
 	base_col = bc
@@ -641,21 +635,7 @@ func _rw_terrain_all() -> void:
 # MapSurface.terrain_pixel (src/client/Map/MapSurface.luau), 1:1: the colour of an upstream terrain byte
 # (bit7 land, bit6 shoreline, bits0-4 magnitude: land elevation 0-30 / water depth; land 31 impassable).
 static func terrain_pixel(tb: int) -> Color:
-	var land := tb >= 128
-	var shore := (tb & 64) != 0
-	var mag := tb & 31
-	if land and mag == 31: return Color8(0x3C, 0x3C, 0x3C)
-	if land and shore: return Color8(0xCC, 0xCB, 0x9E)
-	if land:
-		if mag < 10: return Color8(0xBE, 0xDC - 2 * mag, 0x8A)
-		if mag < 20:
-			var m := mag - 10
-			return Color8(0xDC + 2 * m, 0xCB + 2 * m, 0x9E + 2 * m)
-		var mm := mag / 2
-		return Color8(mini(255, 0xE6 + mm), mini(255, 0xE6 + mm), mini(255, 0xE6 + mm))
-	if shore: return Color8(roundi(0.7 * 0x47 + 76.5), roundi(0.7 * 0x85 + 76.5), roundi(0.7 * 0xB5 + 76.5))
-	var d := mini(mag, 10)
-	return Color8(0x47 - d, 0x85 - d, 0xB5 - d)
+	return UpstreamMaps.terrain_color(tb)  # CUSTOM palette, see sim/upstream_maps.gd
 
 func _rw_terrain(i: int) -> Color:
 	if tile_bytes.size() == W * H: return terrain_pixel(tile_bytes[i])
@@ -667,21 +647,15 @@ func _rw_terrain(i: int) -> Color:
 		if j < 0 or j >= W * H or (d == 1 and x == W - 1) or (d == -1 and x == 0): continue
 		if (owner_map[j] == WATER) != (o == WATER): shore = true; break
 	if o == WATER:
-		if shore: return Color8(int(0.7 * 0x47 + 76.5), int(0.7 * 0x85 + 76.5), int(0.7 * 0xB5 + 76.5))
-		var dc: int = coast_dist[i] if coast_dist.size() == W * H else 10
-		var m := mini(maxi(dc - 1, 0), 10)
-		return Color8(0x47 - m, 0x85 - m, 0xB5 - m)
+		if shore: return UpstreamMaps.PAL_SHORE_WATER
+		var dc: int = coast_dist[i] if coast_dist.size() == W * H else 15
+		return UpstreamMaps.water_color(dc)
 	if snow_src.size() == W * H and snow_src[i] == 4: return SNOW_COL
-	if shore: return Color8(0xCC, 0xCB, 0x9E)
+	if shore: return UpstreamMaps.PAL_SAND
 	var e: float = elev_map[i] if elev_map.size() == W * H else 0.2
-	if mtn[i] == 2:
-		var mm := clampi(int((e - 0.4) * 30.0), 0, 6)
-		return Color8(0xE6 + mm, 0xE6 + mm, 0xE6 + mm)
-	if mtn[i] == 1:
-		var mh := clampi(int((e - 0.2) * 40.0), 0, 9)
-		return Color8(0xDC + 2 * mh, 0xCB + 2 * mh, 0x9E + 2 * mh)
-	var mp := clampi(int(e * 30.0), 0, 9)
-	return Color8(0xBE, 0xDC - 2 * mp, 0x8A)
+	if mtn[i] == 2: return UpstreamMaps.PAL_SNOW
+	if mtn[i] == 1: return UpstreamMaps.PAL_HIGHLAND[clampi(int((e - 0.2) * 40.0), 0, 9)]
+	return UpstreamMaps.PAL_PLAINS[clampi(int(e * 30.0), 0, 9)]
 
 func _qual() -> int:
 	if _qual_c >= 0: return _qual_c
