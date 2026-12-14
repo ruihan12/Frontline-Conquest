@@ -130,7 +130,7 @@ let hum; hum = ((o$1) => {
 return ((o$1 === R.idx(C, "PLAYER")) ? true : (R.idx(R.idx(C, "hum"), o$1) !== undefined));});
 let push; push = ((...va) => { let $t1;
 $t1 = R.call(R.select, "#", ...va); for (let i = 1; i <= $t1; i += 1) {
-R.table.insert(ev, (R.call(R.select, i, ...va)));
+R.table.insert(ev, R.f1(R.call(R.select, i, ...va)));
 }});
 let E_SFX_SHOT = 1, E_SFX_LOST = 2, E_NOTE = 3, E_FX = 4, E_BOAT_GONE = 5, E_WS_GONE = 6, E_TR_GONE = 7, E_TR_NEW = 8;
 let erase_ship; erase_ship = ((ws) => {
@@ -219,14 +219,14 @@ k = (k + 48);
 }
 pts_cache = keep;
 tr_loaded = true;});
-let need_traders; need_traders = (() => {
+let need_traders; need_traders = (function* () {
 if (T(tr_loaded)) {
 return;
 }
 need_tr = true;
-R.call(R.idx(R.g.coroutine, "yield"));
+(yield);
 R.call(R.assert, tr_loaded, "SimWarships: the trade ships did not come");});
-let unit_pos; unit_pos = ((tg$1) => {
+let unit_pos; unit_pos = (function* (tg$1) {
 if ((R.idx(tg$1, "kind") === KB)) {
 let bt$1 = R.idx(boat_by_id, R.idx(tg$1, "id"));
 return R.mr([R.idx(bt$1, "x"), R.idx(bt$1, "y")]);
@@ -234,9 +234,9 @@ return R.mr([R.idx(bt$1, "x"), R.idx(bt$1, "y")]);
 let w$1 = R.idx(ship_by_uid, R.idx(tg$1, "id"));
 return R.mr([R.idx(w$1, "px"), R.idx(w$1, "py")]);
 }
-R.call(need_traders);
+(yield* R.call(need_traders));
 return R.call(path_pos, R.idx(trader_by_id, R.idx(tg$1, "id")));});
-let target_valid; target_valid = ((ws$1, tg$2) => { let $t6, $t7, $t8, $t9, $t10, $t11;
+let target_valid; target_valid = (function* (ws$1, tg$2) { let $t6, $t7, $t8, $t9, $t10, $t11;
 if ((R.idx(tg$2, "kind") === KB)) {
 let bt$2 = R.idx(boat_by_id, R.idx(tg$2, "id"));
 return (T($t6 = (T($t7 = ((bt$2 !== undefined) ? R.idx(bt$2, "inlist") : false)) ? (R.idx(bt$2, "a") !== R.idx(ws$1, "o")) : $t7)) ? !T(R.call(allied, R.idx(bt$2, "a"), R.idx(ws$1, "o"))) : $t6);
@@ -244,7 +244,7 @@ return (T($t6 = (T($t7 = ((bt$2 !== undefined) ? R.idx(bt$2, "inlist") : false))
 let w$2 = R.idx(ship_by_uid, R.idx(tg$2, "id"));
 return (T($t8 = (T($t9 = ((w$2 !== undefined) ? R.idx(w$2, "inlist") : false)) ? (R.idx(w$2, "o") !== R.idx(ws$1, "o")) : $t9)) ? !T(R.call(allied, R.idx(w$2, "o"), R.idx(ws$1, "o"))) : $t8);
 }
-R.call(need_traders);
+(yield* R.call(need_traders));
 let tr$3 = R.idx(trader_by_id, R.idx(tg$2, "id"));
 return (T($t10 = (T($t11 = ((tr$3 !== undefined) ? R.idx(tr$3, "inlist") : false)) ? (R.idx(tr$3, "o") !== R.idx(ws$1, "o")) : $t11)) ? !T(R.call(allied, R.idx(tr$3, "o"), R.idx(ws$1, "o"))) : $t10);});
 let vet_up; vet_up = ((w$3) => { let $t12, $t13;
@@ -269,12 +269,12 @@ R.call(vet_up, w$4);
 if ((R.idx(w$4, "vet") >= R.idx(Rules, "WARSHIP_MAX_VET"))) {
 R.set(w$4, "vet_p", 0);
 }});
-let ai_ship_loss; ai_ship_loss = ((victim, tile, enemy) => {
+let ai_ship_loss; ai_ship_loss = (function* (victim, tile, enemy) {
 if (((((victim <= 0) || (victim === R.idx(C, "PLAYER"))) || (enemy === victim)) || (tile < 0))) {
 return;
 }
 yield_req = R.tbl([victim, tile, enemy]);
-R.call(R.idx(R.g.coroutine, "yield"));});
+(yield);});
 let steer; steer = ((ws$2, step) => { let $t18, $t19, $t20, $t21, $t22, $t23, $t24, $t25, $t26, $t27, $t28, $t29, $t30, $t31, $t32, $t33;
 let W$2 = R.idx(C, "W"), H = R.idx(C, "H");
 let px = R.idx(ws$2, "px"), py = R.idx(ws$2, "py");
@@ -517,7 +517,7 @@ break;
 d$3 = R.call(min, (d$3 + step$2), d1);
 }
 return false;});
-let find_target; find_target = ((ws$7) => { let $t58, $t59;
+let find_target; find_target = (function* (ws$7) { let $t58, $t59;
 let r$1 = R.callm(R$, "warship_range");
 let r2 = (r$1 * r$1);
 let pr = R.callm(R$, "warship_patrol");
@@ -563,7 +563,7 @@ break;
 if (!T(reachable)) {
 return undefined;
 }
-R.call(need_traders);
+(yield* R.call(need_traders));
 for (const [_$11, tr$5] of R.forin(traders)) {
 if (T(((R.idx(tr$5, "o") === R.idx(ws$7, "o")) ? true : R.call(allied, R.idx(tr$5, "o"), R.idx(ws$7, "o"))))) {
 continue;
@@ -583,14 +583,14 @@ bd$1 = d3;
 }
 }
 return best$1;});
-let shoot; shoot = ((ws$8, tg$3, t$6) => { let $t60, $t61, $t62;
+let shoot; shoot = (function* (ws$8, tg$3, t$6) { let $t60, $t61, $t62;
 if (((t$6 - R.idx(ws$8, "last_shot")) <= R.idx(Rules, "WARSHIP_FIRE_TICKS"))) {
 return;
 }
 if ((R.idx(tg$3, "kind") !== KB)) {
 R.set(ws$8, "last_shot", t$6);
 }
-let [tx$2, ty$2] = R.mvn(R.call(unit_pos, tg$3), 2);
+let [tx$2, ty$2] = R.mvn((yield* R.call(unit_pos, tg$3)), 2);
 let t1 = (t$6 + R.callm(R$, "shell_flight_ticks", R.call(dist, R.idx(ws$8, "px"), R.idx(ws$8, "py"), tx$2, ty$2)));
 let dmg = R.call(R.idx(Rules, "shell_damage"), R.callm(rng, "randi_range", 1, 5), R.idx(ws$8, "vet"));
 R.table.insert(shells, R.tbl([], [["src", (-1)], ["shooter", R.idx(ws$8, "uid")], ["post_k", (-1)], ["o", R.idx(ws$8, "o")], ["tkind", R.idx(tg$3, "kind")], ["tid", R.idx(tg$3, "id")], ["t1", t1], ["dmg", dmg], ["fx", R.idx(ws$8, "px")], ["fy", R.idx(ws$8, "py")], ["t0", t$6], ["post", false]]));
@@ -638,7 +638,7 @@ return;
 }
 }
 R.call(move, ws$9, R.callm(R$, "warship_tiles_per_tick", false));});
-let capture_trade; capture_trade = ((ws$10, tr$6, tpx, tpy) => { let $t68, $t69, $t70, $t71, $t72, $t73, $t74;
+let capture_trade; capture_trade = (function* (ws$10, tr$6, tpx, tpy) { let $t68, $t69, $t70, $t71, $t72, $t73, $t74;
 let victim$1 = R.idx(tr$6, "o");
 let orig = R.idx(tr$6, "orig");
 if ((orig === 0)) {
@@ -661,7 +661,7 @@ R.call(push, E_NOTE, 6, R.idx(ws$10, "o"), victim$1);
 if (T(R.call(hum, R.idx(ws$10, "o")))) {
 R.call(push, E_NOTE, 7, victim$1, R.idx(ws$10, "o"));
 }
-R.call(ai_ship_loss, victim$1, R.call(tile_of, tpx, tpy), R.idx(ws$10, "o"));
+(yield* R.call(ai_ship_loss, victim$1, R.call(tile_of, tpx, tpy), R.idx(ws$10, "o")));
 let vt = R.call(tile_of, tpx, tpy);
 let water = R.call(body_at, tpx, tpy);
 let best$2 = undefined;
@@ -698,17 +698,17 @@ R.set(trader_by_id, id$3, ntr);
 R.set(pts_cache, id$3, R.tbl([], [["pts", pts$3], ["cum", cum$3]]));
 R.call(push, E_TR_NEW, id$3, R.idx(best$2, "k"), R.idx(ws$10, "o"), orig, sailed, n$6);
 $t73 = stats; $t74 = "rerouted"; R.set($t73, $t74, (R.idx($t73, $t74) + 1));});
-let hunt; hunt = ((ws$11, tg$4) => { let $t75, $t76;
-let [tx$3, ty$3] = R.mvn(R.call(unit_pos, tg$4), 2);
+let hunt; hunt = (function* (ws$11, tg$4) { let $t75, $t76;
+let [tx$3, ty$3] = R.mvn((yield* R.call(unit_pos, tg$4)), 2);
 if (((R.call(abs, (tx$3 - R.idx(ws$11, "px"))) + R.call(abs, (ty$3 - R.idx(ws$11, "py")))) <= (R.idx(Rules, "WARSHIP_DOCK_FULL") / R.idx(R$, "k_lin")))) {
-R.call(need_traders);
-R.call(capture_trade, ws$11, R.idx(trader_by_id, R.idx(tg$4, "id")), tx$3, ty$3);
+(yield* R.call(need_traders));
+(yield* R.call(capture_trade, ws$11, R.idx(trader_by_id, R.idx(tg$4, "id")), tx$3, ty$3));
 R.call(tref_erase, R.idx(ws$11, "uid"));
 return;
 }
 $t75 = tx$3; $t76 = ty$3; R.set(ws$11, "tx", $t75); R.set(ws$11, "ty", $t76);
 R.call(move, ws$11, R.callm(R$, "warship_tiles_per_tick", true));});
-let ship_tick; ship_tick = ((ws$12, t$8) => {
+let ship_tick; ship_tick = (function* (ws$12, t$8) {
 let hp_before = R.idx(ws$12, "hp");
 R.call(heal, ws$12, t$8);
 if ((R.idx(ws$12, "state") === 2)) {
@@ -738,7 +738,7 @@ return;
 }
 let tgt = undefined;
 if ((R.mod(((t$8 + R.idx(ws$12, "uid"))), R.idx(Rules, "SCAN_TICKS")) === 0)) {
-tgt = R.call(find_target, ws$12);
+tgt = (yield* R.call(find_target, ws$12));
 if ((tgt === undefined)) {
 R.call(tref_erase, R.idx(ws$12, "uid"));
 } else {
@@ -746,22 +746,22 @@ R.call(tref_set, R.idx(ws$12, "uid"), tgt);
 }
 } else if ((R.idx(tref, R.idx(ws$12, "uid")) !== undefined)) {
 tgt = R.idx(tref, R.idx(ws$12, "uid"));
-if (!T(R.call(target_valid, ws$12, tgt))) {
+if (!T((yield* R.call(target_valid, ws$12, tgt)))) {
 tgt = undefined;
 R.call(tref_erase, R.idx(ws$12, "uid"));
 }
 }
 if (((tgt !== undefined) && (R.idx(tgt, "kind") !== KT))) {
-R.call(shoot, ws$12, tgt, t$8);
+(yield* R.call(shoot, ws$12, tgt, t$8));
 R.call(patrol, ws$12);
 return;
 }
 if ((tgt !== undefined)) {
-R.call(hunt, ws$12, tgt);
+(yield* R.call(hunt, ws$12, tgt));
 return;
 }
 R.call(patrol, ws$12);});
-let posts_tick; posts_tick = ((t$9) => { let $t77, $t78, $t79, $t80;
+let posts_tick; posts_tick = (function* (t$9) { let $t77, $t78, $t79, $t80;
 if (((R.len(boats) === 0) && (R.len(ships) === 0))) {
 return;
 }
@@ -809,7 +809,7 @@ let tg$5 = best$3;
 R.set(post_last, pt$1, t$9);
 R.table.insert(pl_ch, pt$1);
 R.table.insert(pl_ch, t$9);
-let [tx$4, ty$4] = R.mvn(R.call(unit_pos, tg$5), 2);
+let [tx$4, ty$4] = R.mvn((yield* R.call(unit_pos, tg$5)), 2);
 let t1$1 = (t$9 + R.callm(R$, "shell_flight_ticks", R.call(dist, spx, spy, tx$4, ty$4)));
 let dmg$1 = R.call(R.idx(Rules, "shell_damage"), R.callm(rng, "randi_range", 1, 5), 0);
 R.table.insert(shells, R.tbl([], [["src", (-1)], ["shooter", (-1)], ["post_k", R.idx(s, "k")], ["o", R.idx(s, "o")], ["tkind", R.idx(tg$5, "kind")], ["tid", R.idx(tg$5, "id")], ["t1", t1$1], ["dmg", dmg$1], ["fx", spx], ["fy", spy], ["t0", t$9], ["post", true]]));
@@ -831,7 +831,7 @@ R.table.insert(post_shelled_new, key);
 }
 }
 }});
-let shells_tick; shells_tick = ((t$10) => { let $t81, $t82, $t83, $t84;
+let shells_tick; shells_tick = (function* (t$10) { let $t81, $t82, $t83, $t84;
 let dup = R.table.clone(shells);
 for (const [_$16, s$1] of R.forin(dup)) {
 if ((R.idx(s$1, "t1") > t$10)) {
@@ -858,7 +858,7 @@ R.call(push, E_NOTE, 2, R.idx(bt$5, "a"), R.idx(s$1, "o"));
 }
 R.call(vet_progress, ((R.idx(s$1, "shooter") >= 0) ? R.idx(ship_by_uid, R.idx(s$1, "shooter")) : undefined), R.idx(Rules, "WARSHIP_VET_TRADES"));
 let ts$2 = R.call(f32, R.idx(C, "TS"));
-R.call(ai_ship_loss, R.idx(bt$5, "a"), R.call(tile_of, R.call(f32, (bx$4 / ts$2)), R.call(f32, (by$4 / ts$2))), R.idx(s$1, "o"));
+(yield* R.call(ai_ship_loss, R.idx(bt$5, "a"), R.call(tile_of, R.call(f32, (bx$4 / ts$2)), R.call(f32, (by$4 / ts$2))), R.idx(s$1, "o")));
 } else if ((R.idx(s$1, "tkind") === KW)) {
 let o2$3 = R.idx(ship_by_uid, R.idx(s$1, "tid"));
 if (T(((((o2$3 === undefined) || !T(R.idx(o2$3, "inlist"))) || (R.idx(o2$3, "o") === R.idx(s$1, "o"))) ? true : R.call(allied, R.idx(o2$3, "o"), R.idx(s$1, "o"))))) {
@@ -885,7 +885,7 @@ R.call(vet_up, w$6);
 }
 }
 }});
-let run_tick; run_tick = (() => { let $t85;
+let run_tick; run_tick = (function* () { let $t85;
 let t$11 = R.idx(C, "t");
 let dup$1 = R.table.clone(ships);
 for (const [_$17, ws$13] of R.forin(dup$1)) {
@@ -893,12 +893,12 @@ if (!T(R.call(alive, R.idx(ws$13, "o")))) {
 R.call(erase_ship, ws$13);
 continue;
 }
-R.call(ship_tick, ws$13, t$11);
+(yield* R.call(ship_tick, ws$13, t$11));
 }
 if (T((T($t85 = R.idx(C, "posts_shoot")) ? (R.mod(t$11, 10) === 0) : $t85))) {
-R.call(posts_tick, t$11);
+(yield* R.call(posts_tick, t$11));
 }
-R.call(shells_tick, t$11);});
+(yield* R.call(shells_tick, t$11));});
 let SHIP_HEAD = 25;
 let read_ships; read_ships = ((b$7) => { let $t86, $t87;
 let len$1 = R.buffer.len(b$7);

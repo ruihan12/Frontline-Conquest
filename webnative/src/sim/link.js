@@ -8,6 +8,7 @@ export const EV_VIEWER_ATTACK = 1, EV_HOSTILE = 2, EV_CONQUEST = 3;
 const MODULES = ["Core/SimState", "Core/SimAttacks", "Core/SimStructures", "Core/SimArsenal", "Core/SimRails"];
 
 export function toLua(v) {
+  if (v === null) return undefined;
   if (ArrayBuffer.isView(v)) return Buf.from(v);
   if (Array.isArray(v)) { const t = new LT(); v.forEach((x, i) => t.set(i + 1, toLua(x))); return t; }
   return v;

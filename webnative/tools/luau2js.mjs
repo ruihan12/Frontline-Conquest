@@ -286,7 +286,7 @@ class Gen {
       case "nil": return "undefined";
       case "true": return "true"; case "false": return "false";
       case "vararg": return "va[0]";
-      case "paren": return this.isMultiCall(e.e) ? `R.f1(${this.ex(e.e)})` : `(${this.ex(e.e)})`;
+      case "paren": return (this.isMultiCall(e.e) || (e.e.t === "call" && e.e.f.t === "name" && ["select", "unpack", "next", "pcall"].includes(e.e.f.n))) ? `R.f1(${this.ex(e.e)})` : `(${this.ex(e.e)})`;
       case "name": { const l = this.lookup(e.n); if (l) return l; if (LIBS.has(e.n)) return `R.${e.n}`; if (e.n === "require") return "require"; this.warns.add(`${this.file}: global ${e.n}`); return `R.g.${e.n}`; }
       case "index": return `R.idx(${this.ex1(e.o)}, ${this.ex1(e.k)})`;
       case "call": return this.call(e);
@@ -334,7 +334,9 @@ class Gen {
       // library function: R.math.max(...)
       return `R.${f.o.n}.${f.k.v}(${this.args(e.args)})`;
     }
-    return `R.call(${this.ex1(f)}${e.args.length ? ", " + this.args(e.args) : ""})`;
+    if (f.t === "index" && f.k.t === "str" && f.k.v === "yield" && f.o.t === "name" && f.o.n === "coroutine" && !this.lookup("coroutine")) return "(yield)";
+    const nm = f.t === "name" ? f.n : f.t === "index" && f.k.t === "str" ? f.k.v : null, call = `R.call(${this.ex1(f)}${e.args.length ? ", " + this.args(e.args) : ""})`;
+    return this.yn && nm && this.yn.has(nm) ? `(yield* ${call})` : call;
   }
   fn(f) {
     this.push(); this.fnTmps.push(new Set());
@@ -343,6 +345,7 @@ class Gen {
     const body = this.blockStr(f.body, true);
     const tmps = [...this.fnTmps.pop()];
     this.pop();
+    if (f.gen) return `(function* (${ps.join(", ")}) {${tmps.length ? ` let ${tmps.join(", ")};` : ""}\n${body}})`;
     return `((${ps.join(", ")}) => {${tmps.length ? ` let ${tmps.join(", ")};` : ""}\n${body}})`;
   }
   table(e) {
@@ -438,10 +441,32 @@ class Gen {
 }
 
 const VEC_EXTRA = { "Rules.luau": ["a", "pts", "pts[]", "dd", "pt", "prev", "p1", "p2"] };
+// functions that can reach coroutine.yield become generators and their calls `yield*` (matched by name: local function names and M.<name>)
+function markYielders(ast) {
+  const fns = [], calleeName = (c) => (c.f.t === "name" ? c.f.n : c.f.t === "index" && c.f.k.t === "str" ? c.f.k.v : null);
+  const nameFn = (f, n) => { if (n && !f.nm) f.nm = n; };
+  const walk = (n, inFn, cur) => {
+    if (!n || typeof n !== "object") return;
+    if (Array.isArray(n)) { n.forEach((x) => walk(x, inFn, cur)); return; }
+    if (n.t === "localfn") nameFn(n.f, n.n);
+    if (n.t === "local" && n.es && n.es.length === 1 && n.es[0].t === "function") nameFn(n.es[0], n.names[0]);
+    if (n.t === "assign" && n.es && n.es.length === 1 && n.es[0].t === "function") { const tg = n.targets[0]; nameFn(n.es[0], tg.t === "name" ? tg.n : tg.t === "index" && tg.k.t === "str" ? tg.k.v : null); }
+    if (n.t === "function") { nameFn(n, n.name); const rec = { f: n, calls: new Set(), yields: false }; fns.push(rec); for (const k in n) if (k !== "t") walk(n[k], true, rec); return; }
+    if (n.t === "call" && cur) { const nm = calleeName(n); if (nm === "yield" && n.f.t === "index" && n.f.o.t === "name" && n.f.o.n === "coroutine") cur.yields = true; else if (nm) cur.calls.add(nm); }
+    for (const k in n) if (k !== "t") walk(n[k], inFn, cur);
+  };
+  walk(ast, false, null);
+  const yn = new Set(); let changed = true;
+  for (const r of fns) if (r.yields && r.f.nm) yn.add(r.f.nm);
+  while (changed) { changed = false; for (const r of fns) { const reach = r.yields || [...r.calls].some((c) => yn.has(c)); if (reach) { r.f.gen = true; if (r.f.nm && !yn.has(r.f.nm)) { yn.add(r.f.nm); changed = true; } } } }
+  for (const r of fns) if (r.yields) r.f.gen = true;
+  return yn;
+}
+
 function transpile(src, file, multi, warns) {
   const toks = lex(src, file); const p = new P(toks, file); const ast = p.block(); if (!p.is("eof")) p.err("trailing");
   const vec = { names: new Set([...p.vecNames, ...(VEC_EXTRA[file] || [])]), fns: p.vecFns };
-  const g = new Gen(file, multi, warns, vec); g.fnTmps.push(new Set());
+  const g = new Gen(file, multi, warns, vec); g.fnTmps.push(new Set()); g.yn = markYielders(ast);
   g.sc.push(new Map());
   const body = g.blockStr(ast);
   const tmps = [...g.fnTmps.pop()];

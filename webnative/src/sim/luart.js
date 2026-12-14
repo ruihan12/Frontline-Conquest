@@ -99,6 +99,11 @@ function format(f, ...args) {
 export function makeRuntime() {
   const R = {};
   R.g = {};
+  R.g.coroutine = {
+    create: (f) => ({ f, gen: null, dead: false }),
+    resume: (c) => { if (c.dead) return R.mr([false, "cannot resume dead coroutine"]); try { if (!c.gen) c.gen = c.f(); const r = c.gen.next(); if (r.done) c.dead = true; return R.mr([true]); } catch (e) { c.dead = true; return R.mr([false, e.message]); } },
+    status: (c) => (c.dead ? "dead" : "suspended"),
+  };
   R.tbl = (arr, kv) => { const t = new LT(); if (arr) for (let i = 0; i < arr.length; i++) { if (arr[i] === undefined) { t.a.length = 0; for (let j = 0; j < arr.length; j++) if (arr[j] !== undefined) t.set(j + 1, arr[j]); break; } t.a.push(arr[i]); } if (kv) for (const [k, v] of kv) t.set(k, v); return t; };
   R.idx = (o, k) => {
     if (o instanceof LT) return o.get(k);
