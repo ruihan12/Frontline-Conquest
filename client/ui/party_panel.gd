@@ -30,6 +30,8 @@ var can_host := Callable()
 signal host_pc
 ## Join a match by address: host:port (ENet, desktop) or a ws:// / wss:// URL
 signal join_address(addr: String)
+## HOW HOSTING WORKS: the help overlay at its hosting section (wired in client/ui/client_hud.gd)
+signal hosting_help
 ## Stop a join by address that is still connecting
 signal cancel_join
 
@@ -65,6 +67,7 @@ var _addr_edit: LineEdit
 var _addr_join: Button
 var _addr_status: Label
 var _host_btn: Button
+var _help_btn: Button
 var addr_open := false  ## the HOST / JOIN BY ADDRESS section is showing
 var addr_busy := false  ## a join by address is connecting
 
@@ -253,6 +256,12 @@ func _build_addr(v: VBoxContainer) -> void:
 		ctx.sfx("click")
 		host_pc.emit())
 	_addr_box.add_child(_host_btn)
+	# CUSTOM (owner 2026-12-14, "add a help button on how self hosting works")
+	_help_btn = _small_button("HOW HOSTING WORKS", "GhostButton", "help", 30.0, 11, 12)
+	_help_btn.pressed.connect(func() -> void:
+		ctx.sfx("click")
+		hosting_help.emit())
+	_addr_box.add_child(_help_btn)
 	_refresh_addr()
 
 

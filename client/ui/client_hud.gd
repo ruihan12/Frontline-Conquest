@@ -377,6 +377,12 @@ func setup(main, layer: Node, at_index: int = -1) -> void:
 				quick_play.entered())  # (the party's own match replaces a place in a public match's line or a join under way)
 		title.party.refresh()
 	# port's own: Host on this PC and join by address, under the party panel (owner 2026-12-02, "Add it under party")
+	title.party.hosting_help.connect(func() -> void:
+		if not help.is_open:
+			help.open_at("hosting")
+			help.move_to_front()
+			tooltip.move_to_front()
+			_update_pause())
 	title.party.host_pc.connect(func() -> void:
 		if quick_play != null:
 			quick_play.leave_line()

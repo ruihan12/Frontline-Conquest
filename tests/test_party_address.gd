@@ -80,6 +80,19 @@ func _run() -> void:
 	await process_frame
 	_ok(not p.addr_busy and m.get_node_or_null("MPNode") == null, "CANCEL again")
 
+	# HOW HOSTING WORKS (owner 2026-12-14): the help overlay, scrolled to its hosting section
+	var hud = m.client
+	_ok(p._help_btn != null and p._help_btn.is_visible_in_tree(), "HOW HOSTING WORKS is in the address section")
+	p._help_btn.pressed.emit()
+	for _i in 4: await process_frame
+	_ok(hud.help.is_open and hud.help.visible, "it opens the help overlay")
+	var card: Control = hud.help._cards.get("hosting")
+	_ok(card != null and hud.help._scroll.scroll_vertical > 0, "scrolled to the hosting card (%d)" % (hud.help._scroll.scroll_vertical if hud.help._scroll else -1))
+	var cy: float = card.global_position.y - hud.help._scroll.global_position.y if card else -1.0
+	_ok(cy >= 0.0 and cy < 40.0, "the card sits at the top of the view (%.0f px)" % cy)
+	hud.help.close()
+	for _i in 2: await process_frame
+
 	p._addr_toggle.pressed.emit()
 	await process_frame
 	_ok(not p._addr_box.visible, "the row closes it again")

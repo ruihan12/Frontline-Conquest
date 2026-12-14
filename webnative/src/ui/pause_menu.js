@@ -150,6 +150,8 @@ const SECTIONS = [
   { icon: "target", color: "AMBER", title: "Capture capitals", text: "Capitals cannot be captured in the first minute. A capture then knocks out the owner at once, even in team games. The fallen nation's remaining land goes neutral. The captor or nuker gets all of an AI nation's gold or half of a player's gold. A captured capital becomes an ordinary City." },
   { icon: "crown", color: "GOLD", title: "How to win", text: "From 10 minutes on, the last nation or team with a capital wins. If the last capitals fall together, the nation with the most land wins. Holding {win}% of the land still wins. Fallout doesn't count." },
   { icon: "alliance", color: "VIOLET", title: "Leaving online", text: "If you disconnect during play, a bot takes over. Reconnect while your capital stands to reclaim the seat. Leaving on purpose gives up the seat for good. In Ranked, your placement can only stay the same or get worse after you leave." },
+  // (help_overlay.gd CUSTOM 2026-12-14: hosting, opened by the party panel's HOW HOSTING WORKS; the browser host lives in the full game)
+  { id: "hosting", icon: "globe", color: "CYAN", title: "Host your own match", wide: true, text: "Play with friends without the public servers. Matches you host are Casual: up to 8 people plus bots, no Stars and no Elo.\n\nIn your browser (the full game, not this light client): invite friends to your party, then the leader presses HOST IN MY BROWSER (computer browsers only). Your tab runs the match and your friends connect straight to you. Keep the tab in front: a hidden tab pauses the match for everyone, and closing it ends the match.\n\nOn the desktop app: open HOST / JOIN BY ADDRESS and press HOST ON THIS PC. Your PC runs the match on port 8070 (UDP) and shows its address; friends type it under JOIN BY ADDRESS. On the same network that is all; over the internet, forward UDP port 8070 on your router to your PC.\n\nYour own server: start the game with -- --server (options --port=N, --bots=N, --max=N) and join it with ws://address:8070, or wss:// behind HTTPS. A browser can only join ws:// or wss:// addresses, and the website only wss://." },
 ];
 const LEGAL = [
   "Frontline Conquest is a modified version of RoWorld, which is a modified version of OpenFront. © OpenFront and Contributors. RoWorld changes © 2026 Snick Co.",
@@ -193,7 +195,9 @@ export function createHelpOverlay(ctx, parent) {
     for (const [k, d] of keys) { const cap = h("span", { style: "justify-self:start;padding:2px 8px 3px;border-radius:6px;background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.2);border-bottom-width:2px" }); cap.append(label(k, 11, 700)); g.append(cap, label(d, 13, 500, T.TEXT_2)); }
     v.append(g); return v;
   }
+  const cards = {}; // section id -> its card (openAt)
   function build() {
+    for (const k of Object.keys(cards)) delete cards[k];
     const compact = ctx.compact; builtCompact = compact ? 1 : 0; panel.replaceChildren();
     const head = h("div.row", { style: `gap:14px;padding:${compact ? "12px 16px 8px" : "22px 28px 14px"}` });
     const tv = h("div", { style: "display:flex;flex-direction:column;gap:2px;flex:1" }); tv.append(label("HOW TO PLAY", compact ? 18 : 24, 800, T.TEXT, 3), label("Match rules and controls", 13, 500, T.TEXT_2));
@@ -203,7 +207,7 @@ export function createHelpOverlay(ctx, parent) {
     const body = h("div", { style: "display:flex;flex-direction:column;gap:18px" }); scroll.append(body);
     let row = null;
     SECTIONS.forEach((d, i) => {
-      const c = section(i + 1, d);
+      const c = section(i + 1, d); if (d.id) cards[d.id] = c;
       if (compact || d.wide) { body.append(c); row = null; return; }
       if (!row) { row = h("div", { style: "display:flex;gap:14px;align-items:stretch" }); body.append(row); }
       row.append(c); if (row.children.length >= 2) row = null;
@@ -222,6 +226,8 @@ export function createHelpOverlay(ctx, parent) {
     open() { if (api.is_open) return; api.is_open = true; build(); place(); root.style.display = ""; dim.style.opacity = 0; requestAnimationFrame(() => (dim.style.opacity = 1)); popIn(panel, 0.95); ctx.sfx("open"); },
     close() { if (!api.is_open) return false; api.is_open = false; ctx.sfx("close"); dim.style.opacity = 0; panel.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 180 }).onfinish = () => { if (!api.is_open) root.style.display = "none"; }; return true; },
     toggle() { api.is_open ? api.close() : api.open(); },
+    /** help_overlay.gd open_at: opens scrolled to the section with this id */
+    openAt(id) { api.open(); const c = cards[id], sc = api._scroll; if (!c || !sc) return; requestAnimationFrame(() => { sc.scrollTop += c.getBoundingClientRect().top - sc.getBoundingClientRect().top - 12; }); },
     apply_layout() { if (!api.is_open) return; if (builtCompact !== (ctx.compact ? 1 : 0)) build(); place(); },
     scroll_by(px) { if (api._scroll) api._scroll.scrollTop += px; },
   };

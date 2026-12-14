@@ -90,6 +90,8 @@ click(/^CRATES$/, "div"); await wait(400); has(/LOCKER/); has(/COSMETIC CRATE/);
 click(/^3,000$/); await wait(500); has(/Tap to close|COMMON|RARE|EPIC|LEGENDARY/); log("crate opened; prog owned", Object.keys(prog.cosmetics.owned).length, "stars", wallet.stars);
 click(/^Flags$/); await wait(50);
 // help and settings
+// HOW HOSTING WORKS: the help overlay at its hosting section
+click(/^JOIN BY ADDRESS$/); await wait(50); click(/^HOW HOSTING WORKS$/); await wait(120); has(/Host your own match/); has(/HOST ON THIS PC/); has(/forward UDP port 8070/);
 // card join: leader of a party sends go
 click(/JOIN/, "button"); await wait(100); log("hub sent types", hub.sent.join(","));
 party([{ uid: 5, name: "Guest_ABCDE", leader: true }]); await wait(400);

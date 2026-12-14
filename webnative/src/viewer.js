@@ -315,7 +315,7 @@ function startTitle() {
     hub: () => ({ status: hubM.hub_status(), lobbies: hubM.lobbies, kinds: hubM.kinds, ranked_kinds: hubM.ranked_kinds, at: hubM.lobbies_at, inParty: hubM.in_party(), isLeader: hubM.is_leader() }),
   });
   uiRoot().prepend(title.root); // under the HUD's top bar, help and settings (client_hud.gd: the title sits under every other part)
-  if (localStorage.getItem("fcpartyoff") !== "1") title.party = createPartyPanel(ctx, title.root, hubM, { notice: (t) => hud.toast(t, "info"), joinAddress: (a) => { location.href = location.pathname + "?ws=" + encodeURIComponent(a); } });
+  if (localStorage.getItem("fcpartyoff") !== "1") title.party = createPartyPanel(ctx, title.root, hubM, { notice: (t) => hud.toast(t, "info"), hostingHelp: () => help.openAt("hosting"), joinAddress: (a) => { location.href = location.pathname + "?ws=" + encodeURIComponent(a); } });
   title.show();
   hud.topbar.refresh();
   (async () => { if (!session.token) { try { await acct.guest(); } catch { /* the account server is away: play as a bare guest */ } } refreshWallet(); adminFor = session.token; adminOk = await con.check(); })();

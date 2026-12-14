@@ -31,6 +31,10 @@ const SECTIONS := [
 		"text": "From 10 minutes on, the last nation or team with a capital wins. If the last capitals fall together, the nation with the most land wins. Holding {win}% of the land still wins. Fallout doesn't count."},
 	{"icon": "alliance", "color": "violet", "title": "Leaving online",
 		"text": "If you disconnect during play, a bot takes over. Reconnect while your capital stands to reclaim the seat. Leaving on purpose gives up the seat for good. In Ranked, your placement can only stay the same or get worse after you leave."},
+	# CUSTOM (owner 2026-12-14, "add a help button on how self hosting works"): the port's own hosting, opened from the
+	# party panel's HOW HOSTING WORKS (open_at("hosting")); upstream has no player hosting
+	{"id": "hosting", "icon": "globe", "color": "cyan", "title": "Host your own match", "wide": true,
+		"text": "Play with friends without the public servers. Matches you host are Casual: up to 8 people plus bots, no Stars and no Elo.\n\nIn your browser: invite friends to your party, then the leader presses HOST IN MY BROWSER (computer browsers only). Your tab runs the match and your friends connect straight to you. Keep the tab in front: a hidden tab pauses the match for everyone, and closing it ends the match.\n\nOn the desktop app: open HOST / JOIN BY ADDRESS and press HOST ON THIS PC. Your PC runs the match on port 8070 (UDP) and shows its address; friends type it under JOIN BY ADDRESS. On the same network that is all; over the internet, forward UDP port 8070 on your router to your PC.\n\nYour own server: start the game with -- --server (options --port=N, --bots=N, --max=N) and join it with ws://address:8070, or wss:// behind HTTPS. A browser can only join ws:// or wss:// addresses, and the website only wss://."},
 ]
 
 ## The "Credits & licence" card, last: the AGPL's Appropriate Legal Notices and the credits.
@@ -82,6 +86,7 @@ var _scroll: ScrollContainer = null
 var _dim: ColorRect
 var _panel: GlassPanel
 var _tip_serial := 0
+var _cards := {}  ## section id -> its card (open_at)
 
 
 static func _col(n: String) -> Color:
@@ -129,6 +134,7 @@ func _build() -> void:
 	for ch in _panel.get_children():
 		_panel.remove_child(ch)
 		ch.queue_free()
+	_cards.clear()
 	var compact := ctx.compact
 	_built_compact = 1 if compact else 0
 	var v := T.vbox(0)
@@ -183,6 +189,7 @@ func _build() -> void:
 	for i in SECTIONS.size():
 		var d: Dictionary = SECTIONS[i]
 		var card := _section(i + 1, d)
+		if d.has("id"): _cards[d.id] = card
 		if compact or d.get("wide", false):
 			body.add_child(card)
 			row = null
@@ -390,6 +397,18 @@ func _place() -> void:
 	_panel.custom_minimum_size = Vector2(w, h)
 	_panel.position = Vector2(floorf(p.x + 0.5), floorf(p.y + 0.5))
 	_panel.size = Vector2(w, h)
+
+
+## Opens the overlay scrolled to the section whose "id" is `id` (the party panel's HOW HOSTING WORKS).
+func open_at(id: String) -> void:
+	open()
+	var card: Control = _cards.get(id)
+	if card == null or _scroll == null:
+		return
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if is_instance_valid(card) and _scroll != null:
+		_scroll.scroll_vertical = int(card.global_position.y - _scroll.global_position.y + _scroll.scroll_vertical - 12.0)
 
 
 func open() -> void:

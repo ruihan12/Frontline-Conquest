@@ -34,7 +34,7 @@ export function createPartyPanel(ctx, parent, hub, hooks) {
   const addrBox = h("div", { style: "display:none;flex-direction:column;gap:6px" }); const arow = h("div.row", { style: "gap:6px" }); const addrEdit = input("wss://server/ws", 80);
   const addrJoin = small("JOIN", "PrimaryButton", "", 34, 12); addrJoin.style.minWidth = "76px"; const submitAddr = () => { const a = addrEdit.value.trim(); if (!a) return; ctx.sfx("click"); setText(addrJoin, "…"); hooks.joinAddress(a); };
   addrJoin.addEventListener("click", (e) => { e.stopPropagation(); submitAddr(); }); addrEdit.addEventListener("keydown", (e) => { if (e.key === "Enter") submitAddr(); });
-  const addrStatus = label("A server's ws:// or wss:// address.", 11, 500, T.TEXT_2); arow.append(addrEdit, addrJoin); addrBox.append(arow, addrStatus); v.append(addrToggle, addrBox);
+  const addrStatus = label("A server's ws:// or wss:// address.", 11, 500, T.TEXT_2); arow.append(addrEdit, addrJoin); const hostHelp = small("HOW HOSTING WORKS", "GhostButton", "help", 30, 11); hostHelp.addEventListener("click", (e) => { e.stopPropagation(); ctx.sfx("click"); if (hooks.hostingHelp) hooks.hostingHelp(); }); /* (party_panel.gd hosting_help) */ addrBox.append(arow, addrStatus, hostHelp); v.append(addrToggle, addrBox);
   function refreshAddr() { addrToggle.classList.toggle("on", addrOpen); addrBox.style.display = addrOpen ? "flex" : "none"; }
   // the phone pill
   let isOpen = false, wide = false;
