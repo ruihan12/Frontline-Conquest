@@ -46,7 +46,12 @@ export class LT {
 }
 
 class MR extends Array {}
-class Buf { constructor(n) { this.u8 = new Uint8Array(n); this.dv = new DataView(this.u8.buffer); this.n = n; } }
+export class Buf {
+  constructor(n, u8) { this.u8 = u8 || new Uint8Array(n); this.dv = new DataView(this.u8.buffer, this.u8.byteOffset, this.u8.byteLength); this.n = this.u8.length; }
+  static from(ta) { return new Buf(0, new Uint8Array(ta.buffer, ta.byteOffset, ta.byteLength)); }
+  i32() { return new Int32Array(this.u8.buffer, this.u8.byteOffset, this.n >> 2); }
+  f64() { return new Float64Array(this.u8.buffer, this.u8.byteOffset, this.n >> 3); }
+}
 
 const U32 = 4294967296;
 const bit32 = {

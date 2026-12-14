@@ -74,6 +74,8 @@ export class GodotRng {
     const r = this.randf(), a = f32(from), d = f32(f32(to) - a);
     return GodotRng.FUSED ? f32(r * d + a) : f32(f32(r * d) + a);
   }
+  /** state = (hi << 32) + lo from two uint32 halves (the Luau modules return them) */
+  setState(hi, lo) { this.shi = hi >>> 0; this.slo = lo >>> 0; }
   /** RandomNumberGenerator.state as a signed int64 decimal string */
   stateString() { let hi = this.shi, lo = this.slo; const neg = hi >= 0x80000000; if (neg) [hi, lo] = add64(TWO32 - 1 - hi, TWO32 - 1 - lo, 0, 1); return (neg ? "-" : "") + (BigInt(hi) * 4294967296n + BigInt(lo)).toString(); }
 }
