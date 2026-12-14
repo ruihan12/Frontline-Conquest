@@ -147,7 +147,7 @@ function makeHud() {
     sharpness: () => +(localStorage.getItem("fcres") || 1.5), setSharpness: (v) => { localStorage.setItem("fcres", String(v)); if (terr) terr.fit(); },
     devStats: () => localStorage.getItem("fcdebug") === "1", setDevStats: (on) => { localStorage.setItem("fcdebug", on ? "1" : "0"); dev.style.display = on || qs.get("debug") ? "block" : "none"; },
     chatOff: () => localStorage.getItem("fcqoff") === "1", setChatOff: (on) => localStorage.setItem("fcqoff", on ? "1" : "0"),
-    help: () => help.open(), inMatch: () => !!state,
+    help: () => help.open(), inMatch: () => !!state, canSpeed: () => !!(net && net.local), setSpeed: (x) => net && net.speed && net.speed(x),
     autoQuality: () => gov.enabled, autoQualityLocked: () => autoqForcedOff, setAutoQuality: (on) => { localStorage.setItem("fcautoq", on ? "1" : "0"); if (gov.set_enabled(on)) govApply(); },
     staffOrAdmin: () => qs.get("staging") === "1" || adminOk, nextMatch: () => nextM && nextM.open(mapName || "", false),
     newPlayer: () => { for (const k of ["fctut", "fctips", "fcmatches"]) localStorage.removeItem(k); localStorage.setItem("fctutnow", "1"); goJoin("", false, "", true); },

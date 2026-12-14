@@ -77,6 +77,10 @@ export function createPauseMenu(ctx, parent, hooks) {
   // Auto quality (pause_menu.gd _auto_sw): on by default; greyed out when ?autoq=0 forced it off for this run
   const autoSw = switchRow("Auto quality", "eye", (on) => hooks.setAutoQuality && hooks.setAutoQuality(on));
   const tutSw = switchRow("Tutorial", "help", (on) => ctx.set_setting("tutorial_off", !on)); // (owner request 2026-11-25) off: the tutorial never starts or offers itself
+  // Game speed (offline matches only, owner custom 0.5x-10x): the row cycles the steps
+  const SPEEDS = [0.5, 1, 2, 3, 5, 10]; let speedI = 1;
+  const speedRow = left(button("Game speed: 1x", "GlassButton", "play", 46, () => { speedI = (speedI + 1) % SPEEDS.length; hooks.setSpeed(SPEEDS[speedI]); setText(speedRow, `Game speed: ${SPEEDS[speedI]}x`); }));
+  const hasSpeed = () => !!(hooks.setSpeed && hooks.canSpeed && hooks.canSpeed());
   const newPlayer = left(button("Replay as new player", "GhostButton", "retreat", 44, () => askNewPlayer())); newPlayer.style.fontSize = "13px";
   const tips = left(button("Show tips again", "GhostButton", "info", 44, () => { localStorage.removeItem("fctips"); localStorage.removeItem("fctut"); setText(tips, "Tips will show again"); tips.disabled = true; })); tips.style.fontSize = "13px";
   // Staging and game admins on the title: try the NEXT MATCH screen (pause_menu.gd _next_preview)
@@ -102,12 +106,12 @@ export function createPauseMenu(ctx, parent, hooks) {
   function reflow() {
     for (const c of [colA, colB]) c.replaceChildren();
     const compact = ctx.compact, slim = compact && page === "settings", hh = compact ? 44 : 46;
-    for (const b of [helpBtn, settingsBtn, labels, music.el, pops, confirmSw, chatSw, sharp, devSw, tutSw, autoSw]) b.style.minHeight = hh + "px";
+    for (const b of [helpBtn, settingsBtn, labels, music.el, pops, confirmSw, chatSw, sharp, devSw, tutSw, autoSw, speedRow]) b.style.minHeight = hh + "px";
     leave.style.minHeight = (compact ? 46 : 56) + "px"; resume.style.minHeight = (compact ? 46 : 50) + "px";
     headActions.style.display = slim ? "flex" : "none"; sub.style.display = slim ? "none" : ""; title.style.fontSize = (slim ? 18 : 20) + "px";
     let a = [], b2 = [];
-    if (slim) { headActions.replaceChildren(tips, done); done.style.minHeight = "38px"; a = [music.el, pops, devSw, newPlayer]; b2 = [labels, confirmSw, chatSw, sharp, tutSw, autoSw, nextPreview]; }
-    else if (page === "settings") { done.style.minHeight = "50px"; a = [music.el, pops, labels, confirmSw, chatSw, sharp, tutSw, autoSw, devSw, tips, newPlayer, nextPreview, done]; }
+    if (slim) { headActions.replaceChildren(tips, done); done.style.minHeight = "38px"; a = [music.el, pops, devSw, newPlayer]; b2 = [labels, confirmSw, chatSw, sharp, tutSw, autoSw, ...(hasSpeed() ? [speedRow] : []), nextPreview]; }
+    else if (page === "settings") { done.style.minHeight = "50px"; a = [music.el, pops, labels, confirmSw, chatSw, sharp, tutSw, autoSw, ...(hasSpeed() ? [speedRow] : []), devSw, tips, newPlayer, nextPreview, done]; }
     else if (compact) { a = [resume, helpBtn]; b2 = [settingsBtn, leave]; }
     else a = [resume, helpBtn, settingsBtn, divider, leave];
     if (!hooks.inMatch()) { labels.style.display = "none"; confirmSw.style.display = "none"; } else { labels.style.display = "flex"; confirmSw.style.display = "flex"; }
