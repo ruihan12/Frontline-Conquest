@@ -140,8 +140,40 @@ export class Server {
     if (t === C.RESYNC) { this.full(); return; }
     if (t === C.LEAVE || t === C.ACK || t === C.VOTE || t === C.QCHAT || t === C.PARTY || t === C.RTC) return;
     if (t !== C.INTENT || !d) return;
+    if (d.type === "console") { const text = this.console(String(d.cmd || ""), Number.isInteger(d.tile) ? d.tile : -1); this.send(pack(S.EVENT, { type: "console", text, kind: "info", flags: this.flags() })); return; }
     if (Number.isInteger(d.seq)) this.ack = Math.max(this.ack, d.seq);
     this.apply_intent(1, d);
+  }
+  // ---- the owner console, offline (game/shop.gd console_sim): the player owns the match, so no token
+  flags() { const c = this.g.nations[1].con || {}; return { god: !!c.god, inf_gold: !!c.inf_gold, no_cd: !!c.no_cd }; }
+  targets(sel) {
+    const g = this.g, out = [];
+    for (let id = 1; id < g.nations.length; id++) {
+      const n = g.nations[id], k = g.kind_of(id), alive = n.alive !== false;
+      if (sel === "*" || (sel === "@others" && id !== 1) || (sel === "@humans" && id === 1) || (sel === "@ai" && k === RULES.KIND_NATION) || (sel === "@tribes" && k === RULES.KIND_TRIBE) || (sel === "#" + id) || (sel === "@team" && id === 1)) if (alive || sel[0] === "#") out.push(id);
+    }
+    return out;
+  }
+  console(cmd, tile) {
+    const g = this.g, w = cmd.trim().split(/\s+/), head = (w.shift() || "").toLowerCase(); let sel = ""; if (w.length && (/^(\*|@\w+|#\d+)$/.test(w[w.length - 1]))) sel = w.pop().toLowerCase();
+    const ids = sel ? this.targets(sel) : [1], c = Math.min(ids.length, 100), me = g.nations[1], num = (x) => (Number.isFinite(+x) ? Math.max(-1e15, Math.min(1e15, +x)) : NaN);
+    if (tile < 0 || tile >= g.W * g.H) tile = me.land > 0 ? Math.floor(me.sy / me.land) * g.W + Math.floor(me.sx / me.land) : -1;
+    switch (head) {
+      case "gold": case "troops": { const a = w[0] === "=" ? w[1] : w[0]; if (a === undefined || Number.isNaN(num(a))) return `Usage: ${head} <value> or ${head} +<value>`; const v = num(a); for (const id of ids.slice(0, c)) { const n = g.nations[id]; n[head] = Math.max(0, String(a).startsWith("+") ? n[head] + v : v); } return `${sel || "Your"} ${head} -> ${Math.round(g.nations[ids[0]][head])}`; }
+      case "god": case "inf_gold": case "no_cd": { for (const id of ids.slice(0, c)) { const n = g.nations[id], cc = n.con || (n.con = {}); cc[head] = !cc[head]; if (cc[head] && head !== "no_cd") { n.gold = Math.max(n.gold, 999e6); if (head === "god") n.troops = Math.max(n.troops, g.troop_cap(id)); } if (!Object.values(cc).some(Boolean)) delete n.con; } return `${head} = ${me.con && me.con[head] ? "on" : "off"}`; }
+      case "mirv": g.mirv_enabled = !g.mirv_enabled; return `MIRV ${g.mirv_enabled ? "on" : "off"} (for everyone in this match)`;
+      case "peace": { if (!w.length || Number.isNaN(+w[0])) return "Usage: peace <seconds>"; const s = Math.max(0, Math.min(86400, +w[0])); g.peace = g.elapsed + s; return `Peace timer -> ${s} s`; }
+      case "claim": { const r = Math.max(1, Math.min(120, Number.isInteger(+w[0]) && w[0] !== undefined ? +w[0] : 15)); if (tile < 0) return "Nothing to aim at: point at the map."; let before = 0; for (const id of ids.slice(0, c)) { before = g.nations[id].land; g._claim_disc(id, tile, r); } return `Claimed radius ${r} at tile ${tile} (${g.nations[ids[0]].land - before >= 0 ? "+" : ""}${g.nations[ids[0]].land - before} tiles).`; }
+      case "spawn": {
+        const kind = (w[0] || "").toLowerCase(), k = BUILD_ID[kind]; if (k === undefined || k > 5 && k !== 10 && k !== 14 && k !== 15 && k !== 17) return "Usage: spawn <city|port|factory|defense|sam|silo|artillery|airfield|railgun|bunker> [level]";
+        let n = 0; for (const id of ids.slice(0, c)) { const site = g.sim_struct.place_site(id, k, tile); if (site.reason) continue; if (site.upgrade) g._upgrade_struct(site.upgrade); else { g._struct_add(k, site.tile, id); g.struct_at.get(site.tile).bt = 0.0; } n++; } return n ? `Spawned a ${kind} for ${n} nation(s).` : "No room there (own land, 15 tiles apart).";
+      }
+      case "nation": { const q = w.shift(), field = (w.shift() || "").toLowerCase(), val = w.shift(); const id = /^\d+$/.test(q || "") ? +q : g.nations.findIndex((x, i) => i > 0 && x.name.toLowerCase() === String(q).toLowerCase()); if (!(id > 0 && id < g.nations.length)) return "No such nation."; const n = g.nations[id]; if (field === "alive") { n.alive = val !== "false" && val !== "0"; return `${n.name} alive = ${n.alive}`; } if (field === "gold" || field === "troops") { if (Number.isNaN(num(val))) return "Usage: nation <name|id> gold|troops <value>"; n[field] = Math.max(0, String(val).startsWith("+") ? n[field] + num(val) : num(val)); return `${n.name} ${field} -> ${Math.round(n[field])}`; } return "Usage: nation <name|id> gold|troops|alive <value>"; }
+      case "vars": return `tick ${g.sim_atk.tick}, nations ${g.nations.length - 1}, land ${me.land}, gold ${Math.round(me.gold)}, troops ${Math.round(me.troops)}`;
+      case "kill": { let n = 0; for (const id of ids.slice(0, c)) if (id !== 1) { const nn = g.nations[id]; for (let i = 0; i < g.owner_map.length && nn.land > 0; i++) if (g.owner_map[i] === id) g._set_owner(i, 0); n++; } return `Killed ${n}.`; }
+      case "help": return "gold troops god inf_gold no_cd mirv peace claim spawn nation vars kill (+ a target: * @others @ai @tribes #id)";
+    }
+    return "Unknown command (help).";
   }
   apply_intent(me, d) {
     const g = this.g, tile = Number.isInteger(d.tile) ? d.tile : -1;
@@ -170,6 +202,7 @@ export class Server {
     }
   }
   // ---- the match clock (main.gd _process)
+  top_up() { const g = this.g; for (let id = 1; id < g.nations.length; id++) { const c = g.nations[id].con; if (!c) continue; if (c.god || c.inf_gold) g.nations[id].gold = Math.max(g.nations[id].gold, 999e6); if (c.god) g.nations[id].troops = Math.max(g.nations[id].troops, g.troop_cap(id)); } }
   frame(dt) {
     const g = this.g; if (!this.joined || this.ended) return;
     if (g.state === "pick") {
@@ -180,7 +213,7 @@ export class Server {
     }
     if (g.state !== "play" || this.paused) return;
     this.acc = Math.min(this.acc + dt * this.speed, 0.1 * 4);
-    while (this.acc >= 0.1) { this.acc -= 0.1; g._sim_tick_whole(); this.on_tick(); this.check_end(); if (this.ended) break; }
+    while (this.acc >= 0.1) { this.acc -= 0.1; g._sim_tick_whole(); this.top_up(); this.on_tick(); this.check_end(); if (this.ended) break; }
   }
   on_tick() {
     const g = this.g; this.ntick++; const tiles = g.net_dirty; g.net_dirty = []; const ft = g.net_fdirty; g.net_fdirty = [];

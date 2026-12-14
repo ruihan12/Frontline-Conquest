@@ -2,9 +2,9 @@
 // Terminal tab + Players tab (port of client/ui/console_players.gd). Each action sends {type: console, payload, sig, cmd, tile}.
 import { adminToken, session } from "./account.js";
 const GROUPS = [["*", "Everyone"], ["@others", "Everyone but me"], ["@humans", "Humans"], ["@bots", "Bots"], ["@ai", "AI nations"], ["@tribes", "Tribes"], ["@team", "My team"]];
-export function createConsole(send, tileAt, nationsOf = () => []) {
+export function createConsole(send, tileAt, nationsOf = () => [], isLocal = () => false) {
   let tok = null, el = null, log = null, inp = null, escAt = 0, tab = "term", target = "@others", listEl = null, tgtEl = null, statEl = null;
-  const load = async () => { if (tok !== null) return tok; if (!session.token || session.guest) return null; try { tok = await adminToken(); } catch { tok = false; } return tok; };
+  const load = async () => { if (isLocal()) return (tok = { payload: "", sig: "" }); /* an offline match is yours alone: no token */ if (tok !== null) return tok; if (!session.token || session.guest) return null; try { tok = await adminToken(); } catch { tok = false; } return tok; };
   const run = (cmd) => {
     cmd = String(cmd || "").trim().slice(0, 120); if (!cmd || !tok) return;
     line("> " + cmd); send({ type: "console", payload: tok.payload, sig: tok.sig, cmd, tile: tileAt() });

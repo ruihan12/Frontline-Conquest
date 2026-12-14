@@ -36,3 +36,6 @@ console.log("structs", lists.structs && lists.structs.length, "mine", mine && Ma
 const mineCity = lists.structs.find((x) => x.o === 1 && x.k === 0);
 console.log("my city level in the viewer's list:", mineCity && mineCity.level);
 console.log(bad === 0 && mineCity && mineCity.level === 2 ? "HOST_CHECK PASS" : "HOST_CHECK FAIL");
+// the offline console
+const cons = (cmd) => { got.length = 0; send(C.INTENT, { type: "console", cmd, tile: -1, payload: "", sig: "" }); const e = decode(got.find((p) => p[0] === S.EVENT).subarray(1)); return e.text; };
+console.log(cons("gold 1234")); console.log(cons("troops +500")); console.log(cons("god")); console.log(cons("claim 5")); console.log(cons("spawn sam")); console.log(cons("gold 1 @ai").slice(0, 60)); console.log(cons("nation Alaska troops 77"));

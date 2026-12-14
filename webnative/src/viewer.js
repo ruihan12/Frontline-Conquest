@@ -60,7 +60,7 @@ let ids = null, lastTapTile = -1, replayCode = "", lastResult = null;
 const netMeter = createNetMeter(qs.get("netmeter") === "1");
 const memOverlay = createMemOverlay(qs.get("mem") === "1" && qs.get("nomem") !== "1");
 function intent(d) { if (net) { net.send(C.INTENT, Object.assign({ seq: ++seq }, d)); netMeter.order(seq, d.type === "attack" || d.type === "boat", land ? land[1] || 0 : 0, performance.now()); } }
-const con = createConsole((d) => net && intent(d), () => lastTapTile, () => (hud && hud.ctx.state.nations()) || []);
+const con = createConsole((d) => net && intent(d), () => lastTapTile, () => (hud && hud.ctx.state.nations()) || [], () => !!(net && net.local));
 const nameOf = (id) => (nationsInfo[id - 1] ? nationsInfo[id - 1][0] : "Nation " + id);
 const unlocks = () => { try { return new Set(JSON.parse(localStorage.getItem("fcunlocks") || "[]")); } catch { return new Set(); } };
 
