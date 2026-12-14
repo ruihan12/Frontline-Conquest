@@ -1,0 +1,206 @@
+// The match server of net/mp_host.gd + net/rep.gd for ONE person (nation 1), in JS: it runs the sim (src/sim/match.js) and emits the same
+// packets a dedicated server sends, so viewer.js plays an offline match without knowing the difference. Packets are not compressed
+// (deflate "stored" blocks, which DecompressionStream reads): a loopback has no wire to save.
+import { encode, decode } from "../variant.js";
+import { S, C } from "../rep.js";
+import * as RULES from "../sim/rules.js";
+import { BUILD_DATA } from "../sim/host.js";
+
+const BUILD_ID = { city: 0, port: 1, factory: 2, defense: 3, sam: 4, silo: 5, warship: 6, atom: 7, hydrogen: 8, mirv: 9, artillery: 10, mega: 11, scatter: 12, reinforce: 13, airfield: 14, railgun: 15, airstrike: 16, bunker: 17, emp: 18, slug: 19 };
+const NUKES = [7, 8, 9, 11, 12, 18], NUKE_GAP_TICKS = 2;
+const LISTS = {
+  structs: { own: ["o"] }, boats: { own: ["a"] }, traders: { own: ["o"] }, warships: { own: ["o"] }, missiles: { own: ["o", "tgt_o"] }, planes: { own: ["o"] },
+  attacks: { keep: ["a", "t", "troops", "aid", "started", "sent", "last", "retreat_at", "tgt"] },
+  munitions: { keep: ["uid", "nk", "o", "from", "to", "tile", "t0", "t1", "victim"] }, wshells: {}, samshots: {},
+};
+const ROUTED = ["boats", "traders"], ROUTE_LITE = ["uid", "d", "a", "o", "troops"], ROUTE_NEVER = ["src", "dst"];
+const DROP = new Set(["port", "shelled", "nav_r", "nav_t", "nav_i", "src", "dst", "ms", "front", "hk", "ht", "shooter", "target", "arc"]);
+
+/** zlib "stored" blocks (net.js inflates with DecompressionStream("deflate")): valid, no compression, a loopback has no wire to save */
+export function stored(u8) {
+  const nb = Math.max(1, Math.ceil(u8.length / 65535)), out = new Uint8Array(2 + u8.length + nb * 5 + 4); let o = 0, p = 0; out[o++] = 0x78; out[o++] = 0x01;
+  for (let b = 0; b < nb; b++) {
+    const n = Math.min(65535, u8.length - p); out[o++] = b === nb - 1 ? 1 : 0; out[o++] = n & 255; out[o++] = n >> 8; out[o++] = ~n & 255; out[o++] = (~n >> 8) & 255;
+    out.set(u8.subarray(p, p + n), o); o += n; p += n;
+  }
+  let a = 1, c = 0; for (let i = 0; i < u8.length; i++) { a = (a + u8[i]) % 65521; c = (c + a) % 65521; }
+  out[o++] = (c >> 8) & 255; out[o++] = c & 255; out[o++] = (a >> 8) & 255; out[o++] = a & 255; return out;
+}
+function varint(arr, v) { while (v >= 0x80) { arr.push((v & 0x7f) | 0x80); v = Math.floor(v / 128); } arr.push(v); }
+const pack = (t, d) => { const e = encode(d), b = new Uint8Array(e.length + 1); b[0] = t; b.set(e, 1); return b; };
+const raw = (t, p) => { const b = new Uint8Array(p.length + 1); b[0] = t; b.set(p, 1); return b; };
+const hex = (c) => "#" + [c.r, c.g, c.b].map((v) => Math.max(0, Math.min(255, Math.round(v * 255))).toString(16).padStart(2, "0")).join("");
+
+function plain(v, depth = 0) {
+  if (v === null || v === undefined) return v;
+  if (typeof v === "number" || typeof v === "string" || typeof v === "boolean") return v;
+  if (ArrayBuffer.isView(v)) return Array.from(v);
+  if (Array.isArray(v)) return v.map((x) => plain(x, depth + 1));
+  if (v instanceof Map || v instanceof Set || typeof v === "function" || depth > 3) return undefined;
+  const o = {}; for (const k in v) { if (DROP.has(k) || k[0] === "_") continue; const x = plain(v[k], depth + 1); if (x !== undefined) o[k] = x; } return o;
+}
+
+export class Server {
+  /** m: a Match whose _start_game ran (state "pick"); send(u8): one packet to the viewer; mapIndex: its place in the viewer's map id list */
+  constructor(m, send, mapIndex = 0) {
+    this.g = m; this.send = send; this.mapIndex = mapIndex; this.ntick = 0; this.sv_sent = -1; this.stimers = new Map(); this.sent = {}; this.joined = false; this.ack = -1; this.ended = false;
+    this.speed = 1.0; this.acc = 0.0; this.paused = false; this.picked = false; this.lists_prev = {}; this.nuid = 0; this.result = null;
+    m.net_rec = true; m.net_dirty = []; m.net_fdirty = []; m.luau_rec = m.luau_rec;
+    m.on("note", (text, kind) => { if (this.joined && text && ["info", "good", "bad"].includes(kind)) this.send(pack(S.EVENT, { type: "note", text: String(text).slice(0, 160), kind })); });
+    m.on("sfx", (key, vol, pitch) => { if (this.joined && key && !SOUND_SKIP.has(key)) this.send(pack(S.EVENT, { type: "sfx", key, vol, pitch })); });
+  }
+  // ---- packets (net/rep.gd)
+  tilesPkt(tiles) {
+    const om = this.g.owner_map, seen = new Set(); const uniq = []; for (const t of tiles) if (!seen.has(t)) { seen.add(t); uniq.push(t); } uniq.sort((a, b) => a - b);
+    const a = []; varint(a, uniq.length); let prev = 0; for (const t of uniq) { varint(a, t - prev); prev = t; varint(a, om[t] <= 0 ? 0 : om[t]); } return stored(Uint8Array.from(a));
+  }
+  falloutPkt(tiles) {
+    const f = this.g.fallout, seen = new Set(), uniq = []; for (const t of tiles) if (!seen.has(t)) { seen.add(t); uniq.push(t); } uniq.sort((a, b) => a - b);
+    const a = []; varint(a, uniq.length); let prev = 0; for (const t of uniq) { varint(a, t - prev); prev = t; varint(a, f[t] === 1 ? 1 : 0); } return stored(Uint8Array.from(a));
+  }
+  nationsPkt(only = -1) {
+    const g = this.g, out = [];
+    for (let id = only < 0 ? 1 : only; id < (only < 0 ? g.nations.length : only + 1); id++) {
+      const n = g.nations[id], alive = n.alive !== false, troops = alive || n.land > 0 ? n.troops : 0.0;
+      out.push([id, troops, n.gold, alive, g.bonus_rate.get(id) ?? 0.0, n.reinf_cd ?? 0.0, n.don_cd ?? 0.0, n.don_gcd ?? 0.0, alive ? 0 : n.last_by ?? 0]);
+    }
+    return stored(encode(out));
+  }
+  listsPkt(names, mine = -1) {
+    const g = this.g, out = {};
+    for (const name of Object.keys(LISTS)) {
+      if (names.length && !names.includes(name)) continue; const spec = LISTS[name], routed = ROUTED.includes(name), had = routed ? this.sent[name] || {} : {}, now = {}, arr = [];
+      for (const e of this.list_of(name)) {
+        if (mine >= 0 && name === "attacks" && e.a !== mine && e.t !== mine) continue; let d;
+        if (routed) {
+          if (e.uid === undefined && e.nuid === undefined) e.nuid = ++this.nuid; const uid = e.uid ?? e.nuid; now[uid] = true;
+          if (had[uid]) { d = { _l: true }; for (const k of ROUTE_LITE) if (e[k] !== undefined) d[k] = e[k]; }
+          else { d = {}; for (const k in e) if (!ROUTE_NEVER.includes(k) && k !== "nuid" && !DROP.has(k) && k[0] !== "_") { const x = plain(e[k], 1); if (x !== undefined) d[k] = x; } }
+          d.uid = uid;
+        } else d = plain(e) || {};
+        if (spec.keep) { const lite = {}; for (const k of spec.keep) if (d[k] !== undefined) lite[k] = d[k]; d = lite; }
+        if (name === "munitions" || name === "wshells" || name === "samshots") d.t = g.sim_atk.tick - (d.t0 ?? 0);
+        arr.push(d);
+      }
+      out[name] = arr; if (routed) this.sent[name] = now;
+    }
+    return stored(encode(out));
+  }
+  list_of(name) {
+    const g = this.g;
+    switch (name) {
+      case "munitions": return g.sim_ars ? g.sim_ars.munitions : [];
+      case "wshells": return this.wshellRecords();
+      case "samshots": return this.samRecords();
+      case "planes": return g.planes || [];
+    }
+    return g[name] || [];
+  }
+  wshellRecords() {
+    const out = [], ws = this.g.sim_ws; if (!ws) return out;
+    for (const sh of ws.shells) { if (!sh || !sh.from || !sh.target || !sh.target.ref) continue; const tg = sh.target, tk = tg.kind === "boat" ? 0 : tg.kind === "ws" ? 1 : -1; if (tk < 0 || tg.ref.uid === undefined) continue;
+      out.push({ o: sh.o, from: sh.from, t0: sh.t0 ?? sh.t1 - 3, t1: sh.t1, tk, tid: tg.ref.uid, tp: ws.unit_pos ? ws.unit_pos(tg) : sh.from }); }
+    return out;
+  }
+  samRecords() {
+    const out = [], ars = this.g.sim_ars; if (!ars) return out;
+    for (const s of ars.sam_shots) { const ms = s.ms; if (s._to === undefined) s._to = ms ? [0, 0] : s.from; out.push({ o: s.o, from: s.from, to: s._to, t0: s.t0, t1: s.t1, hit: !!(ms && ms.shot_down && (ms.sam_hit ?? -1) === s.t1) }); }
+    return out;
+  }
+  timersPkt() {
+    const out = [], now = new Map();
+    for (const st of this.g.structs) {
+      const bt = st.bt ?? 0.0, hp = st.hp ?? -1, shots = st.shots ?? [], n = shots.length, sig = [bt, hp, n, n ? shots[n - 1] : -1].join(), was = this.stimers.get(st.tile); now.set(st.tile, sig);
+      if (was === sig) continue; if (was === undefined && bt <= 0.0 && n === 0) continue; out.push(st.tile, bt, hp, n); for (const t of shots) out.push(t);
+    }
+    this.stimers = now; if (!out.length) return null; return stored(new Uint8Array(new Float64Array(out).buffer));
+  }
+  state() {
+    const g = this.g, al = {}, ex = {}, rq = {}, tr = {}, sh = {}, caps = {};
+    for (const [id, t] of g.shield_until) sh[id] = t;
+    for (const [k, v] of g.allies) al[k] = v; for (const [k, v] of g.ally_ext) if (v) ex[k] = v; for (const [k, v] of g.ally_requests) rq[k] = v; for (const [k, v] of g.traitor) tr[k] = v;
+    if (g.sim_cap && g.sim_cap.on) for (const [id, c] of g.sim_cap.caps) caps[id] = { tile: c.tile, shield: !!c.shield };
+    return { mirvs: g.mirvs_of(1), capital_fell: g.capital_knockouts.has(1), capitals: caps, tick: g.sim_atk.tick, elapsed: g.elapsed, state: g.state, deploy_t: g.deploy_t, peace: g.peace, shields: sh, land_total: g.land_total, fallout: g.fallout_count, allies: al, ext: ex, reqs: rq, traitor: tr };
+  }
+  hello() {
+    const g = this.g;
+    return pack(S.HELLO, { map_tab: 0, map_i: this.mapIndex, nations: g.nations.slice(1).map((n) => [String(n.name), hex(n.color), !!n.ai, !!n.bot, !!n.human || false, !!n.prot, n.alive !== false, "", ""]),
+      my: 1, resume: "", capital_resume: !g.opts.noCapitals, diff: g.diff_i, team_game: false, team_expected: 0, awards: false, ranked: false, p2p: false });
+  }
+  full() {
+    const g = this.g, tiles = []; for (let i = 0; i < g.owner_map.length; i++) if (g.owner_map[i] > 0) tiles.push(i);
+    this.send(raw(S.SNAPSHOT, this.tilesPkt(tiles)));
+    if (g.fallout_list.size) this.send(raw(S.FALLOUT, this.falloutPkt([...g.fallout_list.keys()].filter((t) => g.fallout[t] === 1))));
+    this.send(raw(S.NATIONS, this.nationsPkt())); this.sent = {}; this.send(raw(S.LISTS, this.listsPkt([]))); this.send(pack(S.STATE, this.state()));
+  }
+  // ---- viewer -> host
+  onMessage(u8) {
+    const t = u8[0]; let d = null; try { d = u8.length > 1 ? decode(u8.subarray(1)) : null; } catch (e) { d = null; }
+    if (t === C.JOIN) { if (this.joined) return; this.joined = true; this.send(this.hello()); this.full(); return; }
+    if (t === C.RESYNC) { this.full(); return; }
+    if (t === C.LEAVE || t === C.ACK || t === C.VOTE || t === C.QCHAT || t === C.PARTY || t === C.RTC) return;
+    if (t !== C.INTENT || !d) return;
+    if (Number.isInteger(d.seq)) this.ack = Math.max(this.ack, d.seq);
+    this.apply_intent(1, d);
+  }
+  apply_intent(me, d) {
+    const g = this.g, tile = Number.isInteger(d.tile) ? d.tile : -1;
+    switch (String(d.type ?? "")) {
+      case "spawn": if (g.state === "pick") { g._place_start(tile, me); this.picked = true; } break;
+      case "move_warship": { const ws = g.warships.find((w) => (w.uid | 0) === (d.uid | 0)); if (ws && ws.o === me) g.order_warship(ws, tile); break; }
+      case "attack": g.intent_attack(me, tile, Number(d.ratio ?? 0.25)); break;
+      case "boat": g.launch_boat(me, tile, Number(d.ratio ?? 0.25)); break;
+      case "build": case "nuke": {
+        const k = BUILD_ID[String(d.kind ?? "")]; if (k === undefined) break;
+        if (d.type === "nuke") {
+          if (d.icbm !== undefined) g.nations[me].icbm = !!d.icbm; const amt = Math.max(1, d.amount | 0);
+          if (g.try_build(k, tile, me)) for (let j = 1; j < amt; j++) g.queue_nuke(k, tile, me, g.sim_atk.tick + j * NUKE_GAP_TICKS);
+        } else for (let i = 0; i < Math.max(1, d.amount | 0); i++) if (!g.try_build(k, tile, me)) break;
+        break;
+      }
+      case "reinforce": g.try_build(13, -1, me); break;
+      case "delete": g.delete_struct(me, tile); break;
+      case "retreat": { const aid = d.attack_id | 0; for (const at of g.attacks) if ((at.aid | 0) === aid && aid > 0 && at.a === me) { g.retreat(at); break; } break; }
+      case "ally_request": g.propose_alliance(me, d.target | 0); break;
+      case "ally_break": if (g.allied(me, d.target | 0)) g.break_alliance(me, d.target | 0); break;
+      case "donate": { const to = d.target | 0, mt = g.nations[me].troops; if (g.allied(me, to) && mt > 0) g.donate(me, to, Math.max(0, Math.min(1, Number(d.troops ?? 0) / mt))); break; }
+      case "donate_gold": if (g.allied(me, d.target | 0)) g.donate_gold(me, d.target | 0, 0.25); break;
+      case "ally_reply": if (!g.ally_reply(me, d.target | 0, !!d.accept) && d.accept) g.notify_to(me, "That alliance request has expired", "info"); break;
+      case "ally_extend": { const o = d.target | 0; if (g.allied(me, o)) { const r = g.extend_alliance(me, o); if (r === "asked") { if (g.ai_answers(o)) g.ally_extensions.push([g.sim_atk.tick + (g.kind_of(o) === RULES.KIND_TRIBE ? 1 : g.rng.randiRange(20, 45)), me, o]); g.notify_to(me, `Asked ${g._nname_to(o, me)} to renew the alliance`, "info"); } else if (r === "") g.notify_to(me, "The alliance can't be renewed now", "info"); } break; }
+    }
+  }
+  // ---- the match clock (main.gd _process)
+  frame(dt) {
+    const g = this.g; if (!this.joined || this.ended) return;
+    if (g.state === "pick") {
+      this.pick_t = (this.pick_t ?? 0) + dt; if (this.pick_t >= 0.1) { this.pick_t = 0; this.on_tick(); }
+      if (this.picked) g.deploy_t -= dt;
+      if (this.picked && g.deploy_t <= 0) { if (g.start_tile < 0) { const st = g._find_spawn_tile((g.W / 2) | 0, (g.H / 3) | 0); g._place_start(st); } g.state = "play"; g.begin_shields(); this.send(pack(S.STATE, this.state())); }
+      return;
+    }
+    if (g.state !== "play" || this.paused) return;
+    this.acc = Math.min(this.acc + dt * this.speed, 0.1 * 4);
+    while (this.acc >= 0.1) { this.acc -= 0.1; g._sim_tick_whole(); this.on_tick(); this.check_end(); if (this.ended) break; }
+  }
+  on_tick() {
+    const g = this.g; this.ntick++; const tiles = g.net_dirty; g.net_dirty = []; const ft = g.net_fdirty; g.net_fdirty = [];
+    if (ft.length) this.send(raw(S.FALLOUT, this.falloutPkt(ft)));
+    const svc = g._sv !== this.sv_sent; this.sv_sent = g._sv; const tp = this.timersPkt();
+    if (tiles.length) this.send(raw(S.DELTA, this.tilesPkt(tiles)));
+    if (g.state !== "pick") this.send(raw(S.MINE, encode([this.nationsPkt(1), this.listsPkt(["attacks"], 1), this.ack])));
+    if (this.ntick % 3 === 0) this.send(raw(S.NATIONS, this.nationsPkt()));
+    const names = ["boats", "traders", "warships", "missiles", "planes", "munitions", "wshells", "samshots"]; if (this.ntick % 5 === 0) names.push("attacks"); if (svc) names.push("structs");
+    this.send(raw(S.LISTS, this.listsPkt(names)));
+    if (tp) this.send(raw(S.STIMERS, tp)); if (this.ntick % 5 === 0) this.send(pack(S.STATE, this.state()));
+    const mark = new Uint8Array(5); mark[0] = S.TICK; new DataView(mark.buffer).setUint32(1, this.ntick, true); this.send(mark);
+  }
+  check_end() {
+    const g = this.g; if (this.ended || g.ticks_done % 10 !== 0) return; let winner = 0;
+    for (let id = 1; id < g.nations.length; id++) if (g.nations[id].alive && RULES.dominates(g.nations[id].land, g.land_total, g.fallout_count)) { winner = id; break; }
+    if (!winner && g.sim_cap && g.sim_cap.winner > 0) winner = g.sim_cap.winner;
+    const me = g.nations[1]; if (!winner && me.alive && me.land > 0) return;
+    this.ended = true; g.state = "over"; const ranks = []; for (let id = 1; id < g.nations.length; id++) ranks.push([id, g.nations[id].land, g.nations[id].alive]);
+    this.send(pack(S.END, { winner, ranks, winner_team: 0, me_team: 0, capital_win: winner > 0 && !RULES.dominates(g.nations[winner].land, g.land_total, g.fallout_count), capital_fell: g.capital_knockouts.has(1) }));
+  }
+}
+const SOUND_SKIP = new Set(["atom_launch", "hydrogen_launch", "mirv_launch", "nuke_warning", "atom_hit", "hydrogen_hit", "sam_hit", "ally_suggest", "build", "build_warship", "warship", "spawn", "victory", "defeat", "click"]);

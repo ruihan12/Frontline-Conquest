@@ -7,6 +7,7 @@ import { hostProps } from "./host.js";
 import { Link } from "./link.js";
 import { SimAttacks } from "./sim_attacks.js";
 import { SimArsenal } from "./sim_arsenal.js";
+import { SimStructures } from "./sim_structures.js";
 import { SimRails } from "./sim_rails.js";
 import { SimNaval } from "./sim_naval.js";
 import { SimNav } from "./sim_nav.js";
@@ -54,7 +55,7 @@ export class Match {
     this.real_nations = (meta.nations || []).map((n) => [String(n.name), String(n.flag), n.x | 0, n.y | 0]);
     this.sim_epoch = (this.sim_epoch || 0) + 1;
     const R = this.sim_rules;
-    if (!this.sim_naval) { this.sim_struct = null; this.sim_ars = new SimArsenal(this, R); this.sim_rails = new SimRails(this); this.sim_ws = new SimWarships(this, R); this.sim_naval = new SimNaval(this, R); }
+    if (!this.sim_naval) { this.sim_struct = new SimStructures(this, R); this.sim_ars = new SimArsenal(this, R); this.sim_rails = new SimRails(this); this.sim_ws = new SimWarships(this, R); this.sim_naval = new SimNaval(this, R); }
     this.sim_naval.compute_bodies(); this.sim_nav = new SimNav(); this.sim_nav.luau_attach(this); this.sim_nav.build(this.sim_naval.body, W, H);
     this.sim_naval.trade_cache.clear(); this.sim_naval.trade_gen++;
   }

@@ -4,6 +4,7 @@ import * as RULES from "./rules.js";
 import * as V from "./vec.js";
 import { Link } from "./link.js";
 import { RULE_FIELDS } from "./sim_attacks.js";
+import { REASONS } from "./sim_structures.js";
 const f32 = Math.fround, KT = RULES.KIND_TRIBE, KH = RULES.KIND_HUMAN, KN = RULES.KIND_NATION, WATER = -1, NOVICE_SKILL = 0, SMART_SKILL = 1, itrunc = Math.trunc;
 const F64 = (u) => new Float64Array(u.buffer, u.byteOffset, u.byteLength >> 3);
 const clampf = (v, a, b) => (v < a ? a : v > b ? b : v), clampi = clampf;
@@ -29,7 +30,13 @@ export const hostProps = {
       sim_cap: null, tile_pop: [], tile_pop_avg: 1.0, supply_on: false, _fp: {}, ally_card_vis: false,
     });
   },
-  emit_nothing: noop, sfx: noop, sfx_to: noop, notify: noop, notify_to: noop, notify_each: noop, add_float: noop, _viewer_event: noop, _on_conquest: noop, _repaint: noop, _fx_shake_at: noop,
+  emit_nothing: noop,
+  // the host (src/host/server.js) listens: notes and sounds for the one person here (nation 1)
+  sfx(key, vol = 0.0, pitch = -1.0, to = 1) { if (to === 1) this.emit("sfx", key, vol, pitch); },
+  sfx_to(to, key, vol = 0.0, pitch = -1.0) { if (to === 1) this.emit("sfx", key, vol, pitch); },
+  notify(text, kind = "info") { this.emit("note", text, kind); },
+  notify_to(to, text, kind = "info") { if (to === 1) this.emit("note", text, kind); },
+  notify_each: noop, add_float: noop, _viewer_event: noop, _on_conquest: noop, _repaint: noop, _fx_shake_at: noop,
   listeners() { return [this.PLAYER]; },
   _nname_to(id, to) { if (id === to) return "You"; if (id <= 0) return "the wilds"; return String(this.nations[id].name); },
   _nname(id) { return this._nname_to(id, this.PLAYER); },
@@ -193,6 +200,7 @@ export const hostProps = {
   trade_war_keys() { const out = []; for (const k of [...this.trade_war.keys()]) { const lo = (k / 4096) | 0, hi = k % 4096; if (this.trade_blocked(lo, hi)) out.push(lo * 65536 + hi, hi * 65536 + lo); } return out; },
   // ---- economy
   _economy(dt) {
+    if (this.nuke_queue.length) this._nuke_queue_tick();
     const lu = this.luau_link; this.fallout_count = this.fallout_list.size; const city_lv = new Map();
     for (const st of this.structs) if (st.k === 0) city_lv.set(st.o, (city_lv.get(st.o) ?? 0) + Math.min(st.level ?? 1, RULES.LEVEL_CAP));
     const rows = [], payouts = [];
@@ -349,6 +357,76 @@ export const hostProps = {
   },
   _tick_missiles() { if (this.missiles.length === 0) return; if (this.sim_cap) this.sim_cap.before_missiles(); this.sim_ars.luau_missiles(); if (this.sim_cap) this.sim_cap.after_missiles(); },
   sim_ars_struct_hp_full(st) { return this.sim_ars.struct_hp_full(st); },
+  // ---- orders (game/economy.gd build_req / try_build, diplomacy.gd donate, draw_helpers.gd order_warship)
+  _is_strike_click(k, tile, o) { return (k === 14 || k === 15) && tile >= 0 && this.owner_map[tile] !== o; },
+  _ready_slots(st) { return this.sim_ars.ready_missiles(st); },
+  build_req(k, tile, o = 1) {
+    if (k === 9 && !this.mirv_enabled) return "Not available in this prototype yet";
+    if (this._is_strike_click(k, tile, o)) return "Air strikes and slugs are not in the browser sim yet";
+    if (NUKES.includes(k)) {
+      if (this.owned(o, 5) === 0) return "Requires a Missile Silo"; let ready = false, mn = 999.0;
+      for (const st of this.structs) if (st.o === o && st.k === 5 && (st.bt ?? 0.0) <= 0.0) { if (this._ready_slots(st) > 0) { ready = true; break; } mn = Math.min(mn, st.cd ?? 9.0); }
+      return ready ? "" : `Silo reloading (${Math.max(1, Math.ceil(mn < 900 ? mn : 9.0))}s)`;
+    }
+    if (k === 6) {
+      let have = false, wait = false; for (const st of this.structs) if (st.o === o && st.k === 1) { if ((st.bt ?? 0.0) <= 0.0) { have = true; break; } wait = true; }
+      if (!have) return wait ? "Port under construction" : "Requires a Port"; if (tile >= 0 && this.owner_map[tile] !== WATER) return "Warships go on water"; return "";
+    }
+    if (k === 13) { const cd = this.nations[o].reinf_cd ?? 0.0; return cd > 0 ? `Cooldown ${Math.ceil(cd)}s` : ""; }
+    if (tile >= 0) {
+      const site = this.sim_struct.place_site(o, k, tile); if (site.reason !== "") return REASONS[site.reason] ?? site.reason;
+      if (site.upgrade !== null && (site.upgrade.level ?? 1) >= RULES.LEVEL_CAP) return `Already at the top level (${RULES.LEVEL_CAP})`;
+    }
+    return "";
+  },
+  try_build(k, tile, o = 1) {
+    if (!this.can_build(o)) return false;
+    if (o !== 1 && !NUKES.includes(k)) { if (this._ai_place_budget <= 0) return false; this._ai_place_budget--; }
+    const n = this.nations[o]; if (this._is_strike_click(k, tile, o)) return false;
+    const cost = this.build_cost(o, k), req = this.build_req(k, tile, o);
+    if (req !== "" || n.gold < cost) { if (o === 1 && k === 6) this.notify(req !== "" ? req : "Need " + Math.round(cost) + " gold for Warship", "bad"); return false; }
+    if (NUKES.includes(k)) { if (tile < 0 || tile >= this.W * this.H) return false; return this.launch_nuke(o, k, tile); }
+    n.gold -= cost;
+    if (k === 13) {
+      const add = this.sim_rules.reinforce_troops ? this.sim_rules.reinforce_troops(n.troops, this.troop_cap(o)) : RULES.reinforce_troops(n.troops, this.troop_cap(o));
+      if (add <= 0.0) { n.gold += cost; this.notify_to(o, "Your army is already at its cap", "info"); return false; }
+      n.troops += add; n.reinf_cd = RULES.REINFORCE_COOLDOWN_TICKS / 10.0; if (o === 1) this.sfx("spawn"); return true;
+    }
+    if (k === 6) {
+      if (!this.spawn_warship(o, tile)) { n.gold += cost; this.notify_to(o, "No coastal water found near your Port", "bad"); return false; }
+      if (o === 1) { this.sfx("build_warship"); this.notify("Warship deployed!", "good"); } return true;
+    }
+    const site = this.sim_struct.place_site(o, k, tile); if (site.reason !== "") { n.gold += cost; return false; }
+    if (site.upgrade !== null) { this._upgrade_struct(site.upgrade); if (o === 1) this.sfx("build"); return true; }
+    this._struct_add(k, site.tile, o); if (o === 1) this.sfx("build"); return true;
+  },
+  queue_nuke(k, tile, o, due) { this.nuke_queue.push([due, k, tile, o]); },
+  _nuke_queue_tick() { const t = this.sim_atk.tick; for (let i = 0; i < this.nuke_queue.length;) { const q = this.nuke_queue[i]; if (q[0] <= t) { this.nuke_queue.splice(i, 1); this.try_build(q[1], q[2], q[3]); } else i++; } },
+  delete_struct(o, tile) {
+    if (o <= 0 || o >= this.nations.length || !this.nations[o].alive || tile < 0 || tile >= this.W * this.H) return false;
+    const st = this.struct_at.get(tile); if (!st || st.o !== o) return false;
+    if (this.sim_cap && this.sim_cap.on && this.sim_cap.is_capital_struct(st)) { this.notify_to(o, "Your capital can't be deleted", "info"); return false; }
+    const now = this.sim_atk.tick; if (now < (this.nations[o].del_tick ?? -50) + 50) { this.notify_to(o, "Wait a moment before deleting another structure", "info"); return false; }
+    this.nations[o].del_tick = now; this._struct_remove(st); this.notify_to(o, `You deleted your ${BUILD_DATA[st.k][1]}`, "info"); return true;
+  },
+  order_warship(ws, t) {
+    if (t < 0 || t >= this.W * this.H || this.owner_map[t] !== WATER) return "Warships can only sail on water";
+    const p = [f32((t % this.W) + 0.5), f32(((t / this.W) | 0) + 0.5)]; if (this.sim_ws._body_at(p) !== this.sim_ws._body_at(ws.pos)) return "That water is not reachable by this warship";
+    ws.tgt = p; ws.patrol = p; ws.manual = this.sim_atk.tick; if (ws.state !== 0) { ws.state = 0; ws.port = null; } this.sim_ws.tref.delete(ws.uid | 0); return "";
+  },
+  donate_cd(o, gold = false) { return o <= 0 || o >= this.nations.length ? 0.0 : this.nations[o][gold ? "don_gcd" : "don_cd"] ?? 0.0; },
+  donate(a, b, frac = 0.3333) {
+    if (this.donate_cd(a) > 0.0) { this.notify_to(a, `Troop donation on cooldown (${Math.ceil(this.donate_cd(a))}s)`, "info"); return; }
+    const amt = Math.floor(this.nations[a].troops * frac); if (amt < 1.0) return;
+    this.nations[a].troops -= amt; this.nations[b].troops = Math.min(this.troop_cap(b) * 1.25, this.nations[b].troops + amt); this.nations[a].don_cd = DONATE_CD;
+    this.notify_to(a, `Donated ${amt} troops to ${this._nname_to(b, a)}`, "good"); this.notify_to(b, `${this._nname_to(a, b)} sent you ${amt} troops`, "good");
+  },
+  donate_gold(a, b, frac = 0.25) {
+    if (this.donate_cd(a, true) > 0.0) { this.notify_to(a, `Gold donation on cooldown (${Math.ceil(this.donate_cd(a, true))}s)`, "info"); return; }
+    const amt = Math.floor(this.nations[a].gold * frac); if (amt < GOLD_DONATE_MIN) { this.notify_to(a, "Not enough gold to donate", "info"); return; }
+    this.nations[a].gold -= amt; this.nations[b].gold += amt; this.nations[a].don_gcd = DONATE_CD;
+    this.notify_to(a, `Donated ${amt} gold to ${this._nname_to(b, a)}`, "good"); this.notify_to(b, `${this._nname_to(a, b)} sent you ${amt} gold`, "good");
+  },
   // ---- the tick (game/audio.gd)
   _sim_tick_begin() { this.elapsed = this.elapsed + 0.1; this._rail_bfs_left = 40; this._rail_calc_left = 40; this._rail_frame++; this._rebuild_def_posts(); this.sim_atk.begin_tick(); },
   _sim_tick_end() {
