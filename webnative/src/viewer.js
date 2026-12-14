@@ -6,6 +6,7 @@ import { decode } from "./variant.js";
 import { S, C, tilesPacket, nationsPacket, structTimers, falloutPacket } from "./rep.js";
 import { createOverlay } from "./overlay.js";
 import { createUnits } from "./units.js";
+import { connectLocal } from "./host/local_net.js";
 import { connect, inflateRaw } from "./net.js";
 import { loadReplay, createPlayer } from "./replay.js";
 import { ITEMS } from "./cosmetics.js";
@@ -164,7 +165,12 @@ function makeHud() {
 
 let joinRanked = false, soloPlay = false;
 let net = null, playerName = NAME, joinMode = "", partyKey = "";
-function start() { net = connect(WS, onPacket, (s) => { status = s === "open" ? "open, joining" : s; if (s === "open") { mark("ws open"); net.join(playerName, { token: session.guest ? "" : session.token || "", mode: joinMode, party: partyKey, ranked: joinRanked, flag: session.guest ? "" : localStorage.getItem("fcflag") || "", skin: session.guest ? "" : localStorage.getItem("fcskin") || "" }); } }); }
+const OFFLINE = qs.get("offline") === "1" || localStorage.getItem("fcoffline") === "1";
+function startLocal() { // the match runs in this page's worker (src/host); the viewer cannot tell it from a server
+  status = "offline"; net = connectLocal({ maps: MAPS, mapId: "world", mapIndex: 0 }, onPacket, (s) => { status = s === "open" ? "offline, joining" : s; if (s === "open") { mark("worker ready"); net.join(playerName, { mode: "ffa" }); } if (s === "error") { hud && hud.toast("The offline match could not start", "bad"); } });
+}
+function start() { if (OFFLINE && soloPlay) return startLocal(); net = connect(WS, onPacket, (s) => { status = s === "open" ? "open, joining" : s; if (s === "open") { mark("ws open"); net.join(playerName, { token: session.guest ? "" : session.token || "", mode: joinMode, party: partyKey, ranked: joinRanked, flag: session.guest ? "" : localStorage.getItem("fcflag") || "", skin: session.guest ? "" : localStorage.getItem("fcskin") || "" }); }
+  if ((s === "error" || s === "closed") && soloPlay && status !== "joined" && !terr) { net = null; startLocal(); } /* no server reachable: Play solo runs the match in this page instead */ }); }
 async function onPacket(type, pay) {
   if (type === S.HELLO) {
     mark("hello"); const hl = decode(pay);
