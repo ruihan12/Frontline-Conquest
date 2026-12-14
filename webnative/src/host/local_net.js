@@ -8,11 +8,11 @@ export function connectLocal(opts, onPacket, onState) {
   w.onmessage = (e) => {
     const m = e.data;
     if (m.t === "ready") { open = true; onState && onState("open"); }
-    else if (m.t === "err") { console.error("offline sim", m.msg); onState && onState("error"); }
+    else if (m.t === "err") { console.error("offline sim", m.msg); onState && onState("error", m.msg); }
     else if (m.t === "pkt") { const u8 = m.u8; chain = chain.then(() => onPacket(u8[0], u8.subarray(1))).catch((err) => console.error("packet", u8[0], err)); }
   };
   w.onerror = (e) => { console.error("offline worker", e.message); onState && onState("error"); };
-  w.postMessage({ t: "init", maps: opts.maps, mapId: opts.mapId || "world", mapIndex: opts.mapIndex || 0, seed: opts.seed ?? (Math.random() * 4294967296) >>> 0, diff: opts.diff ?? 1 });
+  w.postMessage({ t: "init", maps: new URL(opts.maps, location.href).href.replace(/\/$/, ""), mapId: opts.mapId || "world", mapIndex: opts.mapIndex || 0, seed: opts.seed ?? (Math.random() * 4294967296) >>> 0, diff: opts.diff ?? 1, attract: !!opts.attract });
   const send = (type, d) => { if (!open) return; const p = encode(d), out = new Uint8Array(p.length + 1); out[0] = type; out.set(p, 1); w.postMessage({ t: "pkt", u8: out }, [out.buffer]); };
   return {
     local: true, send,

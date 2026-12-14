@@ -42,8 +42,8 @@ function plain(v, depth = 0) {
 
 export class Server {
   /** m: a Match whose _start_game ran (state "pick"); send(u8): one packet to the viewer; mapIndex: its place in the viewer's map id list */
-  constructor(m, send, mapIndex = 0) {
-    this.g = m; this.send = send; this.mapIndex = mapIndex; this.ntick = 0; this.sv_sent = -1; this.stimers = new Map(); this.sent = {}; this.joined = false; this.ack = -1; this.ended = false;
+  constructor(m, send, mapIndex = 0, opts = {}) {
+    this.attract = !!opts.attract; this.g = m; this.send = send; this.mapIndex = mapIndex; this.ntick = 0; this.sv_sent = -1; this.stimers = new Map(); this.sent = {}; this.joined = false; this.ack = -1; this.ended = false;
     this.speed = 1.0; this.acc = 0.0; this.paused = false; this.picked = false; this.lists_prev = {}; this.nuid = 0; this.result = null;
     m.net_rec = true; m.net_dirty = []; m.net_fdirty = []; m.luau_rec = m.luau_rec;
     m.on("note", (text, kind) => { if (this.joined && text && ["info", "good", "bad"].includes(kind)) this.send(pack(S.EVENT, { type: "note", text: String(text).slice(0, 160), kind })); });
@@ -136,7 +136,7 @@ export class Server {
   // ---- viewer -> host
   onMessage(u8) {
     const t = u8[0]; let d = null; try { d = u8.length > 1 ? decode(u8.subarray(1)) : null; } catch (e) { d = null; }
-    if (t === C.JOIN) { if (this.joined) return; this.joined = true; this.send(this.hello()); this.full(); return; }
+    if (t === C.JOIN) { if (this.joined) return; this.joined = true; if (this.attract) this.begin_attract(); this.send(this.hello()); this.full(); return; }
     if (t === C.RESYNC) { this.full(); return; }
     if (t === C.LEAVE || t === C.ACK || t === C.VOTE || t === C.QCHAT || t === C.PARTY || t === C.RTC) return;
     if (t !== C.INTENT || !d) return;
@@ -201,10 +201,13 @@ export class Server {
       case "ally_extend": { const o = d.target | 0; if (g.allied(me, o)) { const r = g.extend_alliance(me, o); if (r === "asked") { if (g.ai_answers(o)) g.ally_extensions.push([g.sim_atk.tick + (g.kind_of(o) === RULES.KIND_TRIBE ? 1 : g.rng.randiRange(20, 45)), me, o]); g.notify_to(me, `Asked ${g._nname_to(o, me)} to renew the alliance`, "info"); } else if (r === "") g.notify_to(me, "The alliance can't be renewed now", "info"); } break; }
     }
   }
+  /** the title screen's live demo: no person, every nation an AI, 5x for the first 8 s, over after a winner or 300 s */
+  begin_attract() { const g = this.g; g.nations[1].alive = false; g.nations[1].troops = 0; g.state = "play"; g.deploy_t = 0.0; g.begin_shields(); this.speed = 5.0; }
   // ---- the match clock (main.gd _process)
   top_up() { const g = this.g; for (let id = 1; id < g.nations.length; id++) { const c = g.nations[id].con; if (!c) continue; if (c.god || c.inf_gold) g.nations[id].gold = Math.max(g.nations[id].gold, 999e6); if (c.god) g.nations[id].troops = Math.max(g.nations[id].troops, g.troop_cap(id)); } }
   frame(dt) {
     const g = this.g; if (!this.joined || this.ended) return;
+    if (this.attract && this.speed > 1.0 && g.elapsed >= 8.0 * 5) this.speed = 1.0;
     if (g.state === "pick") {
       this.pick_t = (this.pick_t ?? 0) + dt; if (this.pick_t >= 0.1) { this.pick_t = 0; this.on_tick(); }
       if (this.picked) g.deploy_t -= dt;
@@ -231,7 +234,7 @@ export class Server {
     const g = this.g; if (this.ended || g.ticks_done % 10 !== 0) return; let winner = 0;
     for (let id = 1; id < g.nations.length; id++) if (g.nations[id].alive && RULES.dominates(g.nations[id].land, g.land_total, g.fallout_count)) { winner = id; break; }
     if (!winner && g.sim_cap && g.sim_cap.winner > 0) winner = g.sim_cap.winner;
-    const me = g.nations[1]; if (!winner && me.alive && me.land > 0) return;
+    const me = g.nations[1]; if (this.attract) { if (!winner && g.elapsed < 300) return; } else if (!winner && me.alive && me.land > 0) return;
     this.ended = true; g.state = "over"; const ranks = []; for (let id = 1; id < g.nations.length; id++) ranks.push([id, g.nations[id].land, g.nations[id].alive]);
     this.send(pack(S.END, { winner, ranks, winner_team: 0, me_team: 0, capital_win: winner > 0 && !RULES.dominates(g.nations[winner].land, g.land_total, g.fallout_count), capital_fell: g.capital_knockouts.has(1) }));
   }

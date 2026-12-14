@@ -252,7 +252,7 @@ export function createTitleScreen(ctx, hooks) {
     raf = requestAnimationFrame(frame);
   }
   const api = {
-    root, visible: false, party: null,
+    root, visible: false, party: null, backdrop: map,
     show() { if (api.visible) return; api.visible = true; root.style.display = ""; root.style.opacity = 1; if (!shown) { shown = true; onShow(); } else layout(); last = 0; if (!raf) raf = requestAnimationFrame(frame); },
     hide() { if (!api.visible) return; api.visible = false; root.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, easing: "ease-in" }).onfinish = () => { if (!api.visible) root.style.display = "none"; }; },
     remove() { api.visible = false; root.remove(); },
