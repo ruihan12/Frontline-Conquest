@@ -298,11 +298,11 @@ function startTitle() {
   quick = createQuickPlay(hubM, (kind) => { const [mode, ranked] = joinArgs(kind); goJoin(mode, ranked, ""); });
   account = createAccountWindow(ctx, top, () => { refreshWallet(); if (session.token !== adminFor) { adminFor = session.token; con.reset(); con.check().then((ok) => { adminOk = ok; }); } }); // (re-asked only when the session changes)
   // NEXT MATCH (client_hud.gd _next_match_go): solo, or Quick Play into the soonest public match
-  nextM = createNextMatch(ctx, top, { solo: () => goJoin("", false, "", true), public: () => quick.join("ffa") });
+  nextM = createNextMatch(ctx, top, { solo: () => goJoin("ffa", false, "", true), public: () => quick.join("ffa") });
   arsenalW = createArsenalWindow(ctx, top, (n) => (walletStars = n));
   cratesW = createCratesWindow(ctx, top, (n) => (walletStars = n));
   title = createTitleScreen(ctx, {
-    soloPlay: () => goJoin("", false, "", true),
+    soloPlay: () => goJoin("ffa", false, "", true),
     joinKind: (kind) => {
       const [mode, ranked] = joinArgs(kind);
       if (hubM.in_party()) { if (!hubM.is_leader()) { hud.toast("Your party leader picks the match.", "bad"); return; } hubM.request_go(ranked, mode); return; } // NetLobbyModel._party_gate

@@ -623,6 +623,10 @@ func _process(dt: float) -> void:
 				_lobbies_t = LOBBIES_EVERY
 				party_service.tick()  # (quiet hub sockets leave the invite lists)
 				party_service.push_lobbies()
+	# an emptied room still in pick picks its kind again with the next join (owner report 2026-12-14: "solo showed team game":
+	# the only player left in pick and the room kept its kind, so a free-for-all join was refused or put into the team room)
+	if role == "server" and _mode_locked and host != null and not host.ended and host.lobby and host.peers.is_empty() and g != null and g.state == "pick":
+		_mode_locked = false
 	if role == "server" and host != null and host.ended and not local_player:
 		_end_wait += dt
 		if _end_wait >= NEXT_MATCH_AFTER:
