@@ -1,12 +1,21 @@
 // node test/sim_check.mjs [ticks] : the JS sim against Godot's seeded match (test/sim_trace.txt from test/sim_trace.gd)
 import { Match } from "../src/sim/match.js";
 import { loadMap, loadTrace } from "./sim_data.mjs";
+const want = Number(process.argv[2] || 5);
 const { t0, ticks } = loadTrace(); const m = new Match(loadMap("world"), { seed: 5516 });
-const t = Date.now(); m.sim_start(); console.log("start ms", Date.now() - t);
-let bad = 0; const chk = (what, a, b) => { if (a !== b) { bad++; console.log("MISMATCH", what, "js", a, "godot", b); } };
+let t = Date.now(); m.sim_start(); m.peace = 0.0; console.log("start ms", Date.now() - t);
+let bad = 0; const chk = (what, a, b) => { if (String(a) !== String(b)) { bad++; console.log("MISMATCH", what, "js", a, "godot", b); return false; } return true; };
 chk("W", m.W, t0.W); chk("land_total", m.land_total, t0.land_total); chk("nations", m.nations.length, t0.n); chk("start", m.start_tile, t0.start);
-chk("owner hash", m.ownerHash(), t0.hash);
-t0.nations.forEach((e, i) => { const n = m.nations[i + 1]; if (!n) return; if (n.name !== e[0] || n.land !== e[1] || n.troops !== e[2] || (n.spawn_tile ?? -1) !== e[3] || n.alive !== e[4]) { if (bad++ < 8) console.log("nation", i + 1, e, n.name, n.land, n.troops, n.spawn_tile, n.alive); } });
-let colBad = 0; t0.nations.forEach((e, i) => { const n = m.nations[i + 1]; if (n && (n.color.r * 255 | 0) !== parseInt(e[5].slice(0, 2), 16) && Math.abs(Math.round(n.color.r * 255) - parseInt(e[5].slice(0, 2), 16)) > 1) colBad++; });
-console.log("colour red differs on", colBad, "nations");
-console.log(bad ? "SIM_CHECK FAIL (" + bad + ")" : "SIM_CHECK PASS (start)");
+chk("owner hash", m.ownerHash(), t0.hash); chk("rng after start", Number(m.rng.stateString()), t0.rng);
+const state = () => {
+  let tr = 0, gd = 0, alive = 0;
+  for (let id = 1; id < m.nations.length; id++) { const n = m.nations[id]; tr += n.troops * ((id % 13) + 1); gd += n.gold * ((id % 7) + 1); if (n.alive && n.land > 0) alive++; }
+  return [tr.toFixed(4), gd.toFixed(4), alive, m.structs.length, m.attacks.length, m.boats.length, m.traders.length].join(" ");
+};
+if (bad) { console.log("SIM_CHECK FAIL at start"); process.exit(1); }
+for (let i = 1; i <= want; i++) {
+  t = Date.now(); m._sim_tick_whole(); const ms = Date.now() - t; const g = ticks[i - 1]; if (!g) break; g.state = [g.troops, g.gold, g.alive, g.structs, g.attacks, g.boats, g.traders].join(" ");
+  const ok = [chk("hash@" + i, m.ownerHash(), g.hash), chk("rng@" + i, m.rng.stateString(), g.rng), chk("state@" + i, state(), g.state)].every(Boolean);
+  console.log("tick", i, ms + " ms", ok ? "ok" : "DIVERGED"); if (!ok) { console.log("js", m.ownerHash(), m.rng.stateString(), state()); console.log("godot", g.hash, g.rng, g.state); process.exit(1); }
+}
+console.log("SIM_CHECK PASS", want, "ticks");

@@ -191,6 +191,20 @@ export class SimArsenal {
     }
     return traj[Math.min(Math.max(k, 0), traj.length - 1)];
   }
+  s_kind(st) { return RULES.S_OF[st.k] ?? -1; }
+  reload_ticks(st) { const sk = this.s_kind(st); if (sk < 0) return 0; const base = RULES.RELOAD_TICKS[sk]; return st.k === 4 ? Math.max(1, Math.ceil(base * RULES.SAM_RELOAD_MULT)) : base; }
+  shot_stamp(st, emp = false) {
+    const t = this.now();
+    if (emp) { const eb = this.reload_ticks(st), full = Math.ceil(eb * RULES.EMP_SAM_RELOAD_X); if (this.g.rapid_reload(st.o)) return t + eb - (full - Math.max(1, Math.ceil(full * RULES.RAPID_RELOAD_EMP_MULT))); return t + eb; }
+    if (this.g.rapid_reload(st.o)) { const base = this.reload_ticks(st); return t - (base - Math.max(1, Math.ceil(base * RULES.RAPID_RELOAD_MULT))); } return t;
+  }
+  ready_missiles(st) {
+    if ((st.bt ?? 0.0) > 0.0) return 0; const cd = this.reload_ticks(st), shots = st.shots ?? [], t = this.now();
+    while (shots.length && (shots[0] | 0) + cd <= t) shots.shift(); st.shots = shots; const lvl = RULES.SLOT_KINDS.includes(st.k) ? (st.level ?? 1) : 1; return lvl - shots.length;
+  }
+  fire_shot(st, emp = false) { const shots = st.shots ?? []; shots.push(this.shot_stamp(st, emp)); st.shots = shots; }
+  struct_hp_full(st) { const sk = this.s_kind(st); return sk >= 0 ? RULES.STRUCT_HP[sk] : 1000; }
+  break_nuked_alliances(o, c, r, nk) { const ret = this._lrun("break", [o, c[0], c[1], r, nk], true, false); if (ret === null) throw new Error("break failed"); return Array.from(new Int32Array(ret.buffer, ret.byteOffset, ret.byteLength >> 2)); }
   tick() {
     const t = this.now(); this._lrun("tick", [], this.munitions.length > 0, false);
     this.sam_shots = this.sam_shots.filter((s) => !(t > (s.t1 | 0) + 2));

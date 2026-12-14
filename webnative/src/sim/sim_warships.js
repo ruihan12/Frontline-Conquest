@@ -20,6 +20,8 @@ export class SimWarships {
     ws.uid = this.next_uid++; ws.vet = 0; ws.vet_p = 0; ws.max_hp = RULES.warship_max_hp(0); ws.hp = ws.max_hp; ws.last_shot = -1000; ws.shelled = new Map(); ws.state = 0; ws.port = null;
     ws.heal_rem = 0.0; ws.manual = -1000; ws.patrol = ws.pos; ws.near_port = false; ws.np_tick = 0; this.tref.delete(ws.uid | 0);
   }
+  _tile_of(p) { const g = this.g, clamp = (v, a, b) => (v < a ? a : v > b ? b : v); return clamp(Math.trunc(p[1]), 0, g.H - 1) * g.W + clamp(Math.trunc(p[0]), 0, g.W - 1); }
+  _body_at(p) { const t = this._tile_of(p), b = this.g.sim_naval.body; return t < b.length ? b[t] : 0; }
   _ids_of(list, prev, prevIds) {
     const ids = new Array(list.length); let j = 0; const np = prev.length;
     for (let i = 0; i < list.length; i++) { const x = list[i]; while (j < np && prev[j] !== x) j++; if (j < np) { ids[i] = prevIds[j]; j++; } else ids[i] = this._next_id++; }

@@ -3,6 +3,16 @@
 import { GodotRng, hashPackedInt32, f32 } from "./rng.js";
 import * as RULES from "./rules.js";
 import * as COL from "./colors.js";
+import { hostProps } from "./host.js";
+import { Link } from "./link.js";
+import { SimAttacks } from "./sim_attacks.js";
+import { SimArsenal } from "./sim_arsenal.js";
+import { SimRails } from "./sim_rails.js";
+import { SimNaval } from "./sim_naval.js";
+import { SimNav } from "./sim_nav.js";
+import { SimWarships } from "./sim_warships.js";
+import { SimCapitals } from "./sim_capitals.js";
+import { SimAI } from "./ai.js";
 
 export const WATER = -1, NEUTRAL = 0, PLAYER = 1;
 export const KIND_HUMAN = 0, KIND_NATION = 1, KIND_TRIBE = 2;
@@ -21,11 +31,12 @@ export class Match {
     this.state = "menu"; this.elapsed = 0; this.peace = 0; this.ticks_done = 0;
     this.nations = []; this.border = []; this.structs = []; this.struct_at = new Map(); this.attacks = []; this.boats = []; this.traders = [];
     this.shield_until = new Map(); this.start_tile = -1; this.deploy_t = 0;
-    this.net_rec = false; this.listeners = {};
-    this._spawn_tiles = []; this._spawn_grid = new Map();
+    this.net_rec = false; this._ev = {};
+    this._spawn_tiles = []; this._spawn_grid = new Map(); this.sim_atk = null; this.sim_ai = null; this.sim_cap = null; this._CapitalsC = SimCapitals;
+    this.initHost(); this.luau_link = new Link(this);
   }
-  on(ev, f) { (this.listeners[ev] ||= []).push(f); }
-  emit(ev, ...a) { for (const f of this.listeners[ev] || []) f(...a); }
+  on(ev, f) { (this._ev[ev] ||= []).push(f); }
+  emit(ev, ...a) { for (const f of this._ev[ev] || []) f(...a); }
 
   // ---------------------------------------------------------------- map (game/map.gd gen_map for an upstream map)
   genMap() {
@@ -42,6 +53,10 @@ export class Match {
     }
     this.real_nations = (meta.nations || []).map((n) => [String(n.name), String(n.flag), n.x | 0, n.y | 0]);
     this.sim_epoch = (this.sim_epoch || 0) + 1;
+    const R = this.sim_rules;
+    if (!this.sim_naval) { this.sim_struct = null; this.sim_ars = new SimArsenal(this, R); this.sim_rails = new SimRails(this); this.sim_ws = new SimWarships(this, R); this.sim_naval = new SimNaval(this, R); }
+    this.sim_naval.compute_bodies(); this.sim_nav = new SimNav(); this.sim_nav.luau_attach(this); this.sim_nav.build(this.sim_naval.body, W, H);
+    this.sim_naval.trade_cache.clear(); this.sim_naval.trade_gen++;
   }
   tribe_count() { const s = Number(this.data.meta.scale ?? 1.0); return Math.floor(400 * s * s + 0.5) | 0; }
 
@@ -171,7 +186,9 @@ export class Match {
     this._rw_spawn_all();
     this.shield_until.clear();
     this.peace = this.sim_rules.human_grace_ticks(this.diff_i) / 10.0;
-    this.elapsed = 0.0; this.start_tile = -1; this.deploy_t = 5.0; this.state = "pick";
+    this.elapsed = 0.0;
+    this.sim_atk = new SimAttacks(this, this.sim_rules); this.sim_ai = new SimAI(this, this.sim_rules); this._rebuild_kind_cache(); this.sim_ai.setup();
+    this.start_tile = -1; this.deploy_t = 5.0; this.state = "pick";
   }
   _clear_nation(id) { const { owner_map } = this; for (let i = 0; i < owner_map.length; i++) if (owner_map[i] === id) this._set_owner(i, NEUTRAL); }
   start_troops_of(_id) { return this.sim_rules.start_troops(KIND_HUMAN, this.diff_i); }
@@ -185,7 +202,7 @@ export class Match {
   sim_start(at = [0.5, 0.38], gold = -1.0) {
     this._start_game();
     const st = this._find_spawn_tile((this.W * f32(at[0])) | 0, (this.H * f32(at[1])) | 0);
-    this._place_start(st); this.deploy_t = 0.0; this.state = "play";
+    this._place_start(st); this.deploy_t = 0.0; this.state = "play"; this.begin_shields();
     if (gold >= 0.0) this.nations[PLAYER].gold = gold;
     return st;
   }
@@ -228,7 +245,7 @@ export class Match {
       if (x > 0) nb(i - 1); if (x < W - 1) nb(i + 1); if (i >= W) nb(i - W); if (i < lr) nb(i + W);
     }
   }
-  _struct_owner() { throw new Error("structures are not ported yet"); }
 
   ownerHash() { return hashPackedInt32(this.owner_map); }
 }
+Object.assign(Match.prototype, hostProps);

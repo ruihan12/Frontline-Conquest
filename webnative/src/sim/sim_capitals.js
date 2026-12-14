@@ -1,6 +1,6 @@
 // sim/capitals.gd in JS (GDScript-only rules in the original, see the header there).
 import * as RULES from "./rules.js";
-import { KIND_TRIBE } from "./match.js";
+const KIND_TRIBE = RULES.KIND_TRIBE;
 const PROTECT_TICKS = 600, WIN_TICKS = 6000, SAFE_RADIUS = 5, IMMUNE_TICKS = 250;
 export class SimCapitals {
   constructor(main) { this.g = main; this.on = false; this.start = 0; this.caps = new Map(); this.by_tile = new Map(); this.fallen = new Map(); this.winner = 0; this._holders = 0; this._hit = new Map(); this.in_missiles = false; this._zones = new Map(); this._absorbed = new Map(); }
