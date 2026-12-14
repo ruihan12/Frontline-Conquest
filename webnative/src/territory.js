@@ -78,13 +78,21 @@ export function surfacePalette(rgb255, skin) {
   return [f, hi(f), b, bh, al(b), al(bh), f2, hi(f2)];
 }
 /** game/map.gd terrain_pixel: a tile byte (bit 7 land, bit 6 shore, low 5 bits magnitude) -> [r, g, b] 0..255 */
+// terrain palette of the live RoWorld (sim/upstream_maps.gd terrain_color, CUSTOM owner 2026-12-11): water fades over 14
+// steps from the shore to deep ocean, plains lighten toward the coast, highland ramps toward its top, snow is one colour
+const PAL_DEEP = [0x3a, 0x67, 0x8f], PAL_SHORE_WATER = [0x8a, 0xb7, 0xce], PAL_SAND = [0xe0, 0xd7, 0xbc], PAL_SNOW = [0xde, 0xe4, 0xe9], PAL_BACKGROUND = [0x3c, 0x3c, 0x3c];
+const PAL_WATER = [[0x51, 0x7f, 0x9d], [0x4f, 0x7d, 0x9c], [0x4d, 0x7b, 0x9b], [0x4c, 0x79, 0x9a], [0x4a, 0x78, 0x99], [0x48, 0x76, 0x98], [0x47, 0x74, 0x97], [0x45, 0x73, 0x96],
+  [0x43, 0x71, 0x95], [0x42, 0x6f, 0x94], [0x40, 0x6d, 0x93], [0x3e, 0x6c, 0x92], [0x3d, 0x6a, 0x91], [0x3b, 0x68, 0x90]];
+const PAL_PLAINS = [[0xc5, 0xd9, 0xae], [0xc2, 0xd7, 0xac], [0xbf, 0xd6, 0xab], [0xbc, 0xd4, 0xa9], [0xb9, 0xd3, 0xa8], [0xb6, 0xd2, 0xa6], [0xb3, 0xd0, 0xa5], [0xb0, 0xcf, 0xa3], [0xad, 0xce, 0xa2], [0xad, 0xce, 0xa2]];
+const PAL_HIGHLAND = [[0xd6, 0xc2, 0xad], [0xd8, 0xc5, 0xb0], [0xd9, 0xc7, 0xb3], [0xda, 0xca, 0xb6], [0xdc, 0xcd, 0xb9], [0xdd, 0xcf, 0xbc], [0xdf, 0xd1, 0xbf], [0xe0, 0xd3, 0xc1], [0xe2, 0xd5, 0xc3], [0xe4, 0xd7, 0xc5]];
+/** game/map.gd terrain_pixel = UpstreamMaps.terrain_color: the colour of a terrain byte (bit7 land, bit6 shore, bits0-4 magnitude) */
 export function terrainPixel(tb) {
   const land = tb >= 128, shore = (tb & 64) !== 0, mag = tb & 31;
-  if (land && mag === 31) return [0x3c, 0x3c, 0x3c];
-  if (land && shore) return [0xcc, 0xcb, 0x9e];
-  if (land) { if (mag < 10) return [0xbe, 0xdc - 2 * mag, 0x8a]; if (mag < 20) { const m = mag - 10; return [0xdc + 2 * m, 0xcb + 2 * m, 0x9e + 2 * m]; } const mm = mag >> 1; return [Math.min(255, 0xe6 + mm), Math.min(255, 0xe6 + mm), Math.min(255, 0xe6 + mm)]; }
-  if (shore) return [Math.round(0.7 * 0x47 + 76.5), Math.round(0.7 * 0x85 + 76.5), Math.round(0.7 * 0xb5 + 76.5)];
-  const d = Math.min(mag, 10); return [0x47 - d, 0x85 - d, 0xb5 - d];
+  if (land && mag === 31) return PAL_BACKGROUND.slice();
+  if (land && shore) return PAL_SAND.slice();
+  if (land) return (mag < 10 ? PAL_PLAINS[mag] : mag < 20 ? PAL_HIGHLAND[mag - 10] : PAL_SNOW).slice();
+  if (shore) return PAL_SHORE_WATER.slice();
+  return (mag < 1 ? PAL_WATER[0] : mag <= PAL_WATER.length ? PAL_WATER[mag - 1] : PAL_DEEP).slice();
 }
 /** the terrain texture (RGBA8, alpha = land): from tile bytes, else from the land codes (0 water, 1 plains, 2 highland,
  *  3 mountain, 4 snow) with shores and the ocean's depth by distance from the coast, as game/map.gd _rw_terrain */
@@ -95,12 +103,13 @@ export function terrainRGBA(W, H, codes, tiles) {
   const water = (i) => codes[i] === 0, dist = new Uint8Array(W * H).fill(99), q = [];
   const shoreOf = (i) => { const x = i % W, w = water(i); return (x > 0 && water(i - 1) !== w) || (x < W - 1 && water(i + 1) !== w) || (i >= W && water(i - W) !== w) || (i + W < W * H && water(i + W) !== w); };
   for (let i = 0; i < W * H; i++) if (water(i) && shoreOf(i)) { dist[i] = 1; q.push(i); }
-  for (let h = 0; h < q.length; h++) { const i = q[h], d = dist[i]; if (d >= 11) continue; const x = i % W;
+  for (let h = 0; h < q.length; h++) { const i = q[h], d = dist[i]; if (d >= 15) continue; const x = i % W;
     for (const j of [x > 0 ? i - 1 : -1, x < W - 1 ? i + 1 : -1, i - W, i + W]) if (j >= 0 && j < W * H && water(j) && dist[j] > d + 1) { dist[j] = d + 1; q.push(j); } }
   for (let i = 0; i < W * H; i++) { let c; const cd = codes[i], sh = shoreOf(i);
-    if (cd === 0) c = sh ? terrainPixel(64) : terrainPixel(Math.min(10, Math.max(0, dist[i] - 1)));
-    else if (cd === 4) c = [0xf4, 0xf7, 0xfa]; else if (sh) c = [0xcc, 0xcb, 0x9e];
-    else if (cd >= 3) c = [0xe6 + 3, 0xe6 + 3, 0xe6 + 3]; else if (cd === 2) c = [0xdc + 6, 0xcb + 6, 0x9e + 6]; else c = [0xbe, 0xdc - 6, 0x8a];
+    // (game/map.gd _rw_terrain on the v1.2.2.2 palette; no elevation here, so highland and plains take a mid step of their ramp)
+    if (cd === 0) c = sh ? PAL_SHORE_WATER : terrainPixel(Math.min(31, dist[i]));
+    else if (cd === 4 || (cd >= 3 && !sh)) c = PAL_SNOW; else if (sh) c = PAL_SAND;
+    else if (cd === 2) c = PAL_HIGHLAND[3]; else c = PAL_PLAINS[3];
     out[i * 4] = c[0]; out[i * 4 + 1] = c[1]; out[i * 4 + 2] = c[2]; out[i * 4 + 3] = cd === 0 ? 0 : 255; }
   return out;
 }
