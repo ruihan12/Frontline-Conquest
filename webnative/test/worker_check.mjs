@@ -9,7 +9,7 @@ globalThis.self = globalThis; globalThis.postMessage = (m) => out.push(m);
 await import("../src/host/worker.js");
 const { encode, decode } = await import("../src/variant.js"); const { C, S } = await import("../src/rep.js");
 const send = (t, d) => { const e = encode(d), b = new Uint8Array(e.length + 1); b[0] = t; b.set(e, 1); self.onmessage({ data: { t: "pkt", u8: b } }); };
-self.onmessage({ data: { t: "init", maps, mapId: "world", mapIndex: 0, seed: 5516 } });
+self.onmessage({ data: { t: "init", maps, mapId: process.env.WMAP || "world", mapIndex: 0, seed: 5516, diff: 2, bots: 9, color: "#e53935" } });
 const until = async (f, ms = 20000) => { const t0 = Date.now(); while (!f()) { if (Date.now() - t0 > ms) throw new Error("timeout"); await new Promise((r) => setTimeout(r, 20)); } };
 await until(() => out.some((m) => m.t === "ready" || m.t === "err")); if (out.some((m) => m.t === "err")) { console.log(out.find((m) => m.t === "err").msg); process.exit(1); }
 send(C.JOIN, { name: "t" }); await until(() => out.some((m) => m.t === "pkt" && m.u8[0] === S.STATE));

@@ -7,7 +7,7 @@ import { loadMap } from "../maps.js";
 let srv = null, last = 0, timer = 0;
 async function init(m) {
   const meta = (await loadMap(m.maps, m.mapId)), idx = await (await fetch(`${m.maps}/index.json`)).json(), natColors = await (await fetch(new URL("../sim/nat_colors.json", import.meta.url))).json();
-  const match = new Match({ meta: meta.meta, codes: meta.codes, tribeNames: idx.tribe_names, natColors }, { seed: m.seed >>> 0, diff: m.diff ?? 1, bots: m.bots | 0 });
+  const match = new Match({ meta: meta.meta, codes: meta.codes, tribeNames: idx.tribe_names, natColors }, { seed: m.seed >>> 0, diff: m.diff ?? 1, bots: m.bots | 0, color: m.color || "" });
   match._start_game(); match.peace = 0.0;
   srv = new Server(match, (u8) => postMessage({ t: "pkt", u8 }, [u8.buffer]), m.mapIndex | 0, { attract: !!m.attract });
   last = performance.now(); timer = setInterval(() => { const now = performance.now(), dt = Math.min(0.25, (now - last) / 1000); last = now; try { srv.frame(dt); } catch (e) { clearInterval(timer); postMessage({ t: "err", msg: String(e && e.stack || e) }); } }, 16);

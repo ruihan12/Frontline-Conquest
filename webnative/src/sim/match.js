@@ -183,7 +183,7 @@ export class Match {
     this.genMap();
     this.rng.randi(); // the growth-noise seed (grow_n is not used by the sim)
     this.nations = [{}]; this.border = [new Map()];
-    this._new_nation("You", COL.html("268cff"), false);
+    this._new_nation("You", COL.html(this.opts.color || "268cff"), false);
     this._rw_spawn_all();
     this.shield_until.clear();
     if (this.bot_players > 0) this.add_bot_players(this.bot_players);

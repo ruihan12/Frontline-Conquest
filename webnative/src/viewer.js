@@ -19,6 +19,7 @@ import { session } from "./account.js";
 import * as acct from "./account.js";
 import { createTitleScreen, joinArgs, VERSION } from "./ui/title_screen.js";
 import { createThumbs } from "./ui/map_thumb.js";
+import { createSoloMenu } from "./ui/solo_menu.js";
 import { createHub, createQuickPlay } from "./ui/party_hub.js";
 import { createPartyPanel } from "./ui/party_panel.js";
 import { createAccountWindow } from "./ui/account_window.js";
@@ -170,8 +171,9 @@ let net = null, playerName = NAME, joinMode = "", partyKey = "";
 const OFFLINE = qs.get("offline") === "1" || localStorage.getItem("fcoffline") === "1";
 let attract = null;
 const stopAttract = () => { if (attract) { attract.stop(); attract = null; } };
-function startLocal() { stopAttract(); // the match runs in this page's worker (src/host); the viewer cannot tell it from a server
-  status = "offline"; net = connectLocal({ maps: MAPS, mapId: "world", mapIndex: 0, bots: Math.max(0, Math.min(200, +qs.get("bots") || 0)) }, onPacket, (s, detail) => { status = s === "open" ? "offline, joining" : s; if (s === "open") { mark("worker ready"); net.join(playerName, { mode: "ffa" }); } if (s === "error") { hud && hud.toast("The offline match could not start" + (detail ? ": " + String(detail).split("\n")[0].slice(0, 120) : ""), "bad"); } });
+let soloOpts = null, soloMenu = null; // what the PLAY SOLO panel picked (map, difficulty, bots, colour) for the next offline match
+function startLocal() { stopAttract(); const so = soloOpts || {}; // the match runs in this page's worker (src/host); the viewer cannot tell it from a server
+  status = "offline"; net = connectLocal({ maps: MAPS, mapId: so.mapId || "world", mapIndex: so.mapIndex | 0, diff: so.diff ?? 1, color: so.color, bots: so.bots ?? Math.max(0, Math.min(200, +qs.get("bots") || 0)) }, onPacket, (s, detail) => { status = s === "open" ? "offline, joining" : s; if (s === "open") { mark("worker ready"); net.join(playerName, { mode: "ffa" }); } if (s === "error") { hud && hud.toast("The offline match could not start" + (detail ? ": " + String(detail).split("\n")[0].slice(0, 120) : ""), "bad"); } });
 }
 function start() { stopAttract(); if (OFFLINE && soloPlay) return startLocal(); net = connect(WS, onPacket, (s) => { status = s === "open" ? "open, joining" : s; if (s === "open") { mark("ws open"); net.join(playerName, { token: session.guest ? "" : session.token || "", mode: joinMode, party: partyKey, ranked: joinRanked, flag: session.guest ? "" : localStorage.getItem("fcflag") || "", skin: session.guest ? "" : localStorage.getItem("fcskin") || "" }); }
   if ((s === "error" || s === "closed") && soloPlay && status !== "joined" && !terr) { net = null; startLocal(); } /* no server reachable: Play solo runs the match in this page instead */ }); }
@@ -312,9 +314,10 @@ function startTitle() {
   arsenalW = createArsenalWindow(ctx, top, (n) => (walletStars = n));
   cratesW = createCratesWindow(ctx, top, (n) => (walletStars = n));
   const thumbOf = createThumbs(MAPS, () => { try { title && title.refresh_mp && title.refresh_mp(); } catch (e) {} });
+  soloMenu = OFFLINE ? createSoloMenu(ctx, uiRoot(), { maps: MAPS, thumbOf, ids: () => mapIds(MAPS), start: (o) => { soloOpts = o; goJoin("ffa", false, "", true); } }) : null;
   title = createTitleScreen(ctx, {
     thumb: thumbOf,
-    soloPlay: () => goJoin("ffa", false, "", true),
+    soloPlay: () => { if (OFFLINE && soloMenu) soloMenu.open(); else goJoin("ffa", false, "", true); },
     joinKind: (kind) => {
       const [mode, ranked] = joinArgs(kind);
       if (hubM.in_party()) { if (!hubM.is_leader()) { hud.toast("Your party leader picks the match.", "bad"); return; } hubM.request_go(ranked, mode); return; } // NetLobbyModel._party_gate
