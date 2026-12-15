@@ -175,6 +175,13 @@ func join_ranked(mode := "ffa") -> void:
 		_connect(true, "", mode)
 
 
+## The second game room (CUSTOM: one server process holds one room, so a busy public match used to leave everyone else
+## waiting): the same site's /ws2. Only the default URL has one; a custom server_url has no second room.
+func alt_url() -> String:
+	var u := server_url()
+	return u.trim_suffix("/ws") + "/ws2" if u.ends_with("/ws") else ""
+
+
 func _saved_match_token() -> String:
 	return MPNode.saved_resume(server_url())
 
@@ -182,17 +189,19 @@ func _saved_match_token() -> String:
 func resume_from_title() -> void:
 	if main.state != "menu" or _node != null:
 		return
-	var resume := _saved_match_token()
+	var resume := MPNode.saved_resume(server_url())
 	if not resume.is_empty():
 		_connect(false, "", "", resume)
+	elif not alt_url().is_empty() and not MPNode.saved_resume(alt_url()).is_empty():
+		_connect(false, "", "", MPNode.saved_resume(alt_url()), true)
 
 
-func _connect(ranked: bool, party_key := "", mode := "ffa", resume := "") -> void:
+func _connect(ranked: bool, party_key := "", mode := "ffa", resume := "", alt := false) -> void:
 	leave()
 	_entered = false
 	var gen := _generation
 	var token := str(main.save.get("settings", {}).get("session_token", ""))
-	_node = main.net_join(server_url(), player_name, token, false, party_key, mode, ranked, resume)
+	_node = main.net_join(alt_url() if alt else server_url(), player_name, token, false, party_key, mode, ranked, resume)
 	if _node == null:
 		if resume.is_empty():
 			_fail("Could not start the connection.")
@@ -211,6 +220,11 @@ func _connect(ranked: bool, party_key := "", mode := "ffa", resume := "") -> voi
 			return
 		if not resume.is_empty() and reason == "resume_expired":
 			leave()
+			return
+		# this room is taken or the wrong mode: try the second room once before queueing (a party stays on one server)
+		if not alt and party_key.is_empty() and resume.is_empty() and not alt_url().is_empty() \
+				and reason in ["match_started", "match_full", "mode_unavailable", "skill_range"]:
+			_connect(ranked, party_key, mode, resume, true)
 			return
 		if quick_play != null and quick_play.refused(reason):
 			leave()
