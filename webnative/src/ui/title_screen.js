@@ -4,6 +4,7 @@
 // PLAY SOLO, Account, help, PUBLIC MATCHES, Casual / Ranked, one Quick Play card per kind), the Arsenal and Crates buttons
 // top right, the credits and the version. The party panel and the windows (account, arsenal, crates) are their own files.
 import { T, css, h, label, caption, icon, iconUrl, glass, button, setText, uiRoot, onLayout, viewport, ASSET_ROOT, commas } from "./theme.js";
+import { createChest } from "./chest_view.js";
 
 export const VERSION = "v1.2.2.3-web";
 const NAME = "FRONTLINE CONQUEST", TAG = "CONQUER THE WORLD", WORD_MAX_W = 0.62, JOIN_CLOSE_S = 5;
@@ -25,11 +26,14 @@ function cornerButton(art, text, withBadge, onClick) {
   const img = (src, st) => { const e = h("img", { src, draggable: false, style: "position:absolute;pointer-events:none;" + st }); body.append(e); return e; };
   const rays = img(`${ASSET_ROOT}/rw/crate/rays.svg`, "opacity:.16;filter:sepia(1) saturate(4) hue-rotate(5deg)");
   const glow = img(`${ASSET_ROOT}/rw/crate/glow.svg`, "opacity:.5");
-  let shade = null, main;
+  let shade = null, main, chest = null;
   if (art === "arsenal") {
     const mk = (bg) => { const e = h("div", { style: `position:absolute;-webkit-mask:url("${iconUrl("arsenal")}") center/contain no-repeat;mask:url("${iconUrl("arsenal")}") center/contain no-repeat;background:${bg}` }); body.append(e); return e; };
     shade = mk("rgba(60,34,0,.75)"); main = mk("linear-gradient(to bottom, rgb(255,232,160), rgb(240,150,30))");
-  } else main = img(`${ASSET_ROOT}/rw/crate/crate_icon.svg`, "");
+  } else {
+    main = img(`${ASSET_ROOT}/rw/crate/crate_icon.svg`, ""); // (the flat icon until the 3D chest is ready, or for good without WebGL)
+    try { chest = createChest(`${ASSET_ROOT}/rw/crate/`, (err) => { if (!err && chest) { main.style.display = "none"; body.insertBefore(chest.canvas, spark); Object.assign(chest.canvas.style, { position: "absolute", pointerEvents: "none" }); size(); } }); } catch (e) { chest = null; }
+  }
   const spark = img(`${ASSET_ROOT}/rw/crate/sparkle.svg`, "opacity:0");
   const pill = h("div", { style: `position:absolute;display:flex;align-items:center;justify-content:center;background:rgb(249,187,75);border:2px solid rgba(70,40,6,.8);font-weight:800;color:rgb(46,26,4);white-space:nowrap` }); pill.textContent = text; body.append(pill);
   let badge = null, badgeT = null; if (withBadge) { badge = h("div", { style: `position:absolute;display:none;align-items:center;gap:3px;background:rgb(20,28,52);border:2px solid ${GOLD};white-space:nowrap` }); const bi = h("span", { style: `display:inline-block;background:${GOLD};-webkit-mask:url("${iconUrl("star")}") center/contain no-repeat;mask:url("${iconUrl("star")}") center/contain no-repeat` }); badgeT = h("span", { style: `font-weight:800;color:${GOLD_LIGHT}` }); badge.append(bi, badgeT); badge._i = bi; body.append(badge); }
@@ -38,7 +42,7 @@ function cornerButton(art, text, withBadge, onClick) {
   function size() {
     s = S * k; cy = s * 0.46; root.style.width = s + "px"; root.style.height = s * 1.08 + "px";
     place(rays, s / 2, cy, s * 1.4, s * 1.4); place(glow, s / 2, cy, s * 1.2, s * 1.1);
-    if (art === "arsenal") { place(main, s / 2, cy, s * 0.7, s * 0.7); place(shade, s / 2, cy + s * 0.03, s * 0.7, s * 0.7); } else place(main, s / 2, cy, s * 0.8, s * 0.8);
+    if (art === "arsenal") { place(main, s / 2, cy, s * 0.7, s * 0.7); place(shade, s / 2, cy + s * 0.03, s * 0.7, s * 0.7); } else { place(main, s / 2, cy, s * 0.8, s * 0.8); if (chest) place(chest.canvas, s / 2, cy, s * 0.95, s * 0.95); }
     place(spark, s * 0.66, cy - s * 0.2, s * 0.14, s * 0.14);
     const pw = s * 0.86, ph = Math.max(22, s * 0.22); Object.assign(pill.style, { width: pw + "px", height: ph + "px", left: s / 2 - pw / 2 + "px", top: s * 1.08 - ph + "px", borderRadius: ph / 2 + "px", fontSize: Math.floor(ph * 0.56) + "px" });
     if (badge) { const bh = Math.max(20, s * 0.2); Object.assign(badge.style, { height: bh + "px", minWidth: bh * 1.8 + "px", borderRadius: bh / 2 + "px", padding: `0 ${bh * 0.35}px`, left: s * 0.78 + "px", top: s * 0.12 - bh / 2 + "px", transform: "translateX(-50%)" }); Object.assign(badge._i.style, { width: bh * 0.6 + "px", height: bh * 0.6 + "px" }); badgeT.style.fontSize = Math.floor(bh * 0.62) + "px"; }
@@ -56,7 +60,7 @@ function cornerButton(art, text, withBadge, onClick) {
     set_stars(n) { if (!badge) return; badge.style.display = n == null ? "none" : "flex"; if (n == null || n === stars) return; const grew = stars >= 0 && n > stars; stars = n; badgeT.textContent = commas(n); if (grew) badge.animate([{ transform: "translateX(-50%) scale(1.5)" }, { transform: "translateX(-50%) scale(1)" }], { duration: 500, easing: "cubic-bezier(.3,1.6,.5,1)" }); },
     update(dt) {
       t += dt; const bob = Math.sin(t * 2 + (art === "arsenal" ? 0 : 1)) * s * 0.018;
-      if (art === "arsenal") { const rot = Math.sin(t * 1.3) * 3; main.style.transform = shade.style.transform = `translateY(${bob}px) rotate(${rot}deg)`; } else main.style.transform = `translateY(${bob}px)`;
+      if (art === "arsenal") { const rot = Math.sin(t * 1.3) * 3; main.style.transform = shade.style.transform = `translateY(${bob}px) rotate(${rot}deg)`; } else if (chest && chest.ready()) chest.tick(dt); else main.style.transform = `translateY(${bob}px)`;
       glow.style.opacity = 1 - (0.56 - 0.12 * (0.5 + 0.5 * Math.sin(t * 3.2)));
       rays.style.transform = `rotate(${(-t * 12) % 360}deg)`;
       const kk = ((t + (art === "arsenal" ? 0 : 1.3)) % 2.6) / 0.9; if (kk < 1) { spark.style.opacity = Math.sin(kk * Math.PI) * 0.9; spark.style.transform = `translateY(${bob}px) rotate(${kk * 90}deg)`; } else spark.style.opacity = 0;
