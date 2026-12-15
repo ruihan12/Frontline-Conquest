@@ -32,7 +32,9 @@ function cornerButton(art, text, withBadge, onClick) {
     shade = mk("rgba(60,34,0,.75)"); main = mk("linear-gradient(to bottom, rgb(255,232,160), rgb(240,150,30))");
   } else {
     main = img(`${ASSET_ROOT}/rw/crate/crate_icon.svg`, ""); // (the flat icon until the 3D chest is ready, or for good without WebGL)
-    try { chest = createChest(`${ASSET_ROOT}/rw/crate/`, (err) => { if (!err && chest) { main.style.display = "none"; body.insertBefore(chest.canvas, spark); Object.assign(chest.canvas.style, { position: "absolute", pointerEvents: "none" }); size(); } }, () => { chest = null; main.style.display = ""; }); } catch (e) { chest = null; }
+    let tries = 0; // (a lost GL context shows the flat icon, then the chest is rebuilt: up to 3 retries)
+    const mkChest = () => { try { chest = createChest(`${ASSET_ROOT}/rw/crate/`, (err) => { if (!err && chest) { main.style.display = "none"; body.insertBefore(chest.canvas, spark); Object.assign(chest.canvas.style, { position: "absolute", pointerEvents: "none" }); size(); } }, () => { chest = null; main.style.display = ""; if (tries++ < 3) setTimeout(mkChest, 1500 * tries); }); } catch (e) { chest = null; } };
+    mkChest();
   }
   const spark = img(`${ASSET_ROOT}/rw/crate/sparkle.svg`, "opacity:0");
   const pill = h("div", { style: `position:absolute;display:flex;align-items:center;justify-content:center;background:rgb(249,187,75);border:2px solid rgba(70,40,6,.8);font-weight:800;color:rgb(46,26,4);white-space:nowrap` }); pill.textContent = text; body.append(pill);
@@ -60,7 +62,7 @@ function cornerButton(art, text, withBadge, onClick) {
     set_stars(n) { if (!badge) return; badge.style.display = n == null ? "none" : "flex"; if (n == null || n === stars) return; const grew = stars >= 0 && n > stars; stars = n; badgeT.textContent = commas(n); if (grew) badge.animate([{ transform: "translateX(-50%) scale(1.5)" }, { transform: "translateX(-50%) scale(1)" }], { duration: 500, easing: "cubic-bezier(.3,1.6,.5,1)" }); },
     update(dt) {
       t += dt; const bob = Math.sin(t * 2 + (art === "arsenal" ? 0 : 1)) * s * 0.018;
-      if (art === "arsenal") { const rot = Math.sin(t * 1.3) * 3; main.style.transform = shade.style.transform = `translateY(${bob}px) rotate(${rot}deg)`; } else if (chest && chest.ready()) chest.tick(dt); else main.style.transform = `translateY(${bob}px)`;
+      if (art === "arsenal") { const rot = Math.sin(t * 1.3) * 3; main.style.transform = shade.style.transform = `translateY(${bob}px) rotate(${rot}deg)`; } else if (chest && chest.ready()) chest.tick(dt); else { const w = t % 2.4, k2 = w < 0.7 ? 1 - w / 0.7 : 0; main.style.transform = `translateY(${bob}px) rotate(${Math.sin(w * 32) * 5 * k2}deg)`; }
       glow.style.opacity = 1 - (0.56 - 0.12 * (0.5 + 0.5 * Math.sin(t * 3.2)));
       rays.style.transform = `rotate(${(-t * 12) % 360}deg)`;
       const kk = ((t + (art === "arsenal" ? 0 : 1.3)) % 2.6) / 0.9; if (kk < 1) { spark.style.opacity = Math.sin(kk * Math.PI) * 0.9; spark.style.transform = `translateY(${bob}px) rotate(${kk * 90}deg)`; } else spark.style.opacity = 0;
