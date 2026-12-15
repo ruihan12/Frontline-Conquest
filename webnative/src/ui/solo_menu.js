@@ -9,7 +9,7 @@ const GRACE = [300, 180, 120]; // RoWorld human grace per difficulty (SimRules.h
 const BOT_OPTS = [0, 4, 9, 19, 29];
 const BOT_BLURB = "Bot players look and play like people: 2 play smart, the rest are novices. Bot matches also give players a 30 s spawn shield.";
 export const PLAYER_COLORS = ["#268cff", "#e53935", "#43a047", "#fdd835", "#8e24aa", "#fb8c00", "#00acc1", "#ec407a", "#7cb342", "#6d4c41", "#26c6da", "#ff7043"];
-const TABS = ["featured", "world", "europe", "asia", "africa", "northamerica", "southamerica", "oceania"];
+const TABS = ["featured", "world", "europe", "asia", "africa", "north_america", "south_america", "oceania", "continental", "regional"];
 const fmtT = (s) => { s = Math.round(s); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
 
 export function createSoloMenu(ctx, parent, on) {
@@ -50,7 +50,7 @@ export function createSoloMenu(ctx, parent, on) {
   const foot = label("Made with Natural Earth and NOAA ETOPO1 data (public domain)", 11, 500, T.TEXT_3); foot.style.textAlign = "center"; pick.append(foot);
   let tab = "featured", tabBtns = [];
   function cats() { const seen = new Set(); for (const m of maps) for (const c of m.categories || []) seen.add(c); return TABS.filter((t) => seen.has(t)).concat([...seen].filter((c) => !TABS.includes(c)).sort()); }
-  function showTabs() { tabsEl.textContent = ""; tabBtns = cats().map((c) => { const b = button(c === "northamerica" ? "N. America" : c === "southamerica" ? "S. America" : c[0].toUpperCase() + c.slice(1), "ChipButton", "", 30, () => { tab = c; fillGrid(); }); b.style.fontSize = "12px"; b._c = c; tabsEl.append(b); return b; }); }
+  function showTabs() { tabsEl.textContent = ""; tabBtns = cats().map((c) => { const b = button(c.split("_").map((w) => w[0].toUpperCase() + w.slice(1)).join(" "), "ChipButton", "", 30, () => { tab = c; fillGrid(); }); b.style.fontSize = "12px"; b._c = c; tabsEl.append(b); return b; }); }
   function fillGrid() {
     tabBtns.forEach((b) => b.classList.toggle("on", b._c === tab)); gridEl.textContent = "";
     for (const m of maps.filter((q) => (q.categories || []).includes(tab))) {

@@ -32,7 +32,7 @@ function cornerButton(art, text, withBadge, onClick) {
     shade = mk("rgba(60,34,0,.75)"); main = mk("linear-gradient(to bottom, rgb(255,232,160), rgb(240,150,30))");
   } else {
     main = img(`${ASSET_ROOT}/rw/crate/crate_icon.svg`, ""); // (the flat icon until the 3D chest is ready, or for good without WebGL)
-    try { chest = createChest(`${ASSET_ROOT}/rw/crate/`, (err) => { if (!err && chest) { main.style.display = "none"; body.insertBefore(chest.canvas, spark); Object.assign(chest.canvas.style, { position: "absolute", pointerEvents: "none" }); size(); } }); } catch (e) { chest = null; }
+    try { chest = createChest(`${ASSET_ROOT}/rw/crate/`, (err) => { if (!err && chest) { main.style.display = "none"; body.insertBefore(chest.canvas, spark); Object.assign(chest.canvas.style, { position: "absolute", pointerEvents: "none" }); size(); } }, () => { chest = null; main.style.display = ""; }); } catch (e) { chest = null; }
   }
   const spark = img(`${ASSET_ROOT}/rw/crate/sparkle.svg`, "opacity:0");
   const pill = h("div", { style: `position:absolute;display:flex;align-items:center;justify-content:center;background:rgb(249,187,75);border:2px solid rgba(70,40,6,.8);font-weight:800;color:rgb(46,26,4);white-space:nowrap` }); pill.textContent = text; body.append(pill);

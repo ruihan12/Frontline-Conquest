@@ -31,10 +31,11 @@ function parseObj(text) {
 const VS = `attribute vec3 p;attribute vec3 n;attribute vec2 uv;uniform mat4 mvp;uniform mat4 mdl;varying vec3 vn;varying vec2 vuv;void main(){vn=mat3(mdl)*n;vuv=uv;gl_Position=mvp*vec4(p,1.0);}`;
 const FS = `precision mediump float;varying vec3 vn;varying vec2 vuv;uniform sampler2D tex;uniform vec3 amb;uniform vec3 sun;uniform vec3 ldir;
 void main(){vec4 t=texture2D(tex,vuv);vec3 lin=pow(t.rgb,vec3(2.2));float d=max(dot(normalize(vn),ldir),0.0);vec3 c=lin*(amb+sun*d);gl_FragColor=vec4(pow(c,vec3(1.0/2.2)),t.a);}`;
-export function createChest(root, onReady) {
+export function createChest(root, onReady, onLost) {
   const canvas = document.createElement("canvas"); canvas.width = canvas.height = 256;
   const gl = canvas.getContext("webgl", { alpha: true, premultipliedAlpha: false, antialias: true });
   if (!gl) return null;
+  canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); alive = false; canvas.remove(); onLost && onLost(); }); // (a stalled or evicted GPU context: the caller shows its flat icon again)
   const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
   const pr = gl.createProgram(); gl.attachShader(pr, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(pr);
   if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) return null;
