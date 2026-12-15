@@ -18,6 +18,7 @@ import { PHRASES } from "./rules.js";
 import { session } from "./account.js";
 import * as acct from "./account.js";
 import { createTitleScreen, joinArgs, VERSION } from "./ui/title_screen.js";
+import { createThumbs } from "./ui/map_thumb.js";
 import { createHub, createQuickPlay } from "./ui/party_hub.js";
 import { createPartyPanel } from "./ui/party_panel.js";
 import { createAccountWindow } from "./ui/account_window.js";
@@ -310,7 +311,9 @@ function startTitle() {
   nextM = createNextMatch(ctx, top, { solo: () => goJoin("ffa", false, "", true), public: () => quick.join("ffa") });
   arsenalW = createArsenalWindow(ctx, top, (n) => (walletStars = n));
   cratesW = createCratesWindow(ctx, top, (n) => (walletStars = n));
+  const thumbOf = createThumbs(MAPS, () => { try { title && title.refresh_mp && title.refresh_mp(); } catch (e) {} });
   title = createTitleScreen(ctx, {
+    thumb: thumbOf,
     soloPlay: () => goJoin("ffa", false, "", true),
     joinKind: (kind) => {
       const [mode, ranked] = joinArgs(kind);
