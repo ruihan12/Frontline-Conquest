@@ -1,6 +1,48 @@
 <!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,user-scalable=no">
 <title>Frontline Conquest (web-native)</title>
-<style>html,body{margin:0;height:100%;background:#0b1224;overflow:hidden}canvas{width:100%;height:100%;display:block;touch-action:none}#o{position:fixed;left:0;top:0;pointer-events:none}
+<link rel=preload href=img/Rubik.ttf as=font type=font/ttf crossorigin>
+<link rel=stylesheet href=splash.css>
+<style>html,body{margin:0;height:100%;background:#070b1c;overflow:hidden}canvas{width:100%;height:100%;display:block;touch-action:none}#o{position:fixed;left:0;top:0;pointer-events:none}
 #hud{position:fixed;left:8px;top:8px;color:#fff;font:12px monospace;background:#0008;padding:6px 8px;border-radius:6px;white-space:pre;max-width:90vw;pointer-events:none}</style>
 <canvas id=c></canvas><canvas id=o></canvas><div id=hud>connecting…</div>
+<div id="fc-splash">
+						<div id="fc-map"></div>
+			<div id="fc-shade"></div>
+			<div id="fc-ui">
+				<div id="fc-head">
+					<!-- the compass badge (title_screen.gd _draw_emblem, 80-unit box) -->
+					<svg id="fc-emblem" viewBox="0 0 80 80" aria-hidden="true">
+						<rect x="1" y="1" width="78" height="78" rx="20" fill="#1a2952" stroke="rgba(255,255,255,0.25)" stroke-width="2"/>
+						<circle cx="40" cy="40" r="26" fill="none" stroke="#ffb547" stroke-width="3"/>
+						<polygon points="70,40 40,34 40,46" fill="#ffffff"/>
+						<polygon points="40,70 46,40 34,40" fill="#8cbfff"/>
+						<polygon points="10,40 40,46 40,34" fill="#ffffff"/>
+						<polygon points="40,10 34,40 46,40" fill="#8cbfff"/>
+						<circle cx="40" cy="40" r="5" fill="#f2594d"/>
+					</svg>
+					<div id="fc-title" data-text="FRONTLINE CONQUEST">FRONTLINE CONQUEST</div>
+					<div id="fc-tag"><i></i><span>CONQUER THE WORLD</span><i></i></div>
+				</div>
+
+				<div id="fc-panel" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+					<div id="fc-row">
+						<div id="fc-stage">Starting up</div>
+						<div id="fc-pct">0%</div>
+					</div>
+					<div id="fc-bar"><div id="fc-fill"></div></div>
+					<div id="fc-detail"></div>
+					<div id="fc-steps">
+						<div class="fc-step ok" data-step="browser"><b></b><span>Browser</span></div>
+						<div class="fc-step" data-step="modules"><b></b><span>Modules</span></div>
+						<div class="fc-step" data-step="interface"><b></b><span>Interface</span></div>
+						<div class="fc-step" data-step="world"><b></b><span>World</span></div>
+					</div>
+					<div id="fc-notice"></div>
+				</div>
+
+				<div id="fc-tip"><em>TIP</em><div id="fc-tip-text"></div></div>
+			</div>
+			<div id="fc-foot">© OpenFront and Contributors  ·  Music: Rodrigo Flores  ·  GNU AGPL v3</div>
+		</div>
+<script type=module src=src/splash.js></script>
 <script type=module src=src/viewer.js></script>

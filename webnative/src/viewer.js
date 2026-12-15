@@ -303,6 +303,7 @@ function goJoin(mode, ranked, key = "", solo = false) {
 }
 async function refreshWallet() { if (!session.token) return; try { const w = await acct.wallet(); walletStars = (w && w.stars) | 0; if (Array.isArray(w.unlocked)) localStorage.setItem("fcunlocks", JSON.stringify(w.unlocked)); } catch { /* offline: keep the last number */ } }
 function startTitle() {
+  if (window.fcSplash) window.fcSplash.stage("interface");
   if (!hud) makeHud();
   const ctx = hud.ctx, top = hud.layers.top;
   hubM = createHub(WS, {
@@ -331,13 +332,14 @@ function startTitle() {
   });
   uiRoot().prepend(title.root); // under the HUD's top bar, help and settings (client_hud.gd: the title sits under every other part)
   if (localStorage.getItem("fcpartyoff") !== "1") title.party = createPartyPanel(ctx, title.root, hubM, { notice: (t) => hud.toast(t, "info"), hostingHelp: () => help.openAt("hosting"), joinAddress: (a) => { location.href = location.pathname + "?ws=" + encodeURIComponent(a); } });
-  title.show();
+  title.show(); if (window.fcSplash) window.fcSplash.stage("world");
   { const lite = /Mobi|Android|iPhone|iPad/.test(navigator.userAgent) || (navigator.hardwareConcurrency || 4) < 4 || qs.get("attract") === "0" || localStorage.getItem("fcattract") === "0" || qs.get("lowmem") === "1";
     if (!lite && typeof Worker !== "undefined") { attract = createAttract(title.backdrop, MAPS); setTimeout(() => attract && attract.start(), 1200); } } // the live demo behind the title (not on phones, small CPUs, ?attract=0)
   hud.topbar.refresh();
   (async () => { if (!session.token) { try { await acct.guest(); } catch { /* the account server is away: play as a bare guest */ } } refreshWallet(); adminFor = session.token; adminOk = await con.check(); })();
 }
 if (qs.get("replay")) watchReplay(qs.get("replay")); else if (qs.get("auto") || qs.get("name")) start(); else startTitle();
+if (window.fcSplash) window.fcSplash.done(); // (the title is up; a failed start leaves the page showing its error instead)
 
 let curPal = [[0, 0, 0]];
 function applyPalette() { // nation colours plus each one's worn skin (HELLO nations[i][8], NATION_INFO's skin)
