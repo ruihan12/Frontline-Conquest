@@ -64,9 +64,9 @@ export function createLeaderboard(ctx, parent) {
   const pillT = h("span.ell"); pill.append(pillT); pill.style.display = "none"; parent.append(pill);
   pill.addEventListener("click", (e) => { e.stopPropagation(); api.set_open(true); });
   close.addEventListener("click", (e) => { e.stopPropagation(); api.set_open(false); });
-  let expanded = false, pillEnabled = true, dirty = true, accum = 0, layoutKey = "";
+  let expanded = false, shown = true, pillEnabled = true, dirty = true, accum = 0, layoutKey = "";
 
-  function applyVis() { show(panel, expanded); pill.style.display = !expanded && pillEnabled ? "flex" : "none"; }
+  function applyVis() { if (!shown) { panel.style.display = "none"; pill.style.display = "none"; return; } show(panel, expanded); pill.style.display = !expanded && pillEnabled ? "flex" : "none"; }
   function setPill(rank, leader) {
     let text = "Leaderboard";
     if (rank > 0) text = `#${rank}  ·  ${fmtPct(s.land_share(ctx.me()))}`;
@@ -117,7 +117,7 @@ export function createLeaderboard(ctx, parent) {
     bottom_edge() { if (panel.style.display !== "none") return panel.offsetTop + panel.offsetHeight; if (pill.style.display !== "none") return pill.offsetTop + pill.offsetHeight; return -1; },
     my_rank() { return ctx.me() ? ctx.rank_of(ctx.me()) : 0; },
     mark_dirty() { dirty = true; }, refresh,
-    set visible(v) { if (!v) { panel.style.display = "none"; pill.style.display = "none"; } else applyVis(); }, get visible() { return panel.style.display !== "none" || pill.style.display !== "none"; },
+    set visible(v) { shown = !!v; if (!v) { panel.style.display = "none"; pill.style.display = "none"; } else applyVis(); }, get visible() { return panel.style.display !== "none" || pill.style.display !== "none"; },
     update(dt) { if (ctx.compact && expanded && performance.now() - openedAt > PEEK_SECONDS * 1000) api.set_open(false); accum += dt; if (accum >= 1 && (dirty || true)) { accum = 0; refresh(); } },
   };
   return api;
