@@ -377,11 +377,10 @@ export const hostProps = {
   _tick_missiles() { if (this.missiles.length === 0) return; if (this.sim_cap) this.sim_cap.before_missiles(); this.sim_ars.luau_missiles(); if (this.sim_cap) this.sim_cap.after_missiles(); },
   sim_ars_struct_hp_full(st) { return this.sim_ars.struct_hp_full(st); },
   // ---- orders (game/economy.gd build_req / try_build, diplomacy.gd donate, draw_helpers.gd order_warship)
-  _is_strike_click(k, tile, o) { return (k === 14 || k === 15) && tile >= 0 && this.owner_map[tile] !== o; },
+  _is_strike_click(k, tile, o) { return (k === 14 || k === 15) && tile >= 0 && tile < this.owner_map.length && this.owner_map[tile] !== WATER && this.owner_map[tile] !== o; },
   _ready_slots(st) { return this.sim_ars.ready_missiles(st); },
   build_req(k, tile, o = 1) {
     if (k === 9 && !this.mirv_enabled) return "Not available in this prototype yet";
-    if (this._is_strike_click(k, tile, o)) return "Air strikes and slugs are not in the browser sim yet";
     if (NUKES.includes(k)) {
       if (this.owned(o, 5) === 0) return "Requires a Missile Silo"; let ready = false, mn = 999.0;
       for (const st of this.structs) if (st.o === o && st.k === 5 && (st.bt ?? 0.0) <= 0.0) { if (this._ready_slots(st) > 0) { ready = true; break; } mn = Math.min(mn, st.cd ?? 9.0); }
@@ -401,7 +400,7 @@ export const hostProps = {
   try_build(k, tile, o = 1) {
     if (!this.can_build(o)) return false;
     if (o !== 1 && !NUKES.includes(k)) { if (this._ai_place_budget <= 0) return false; this._ai_place_budget--; }
-    const n = this.nations[o]; if (this._is_strike_click(k, tile, o)) return false;
+    const n = this.nations[o]; if (this._is_strike_click(k, tile, o)) return this.sim_ars.launch_strike(o, k === 14 ? RULES.N_AIRSTRIKE : RULES.N_SLUG, tile);
     const cost = this.build_cost(o, k), req = this.build_req(k, tile, o);
     if (req !== "" || n.gold < cost) { if (o === 1 && k === 6) this.notify(req !== "" ? req : "Need " + Math.round(cost) + " gold for Warship", "bad"); return false; }
     if (NUKES.includes(k)) { if (tile < 0 || tile >= this.W * this.H) return false; return this.launch_nuke(o, k, tile); }

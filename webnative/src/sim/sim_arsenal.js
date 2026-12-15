@@ -217,6 +217,29 @@ export class SimArsenal {
     }
     if (!due) return true; return this._lrun("missiles", [], true, wh) !== null;
   }
+  // sim/arsenal.gd launch_strike (SimNukes.launch_nuke for NUKE_FLAT kinds): the nearest (manhattan) loaded airfield within reach / railgun fires a munition at `tile`
+  launch_strike(o, nk, tile) {
+    const g = this.g, W = g.W; if (tile < 0 || tile >= g.owner_map.length) return false;
+    const tg = g.owner_map[tile];
+    if (tg === o) { g.notify_to(o, "You can't strike your own land", "info"); return false; }
+    if (tg > 0 && g.allied(o, tg)) { g.notify_to(o, g.same_team(o, tg) ? "You can't strike a teammate" : "You can't strike an ally", "info"); return false; }
+    const air = nk === RULES.N_AIRSTRIKE, lk = air ? 14 : 15, con = g.nations[o].con || {}, free = !!(con.god || con.no_cd);
+    let best = null, bd = 0, out = false;
+    for (const st of g.structs) {
+      if (st.o !== o || st.k !== lk || (st.bt ?? 0.0) > 0.0) continue;
+      if (!free && this.ready_missiles(st) <= 0) continue;
+      const reach = air ? this.R.airfield_range(st.level ?? 1) : 0.0, dx = (st.tile % W) - (tile % W), dy = ((st.tile / W) | 0) - ((tile / W) | 0);
+      if (reach > 0.0 && dx * dx + dy * dy > reach * reach) { out = true; continue; }
+      const d = Math.abs(dx) + Math.abs(dy); if (best === null || d < bd) { best = st; bd = d; }
+    }
+    const what = air ? "airfield" : "railgun";
+    if (best === null) { g.notify_to(o, out ? `That is out of your ${what}'s reach` : `No ${what} is ready`, "bad"); return false; }
+    if (!free) this.fire_shot(best);
+    this._spawn_munition(nk, o, best.tile, tile); this.stats.strikes++;
+    g.notify_to(o, `${air ? "Air Strike" : "Railgun slug"} on its way to ${g._nname_to(tg, o)}`, "info");
+    if (tg > 0) g.notify_to(tg, `${air ? "An air strike" : "A railgun slug"} from ${g._nname_to(o, tg)} is inbound!`, "bad");
+    return true;
+  }
   luau_launch(o, k, nk, silo_tile, tile, r, icbm, victim) {
     const mid = this._lrun("launch", [o, k, nk, silo_tile, tile, r, icbm, victim], true, false); if (mid === null) return {};
     return this._by_mid.get(mid | 0) || {};
