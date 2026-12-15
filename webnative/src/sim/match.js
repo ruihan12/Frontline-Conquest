@@ -27,7 +27,7 @@ export class Match {
   constructor(data, opts = {}) {
     this.data = data; this.opts = opts;
     this.rng = new GodotRng(opts.seed ?? 0, true);
-    this.diff_i = opts.diff ?? 1; this.nation_limit = -1; this.bot_players = 0; this.smart_bots = 2;
+    this.diff_i = opts.diff ?? 1; this.nation_limit = -1; this.bot_players = opts.bots ?? 0; this.smart_bots = 2;
     this.sim_rules = new RULES.SimRules(1.0);
     this.state = "menu"; this.elapsed = 0; this.peace = 0; this.ticks_done = 0;
     this.nations = []; this.border = []; this.structs = []; this.struct_at = new Map(); this.attacks = []; this.boats = []; this.traders = [];
@@ -186,13 +186,13 @@ export class Match {
     this._new_nation("You", COL.html("268cff"), false);
     this._rw_spawn_all();
     this.shield_until.clear();
+    if (this.bot_players > 0) this.add_bot_players(this.bot_players);
     this.peace = this.sim_rules.human_grace_ticks(this.diff_i) / 10.0;
     this.elapsed = 0.0;
     this.sim_atk = new SimAttacks(this, this.sim_rules); this.sim_ai = new SimAI(this, this.sim_rules); this._rebuild_kind_cache(); this.sim_ai.setup();
     this.start_tile = -1; this.deploy_t = 5.0; this.state = "pick";
   }
   _clear_nation(id) { const { owner_map } = this; for (let i = 0; i < owner_map.length; i++) if (owner_map[i] === id) this._set_owner(i, NEUTRAL); }
-  start_troops_of(_id) { return this.sim_rules.start_troops(KIND_HUMAN, this.diff_i); }
   _place_start(t, o = PLAYER) {
     const { owner_map } = this; if (t < 0 || (owner_map[t] !== NEUTRAL && owner_map[t] !== o)) return;
     this._clear_nation(o); this._claim_disc(o, t, this.sim_rules.spawn_radius);

@@ -1,6 +1,8 @@
 // The game-side host logic the sim needs (game/state.gd, diplomacy.gd, economy.gd, nukes.gd, navy.gd, bot_ai.gd, rails.gd glue, the tick of audio.gd):
 // installed on Match.prototype. Sounds, notes, floats and every other client effect are no-ops here (the viewer draws from events).
+import * as BotNames from "./bot_names.js";
 import * as RULES from "./rules.js";
+import * as COLORS from "./colors.js";
 import * as V from "./vec.js";
 import { Link } from "./link.js";
 import { RULE_FIELDS } from "./sim_attacks.js";
@@ -57,6 +59,23 @@ export const hostProps = {
   is_prot(id) { return id > 0 && id < this.nations.length && (!!this.nations[id].prot || !!this.nations[id].bot); },
   can_build(id) { return id === this.PLAYER || this.is_prot(id); },
   shielded(id) { return id > 0 && this.sim_atk !== null && (this.shield_until.get(id) ?? 0) > this.sim_atk.tick; },
+  // `smart`: plays at SMART_SKILL with human troop numbers; otherwise a novice (game/nations.gd add_bot_player; the bot's flag and skin are cosmetics the sim never reads)
+  start_troops_of(id) { return this.is_novice_bot(id) ? this.sim_rules.start_troops(KN, NOVICE_SKILL) : this.sim_rules.start_troops(RULES.KIND_HUMAN, this.diff_i); },
+  add_bot_player(nm, smart) {
+    const rng = this.rng, col = COLORS.fromHsv(rng.randf(), rng.randfRange(0.55, 0.85), rng.randfRange(0.8, 0.95));
+    const id = this._new_nation(nm, col, true), n = this.nations[id];
+    n.bot = true; n.cflag = ""; n.cskin = ""; n.skill = smart ? SMART_SKILL : NOVICE_SKILL; n.troops = this.start_troops_of(id);
+    const t = this._random_start();
+    if (t >= 0) { this._claim_disc(id, t, this.sim_rules.spawn_radius); this._spawn_note(t); n.spawn_tile = t; } else n.alive = false;
+    return id;
+  },
+  add_bot_players(n, names = []) {
+    const smart = new Set(); let left = Math.min(this.smart_bots, n);
+    for (let k = 1; k <= n; k++) if (left > 0 && this.rng.randi() % (n - k + 1) < left) { smart.add(k); left--; }
+    if (!names.length) { const taken = new Set(); for (const nn of this.nations) if (nn && nn.name !== undefined) taken.add(nn.name); names = BotNames.many(n, () => this.rng.randf(), taken); }
+    const out = []; for (let k = 1; k <= n; k++) out.push(this.add_bot_player(k - 1 < names.length ? names[k - 1] : "Player" + (1000 + k), smart.has(k)));
+    return out;
+  },
   is_solo() { for (let id = 2; id < this.nations.length; id++) if (this.is_bot(id)) return false; return true; },
   begin_shields() {
     this.sim_cap = new (this._CapitalsC)(this); this.sim_cap.begin(); this.shield_until.clear(); if (this.is_solo() || !this.sim_atk) return;
