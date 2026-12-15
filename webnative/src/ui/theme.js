@@ -107,7 +107,7 @@ const CSS = `
 #ui .scrim{position:absolute;left:0;top:0;right:0;bottom:0;pointer-events:auto}
 #ui ::-webkit-scrollbar{width:6px;height:6px}#ui ::-webkit-scrollbar-thumb{background:${css(T.LINE_2)};border-radius:3px}
 @keyframes ui-fadein{from{opacity:0}to{opacity:1}}
-@keyframes ui-pop{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:none}}
+@keyframes ui-pop{from{opacity:0;scale:.96}to{opacity:1;scale:1}}
 `;
 let styled = false;
 export function installCss(extra = "") { if (!styled) { styled = true; const s = document.createElement("style"); s.textContent = CSS; document.head.appendChild(s); } if (extra) { const s = document.createElement("style"); s.textContent = extra; document.head.appendChild(s); } }
