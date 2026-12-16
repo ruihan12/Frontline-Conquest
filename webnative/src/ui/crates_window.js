@@ -8,6 +8,12 @@
 import { T, css, h, label, button, glass, commas, swatch } from "./theme.js";
 import { ITEMS, RARITIES, roll, CRATE_COST, PACK_SIZE, crateCost } from "../cosmetics.js";
 import * as acct from "../account.js";
+import { createChest } from "./chest_view.js";
+const NO3D = new URLSearchParams(location.search).get("chest") === "0";
+/** the 3D chest (client/ui/chest_view.gd) as a canvas of px x px, or null when WebGL is not there; flat() is told when it is lost */
+function chest3d(px, onReady, flat) { if (NO3D) return null; try { const c = createChest(`${ROOT}/rw/crate/`, (err) => { if (!err) onReady(c); }, flat); if (c) Object.assign(c.canvas.style, { width: px + "px", height: px + "px", pointerEvents: "none" }); return c; } catch { return null; } }
+/** white art painted in a colour, as Godot's modulate does */
+const tinted = (src, col, st) => h("div", { style: `background:${col};-webkit-mask:url("${src}") center/100% 100% no-repeat;mask:url("${src}") center/100% 100% no-repeat;pointer-events:none;` + st });
 
 const ROOT = new URLSearchParams(location.search).get("uiassets") || "../assets";
 const CRATE_W = 250, COMPACT_CRATE_W = 196, GRID = [560, 430], SKIN_CARD = [116, 128], FLAG_CARD = [104, 96];
@@ -60,7 +66,13 @@ export function createCratesWindow(ctx, parent, onStars) {
   }
   function crateCard(owned, width) {
     const compact = ctx.compact; const cardEl = h("div", { style: `width:${width}px;box-sizing:border-box;padding:14px 16px;border-radius:16px;background:${css(T.GOLD, 0.07)};border:1px solid ${css(T.GOLD, 0.45)};display:flex;flex-direction:column;gap:${compact ? 5 : 8}px;align-items:stretch;flex:0 0 auto` });
-    if (!compact) { const art = h("div", { style: "position:relative;height:150px;display:flex;align-items:center;justify-content:center" }); art.append(h("img", { src: `${ROOT}/rw/crate/glow.svg`, style: `position:absolute;width:190px;height:150px;opacity:.5;filter:drop-shadow(0 0 0 ${css(GOLD)})` }), h("img", { src: `${ROOT}/rw/crate/crate_icon.svg`, style: "position:relative;width:120px;height:120px;animation:fcbob 2.4s ease-in-out infinite" })); cardEl.append(art); }
+    if (!compact) {
+      const art = h("div", { style: "position:relative;height:150px;display:flex;align-items:center;justify-content:center" });
+      const flat = h("img", { src: `${ROOT}/rw/crate/crate_icon.svg`, style: "position:relative;width:120px;height:120px;animation:fcbob 2.4s ease-in-out infinite" });
+      art.append(tinted(`${ROOT}/rw/crate/glow.svg`, css(GOLD), "position:absolute;width:190px;height:150px;opacity:.5"), flat);
+      const c3 = chest3d(150, (c) => { flat.style.display = "none"; art.append(c.canvas); Object.assign(c.canvas.style, { position: "relative" }); const loop = () => { if (!c.canvas.isConnected && !flat.isConnected) return; c.tick(1 / 60); requestAnimationFrame(loop); }; loop(); }, () => (flat.style.display = ""));
+      cardEl.append(art);
+    }
     const t = label("COSMETIC CRATE", compact ? 13 : 16, 800, T.TEXT, 2); t.style.textAlign = "center"; cardEl.append(t);
     if (!compact) { const s = label("A territory skin or a flag you don't own yet", 12, 500, T.TEXT_2); s.style.textAlign = "center"; s.style.whiteSpace = "normal"; cardEl.append(s); }
     const total = ITEMS.length, nOwned = Object.keys(owned).length, left = total - nOwned, line = (text) => { const n = label(text, 11, 500, T.TEXT_3); n.style.textAlign = "center"; n.style.whiteSpace = "normal"; cardEl.append(n); return n; };
@@ -103,13 +115,14 @@ export function createCratesWindow(ctx, parent, onStars) {
     const n = items.length, best = Math.min(...items.map((i) => RANK[i.rarity] || 4)), col = RAR[items.find((i) => (RANK[i.rarity] || 4) === best).rarity].col;
     const rev = h("div", { style: "position:absolute;inset:0;z-index:70;pointer-events:auto;cursor:pointer" }); const dimR = h("div", { style: "position:absolute;inset:0;background:rgba(0,3,8,.9)" }); rev.append(dimR); root.append(rev);
     const box = h("div", { style: "position:absolute;left:50%;top:50%;width:0;height:0" }); rev.append(box);
-    const rays = h("img", { src: `${ROOT}/rw/crate/rays.svg`, style: "position:absolute;left:-450px;top:-450px;width:900px;height:900px;opacity:0" }), glow = h("img", { src: `${ROOT}/rw/crate/glow.svg`, style: "position:absolute;left:-260px;top:-210px;width:520px;height:420px;opacity:0" });
-    const tint = (e) => (e.style.filter = `drop-shadow(0 0 0 ${col})`); tint(rays); tint(glow);
-    const chest = h("img", { src: `${ROOT}/rw/crate/crate_icon.svg`, style: "position:absolute;left:-110px;top:-120px;width:220px;height:220px" });
+    const rays = tinted(`${ROOT}/rw/crate/rays.svg`, col, "position:absolute;left:-450px;top:-450px;width:900px;height:900px;opacity:0"), glow = tinted(`${ROOT}/rw/crate/glow.svg`, col, "position:absolute;left:-260px;top:-210px;width:520px;height:420px;opacity:0");
+    const chest = h("div", { style: "position:absolute;left:-110px;top:-120px;width:220px;height:220px" }), flatImg = h("img", { src: `${ROOT}/rw/crate/crate_icon.svg`, style: "width:220px;height:220px" }); chest.append(flatImg);
+    let c3 = null, t0 = performance.now(), opened = false;
+    chest3d(220, (c) => { c3 = c; flatImg.style.display = "none"; chest.append(c.canvas); const loop = () => { if (!rev.isConnected || (revealed && !opened)) return; const t = (performance.now() - t0) / 1000; c3 && c3.pose(Math.max(0, Math.min(1, (t - 0.7) / 1.6)), opened ? 1 : 0, t); requestAnimationFrame(loop); }; loop(); }, () => { c3 = null; flatImg.style.display = ""; });
     const flash = h("div", { style: "position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none" }); box.append(rays, glow, chest); rev.append(flash);
     let done = false, revealed = false; const timers = [];
     const reveal = () => {
-      if (revealed) return; revealed = true; timers.forEach(clearTimeout); ctx.sfx("unlock");
+      if (revealed) return; revealed = true; timers.forEach(clearTimeout); ctx.sfx("unlock"); if (c3) { opened = true; c3.pose(0.2, 1, 1); } // (the lid flies open as the chest bursts)
       chest.animate([{ transform: "scale(1)", opacity: 1 }, { transform: "scale(1.4)", opacity: 0 }], { duration: 250, fill: "forwards" });
       flash.animate([{ opacity: 0.9 }, { opacity: 0 }], { duration: 600, easing: "ease-out" });
       rays.style.opacity = glow.style.opacity = 0.55; rays.animate([{ transform: "rotate(0)" }, { transform: "rotate(360deg)" }], { duration: 24000, iterations: Infinity });
