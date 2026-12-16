@@ -23,7 +23,7 @@ export function stored(u8) {
     const n = Math.min(65535, u8.length - p); out[o++] = b === nb - 1 ? 1 : 0; out[o++] = n & 255; out[o++] = n >> 8; out[o++] = ~n & 255; out[o++] = (~n >> 8) & 255;
     out.set(u8.subarray(p, p + n), o); o += n; p += n;
   }
-  let a = 1, c = 0; for (let i = 0; i < u8.length; i++) { a = (a + u8[i]) % 65521; c = (c + a) % 65521; }
+  let a = 1, c = 0; for (let i = 0; i < u8.length;) { const end = Math.min(u8.length, i + 5552); for (; i < end; i++) { a += u8[i]; c += a; } a %= 65521; c %= 65521; } // (the modulo once per 5552 bytes, zlib's NMAX)
   out[o++] = (c >> 8) & 255; out[o++] = c & 255; out[o++] = (a >> 8) & 255; out[o++] = a & 255; return out;
 }
 function varint(arr, v) { while (v >= 0x80) { arr.push((v & 0x7f) | 0x80); v = Math.floor(v / 128); } arr.push(v); }

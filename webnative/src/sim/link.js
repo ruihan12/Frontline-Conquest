@@ -2,6 +2,7 @@
 // changes before every call and applies what the call did (owner changes through the match's own _set_owner, events, troops).
 import { loadModules, Buf, LT } from "./luart.js";
 import mods from "./gen/modules.js";
+import { install as fastRng } from "./fast_rng.js";
 
 const STATE = "Core/SimState";
 export const EV_VIEWER_ATTACK = 1, EV_HOSTILE = 2, EV_CONQUEST = 3;
@@ -26,6 +27,7 @@ export class Link {
   constructor(g) {
     this.g = g; const { R, require } = loadModules(mods); this.R = R; this.req = require; this.on = true; this.epoch = -1; this.error = "";
     this.modsLoaded = {};
+    fastRng(this.req("Core/GodotRng"), this.R);
     for (const m of MODULES) this.mod(m);
     this.applied_owner = 0; this.applied_fall = 0; this.applied_ev = 0;
   }

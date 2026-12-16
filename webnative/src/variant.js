@@ -41,33 +41,35 @@ export function decode(buf, off = 0) {
 }
 
 // JS values to Variant: integers as INT (64-bit when outside i32), other numbers FLOAT64 ({f:x} forces a float, {i:x} an int), strings, arrays, plain objects as Dictionary.
+const keyBytes = new Map(); // (dictionary keys repeat in every packet: their UTF-8 is made once)
 export function encode(v) {
-  const parts = [];
-  const u32 = (n) => { const b = new Uint8Array(4); new DataView(b.buffer).setUint32(0, n >>> 0, true); parts.push(b); };
-  const raw = (u8) => { parts.push(u8); const n = u8.length; if (n & 3) parts.push(new Uint8Array(4 - (n & 3))); };
+  let buf = new Uint8Array(1024), dv = new DataView(buf.buffer), o = 0; // one growing buffer (the old version made a small array per value)
+  const room = (n) => { if (o + n > buf.length) { let sz = buf.length * 2; while (sz < o + n) sz *= 2; const nb = new Uint8Array(sz); nb.set(buf.subarray(0, o)); buf = nb; dv = new DataView(buf.buffer); } };
+  const u32 = (n) => { room(4); dv.setUint32(o, n >>> 0, true); o += 4; };
+  const raw = (u8) => { const pad = (4 - (u8.length & 3)) & 3; room(u8.length + pad); buf.set(u8, o); o += u8.length; if (pad) buf.fill(0, o, o + pad); o += pad; };
+  const str = (x) => { u32(T.STRING); let s = keyBytes.get(x); if (!s) { s = enc.encode(x); if (x.length < 40 && keyBytes.size < 4096) keyBytes.set(x, s); } u32(s.length); raw(s); };
   const put = (x) => {
     if (x === null || x === undefined) return u32(T.NIL);
     if (typeof x === "boolean") { u32(T.BOOL); return u32(x ? 1 : 0); }
     if (typeof x === "number") {
       if (Number.isInteger(x)) {
-        if (x >= -2147483648 && x <= 2147483647) { u32(T.INT); const b = new Uint8Array(4); new DataView(b.buffer).setInt32(0, x, true); parts.push(b); }
-        else { u32(T.INT | (1 << 16)); const b = new Uint8Array(8); new DataView(b.buffer).setBigInt64(0, BigInt(x), true); parts.push(b); }
+        if (x >= -2147483648 && x <= 2147483647) { u32(T.INT); room(4); dv.setInt32(o, x, true); o += 4; }
+        else { u32(T.INT | (1 << 16)); room(8); dv.setBigInt64(o, BigInt(x), true); o += 8; }
         return;
       }
-      u32(T.FLOAT | (1 << 16)); const b = new Uint8Array(8); new DataView(b.buffer).setFloat64(0, x, true); parts.push(b); return;
+      u32(T.FLOAT | (1 << 16)); room(8); dv.setFloat64(o, x, true); o += 8; return;
     }
-    if (typeof x === "string") { u32(T.STRING); const s = enc.encode(x); u32(s.length); return raw(s); }
+    if (typeof x === "string") return str(x);
     if (x instanceof Uint8Array) { u32(T.PBA); u32(x.length); return raw(x); }
     if (Array.isArray(x)) { u32(T.ARRAY); u32(x.length); for (const e of x) put(e); return; }
     if (typeof x === "object") {
-      if ("f" in x && Object.keys(x).length === 1) { u32(T.FLOAT | (1 << 16)); const b = new Uint8Array(8); new DataView(b.buffer).setFloat64(0, x.f, true); parts.push(b); return; }
-      const ks = Object.keys(x); u32(T.DICTIONARY); u32(ks.length);
-      for (const k of ks) { put(k); put(x[k]); } return;
+      const ks = Object.keys(x);
+      if (ks.length === 1 && ks[0] === "f") { u32(T.FLOAT | (1 << 16)); room(8); dv.setFloat64(o, x.f, true); o += 8; return; }
+      u32(T.DICTIONARY); u32(ks.length);
+      for (const k of ks) { str(k); put(x[k]); } return;
     }
     throw new Error("cannot encode " + typeof x);
   };
   put(v);
-  let n = 0; for (const p of parts) n += p.length;
-  const out = new Uint8Array(n); let o = 0; for (const p of parts) { out.set(p, o); o += p.length; }
-  return out;
+  return buf.slice(0, o);
 }
