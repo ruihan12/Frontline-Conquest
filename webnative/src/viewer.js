@@ -25,7 +25,8 @@ import { createPartyPanel } from "./ui/party_panel.js";
 import { createAccountWindow } from "./ui/account_window.js";
 import { createArsenalWindow } from "./ui/arsenal_window.js";
 import { createCratesWindow } from "./ui/crates_window.js";
-import { play as sfx, unlock, isMuted, setMuted } from "./audio.js";
+import { play as sfx, unlock, isMuted, setMuted, updateMood, beginMatch, endMatch } from "./audio.js";
+let fightAt = -1e9, endWin = null, moodAt = 0, wasPlay = false;
 import { createHudRoot } from "./ui/hud_root.js";
 import { createPauseMenu, createHelpOverlay } from "./ui/pause_menu.js";
 import { samRange } from "./ui/rules.js";
@@ -249,7 +250,7 @@ async function onPacket(type, pay) {
   } else if (type === S.EVENT) {
     onEvent(decode(pay));
   } else if (type === S.END) {
-    ended = true; hud.end(decode(pay)); overExtra();
+    ended = true; { const d = decode(pay); endWin = d && (d.winner ?? d.win ?? null); hud.end(d); } overExtra(); sfx(endWin === 1 ? "victory" : "defeat");
   } else if (type === S.REJECT) {
     const r = decode(pay); status = "rejected: " + JSON.stringify(r); hud.toast("The server refused the join: " + (r.reason || "?"), "bad");
   } else if (type === S.TICK) {
@@ -267,7 +268,7 @@ function onEvent(e) {
   if (e.type === "console") { if (con.owner) con.answer(e); else if (e.text) hud.toast(e.text); return; }
   if (e.type === "qchat") { const ph = PHRASES[e.id]; if (ph && e.actor > 0 && localStorage.getItem("fcqoff") !== "1") { hud.toast(nameOf(e.actor) + ": " + ph[0], "info"); if (e.tile >= 0 && e.tile < W * H && ph[2] && overlay) overlay.addFloatAt(e.tile % W, (e.tile / W) | 0, "! " + ph[0], [255, 217, 77], performance.now()); } /* (net/quick_chat.gd show: an info note, a ping a map float at the tile) */ return; }
   if (e.type === "replay") { replayCode = e.code || ""; if (ended) overExtra(); return; }
-  if (e.type === "sfx") { sfx(e.key, e.vol || 0, e.pitch > 0 ? e.pitch : 1); return; }
+  if (e.type === "sfx") { if (/attack|under_attack|shell|sam_|nuke|warship|boat|conquer/.test(e.key)) fightAt = performance.now(); sfx(e.key, e.vol || 0, e.pitch > 0 ? e.pitch : 1); return; }
   if (e.type === "nuke_launch") { if (e.actor === 1) sfx(e.kind === 9 ? "mirv_launch" : (e.kind === 8 || e.kind === 11) ? "hydrogen_launch" : "atom_launch"); else if (e.target === 1) sfx("nuke_warning"); return; }
   if (e.type === "nuke_hit") {
     const t = e.tile; if (t < 0 || t >= W * H) return; const mineHit = e.actor === 1 || e.target === 1;
@@ -374,6 +375,9 @@ function frame(now) {
   if (terr) { if (!("first frame" in marks)) mark("first frame"); upMs = terr.draw(); if (overlay) overlay.draw(W, now); }
   if (terr && overlay && hud && now - landAt > 500) { landAt = now; updateLand(); }
   if (hud) hud.frame(Math.min(0.25, dt / 1000));
+  if (now - moodAt > 500) { moodAt = now; const st = hud && hud.ctx.state.stateName, play = st === "play" || st === "pick";
+    if (play && !wasPlay) beginMatch(); else if (!play && wasPlay) endMatch(); wasPlay = play;
+    updateMood({ screen: ended ? "over" : play ? "play" : "title", waiting: !!(lobby && lobby.on && lobby.waiting), me: play || ended ? 1 : 0, alive: ended ? false : true, winner: endWin, fighting: now - fightAt < 4000 }); }
   const avg = dts.reduce((a, b) => a + b, 0) / dts.length, fps = 1000 / Math.max(avg, 1);
   netMeter.frame(now, !!(net && status === "joined" && !qs.get("replay")), fps);
   memOverlay.frame(now, { tick: state ? state.tick : lastTick, fps, w: canvas.width, h: canvas.height });

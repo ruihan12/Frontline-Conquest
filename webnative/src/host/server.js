@@ -240,4 +240,4 @@ export class Server {
     this.send(pack(S.END, { winner, ranks, winner_team: 0, me_team: 0, capital_win: winner > 0 && !RULES.dominates(g.nations[winner].land, g.land_total, g.fallout_count), capital_fell: g.capital_knockouts.has(1) }));
   }
 }
-const SOUND_SKIP = new Set(["atom_launch", "hydrogen_launch", "mirv_launch", "nuke_warning", "atom_hit", "hydrogen_hit", "sam_hit", "ally_suggest", "build", "build_warship", "warship", "spawn", "victory", "defeat", "click"]);
+const SOUND_SKIP = new Set(["atom_launch", "hydrogen_launch", "mirv_launch", "nuke_warning", "atom_hit", "hydrogen_hit", "sam_hit"]); // (the viewer plays these from the nuke_launch / nuke_hit / sam events)
