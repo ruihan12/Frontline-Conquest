@@ -13,7 +13,17 @@ const state = () => {
   return [tr.toFixed(4), gd.toFixed(4), alive, m.structs.length, m.attacks.length, m.boats.length, m.traders.length].join(" ");
 };
 if (bad) { console.log("SIM_CHECK FAIL at start"); process.exit(1); }
+const N = m.W * m.H, om = m.owner_map, W = m.W;
+const firstOwned = (o, from = 0) => { for (let t = from; t < N; t++) if (om[t] === o) return t; return -1; };
+const act = (i) => {
+  if (i % 100 === 20) { let tgt = -1; for (let t = 0; t < N; t++) if (om[t] === 0 && ((t % W > 0 && om[t - 1] === 1) || (t % W < W - 1 && om[t + 1] === 1) || (t >= W && om[t - W] === 1) || (t < N - W && om[t + W] === 1))) { tgt = t; break; } if (tgt >= 0) console.log("ACT", i, "attack", tgt, m.intent_attack(1, tgt, 0.5)); }
+  if (i === 150) { m.nations[1].gold = 5000000.0; for (const k of [0, 1, 2, 5, 4, 3]) { let from = 0; for (let tr = 0; tr < 60; tr++) { const t = firstOwned(1, from); if (t < 0) break; if (m.try_build(k, t, 1)) { console.log("ACT", i, "build", k, t); break; } from = t + 1; } } }
+  if (i === 300) console.log("ACT", i, "ally", m.propose_alliance(1, 2));
+  if (i === 400) { const t5 = firstOwned(5); if (t5 >= 0) console.log("ACT", i, "boat", t5, m.launch_boat(1, t5, 0.3)); }
+  if (i === 1000) { m.nations[1].gold = 9000000.0; const t3 = firstOwned(3); if (t3 >= 0) console.log("ACT", i, "nuke", t3, m.launch_nuke(1, 7, t3)); }
+};
 for (let i = 1; i <= want; i++) {
+  if (process.env.PLAYER) act(i - 1);
   t = Date.now(); m._sim_tick_whole(); const ms = Date.now() - t; const g = ticks[i - 1]; if (!g) break; g.state = [g.troops, g.gold, g.alive, g.structs, g.attacks, g.boats, g.traders].join(" ");
   const ok = [chk("hash@" + i, m.ownerHash(), g.hash), chk("rng@" + i, m.rng.stateString(), g.rng), chk("state@" + i, state(), g.state)].every(Boolean);
   console.log("tick", i, ms + " ms", ok ? "ok" : "DIVERGED"); if (!ok) { console.log("js", m.ownerHash(), m.rng.stateString(), state()); console.log("godot", g.hash, g.rng, g.state); process.exit(1); }
