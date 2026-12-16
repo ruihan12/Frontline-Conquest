@@ -76,6 +76,7 @@ export class Server {
           if (e.uid === undefined && e.nuid === undefined) e.nuid = ++this.nuid; const uid = e.uid ?? e.nuid; now[uid] = true;
           if (had[uid]) { d = { _l: true }; for (const k of ROUTE_LITE) if (e[k] !== undefined) d[k] = e[k]; }
           else { d = {}; for (const k in e) if (!ROUTE_NEVER.includes(k) && k !== "nuid" && !DROP.has(k) && k[0] !== "_") { const x = plain(e[k], 1); if (x !== undefined) d[k] = x; } }
+          if (Array.isArray(d.pts) && Array.isArray(d.pts[0])) d.pts = d.pts.flat(); // (the route travels flat, as rep.gd sends a PackedVector2Array: x0, y0, x1, y1, ...)
           d.uid = uid;
         } else d = plain(e) || {};
         if (spec.keep) { const lite = {}; for (const k of spec.keep) if (d[k] !== undefined) lite[k] = d[k]; d = lite; }
