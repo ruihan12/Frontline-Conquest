@@ -131,12 +131,12 @@ export function createHudRoot(hooks) {
   onLayout(() => queueLayout());
 
   // ---- the match's own stats (GameOver cards): peak land, max troops, nations eliminated
-  function resetStats() { matchStats = { peak: 0, maxTroops: 0, kills: 0, startTick: -1, fellAt: -1, killer: 0, seenAlive: new Set(), award: null }; }
+  function resetStats() { matchStats = { peak: 0, maxTroops: 0, kills: 0, conq: 0, startTick: -1, fellAt: -1, killer: 0, seenAlive: new Set(), award: null }; }
   resetStats();
   function sampleStats() {
     const o = ctx.my(); if (!o) return; const st = matchStats;
     st.peak = Math.max(st.peak, state.land_share(o.id)); st.maxTroops = Math.max(st.maxTroops, o.troops);
-    for (const n of state.raw.nations) if (n && n.killer === ctx.me() && n.alive === false && !st.seenAlive.has(n.id)) { st.seenAlive.add(n.id); st.kills++; }
+    for (const n of state.raw.nations) if (n && n.killer === ctx.me() && n.alive === false && !st.seenAlive.has(n.id)) { st.seenAlive.add(n.id); st.kills++; const ow = state.get_owner(n.id); if (!ow || ow.kind !== KIND_TRIBE) st.conq++; /* (Stars: tribes do not count) */ }
   }
   /** game/strikes.gd match_stars / _stars_calc (RoWorld Data/Stars.luau): the Stars this match paid, once per match (an eliminated player's award stands) */
   function awardFor(win) {
@@ -148,7 +148,7 @@ export function createHudRoot(hooks) {
     const minutes = Math.min(240, Math.max(0, (st.fellAt >= 0 ? st.fellAt : matchSecs()) / 60)), peakTiles = st.peak * state.contestable;
     const shares = peakTiles / (Math.max(state.contestable, 1) / field), sc = field > 1 ? Math.min(1, Math.max(0, 1 - (place - 1) / (field - 1))) : 1, pscore = field > 1 ? sc * sc : 1;
     const mult = [0.4, 0.7, 1.0][Math.max(0, Math.min(2, state.raw.diff | 0))], q = (x) => (x <= 0 ? 0 : Math.max(5, Math.floor(x / 5 + 0.5) * 5));
-    const rows = [["played", 100], ["survived", 15 * minutes], ["territory", 30 * Math.max(shares, 0)], ["conquests", 54 * st.kills], ["placed", 14 * pscore * minutes]]; if (win) rows.push(["victory", 18 * minutes]);
+    const rows = [["played", 100], ["survived", 15 * minutes], ["territory", 30 * Math.max(shares, 0)], ["conquests", 54 * st.conq], ["placed", 14 * pscore * minutes]]; if (win) rows.push(["victory", 18 * minutes]);
     const lines = []; let total = 0; for (const [k, v] of rows) { const a = q(v * mult); if (a > 0) { lines.push([k, a]); total += a; } }
     if (hooks.hasUnlock && hooks.hasUnlock("stars2x") && total > 0) { lines.push(["double", total]); total *= 2; }
     const bal = (hooks.stars ? hooks.stars() : 0) | 0; st.award = { total, balance: bal + total, lines }; if (hooks.payAward) hooks.payAward(total); return st.award;

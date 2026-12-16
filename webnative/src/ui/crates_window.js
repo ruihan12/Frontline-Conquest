@@ -69,7 +69,7 @@ export function createCratesWindow(ctx, parent, onStars) {
     if (!compact) {
       const art = h("div", { style: "position:relative;height:150px;display:flex;align-items:center;justify-content:center" });
       art.append(tinted(`${ROOT}/rw/crate/glow.svg`, css(GOLD), "position:absolute;width:190px;height:150px;opacity:.5"));
-      const c3 = chest3d(150, (c) => { art.append(c.canvas); Object.assign(c.canvas.style, { position: "relative" }); const loop = () => { if (!c.canvas.isConnected) return; c.tick(1 / 60); requestAnimationFrame(loop); }; loop(); });
+      const c3 = chest3d(150, (c) => { art.append(c.canvas); Object.assign(c.canvas.style, { position: "relative" }); let seen = false; const loop = () => { if (c.canvas.isConnected) seen = true; else if (seen) return; c.tick(1 / 60); requestAnimationFrame(loop); }; loop(); });
       cardEl.append(art);
     }
     const t = label("COSMETIC CRATE", compact ? 13 : 16, 800, T.TEXT, 2); t.style.textAlign = "center"; cardEl.append(t);

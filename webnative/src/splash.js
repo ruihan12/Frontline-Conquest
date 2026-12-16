@@ -10,7 +10,7 @@ if (root) {
   const BOOT = STAGES, ROUND = { start: [0, 12, "Starting the match"], map: [12, 60, "Loading the map"], nations: [60, 92, "Placing the nations"], world: [92, 100, "Opening the world"] };
   const BOOT_LABELS = ["Browser", "Modules", "Interface", "World"], ROUND_LABELS = ["Match", "Map", "Nations", "World"];
   let ORDER = Object.keys(STAGES);
-  let cur = "", shown = 0, target = 0, finished = false, raf = 0, tipTimer = 0;
+  let cur = "", shown = 0, target = 0, finished = false, raf = 0, tipTimer = 0, doneT = 0, hideT = 0, dog = 0;
   const img = new Image(); img.onload = () => $("fc-map").classList.add("on"); img.src = "img/world.jpg";
   const touch = (navigator.maxTouchPoints || 0) > 0 && matchMedia("(pointer: coarse)").matches;
   const tips = touch ? TIPS.map((t) => t.replace(/Right-click/g, "Long-press").replace(/Click/g, "Tap").replace(/click/g, "tap")) : TIPS.concat(DESK_TIPS);
@@ -34,16 +34,17 @@ if (root) {
   function done() {
     if (finished) return; finished = true; stageEl.textContent = "Ready"; steps("done"); root.classList.add("done");
     const wait = Math.max(0, 900 - (performance.now() - T0)); // a flash is worse than a short hold
-    setTimeout(() => { root.classList.add("gone"); clearInterval(tipTimer); cancelAnimationFrame(raf); setTimeout(() => { if (finished) root.style.display = "none"; }, 600); }, wait); // (kept for the next round)
+    clearTimeout(dog); doneT = setTimeout(() => { root.classList.add("gone"); clearInterval(tipTimer); cancelAnimationFrame(raf); hideT = setTimeout(() => { if (finished) root.style.display = "none"; }, 600); }, wait); // (kept for the next round)
   }
   function fail(msg) {
     if (finished) return; root.classList.add("failed"); steps(cur || "modules", true); stageEl.textContent = "Could not load";
     const n = $("fc-notice"); n.style.display = "block"; n.textContent = String(msg || "Unknown error").slice(0, 400) + " Try a hard refresh (Ctrl+Shift+R).";
   }
-  addEventListener("error", (e) => fail(e.message), { once: true }); addEventListener("unhandledrejection", (e) => fail(e.reason && e.reason.message), { once: true });
+  addEventListener("error", (e) => fail(e.message)); addEventListener("unhandledrejection", (e) => fail(e.reason && e.reason.message)); // (fail() ignores a finished splash; begin() arms it again for each round)
   /** the loading page again, for one round (solo start, joining a match): Match / Map / Nations / World, then done() */
   function begin() {
     if (!finished && cur && STAGES === ROUND) return; // already up for a round
+    clearTimeout(doneT); clearTimeout(hideT); clearTimeout(dog); dog = setTimeout(() => fail("The match took too long to start."), 30000); // (a stuck start shows its error instead of a bar that never ends)
     STAGES = ROUND; ORDER = Object.keys(ROUND); finished = false; cur = ""; shown = target = 0; T0 = performance.now();
     root.className = ""; root.style.display = ""; $("fc-notice").style.display = "none"; fill.style.transform = "scaleX(0)"; pct.textContent = "0%";
     document.querySelectorAll(".fc-step").forEach((el, i) => { el.dataset.step = ORDER[i]; el.className = "fc-step"; el.querySelector("span").textContent = ROUND_LABELS[i]; });
