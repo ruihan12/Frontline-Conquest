@@ -155,7 +155,7 @@ function makeHud() {
   }
   pause = createPauseMenu(hud.ctx, hud.layers.top, {
     leave: () => hud.ctx.hooks && (net && net.leave(), (location.href = location.pathname)), musicOn: () => !isMuted(), setMusic: (on) => setMuted(!on),
-    showNames: () => overlay ? overlay.showNames !== false : true, setNames: (on) => overlay && (overlay.showNames = on),
+    showNames: () => localStorage.getItem("fcnames") !== "0", setNames: (on) => { localStorage.setItem("fcnames", on ? "1" : "0"); if (overlay) overlay.showNames = on; },
     sharpness: () => +(localStorage.getItem("fcres") || 1.5), setSharpness: (v) => { localStorage.setItem("fcres", String(v)); if (terr) terr.fit(); },
     devStats: () => localStorage.getItem("fcdebug") === "1", setDevStats: (on) => { localStorage.setItem("fcdebug", on ? "1" : "0"); dev.style.display = on || qs.get("debug") ? "block" : "none"; },
     chatOff: () => localStorage.getItem("fcqoff") === "1", setChatOff: (on) => localStorage.setItem("fcqoff", on ? "1" : "0"),
@@ -209,7 +209,7 @@ async function onPacket(type, pay) {
     } else terr.clearOwners(); // a new round on the same map
     nationsInfo = hl.nations; ended = false; voted = false; state = null; lobby = null; replayCode = ""; lastResult = null;
     applyPalette();
-    if (!overlay) { overlay = await createOverlay(document.getElementById("o"), terr, ASSETS); units = await createUnits(ASSETS); units.k = mapK; units.ownerAt = (x, y) => (x >= 0 && y >= 0 && x < W && y < H ? terr.owner[y * W + x] : 0); overlay.k = mapK; overlay.roads = createRoads(ASSETS + "/..");
+    if (!overlay) { overlay = await createOverlay(document.getElementById("o"), terr, ASSETS); overlay.showNames = localStorage.getItem("fcnames") !== "0"; units = await createUnits(ASSETS); units.k = mapK; units.ownerAt = (x, y) => (x >= 0 && y >= 0 && x < W && y < H ? terr.owner[y * W + x] : 0); overlay.k = mapK; overlay.roads = createRoads(ASSETS + "/..");
       { const statusImg = new Image(); statusImg.src = ASSETS + "/status.png"; const flagCache = new Map();
         overlay.nameLayer = createNames({ statusImg, troopText: fmtTroops, troopsOf: (id) => { const ow = hud && hud.ctx.state.get_owner(id); return ow ? ow.troops || 0 : 0; }, flagImg: (c) => { let im = flagCache.get(c); if (!im) { im = new Image(); im.src = `${ASSETS}/../flags/${encodeURIComponent(c)}.svg`; flagCache.set(c, im); } return im; } });
         overlay.capitals = () => (hud ? hud.ctx.state.capitals() : null); overlay.nameData = () => ({ k: mapK, W, H, owner: terr.owner, fall: terr.fall, tileBytes: mapTiles, nations: nameNations, spawnPhase: !!hud && hud.ctx.state.stateName === "pick", hover: hoverOwner }); }
@@ -276,7 +276,7 @@ function onEvent(e) {
   if (e.type === "console") { if (con.owner) con.answer(e); else if (e.text) hud.toast(e.text); return; }
   if (e.type === "qchat") { const ph = PHRASES[e.id]; if (ph && e.actor > 0 && localStorage.getItem("fcqoff") !== "1") { hud.toast(nameOf(e.actor) + ": " + ph[0], "info"); if (e.tile >= 0 && e.tile < W * H && ph[2] && overlay) overlay.addFloatAt(e.tile % W, (e.tile / W) | 0, "! " + ph[0], [255, 217, 77], performance.now()); } /* (net/quick_chat.gd show: an info note, a ping a map float at the tile) */ return; }
   if (e.type === "replay") { replayCode = e.code || ""; if (ended) overExtra(); return; }
-  if (e.type === "pop") { pop(e.n, e.p || 0); return; }
+  if (e.type === "pop") { if (hud.ctx.pops_enabled()) pop(e.n, e.p || 0); return; } // (Settings: Border pop sound)
   if (e.type === "sfx") { if (/attack|under_attack|shell|sam_|nuke|warship|boat|conquer/.test(e.key)) fightAt = performance.now(); sfx(e.key, e.vol || 0, e.pitch > 0 ? e.pitch : 1); return; }
   if (e.type === "nuke_launch") { if (e.actor === 1) sfx(e.kind === 9 ? "mirv_launch" : (e.kind === 8 || e.kind === 11) ? "hydrogen_launch" : "atom_launch"); else if (e.target === 1) sfx("nuke_warning"); return; }
   if (e.type === "nuke_hit") {
