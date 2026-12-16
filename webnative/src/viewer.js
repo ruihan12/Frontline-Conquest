@@ -186,7 +186,8 @@ async function onPacket(type, pay) {
     mark("map loaded"); W = m.w; H = m.h; mapName = m.name; mapCodes = m.codes; mapTiles = m.tiles || null; mapK = (m.meta && +m.meta.k_lin) || 1; if (units) units.k = mapK; if (overlay) overlay.k = mapK;
     if (terr && (terr.w !== W || terr.h !== H)) { location.reload(); return; } // another map: start over
     if (!terr) {
-      terr = createTerritory(canvas, W, H, m.codes, m.tiles || null); terr.w = W; terr.h = H; terr.fit();
+      try { terr = createTerritory(canvas, W, H, m.codes, m.tiles || null); } catch (e) { noGL(e); return; }
+      terr.w = W; terr.h = H; terr.fit();
       /* the aim preview follows a mouse (main.gd _draw_overlay_inner draws it at the mouse position); touch keeps it on the tile */
       canvas.addEventListener("pointermove", (e) => { if (!overlay) return; if (e.pointerType !== "mouse") { overlay.mouse = null; return; } const r = canvas.getBoundingClientRect(), d = view().dpr; overlay.mouse = [(e.clientX - r.left) * d, (e.clientY - r.top) * d]; });
       canvas.addEventListener("pointerleave", () => { if (overlay) overlay.mouse = null; });
@@ -296,6 +297,10 @@ async function watchReplay(src) { // a recorded match played through onPacket; e
 let title = null, hubM = null, quick = null, walletStars = 0, account = null, arsenalW = null, cratesW = null;
 const signedIn = () => !!session.token && !session.guest;
 const nameNow = () => (signedIn() ? session.username : session.username || localStorage.getItem("fcname") || "");
+function noGL(e) { // (old Safari/iOS before 15, blocked or crashed GPU: say so instead of showing an empty page)
+  const d = document.createElement("div"); d.style.cssText = "position:fixed;inset:0;z-index:99;display:flex;align-items:center;justify-content:center;background:#070b1c;color:#eef2ff;font:600 16px Rubik,system-ui;text-align:center;padding:24px";
+  d.innerHTML = "<div style='max-width:420px;line-height:1.5'>This browser could not start the game's graphics (WebGL 2).<br><span style='font-weight:500;color:#adbadb'>Update your browser or iOS, turn on hardware acceleration, then reload.</span><br><br><button style='font:700 15px Rubik,system-ui;padding:10px 18px;border:0;border-radius:10px;background:#ffb547;color:#1a1105' onclick='location.reload()'>Reload</button></div>"; document.body.append(d); console.error(e);
+}
 function goJoin(mode, ranked, key = "", solo = false) {
   if (net) return; playerName = nameNow() || NAME; joinMode = mode || ""; joinRanked = !!ranked; partyKey = key || ""; soloPlay = solo; unlock();
   if (title) title.hide(); for (const w of [account, arsenalW, cratesW]) if (w && w.is_open) w.close(); if (help) help.close(); if (pause) pause.close();

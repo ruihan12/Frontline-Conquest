@@ -9,6 +9,7 @@ import { createChest } from "./chest_view.js";
 export const VERSION = "v1.2.2.3-web";
 const NAME = "FRONTLINE CONQUEST", TAG = "CONQUER THE WORLD", WORD_MAX_W = 0.62, JOIN_CLOSE_S = 5;
 const CREDITS = "A port of RoWorld  ·  © OpenFront and Contributors  ·  Music by Rodrigo Flores  ·  GNU AGPL v3, no warranty: See Help & Credits";
+const CREDITS_PORTRAIT = "© OpenFront and Contributors  ·  AGPL v3";
 const CREDITS_SHORT = "© OpenFront and Contributors  ·  Music: Rodrigo Flores  ·  GNU AGPL v3";
 const INK = [0.01, 0.015, 0.05, 1];
 const KIND_TITLE = { team: "TEAM GAME", world: "WORLD", ranked: "RANKED MATCH", ranked_world: "RANKED WORLD", ranked_team: "RANKED TEAM GAME" };
@@ -32,9 +33,9 @@ function cornerButton(art, text, withBadge, onClick) {
     shade = mk("rgba(60,34,0,.75)"); main = mk("linear-gradient(to bottom, rgb(255,232,160), rgb(240,150,30))");
   } else {
     main = img(`${ASSET_ROOT}/rw/crate/crate_icon.svg`, ""); // (the flat icon until the 3D chest is ready, or for good without WebGL)
-    let tries = 0; // (a lost GL context shows the flat icon, then the chest is rebuilt: up to 3 retries)
-    const mkChest = () => { try { chest = createChest(`${ASSET_ROOT}/rw/crate/`, (err) => { if (!err && chest) { main.style.display = "none"; body.insertBefore(chest.canvas, spark); Object.assign(chest.canvas.style, { position: "absolute", pointerEvents: "none" }); size(); } }, () => { chest = null; main.style.display = ""; if (tries++ < 3) setTimeout(mkChest, 1500 * tries); }); } catch (e) { chest = null; } };
-    mkChest();
+    let tries = 0; // (a lost GL context shows the flat icon, then the chest is rebuilt once; ?chest=0 keeps the flat icon)
+    const mkChest = () => { try { chest = createChest(`${ASSET_ROOT}/rw/crate/`, (err) => { if (!err && chest) { main.style.display = "none"; body.insertBefore(chest.canvas, spark); Object.assign(chest.canvas.style, { position: "absolute", pointerEvents: "none" }); size(); } }, () => { chest = null; main.style.display = ""; if (tries++ < 1) setTimeout(mkChest, 2000); }); } catch (e) { chest = null; } };
+    if (new URLSearchParams(location.search).get("chest") !== "0") mkChest();
   }
   const spark = img(`${ASSET_ROOT}/rw/crate/sparkle.svg`, "opacity:0");
   const pill = h("div", { style: `position:absolute;display:flex;align-items:center;justify-content:center;background:rgb(249,187,75);border:2px solid rgba(70,40,6,.8);font-weight:800;color:rgb(46,26,4);white-space:nowrap` }); pill.textContent = text; body.append(pill);
@@ -206,21 +207,21 @@ export function createTitleScreen(ctx, hooks) {
   function layout() {
     const vp = viewport(); ctx.vp = vp; ctx.compact = vp.y < 560 || vp.x < 900; const compact = ctx.compact;
     let px = Math.max(44, Math.min(132, Math.min(vp.x * 0.078, vp.y * 0.15))); sizeWord(px);
-    let cap = vp.x * WORD_MAX_W; if (!compact) cap = Math.min(cap, 2 * (vp.x * 0.5 - clusterW() - 24));
+    let cap = vp.x * WORD_MAX_W; if (!compact) cap = Math.min(cap, 2 * (vp.x * 0.5 - clusterW() - 24)); else if (vp.x >= vp.y) { arsenal.set_scale_k(0.6); crates.set_scale_k(0.6); cap = Math.min(cap, 2 * (vp.x * 0.5 - (Math.max(14, ctx.insets.z * 0.45) + crates.size_px()[0] + 10 + arsenal.size_px()[0]) - 12)); } // (the corner buttons sit beside the wordmark on a landscape phone)
     let wNow = word.offsetWidth || px * 9; if (wNow > cap) { px = Math.max(compact ? 22 : 44, (px * cap) / wNow); sizeWord(px); wNow = word.offsetWidth || px * 9; }
     const emblemPx = compact ? 0 : Math.max(44, Math.min(76, px * 0.56)); emblem.style.display = emblemPx ? "" : "none"; if (emblemPx) drawEmblem(emblemPx);
     tag.style.fontSize = (compact ? 11 : 15) + "px"; tagL.style.width = tagR.style.width = (compact ? 40 : 72) + "px";
-    let headTop = (compact ? 56 : Math.max(vp.y * 0.07, 40)) + ctx.insets.y; if (compact && vp.x < vp.y) headTop = Math.max(headTop, 52 + 52 + ctx.insets.y);
+    let headTop = (compact ? 56 : Math.max(vp.y * 0.07, 40)) + ctx.insets.y; if (compact && vp.x < vp.y) headTop = Math.max(headTop, 52 + 52 + 22 + ctx.insets.y);
     head.style.top = headTop + "px";
     const wh = word.offsetHeight || px * 1.1, gw = wNow * 1.5, gh = wh * 2.4, gy = headTop + emblemPx + wh * 0.5 - gh * 0.5;
     Object.assign(glowImg.style, { left: vp.x / 2 - gw / 2 + "px", top: gy + "px", width: gw + "px", height: gh + "px" });
     const dockW = compact ? Math.min(760, vp.x - ctx.insets.x - ctx.insets.z - 16) : 560; dock.style.width = dockW + "px"; dock.style.padding = compact ? "8px 10px" : "18px 20px";
     solo.style.minHeight = (compact ? 52 : 50) + "px"; solo.style.fontSize = (compact ? 15 : 17) + "px"; solo.style.minWidth = compact ? "150px" : "";
     help.style.width = help.style.minHeight = (compact ? 56 : 62) + "px";
-    cardsBox.style.flexDirection = compact ? "row" : "column"; cardsBox.style.gap = (compact ? 8 : 10) + "px"; for (const c of cards) { c.btn.style.minHeight = (compact ? 52 : 62) + "px"; c.btn.style.flex = compact ? "1" : ""; }
+    const portrait = compact && vp.x < vp.y; cardsBox.style.flexDirection = compact && !portrait ? "row" : "column"; cardsBox.style.gap = (compact ? 8 : 10) + "px"; for (const c of cards) { c.btn.style.minHeight = (compact ? 52 : 62) + "px"; c.btn.style.flex = compact ? "1" : ""; }
     div.style.display = compact ? "none" : "flex"; accountBtn.style.minHeight = (compact ? 44 : 50) + "px"; greet.style.display = compact ? "none" : "";
     const bottom = (compact ? 20 : 40) + ctx.insets.w; dock.style.bottom = bottom + "px";
-    credits.textContent = compact ? CREDITS_SHORT : CREDITS; credits.style.fontSize = (compact ? 10 : 11) + "px"; credits.style.bottom = (compact ? 2 : 14) + ctx.insets.w + "px";
+    credits.textContent = portrait ? CREDITS_PORTRAIT : compact ? CREDITS_SHORT : CREDITS; credits.style.fontSize = (compact ? 10 : 11) + "px"; credits.style.bottom = (compact ? 2 : 14) + ctx.insets.w + "px"; credits.style.textAlign = portrait ? "left" : "center"; credits.style.paddingLeft = portrait ? "10px" : "";
     arsenal.set_scale_k(compact ? 0.6 : 1); crates.set_scale_k(compact ? 0.6 : 1);
     let right = compact ? vp.x - Math.max(14, ctx.insets.z * 0.45) : vp.x - ctx.insets.z - 28; const top = compact ? Math.max(6, ctx.insets.y * 0.5) : headTop, gap = compact ? 10 : 6;
     const cs = crates.size_px(); crates.el.style.left = right - cs[0] + "px"; crates.el.style.top = top + "px"; right -= cs[0] + gap;
