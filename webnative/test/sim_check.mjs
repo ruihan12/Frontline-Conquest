@@ -2,7 +2,7 @@
 import { Match } from "../src/sim/match.js";
 import { loadMap, loadTrace } from "./sim_data.mjs";
 const want = Number(process.argv[2] || 5);
-const { t0, ticks } = loadTrace(); const m = new Match(loadMap("world"), { seed: 5516 });
+const { t0, ticks } = loadTrace(process.env.TRACE || "sim_trace.txt"); const m = new Match(loadMap("world"), { seed: 5516 });
 let t = Date.now(); m.sim_start(); m.peace = 0.0; console.log("start ms", Date.now() - t);
 let bad = 0; const chk = (what, a, b) => { if (String(a) !== String(b)) { bad++; console.log("MISMATCH", what, "js", a, "godot", b); return false; } return true; };
 chk("W", m.W, t0.W); chk("land_total", m.land_total, t0.land_total); chk("nations", m.nations.length, t0.n); chk("start", m.start_tile, t0.start);
