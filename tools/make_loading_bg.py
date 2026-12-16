@@ -19,38 +19,27 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, "maps", "upstream", "world.tiles.bin")
 OUT = os.path.join(ROOT, "release", "loading", "world.jpg")
 W, H = 2000, 1000
-OUT_W, OUT_H = 1600, 800
-DEEP_RAMP = 0.6
+OUT_W, OUT_H = 2000, 1000
 
-OCEAN = (0x47, 0x85, 0xB5)
-SAND = (0xCC, 0xCB, 0x9E)
-PLAINS = (0xBE, 0xDC, 0x8A)
-HIGHLAND = (0xDC, 0xCB, 0x9E)
-MOUNTAIN = (0xE6, 0xE6, 0xE6)
-BACKGROUND = (0x3C, 0x3C, 0x3C)
+HEX = lambda n: ((n >> 16) & 255, (n >> 8) & 255, n & 255)
+# the in-game palette (sim/upstream_maps.gd PAL_*, owner 2026-12-11)
+WATER = [HEX(v) for v in (0x517F9D, 0x4F7D9C, 0x4D7B9B, 0x4C799A, 0x4A7899, 0x487698, 0x477497, 0x457396, 0x437195, 0x426F94, 0x406D93, 0x3E6C92, 0x3D6A91, 0x3B6890)]
+PLAINS = [HEX(v) for v in (0xC5D9AE, 0xC2D7AC, 0xBFD6AB, 0xBCD4A9, 0xB9D3A8, 0xB6D2A6, 0xB3D0A5, 0xB0CFA3, 0xADCEA2, 0xADCEA2)]
+HIGH = [HEX(v) for v in (0xD6C2AD, 0xD8C5B0, 0xD9C7B3, 0xDACAB6, 0xDCCDB9, 0xDDCFBC, 0xDFD1BF, 0xE0D3C1, 0xE2D5C3, 0xE4D7C5)]
+DEEP, SHORE, SAND, SNOW, BACKGROUND = HEX(0x3A678F), HEX(0x8AB7CE), HEX(0xE0D7BC), HEX(0xDEE4E9), HEX(0x3C3C3C)
 
 
 def terrain_rgb(tb):
     land, shore, mag = tb >= 128, (tb & 64) != 0, tb & 31
     if land and mag == 31:
-        c = BACKGROUND
-    elif land and shore:
-        c = SAND
-    elif land:
-        if mag < 10:
-            c = (PLAINS[0], PLAINS[1] - 2 * mag, PLAINS[2])
-        elif mag < 20:
-            m = mag - 10
-            c = (HIGHLAND[0] + 2 * m, HIGHLAND[1] + 2 * m, HIGHLAND[2] + 2 * m)
-        else:
-            m = mag // 2
-            c = (MOUNTAIN[0] + m, MOUNTAIN[1] + m, MOUNTAIN[2] + m)
-    elif shore:
-        c = tuple(0.7 * v + 76.5 for v in OCEAN)
-    else:
-        m = min(mag, 10) + DEEP_RAMP * max(0, mag - 10)
-        c = (OCEAN[0] - m, OCEAN[1] - m, OCEAN[2] - m)
-    return tuple(min(255, max(0, int(v + 0.5))) for v in c)
+        return BACKGROUND
+    if land and shore:
+        return SAND
+    if land:
+        return PLAINS[mag] if mag < 10 else HIGH[mag - 10] if mag < 20 else SNOW
+    if shore:
+        return SHORE
+    return WATER[0] if mag < 1 else WATER[mag - 1] if mag <= len(WATER) else DEEP
 
 
 def main():
@@ -61,7 +50,7 @@ def main():
     rgb = lut[np.frombuffer(raw, dtype=np.uint8).reshape(H, W)]
     img = Image.fromarray(rgb, "RGB").resize((OUT_W, OUT_H), Image.LANCZOS)
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
-    img.save(OUT, "JPEG", quality=82, optimize=True, progressive=True)
+    img.save(OUT, "JPEG", quality=90, optimize=True, progressive=True)
     print(OUT, os.path.getsize(OUT), "bytes")
 
 
