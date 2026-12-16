@@ -35,7 +35,7 @@ export function createState() {
     get phase_ticks_left() { const st = this.raw.state; return st && st.state === "pick" ? Math.ceil(Math.max(st.deploy_t || 0, 0) * TICK_RATE) : 0; },
     time_limit_ticks: 0,
     inWaitingRoom() { const l = this.raw.lobby; return !!(l && l.on); },
-    spawn_seconds_left() { const st = this.raw.state; if (!st || st.state !== "pick") return -1; if (this.inWaitingRoom()) return -1; if (!(this.raw.lobby && this.raw.lobby.on)) { const o = this.my(); if (!o || !o.spawned) return -1; } /* solo: the countdown runs once the capital is placed (game_state.gd) */ return Math.max(st.deploy_t || 0, 0); },
+    spawn_seconds_left() { const st = this.raw.state; if (!st || st.state !== "pick") return -1; if (this.inWaitingRoom()) return -1; if (!(this.raw.lobby && this.raw.lobby.on)) { const o = this.get_owner(this.local_owner); if (!o || !o.spawned) return -1; } /* solo: the countdown runs once the capital is placed (game_state.gd) */ return Math.max(st.deploy_t || 0, 0); },
     grace_seconds_left() { const st = this.raw.state; if (!st || st.state !== "play") return 0; return Math.max((st.peace || 0) - (st.elapsed || 0), 0); },
     bump() { this._ver++; },
     _refresh() {

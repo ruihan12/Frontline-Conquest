@@ -181,10 +181,11 @@ const OFFLINE = qs.get("offline") !== "0" && localStorage.getItem("fcoffline") !
 let attract = null;
 const stopAttract = () => { if (attract) { attract.stop(); attract = null; } };
 let soloOpts = null, soloMenu = null; // what the PLAY SOLO panel picked (map, difficulty, bots, colour) for the next offline match
-function startLocal() { stopAttract(); const so = soloOpts || {}; // the match runs in this page's worker (src/host); the viewer cannot tell it from a server
-  status = "offline"; net = connectLocal({ maps: MAPS, mapId: so.mapId || "world", mapIndex: so.mapIndex | 0, diff: so.diff ?? 1, color: so.color, bots: so.bots ?? Math.max(0, Math.min(200, +qs.get("bots") || 0)) }, onPacket, (s, detail) => { status = s === "open" ? "offline, joining" : s; if (s === "open") { mark("worker ready"); net.join(playerName, { mode: "ffa" }); } if (s === "error") { hud && hud.toast("The offline match could not start" + (detail ? ": " + String(detail).split("\n")[0].slice(0, 120) : ""), "bad"); } });
+const splash = (f, a) => { try { window.fcSplash && window.fcSplash[f](a); } catch {} }; // (the loading page again while a round loads)
+function startLocal() { stopAttract(); splash("begin"); splash("stage", "map"); const so = soloOpts || {}; // the match runs in this page's worker (src/host); the viewer cannot tell it from a server
+  status = "offline"; net = connectLocal({ maps: MAPS, mapId: so.mapId || "world", mapIndex: so.mapIndex | 0, diff: so.diff ?? 1, color: so.color, bots: so.bots ?? Math.max(0, Math.min(200, +qs.get("bots") || 0)) }, onPacket, (s, detail) => { status = s === "open" ? "offline, joining" : s; if (s === "open") { mark("worker ready"); splash("stage", "nations"); net.join(playerName, { mode: "ffa" }); } if (s === "error") { splash("done"); hud && hud.toast("The offline match could not start" + (detail ? ": " + String(detail).split("\n")[0].slice(0, 120) : ""), "bad"); } });
 }
-function start() { stopAttract(); if (OFFLINE && soloPlay) return startLocal(); net = connect(WS, onPacket, (s) => { status = s === "open" ? "open, joining" : s; if (s === "open") { mark("ws open"); net.join(playerName, { token: session.guest ? "" : session.token || "", mode: joinMode, party: partyKey, ranked: joinRanked, flag: session.guest ? "" : localStorage.getItem("fcflag") || "", skin: session.guest ? "" : localStorage.getItem("fcskin") || "" }); }
+function start() { stopAttract(); if (OFFLINE && soloPlay) return startLocal(); splash("begin"); net = connect(WS, onPacket, (s) => { status = s === "open" ? "open, joining" : s; if ((s === "error" || s === "closed") && !soloPlay) splash("done"); if (s === "open") { mark("ws open"); splash("stage", "map"); net.join(playerName, { token: session.guest ? "" : session.token || "", mode: joinMode, party: partyKey, ranked: joinRanked, flag: session.guest ? "" : localStorage.getItem("fcflag") || "", skin: session.guest ? "" : localStorage.getItem("fcskin") || "" }); }
   if ((s === "error" || s === "closed") && soloPlay && status !== "joined" && !terr) { net = null; startLocal(); } /* no server reachable: Play solo runs the match in this page instead */ }); }
 async function onPacket(type, pay) {
   if (type === S.HELLO) {
@@ -219,7 +220,7 @@ async function onPacket(type, pay) {
       overlay.ranges = ranges = createRanges({ me: () => 1, allies: (a, b) => !!(hud && hud.ctx.state.are_allies(a, b)), ownerAt: (t) => terr.owner[t], isWater: (t) => mapCodes[t] === 0, color: (o) => overlay.colors[o] || [136, 136, 136], k: () => mapK }); }
     if (!hud) makeHud();
     hud.hello(hl, { codes: m.codes, w: W, h: H, name: m.name, meta: m.meta }); hud.owner_array(terr.owner, terr.fall); hud.units(units.lists);
-    overlay.colors = curPal; overlay.units = units; units.H = H; overlay.structs = []; mark("sprites + gl ready"); status = "joined";
+    overlay.colors = curPal; overlay.units = units; units.H = H; overlay.structs = []; mark("sprites + gl ready"); status = "joined"; splash("done");
   } else if (!terr || !hud) {
     return; // packets before the map is ready are rare (the server waits for the client); drop them rather than guess
   } else if (type === S.SNAPSHOT) {
@@ -259,7 +260,7 @@ async function onPacket(type, pay) {
     onEvent(decode(pay));
   } else if (type === S.END) {
     ended = true; { const d = decode(pay); endWin = d && (d.winner ?? d.win ?? null); hud.end(d); } overExtra(); sfx(endWin === 1 ? "victory" : "defeat");
-  } else if (type === S.REJECT) {
+  } else if (type === S.REJECT) { splash("done");
     const r = decode(pay); status = "rejected: " + JSON.stringify(r); hud.toast("The server refused the join: " + (r.reason || "?"), "bad");
   } else if (type === S.TICK) {
     lastTick = new DataView(pay.buffer, pay.byteOffset, pay.byteLength).getUint32(0, true); ticks++; netMeter.tick(lastTick, performance.now()); if (units) units.setTick(lastTick, performance.now()); hud.tick(lastTick); net.ack(lastTick);
