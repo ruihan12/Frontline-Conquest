@@ -172,8 +172,9 @@ export class Server {
       }
       case "nation": { const q = w.shift(), field = (w.shift() || "").toLowerCase(), val = w.shift(); const id = /^\d+$/.test(q || "") ? +q : g.nations.findIndex((x, i) => i > 0 && x.name.toLowerCase() === String(q).toLowerCase()); if (!(id > 0 && id < g.nations.length)) return "No such nation."; const n = g.nations[id]; if (field === "alive") { n.alive = val !== "false" && val !== "0"; return `${n.name} alive = ${n.alive}`; } if (field === "gold" || field === "troops") { if (Number.isNaN(num(val))) return "Usage: nation <name|id> gold|troops <value>"; n[field] = Math.max(0, String(val).startsWith("+") ? n[field] + num(val) : num(val)); return `${n.name} ${field} -> ${Math.round(n[field])}`; } return "Usage: nation <name|id> gold|troops|alive <value>"; }
       case "vars": return `tick ${g.sim_atk.tick}, nations ${g.nations.length - 1}, land ${me.land}, gold ${Math.round(me.gold)}, troops ${Math.round(me.troops)}`;
+      case "win": case "lose": { if (this.ended) return "The match is over."; this.end_with(head === "win" ? 1 : 0); return head === "win" ? "Triggered VICTORY." : "Triggered DEFEAT."; }
       case "kill": { let n = 0; for (const id of ids.slice(0, c)) if (id !== 1) { const nn = g.nations[id]; for (let i = 0; i < g.owner_map.length && nn.land > 0; i++) if (g.owner_map[i] === id) g._set_owner(i, 0); n++; } return `Killed ${n}.`; }
-      case "help": return "gold troops god inf_gold no_cd mirv peace claim spawn nation vars kill (+ a target: * @others @ai @tribes #id)";
+      case "help": return "win lose gold troops god inf_gold no_cd mirv peace claim spawn nation vars kill (+ a target: * @others @ai @tribes #id)";
     }
     return "Unknown command (help).";
   }
@@ -238,7 +239,10 @@ export class Server {
     for (let id = 1; id < g.nations.length; id++) if (g.nations[id].alive && RULES.dominates(g.nations[id].land, g.land_total, g.fallout_count)) { winner = id; break; }
     if (!winner && g.sim_cap && g.sim_cap.winner > 0) winner = g.sim_cap.winner;
     const me = g.nations[1]; if (this.attract) { if (!winner && g.elapsed < 300) return; } else if (!winner && me.alive && me.land > 0) return;
-    this.ended = true; g.state = "over"; const ranks = []; for (let id = 1; id < g.nations.length; id++) ranks.push([id, g.nations[id].land, g.nations[id].alive]);
+    this.end_with(winner);
+  }
+  end_with(winner) {
+    const g = this.g; this.ended = true; g.state = "over"; const ranks = []; for (let id = 1; id < g.nations.length; id++) ranks.push([id, g.nations[id].land, g.nations[id].alive]);
     this.send(pack(S.END, { winner, ranks, winner_team: 0, me_team: 0, capital_win: winner > 0 && !RULES.dominates(g.nations[winner].land, g.land_total, g.fallout_count), capital_fell: g.capital_knockouts.has(1) }));
   }
 }

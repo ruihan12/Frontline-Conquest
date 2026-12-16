@@ -137,6 +137,7 @@ function makeHud() {
     tileScreen: (t) => (terr && t >= 0 ? tileCss((t % W) + 0.5, Math.floor(t / W) + 0.5) : null),
     tileAt: (p) => uiToTile(p), worldToUi: (x, y) => { const c = terr ? tileCss(x, y) : null; return c ? cssToUi(c[0], c[1]) : null; },
     pxPerTile: () => (terr ? view().zoom / view().dpr / uiScale() : 1), labelTile: (id) => labels.get(id) ?? -1, aimSams,
+    stars: () => walletStars, payAward: (n) => { if (n > 0 && net && net.local && !session.guest && session.token) acct.solo(n).then((w) => { walletStars = (w && w.stars) | 0; }).catch(() => {}); else if (n > 0) setTimeout(refreshWallet, 4000); /* (online: the match server pays; read the wallet again) */ },
     hasUnlock: (k) => unlocks().has(k), openArsenal: () => hud.toast("Open the Arsenal from the title screen", "info"),
     toTitle: () => { if (net) net.leave(); location.href = location.pathname; },
     musicOn: () => !isMuted(), toggleMusic: () => setMuted(!isMuted()),

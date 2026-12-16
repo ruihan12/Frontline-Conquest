@@ -4,7 +4,7 @@
 //   hello(h, map), nations(list), mine(n, attacks), lists(L), state(st), lobby(lb), teams(t), land(arr), event(e),
 //   end(e), result(r), reject(r), pointer events (hover / click / context / hold), key(e), frame(dt), toast(text, kind).
 import { T, uiRoot, onLayout, uiScale, viewport, touchDevice, relayout, h, label, glass, button, show } from "./theme.js";
-import { createState, createCtx, PHASE_SPAWN, PHASE_PLAYING, PHASE_OVER, S_OF } from "./ctx.js";
+import { KIND_TRIBE, createState, createCtx, PHASE_SPAWN, PHASE_PLAYING, PHASE_OVER, S_OF } from "./ctx.js";
 import { createRules, createMapInfo } from "./rules.js";
 import { createTopStatus } from "./top_status.js";
 import { createLeaderboard, flagUrl } from "./leaderboard.js";
@@ -131,12 +131,27 @@ export function createHudRoot(hooks) {
   onLayout(() => queueLayout());
 
   // ---- the match's own stats (GameOver cards): peak land, max troops, nations eliminated
-  function resetStats() { matchStats = { peak: 0, maxTroops: 0, kills: 0, startTick: -1, fellAt: -1, killer: 0, seenAlive: new Set() }; }
+  function resetStats() { matchStats = { peak: 0, maxTroops: 0, kills: 0, startTick: -1, fellAt: -1, killer: 0, seenAlive: new Set(), award: null }; }
   resetStats();
   function sampleStats() {
     const o = ctx.my(); if (!o) return; const st = matchStats;
     st.peak = Math.max(st.peak, state.land_share(o.id)); st.maxTroops = Math.max(st.maxTroops, o.troops);
     for (const n of state.raw.nations) if (n && n.killer === ctx.me() && n.alive === false && !st.seenAlive.has(n.id)) { st.seenAlive.add(n.id); st.kills++; }
+  }
+  /** game/strikes.gd match_stars / _stars_calc (RoWorld Data/Stars.luau): the Stars this match paid, once per match (an eliminated player's award stands) */
+  function awardFor(win) {
+    const st = matchStats; if (st.award) return st.award;
+    const nats = state.owners(), mine = ctx.my(), me = ctx.me(); if (!mine) return null;
+    const field = Math.max(1, nats.filter((n) => n.kind !== KIND_TRIBE).length), others = nats.filter((n) => n.id !== me && n.kind !== KIND_TRIBE && n.alive !== false && (n.tiles | 0) > 0);
+    const aliveMe = mine.alive !== false && (mine.tiles | 0) > 0, more = others.filter((n) => n.tiles > mine.tiles).length;
+    const place = win ? 1 : aliveMe ? 1 + more : others.length + 1;
+    const minutes = Math.min(240, Math.max(0, (st.fellAt >= 0 ? st.fellAt : matchSecs()) / 60)), peakTiles = st.peak * state.contestable;
+    const shares = peakTiles / (Math.max(state.contestable, 1) / field), sc = field > 1 ? Math.min(1, Math.max(0, 1 - (place - 1) / (field - 1))) : 1, pscore = field > 1 ? sc * sc : 1;
+    const mult = [0.4, 0.7, 1.0][Math.max(0, Math.min(2, state.raw.diff | 0))], q = (x) => (x <= 0 ? 0 : Math.max(5, Math.floor(x / 5 + 0.5) * 5));
+    const rows = [["played", 100], ["survived", 15 * minutes], ["territory", 30 * Math.max(shares, 0)], ["conquests", 54 * st.kills], ["placed", 14 * pscore * minutes]]; if (win) rows.push(["victory", 18 * minutes]);
+    const lines = []; let total = 0; for (const [k, v] of rows) { const a = q(v * mult); if (a > 0) { lines.push([k, a]); total += a; } }
+    if (hooks.hasUnlock && hooks.hasUnlock("stars2x") && total > 0) { lines.push(["double", total]); total *= 2; }
+    const bal = (hooks.stars ? hooks.stars() : 0) | 0; st.award = { total, balance: bal + total, lines }; if (hooks.payAward) hooks.payAward(total); return st.award;
   }
   const matchSecs = () => (ctx.play_start_tick >= 0 ? Math.max(0, (state.tick - ctx.play_start_tick) / 10) : 0);
 
@@ -218,6 +233,7 @@ export function createHudRoot(hooks) {
       const me = ctx.me(), win = e.winner === me || (e.winner_team && e.winner_team === e.me_team), o = ctx.my(), fell = !!(o && !o.alive);
       let kind = win ? "victory" : fell ? "result" : "defeat";
       const winner = e.winner || 0, reason = e.capital_win ? OVER_CAPITAL : winner > 0 && ctx.win_share(winner) >= WIN_SHARE - 0.0005 ? OVER_DOMINATION : -1;
+      over.set_award(awardFor(!!win));
       over.open(kind, winner, 0, { peak_share: matchStats.peak, max_troops: matchStats.maxTroops, kills: matchStats.kills, duration_s: matchStats.fellAt >= 0 ? matchStats.fellAt : matchSecs(), match_s: matchSecs(), capital_fell: !!e.capital_fell }, reason);
       if (win) showBanner(ctx, layers.float, "VICTORY", "", T.GOLD, 1.2, -1, 0, true);
     },
@@ -246,6 +262,7 @@ export function createHudRoot(hooks) {
         sampleStats();
         if (!alive && matchStats.fellAt < 0 && ctx.play_start_tick >= 0) {
           matchStats.fellAt = matchSecs(); const o = ctx.my(), killer = o ? state.raw.nations[0].killer || 0 : 0;
+          over.set_award(awardFor(false));
           over.open("eliminated", 0, killer, { peak_share: matchStats.peak, max_troops: matchStats.maxTroops, kills: matchStats.kills, duration_s: matchStats.fellAt, capital_fell: false }); alert.clear();
         }
       }

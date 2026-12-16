@@ -16,6 +16,7 @@ export const guest = async () => { keep(await call("POST", "/guest", {}, false),
 export const login = async (u, p) => { keep(await call("POST", "/login", { username: u, password: p }, false), false); return session; };
 export const register = async (u, p) => { keep(await call("POST", "/register", { username: u, password: p }, false), false); return session; };
 export async function logout() { try { if (!session.guest) await call("POST", "/logout", {}); } catch {} session.token = ""; session.username = ""; session.guest = false; localStorage.removeItem("fctoken"); localStorage.removeItem("fcuser"); localStorage.removeItem("fcguest"); }
+export const solo = (stars) => call("POST", "/wallet", { op: "solo", op_id: "wn" + Date.now() + Math.random().toString(36).slice(2, 8), stars });
 export const wallet = () => call("GET", "/wallet");
 export const buy = (id) => call("POST", "/wallet", { op: "buy", op_id: "wn" + Date.now() + Math.random().toString(36).slice(2, 8), id });
 export const leaderboard = () => call("GET", "/leaderboard?limit=20", null, false);
