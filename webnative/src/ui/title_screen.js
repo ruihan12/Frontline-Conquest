@@ -25,8 +25,10 @@ function cornerButton(art, text, withBadge, onClick) {
   const root = h("div", { style: `position:absolute;width:${S}px;height:${S * 1.08}px;pointer-events:auto;cursor:pointer` });
   const body = h("div", { style: "position:absolute;inset:0;transition:transform .12s ease-out" }); root.append(body);
   const img = (src, st) => { const e = h("img", { src, draggable: false, style: "position:absolute;pointer-events:none;" + st }); body.append(e); return e; };
-  const rays = img(`${ASSET_ROOT}/rw/crate/rays.svg`, "opacity:.16;filter:sepia(1) saturate(4) hue-rotate(5deg)");
-  const glow = img(`${ASSET_ROOT}/rw/crate/glow.svg`, "opacity:.5");
+  // (the white art tinted GOLD as Godot's modulate does: a mask painted in gold)
+  const tint = (src, st) => { const e = h("div", { style: `position:absolute;pointer-events:none;background:rgb(255,200,61);-webkit-mask:url("${src}") center/100% 100% no-repeat;mask:url("${src}") center/100% 100% no-repeat;` + st }); body.append(e); return e; };
+  const rays = tint(`${ASSET_ROOT}/rw/crate/rays.svg`, "opacity:.16");
+  const glow = tint(`${ASSET_ROOT}/rw/crate/glow.svg`, "opacity:.5");
   let shade = null, main, chest = null;
   if (art === "arsenal") {
     const mk = (bg) => { const e = h("div", { style: `position:absolute;-webkit-mask:url("${iconUrl("arsenal")}") center/contain no-repeat;mask:url("${iconUrl("arsenal")}") center/contain no-repeat;background:${bg}` }); body.append(e); return e; };

@@ -30,7 +30,10 @@ export function createConsole(send, tileAt, nationsOf = () => [], isLocal = () =
   };
   const build = () => {
     el = document.createElement("div");
-    el.style.cssText = "position:fixed;left:10px;top:60px;width:min(740px,95vw);z-index:12;background:rgba(8,12,24,.95);border:1px solid #3a4a75;border-radius:10px;padding:8px;font:13px ui-monospace,monospace;color:#cfe3ff;display:none";
+    el.style.cssText = "position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(780px,94vw);max-height:88vh;overflow:auto;z-index:60;background:rgba(3,4,6,.97);border:1px solid rgba(46,217,140,.5);border-radius:14px;padding:10px 12px 12px;font:13px ui-monospace,SFMono-Regular,Menlo,monospace;color:#cfe3ff;display:none;box-shadow:0 18px 60px rgba(0,0,0,.65)";
+    const hdr = document.createElement("div"); hdr.style.cssText = "display:flex;align-items:center;justify-content:space-between;margin:0 0 8px;font:800 13px Rubik,system-ui,sans-serif;letter-spacing:.16em;color:#2ed98c";
+    const hx = document.createElement("button"); hx.textContent = "\u2715"; hx.title = "Close (Esc / F2)"; hx.style.cssText = "width:30px;height:30px;border:1px solid #2a3659;border-radius:8px;background:#121a30;color:#e5eeff;font-size:14px;cursor:pointer"; hx.onclick = () => toggle(false);
+    hdr.append(Object.assign(document.createElement("span"), { textContent: "OWNER CONSOLE" }), hx); el.append(hdr);
     const mkBtn = (label, fn, danger) => { const b = document.createElement("button"); b.textContent = label; b.style.cssText = `padding:4px 8px;border:1px solid #3a4a75;border-radius:6px;background:#182342;color:${danger ? "#ff8c80" : "#e5eeff"};font:12px ui-monospace,monospace;cursor:pointer`; b.onclick = fn; return b; };
     const top = document.createElement("div"); top.style.cssText = "display:flex;gap:6px;margin-bottom:6px;align-items:center";
     const bTerm = mkBtn("Terminal", () => setTab("term")), bPlay = mkBtn("Players", () => setTab("players"));
@@ -68,6 +71,7 @@ export function createConsole(send, tileAt, nationsOf = () => [], isLocal = () =
     right.append(tgtEl, amtRow("Gold", "10000000", "gold"), amtRow("Troops", "100000", "troops"), acts, mRow, sRow, aRow, statEl);
     playPane.append(left, right);
     el.append(top, termPane, playPane);
+    el.addEventListener("keydown", (e) => { if (e.key === "Escape" || e.key === "F2") { e.stopPropagation(); e.preventDefault(); toggle(false); } });
     document.body.appendChild(el); log = termPane.querySelector("#clog"); inp = termPane.querySelector("#cin");
     const setTab = (t) => { tab = t; termPane.style.display = t === "term" ? "block" : "none"; playPane.style.display = t === "players" ? "flex" : "none"; bTerm.style.background = t === "term" ? "#34508c" : "#182342"; bPlay.style.background = t === "players" ? "#34508c" : "#182342"; if (t === "players") refresh(); };
     setTab("term"); select(target);
@@ -75,7 +79,9 @@ export function createConsole(send, tileAt, nationsOf = () => [], isLocal = () =
   };
   const line = (t) => { if (log) { const d = document.createElement("div"); d.textContent = t; log.appendChild(d); log.scrollTop = 1e9; } if (statEl) statEl.textContent = t; };
   const toggle = async (show) => { if (!(await load())) return; if (!el) build(); const on = show ?? el.style.display === "none"; el.style.display = on ? "block" : "none"; if (on && tab === "term") inp.focus(); else if (on) refresh(); };
-  addEventListener("keydown", (e) => { if (e.target && e.target.tagName === "INPUT") return;
-    if (e.key === "F2") { e.preventDefault(); toggle(); } else if (e.key === "Escape") escAt = performance.now(); else if (e.key === "Tab" && performance.now() - escAt < 1500) { e.preventDefault(); toggle(); } });
+  addEventListener("keydown", (e) => { if (e.key === "F2" && !(el && el.contains(e.target))) { e.preventDefault(); toggle(); return; }
+    if (el && el.style.display !== "none" && e.key === "Escape") { toggle(false); e.preventDefault(); e.stopImmediatePropagation(); return; }
+    if (e.target && e.target.tagName === "INPUT") return;
+    if (e.key === "F2") { e.preventDefault(); toggle(); } else if (e.key === "Escape") escAt = performance.now(); else if (e.key === "Tab" && performance.now() - escAt < 1500) { e.preventDefault(); toggle(); } }, true);
   return { answer(e) { if (!el) build(); line(e.text || ""); if (e.flags) line("  " + Object.entries(e.flags).map(([k, v]) => `${k} ${v ? "on" : "off"}`).join(" · ")); }, get owner() { return !!tok; }, /** whether the account server signs an owner token for this session (asked once) */ async check() { return !!(await load()); }, reset() { tok = null; } };
 }

@@ -43,8 +43,8 @@ export function createSpawnOverlay(ctx, parent) {
       const o = ctx.my(), placed = !!(o && o.spawned), gs = s.spawn_seconds_left(); let left = -1;
       const mp = !!(s.raw.lobby && s.raw.lobby.on), solo = !mp;
       if (gs >= 0) { left = gs; total = mp ? s.raw.lobby.spawn || 20 : 50 / 10; } // (solo: SOLO_COUNTDOWN_TICKS / TICK_RATE = 5 s; online: the one shared spawn timer)
-      const ringOn = left >= 0 && s.phase === PHASE_SPAWN; ring.style.display = ringOn ? "" : "none";
-      if (left >= 0) {
+      const ringOn = left >= 0 && s.phase === PHASE_SPAWN && (mp || placed); // (solo: the countdown starts once the capital is placed) ring.style.display = ringOn ? "" : "none";
+      if (left >= 0 && (mp || placed)) {
         drawRing(Math.min(1, Math.max(0, left / Math.max(total, 0.1))), Math.ceil(left), left <= 5);
         const sec = Math.ceil(left); if (sec !== lastSec && sec <= 5 && sec > 0 && lastSec >= 0) ctx.sfx("tick", sec > 1 ? -4 : 0); lastSec = sec;
       }

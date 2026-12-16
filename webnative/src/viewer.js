@@ -26,7 +26,7 @@ import { createAccountWindow } from "./ui/account_window.js";
 import { createArsenalWindow } from "./ui/arsenal_window.js";
 import { createCratesWindow } from "./ui/crates_window.js";
 import { play as sfx, unlock, isMuted, setMuted, updateMood, beginMatch, endMatch, pop } from "./audio.js";
-let fightAt = -1e9, endWin = null, moodAt = 0, wasPlay = false;
+let simPaused = false, fightAt = -1e9, endWin = null, moodAt = 0, wasPlay = false;
 import { createHudRoot } from "./ui/hud_root.js";
 import { createPauseMenu, createHelpOverlay } from "./ui/pause_menu.js";
 import { samRange } from "./ui/rules.js";
@@ -376,6 +376,7 @@ function frame(now) {
   if (terr) { if (!("first frame" in marks)) mark("first frame"); upMs = terr.draw(); if (overlay) overlay.draw(W, now); }
   if (terr && overlay && hud && now - landAt > 500) { landAt = now; updateLand(); }
   if (hud) hud.frame(Math.min(0.25, dt / 1000));
+  { const want = !!(net && net.local && ((pause && pause.is_open) || (help && help.is_open)) && !ended); if (want !== simPaused) { simPaused = want; net.pause(want); } } // the match waits behind the menu / help (offline only)
   if (now - moodAt > 500) { moodAt = now; const st = hud && hud.ctx.state.stateName, play = st === "play" || st === "pick";
     if (play && !wasPlay) beginMatch(); else if (!play && wasPlay) endMatch(); wasPlay = play;
     updateMood({ screen: ended ? "over" : play ? "play" : "title", waiting: !!(lobby && lobby.on && lobby.waiting), me: play || ended ? 1 : 0, alive: ended ? false : true, winner: endWin, fighting: now - fightAt < 4000 }); }
