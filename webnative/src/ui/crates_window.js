@@ -3,7 +3,7 @@
 // owned first, then by rarity; tap an owned card to wear it), and the reveal show (rays, glow, the crate shaking open,
 // a flash, the cards flipping in; tap to skip, tap again to close).
 // The opening show is crate_opening.gd's: land, tap to open, build, burst, a card flies out and flips, WEAR IT / ANOTHER / DONE;
-// a pack plays the same show with a card for every item (a tap for the next). The 3D chest falls back to the flat icon. Crates are paid on the server (wallet op crates); the owned list and the
+// a pack plays the same show with a card for every item (a tap for the next). The 3D chest falls back to the flat icon. Crates are paid on the server (wallet op crates); the owned list and the No WebGL: no chest is drawn.
 // worn skin and flag live in /progress cosmetics, as before.
 import { T, css, h, label, button, glass, commas, swatch } from "./theme.js";
 import { ITEMS, RARITIES, roll, CRATE_COST, PACK_SIZE, crateCost } from "../cosmetics.js";
@@ -68,9 +68,8 @@ export function createCratesWindow(ctx, parent, onStars) {
     const compact = ctx.compact; const cardEl = h("div", { style: `width:${width}px;box-sizing:border-box;padding:14px 16px;border-radius:16px;background:${css(T.GOLD, 0.07)};border:1px solid ${css(T.GOLD, 0.45)};display:flex;flex-direction:column;gap:${compact ? 5 : 8}px;align-items:stretch;flex:0 0 auto` });
     if (!compact) {
       const art = h("div", { style: "position:relative;height:150px;display:flex;align-items:center;justify-content:center" });
-      const flat = h("img", { src: `${ROOT}/rw/crate/crate_icon.svg`, style: "position:relative;width:120px;height:120px;animation:fcbob 2.4s ease-in-out infinite" });
-      art.append(tinted(`${ROOT}/rw/crate/glow.svg`, css(GOLD), "position:absolute;width:190px;height:150px;opacity:.5"), flat);
-      const c3 = chest3d(150, (c) => { flat.style.display = "none"; art.append(c.canvas); Object.assign(c.canvas.style, { position: "relative" }); const loop = () => { if (!c.canvas.isConnected && !flat.isConnected) return; c.tick(1 / 60); requestAnimationFrame(loop); }; loop(); }, () => (flat.style.display = ""));
+      art.append(tinted(`${ROOT}/rw/crate/glow.svg`, css(GOLD), "position:absolute;width:190px;height:150px;opacity:.5"));
+      const c3 = chest3d(150, (c) => { art.append(c.canvas); Object.assign(c.canvas.style, { position: "relative" }); const loop = () => { if (!c.canvas.isConnected && !flat.isConnected) return; c.tick(1 / 60); requestAnimationFrame(loop); }; loop(); });
       cardEl.append(art);
     }
     const t = label("COSMETIC CRATE", compact ? 13 : 16, 800, T.TEXT, 2); t.style.textAlign = "center"; cardEl.append(t);
@@ -125,7 +124,7 @@ export function createCratesWindow(ctx, parent, onStars) {
     const rays = tinted(`${ROOT}/rw/crate/rays.svg`, bcol, abs("left:-450px;top:-480px;width:900px;height:900px;opacity:0")), halo = tinted(`${ROOT}/rw/crate/glow.svg`, bcol, abs("left:-260px;top:-300px;width:520px;height:420px;opacity:0"));
     const beam = h("div", { style: abs(`left:-60px;top:-400px;width:120px;height:360px;opacity:0;background:linear-gradient(90deg,transparent,${mix(bcol, 0.35)},transparent);filter:blur(4px)`) });
     const ring = h("div", { style: abs(`left:-100px;top:-140px;width:200px;height:200px;border-radius:50%;border:4px solid ${mix(bcol, 0.35)};opacity:0`) });
-    const chest = h("div", { style: abs("left:-120px;top:-170px;width:240px;height:240px;opacity:1") }), flatImg = h("img", { src: `${ROOT}/rw/crate/crate_icon.svg`, style: "width:240px;height:240px" }); chest.append(flatImg);
+    const chest = h("div", { style: abs("left:-120px;top:-170px;width:240px;height:240px;opacity:1") });
     const title = label("CRATE", 40, 900, T.TEXT, 8), sub = label("A SKIN OR FLAG  ·  NEVER A DUPLICATE", 12, 700, T.TEXT_2, 2); for (const t of [title, sub]) Object.assign(t.style, { position: "absolute", width: "600px", left: "-300px", textAlign: "center", opacity: 0, pointerEvents: "none" }); title.style.top = "-300px"; sub.style.top = "-244px";
     // the card: a back (rarity-bordered) and a front (picture, rarity, name, kind, NEW)
     const CW = 190, CH = 240, card = h("div", { style: abs(`left:${-CW / 2}px;top:${-CH / 2 - 60}px;width:${CW}px;height:${CH}px;display:none;transform-style:preserve-3d`) });
@@ -134,10 +133,10 @@ export function createCratesWindow(ctx, parent, onStars) {
     back.textContent = "?"; card.append(back, front); box.append(rays, halo, beam, ring, chest, cglow, card, title, sub);
     const hint = label("", 13, 700, T.TEXT, 2), hintP = h("div", { style: "position:absolute;left:0;right:0;bottom:26px;text-align:center;opacity:0;pointer-events:none" }); hintP.append(hint); rev.append(hintP);
     const flash = h("div", { style: "position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none" }); rev.append(flash);
-    // the chest: 3D (lid and shake posed per frame) with the flat icon as a stand-in
+    // the chest: 3D (lid and shake posed per frame)
     let c3 = null, P = { shake: 0, lid: 0 }, t0 = performance.now();
-    chest3d(240, (c) => { c3 = c; flatImg.style.display = "none"; chest.append(c.canvas); }, () => { c3 = null; flatImg.style.display = ""; });
-    const frame = () => { if (closed) return; const t = (performance.now() - t0) / 1000; if (c3) c3.pose(P.shake, P.lid, t); else chest.style.transform = `rotate(${Math.sin(t * 55) * 7 * P.shake}deg) scale(${1 + 0.04 * P.shake})`; requestAnimationFrame(frame); }; frame();
+    chest3d(240, (c) => { c3 = c; chest.append(c.canvas); }, () => { c3 = null; });
+    const frame = () => { if (closed) return; const t = (performance.now() - t0) / 1000; if (c3) c3.pose(P.shake, P.lid, t); requestAnimationFrame(frame); }; frame();
     const wait = (ms, hu) => new Promise((ok) => { const t = performance.now(); const tick = () => { if (closed) return ok(false); if (hu && hurry) { hurry = false; return ok(true); } if (performance.now() - t >= ms) return ok(true); setTimeout(tick, 16); }; tick(); });
     const pwait = async (cond) => { while (!closed && !cond()) await wait(30); return !closed; };
     const anim = (el, kf, o) => el.animate(kf, Object.assign({ fill: "forwards" }, o));
