@@ -145,6 +145,14 @@ function makeHud() {
     world: (name, a) => { if (name === "selectedUnit" && units) units.selected = a > 0 ? a : 0; if (name === "aim" && overlay) overlay.aim = aimPreview(a);
       if (ranges) { if (name === "aim") ranges.set_aim(a ? (a.mode === "nuke" ? "nuke" : "build") : "", a ? a.tile : -1, a ? a.kind : "", a ? a.level || 1 : 1); else if (name === "rangeMode") ranges.set_mode(a || "auto"); else if (name === "hoverOwner") { hoverOwner = a || 0; ranges.set_hover_owner(hoverOwner); wantSurfaceHover(hoverOwner > 0 ? hoverOwner : selectedOwner, 0.08); } else if (name === "selectedOwner") { selectedOwner = a || 0; if (hoverOwner <= 0) wantSurfaceHover(selectedOwner, 0); } else if (name === "rangeOwner") ranges.set_range_owner(a || 0); else if (name === "rangeFocus") ranges.set_focus_tile(a == null ? -1 : a, 12 / Math.max(0.01, view().zoom / view().dpr)); } /* (map_view.gd set_range_focus: within 12 screen px) */ },
   });
+  // The tutorial / tips state follows the account (Godot's progress blob: settings.tutorial, tutorial_off, tips_seen), so a signed-in player is not taught again on a new browser.
+  if (session.token && !session.guest) {
+    const KEYS = ["tutorial", "tutorial_off", "tips_seen"]; let pushT = 0, applying = false;
+    const set0 = hud.ctx.set_setting.bind(hud.ctx);
+    hud.ctx.set_setting = (k, v) => { set0(k, v); if (!applying && KEYS.includes(k)) { clearTimeout(pushT); pushT = setTimeout(async () => { try { const p = await acct.progress(); p.settings = Object.assign({}, p.settings, Object.fromEntries(KEYS.filter((x) => x in hud.ctx.settings).map((x) => [x, hud.ctx.settings[x]]))); await acct.saveProgress(p); } catch {} }, 4000); } };
+    acct.progress().then((p) => { const st = (p && p.settings) || {}; applying = true; for (const k of KEYS) if (k in st) set0(k, st[k]); applying = false;
+      if (!("tutorial_off" in st) && !("tutorial" in st)) hud.ctx.set_setting("tutorial_off", true); /* an account that never recorded the tutorial is not new: tips stay off (Settings has the switch) */ if (hud.coach && hud.coach.dismiss && st.tutorial) hud.coach.dismiss(); }).catch(() => {});
+  }
   pause = createPauseMenu(hud.ctx, hud.layers.top, {
     leave: () => hud.ctx.hooks && (net && net.leave(), (location.href = location.pathname)), musicOn: () => !isMuted(), setMusic: (on) => setMuted(!on),
     showNames: () => overlay ? overlay.showNames !== false : true, setNames: (on) => overlay && (overlay.showNames = on),
