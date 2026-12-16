@@ -41,7 +41,8 @@ export function createSpawnOverlay(ctx, parent) {
     on_show() { lastSec = -1; accum = 0; api.refresh(); panel.style.animation = "ui-pop .45s .05s both"; },
     refresh() {
       const o = ctx.my(), placed = !!(o && o.spawned), gs = s.spawn_seconds_left(); let left = -1;
-      if (gs >= 0) { left = gs; total = (s.raw.lobby && s.raw.lobby.spawn) || 20; }
+      const mp = !!(s.raw.lobby && s.raw.lobby.on), solo = !mp;
+      if (gs >= 0) { left = gs; total = mp ? s.raw.lobby.spawn || 20 : 50 / 10; } // (solo: SOLO_COUNTDOWN_TICKS / TICK_RATE = 5 s; online: the one shared spawn timer)
       const ringOn = left >= 0 && s.phase === PHASE_SPAWN; ring.style.display = ringOn ? "" : "none";
       if (left >= 0) {
         drawRing(Math.min(1, Math.max(0, left / Math.max(total, 0.1))), Math.ceil(left), left <= 5);
@@ -50,10 +51,11 @@ export function createSpawnOverlay(ctx, parent) {
       const late = s.phase === PHASE_PLAYING, verb = ctx.touch ? "Tap" : "Click";
       if (!ctx.me()) { title.textContent = "COMMANDERS ARE DEPLOYING"; sub.textContent = "You are spectating this match."; }
       else if (late && !placed) { title.textContent = "DROP INTO THE WAR"; sub.textContent = verb + " unclaimed land for your free capital City."; }
+      else if (placed && solo && left >= 0) { title.textContent = "DEPLOYING IN " + Math.ceil(left); sub.textContent = verb + " elsewhere to relocate your capital."; }
       else if (placed) { title.textContent = "CAPITAL PLACED"; sub.textContent = verb + " elsewhere to relocate until the countdown ends."; }
       else { title.textContent = "CHOOSE YOUR STARTING LOCATION"; sub.textContent = verb + " unclaimed land for your free capital City."; }
       // players placed (online is always multiplayer)
-      side.style.display = ctx.compact ? "none" : "flex"; show(placedL, ctx.compact);
+      side.style.display = mp && !ctx.compact ? "flex" : "none"; show(placedL, mp && ctx.compact);
       let humans = 0, pl = 0; for (const n of s.owners()) if (n.kind === KIND_HUMAN && n.alive) { humans++; if (n.spawned) pl++; }
       if (ctx.compact) placedL.textContent = `${pl} / ${humans} commanders placed`; else count.textContent = `${pl} / ${humans} placed`;
       place();
