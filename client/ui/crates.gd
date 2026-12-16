@@ -403,14 +403,15 @@ func _opening_show() -> CrateOpening:
 		_opening.info_of = func() -> Dictionary:
 			var owned: Dictionary = g.save.cosmetics.owned
 			var stars := int(g.save.stars)
+			var again_n := maxi(1, _opening.pack_n)
 			return {"wearing": func(kind: String) -> String: return str(g.save.cosmetics.get(kind, "")),
-				"can_more": owned.size() < CosmeticsRules.all().size(), "price": CosmeticsRules.CRATE_COST, "stars": stars}
+				"can_more": owned.size() + again_n <= CosmeticsRules.all().size(), "price": CosmeticsRules.pack_cost(again_n), "stars": stars}
 		_opening.wear.connect(func(id: String) -> void:
 			var se = _session()
 			var it = CosmeticsRules.item(id)
 			if se != null and it != null:
 				se.equip(str(it.kind), id))
-		_opening.again.connect(func() -> void: _start_open(1))
+		_opening.again.connect(func() -> void: _start_open(maxi(1, _opening.pack_n)))
 		_opening.closed.connect(_refresh)
 		add_child(_opening)
 	return _opening
@@ -428,28 +429,17 @@ func _start_open(n: int) -> void:
 		_refresh()
 		return
 	if n == 1:
-		# one crate: upstream's opening show (CrateOpening); several at once (this port's x10 pack) keep the card grid
+		# one crate: upstream's opening show (CrateOpening)
 		var one = CosmeticsRules.item(ids[0])
 		_tab = 1 if one.kind == "flag" else 0
 		_note = ""
 		_opening_show().play(str(ids[0]))
 		return
-	var best := 9
-	var rank := {"legendary": 0, "epic": 1, "rare": 2, "common": 3}
+	# several at once (the x10 pack): the same show as one crate, with a card for every item, a tap for the next
 	for id in ids:
-		var it = CosmeticsRules.item(id)
-		best = mini(best, int(rank.get(str(it.rarity), 3)))
-		_tab = 1 if it.kind == "flag" else 0
-	_rcol = _rarity_col(CosmeticsRules.item(ids[0]))
-	for id in ids:
-		var it2 = CosmeticsRules.item(id)
-		if int(rank.get(str(it2.rarity), 3)) == best:
-			_rcol = _rarity_col(it2)
-			break
-	_rids = ids
+		_tab = 1 if CosmeticsRules.item(id).kind == "flag" else 0
 	_note = ""
-	_build_show()
-	ctx.sfx("open")
+	_opening_show().play_pack(ids)
 
 
 ## The opening: the chest rattles, bursts open, then the item (or all of them) comes out.

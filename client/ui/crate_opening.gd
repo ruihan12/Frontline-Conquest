@@ -43,6 +43,9 @@ var phase := ""
 var item_id := ""
 var info_of: Callable = Callable()  # () -> {wearing: Callable(kind) -> String, can_more: bool, price: int, stars: int}
 var tex_of: Callable = Callable()   # (item) -> Texture2D
+var pack_n := 0       # > 0: a pack (x10): the same show, the card of every crate coming out one after another
+var _queue: Array = []
+var _next_tap := false
 var _gen := 0
 var _t := 0.0
 var _dt := 0.0
@@ -429,12 +432,29 @@ func apply_layout() -> void:
 # ------------------------------------------------------------------------------------------------------------------
 
 ## Starts the show for item `id` (the roll is already in).
-func play(id: String) -> void:
-	_gen += 1
-	var gen := _gen
+## A pack: one crate show (it builds up and bursts as its best item's rarity), then every item comes out as its own card, a tap for the next.
+func play_pack(ids: Array) -> void:
+	var rank := {"legendary": 0, "epic": 1, "rare": 2, "common": 3}
+	var best: Variant = ids[0]
+	for id in ids:
+		if int(rank.get(str(CosmeticsRules.item(id).rarity), 3)) < int(rank.get(str(CosmeticsRules.item(best).rarity), 3)):
+			best = id
+	play(str(best), ids)
+
+
+func _set_item(id: String) -> void:
 	item_id = id
 	_item = CosmeticsRules.item(id)
 	_rar = CosmeticsRules.rarity(str(_item.rarity)) if _item != null else CosmeticsRules.rarity("common")
+
+
+func play(id: String, pack: Array = []) -> void:
+	_gen += 1
+	var gen := _gen
+	_queue = pack.duplicate()
+	pack_n = pack.size() if pack.size() > 1 else 0
+	_next_tap = false
+	_set_item(id)
 	_tapped = false
 	_hurry = false
 	_card_flying = false
@@ -494,6 +514,8 @@ func _tap() -> void:
 		_tapped = true
 	elif phase == "card":
 		_hurry = true
+	elif phase == "next":
+		_next_tap = true
 
 
 ## Waits `t` show-seconds; false once the show was replaced or closed. `hurry`: a tap ends it early.
@@ -511,8 +533,50 @@ func _sleep(gen: int, t: float, hurry := false) -> bool:
 
 
 func _run(gen: int) -> void:
+	if _queue.size() > 1:
+		if await _land(gen) and await _idle(gen) and await _build_up(gen) and await _burst(gen):
+			await _run_pack(gen)
+		return
 	if await _land(gen) and await _idle(gen) and await _build_up(gen) and await _burst(gen) and await _card_out(gen):
 		await _reveal(gen)
+
+
+## Every item of the pack out of the open chest, one card at a time; the chest leaves with the last one.
+func _run_pack(gen: int) -> void:
+	var n := _queue.size()
+	for i in n:
+		_set_item(str(_queue[i]))
+		_reset_card_text()
+		if not await _card_out(gen):
+			return
+		await _reveal(gen, i == n - 1)
+		if gen != _gen:
+			return
+		if i < n - 1:
+			phase = "next"
+			_next_tap = false
+			_hint_l.text = "%d / %d  ·  %s" % [i + 1, n, "TAP FOR NEXT" if ctx.touch else "CLICK FOR NEXT"]
+			_tween(_hint, "modulate:a", 1.0, 0.2)
+			while not _next_tap:
+				if gen != _gen:
+					return
+				await get_tree().process_frame
+			_tween(_hint, "modulate:a", 0.0, 0.1)
+			ctx.sfx("card_whoosh", -4.0)
+			_tween(_card, "modulate:a", 0.0, 0.12)
+			for l: Label in [_rarity_l, _name_l, _kind_l]:
+				_tween(l, "modulate:a", 0.0, 0.12)
+			if not await _sleep(gen, 0.14):
+				return
+			_card.modulate.a = 1.0
+
+
+func _reset_card_text() -> void:
+	for l: Label in [_rarity_l, _name_l, _kind_l]:
+		l.modulate.a = 0.0
+	_new.visible = false
+	_shine.visible = false
+	_card_glow.modulate.a = 0.0
 
 
 func _anim(key: String, segs: Array) -> void:
@@ -793,14 +857,15 @@ func _card_out(gen: int) -> bool:
 	return ok
 
 
-func _reveal(gen: int) -> void:
+func _reveal(gen: int, last := true) -> void:
 	var rid := str(_rar.id)
 	var col := _rar_col()
-	# the chest leaves the stage to the words and buttons
-	_anim("hy", [[1.6, 0.4, "inQuad"]])
-	_tween(_chest, "modulate:a", 0.0, 0.35)
-	for g: TextureRect in [_mouth_glow, _chest_glow, _shadow]:
-		_tween(g, "modulate:a", 0.0, 0.3)
+	# the chest leaves the stage to the words and buttons (in a pack: with the last card)
+	if last:
+		_anim("hy", [[1.6, 0.4, "inQuad"]])
+		_tween(_chest, "modulate:a", 0.0, 0.35)
+		for g: TextureRect in [_mouth_glow, _chest_glow, _shadow]:
+			_tween(g, "modulate:a", 0.0, 0.3)
 	# the flip
 	_tween(self, "_card_sx", 0.04, 0.12, Tween.TRANS_QUAD, Tween.EASE_IN)
 	ctx.sfx("card_flip")
@@ -846,6 +911,8 @@ func _reveal(gen: int) -> void:
 		tw.parallel().tween_property(l, "position", p, 0.3 / pace).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	if not await _sleep(gen, 0.5):
 		return
+	if not last:
+		return
 	_holder.visible = false
 	phase = "choose"
 	_refresh_buttons()
@@ -868,7 +935,7 @@ func _refresh_buttons() -> void:
 	_wear_b.disabled = wearing
 	_wear_b.text = "WEARING" if wearing else "WEAR IT"
 	_again_b.visible = bool(info.get("can_more", false))
-	_again_b.text = "ANOTHER · %s" % UICtx.commas(int(info.get("price", CosmeticsRules.CRATE_COST)))
+	_again_b.text = ("ANOTHER ×%d · %s" % [pack_n, UICtx.commas(int(info.get("price", CosmeticsRules.CRATE_COST)))]) if pack_n > 1 else ("ANOTHER · %s" % UICtx.commas(int(info.get("price", CosmeticsRules.CRATE_COST))))
 	_again_b.disabled = int(info.get("stars", 0)) < int(info.get("price", CosmeticsRules.CRATE_COST))
 	_layout()
 

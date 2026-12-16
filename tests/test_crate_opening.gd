@@ -54,10 +54,25 @@ func _init() -> void:
 	_ok(int(m.save.stars) <= stars_before - CosmeticsRules.CRATE_COST, "and costs its price")
 	op.close()
 	_ok(not op.is_open and not op.visible, "DONE closes it")
-	# the pack keeps the grid
+	# the x10 pack: the same show, a card for each of the ten items, a tap for the next
 	m.save.stars = 400000
+	m.save.cosmetics.owned = {}
 	cr._start_open(10)
-	_ok(cr._rev != null and not op.is_open, "the x10 pack still uses the card grid")
-	cr._end_show()
+	_ok(op.is_open and op.pack_n == 10 and op._queue.size() == 10, "the x10 pack plays the same show with ten cards")
+	op.pace = 0.1
+	_ok(await _until(op, "idle"), "the pack's chest lands and waits")
+	op._tap()
+	var seen := {}
+	for i in 10:
+		_ok(await _until(op, "card"), "card %d flies out" % (i + 1))
+		op._tap()
+		seen[op.item_id] = true
+		if i < 9:
+			_ok(await _until(op, "next"), "card %d shown, waiting for a tap" % (i + 1))
+			op._tap()
+	_ok(await _until(op, "choose"), "the last card brings the choices")
+	_ok(seen.size() == 10, "ten different items were shown (%d)" % seen.size())
+	_ok(op._again_b.text.begins_with("ANOTHER ×10"), "ANOTHER is another x10 (%s)" % op._again_b.text)
+	op.close()
 	print("CRATE_OPENING_TEST ", "PASS" if fails == 0 else "FAIL", " fails=", fails)
 	quit(1 if fails > 0 else 0)

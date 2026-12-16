@@ -2,8 +2,8 @@
 // rarity, open one for 3,000 Stars or a pack, the Stars note), the Skins / Flags tabs and the card grid (None first,
 // owned first, then by rarity; tap an owned card to wear it), and the reveal show (rays, glow, the crate shaking open,
 // a flash, the cards flipping in; tap to skip, tap again to close).
-// Simplified: the 3D ChestView is the crate icon, and the single-crate show (crate_opening.gd, 1,100 lines of staged
-// animation) uses the same reveal as the pack. Crates are paid on the server (wallet op crates); the owned list and the
+// The opening show is crate_opening.gd's: land, tap to open, build, burst, a card flies out and flips, WEAR IT / ANOTHER / DONE;
+// a pack plays the same show with a card for every item (a tap for the next). The 3D chest falls back to the flat icon. Crates are paid on the server (wallet op crates); the owned list and the
 // worn skin and flag live in /progress cosmetics, as before.
 import { T, css, h, label, button, glass, commas, swatch } from "./theme.js";
 import { ITEMS, RARITIES, roll, CRATE_COST, PACK_SIZE, crateCost } from "../cosmetics.js";
@@ -110,40 +110,113 @@ export function createCratesWindow(ctx, parent, onStars) {
       if (got.length) tab = got[got.length - 1].kind === "flag" ? 1 : 0; await save(); busy = false; refresh(); if (got.length) show(got);
     } catch (e) { busy = false; note = e.message; refresh(); }
   }
-  // ---- the reveal show
+  // ---- the opening show (crate_opening.gd): the chest lands, waits for a tap, builds up, bursts; then each item comes out of it as a card
+  // (a pack plays the same show with a card per item, a tap for the next); the last card brings WEAR IT, ANOTHER and DONE.
   function show(items) {
-    const n = items.length, best = Math.min(...items.map((i) => RANK[i.rarity] || 4)), col = RAR[items.find((i) => (RANK[i.rarity] || 4) === best).rarity].col;
-    const rev = h("div", { style: "position:absolute;inset:0;z-index:70;pointer-events:auto;cursor:pointer" }); const dimR = h("div", { style: "position:absolute;inset:0;background:rgba(0,3,8,.9)" }); rev.append(dimR); root.append(rev);
+    const n = items.length, rk = (i) => RANK[i.rarity] || 4, bestIt = items.reduce((a, b) => (rk(b) < rk(a) ? b : a)), bid = bestIt.rarity, bcol = RAR[bid].col;
+    const BUILD = { common: 550, rare: 800, epic: 1150, legendary: 1700 }, HOLD = { common: 200, rare: 350, epic: 600, legendary: 1000 }, BURST = { common: 18, rare: 26, epic: 36, legendary: 54 };
+    const mix = (hex, k) => `color-mix(in srgb, ${hex} ${Math.round((1 - k) * 100)}%, #fff)`;
+    let gen = 0, closed = false, phase = "", tapped = false, hurry = false, nextTap = false, live = 0; const myGen = ++gen;
+    const rev = h("div", { style: "position:absolute;inset:0;z-index:70;pointer-events:auto;cursor:pointer;overflow:hidden" }), dimR = h("div", { style: "position:absolute;inset:0;background:rgba(0,3,8,.92);opacity:0" });
+    rev.append(dimR); root.append(rev); dimR.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300, fill: "forwards" });
     const box = h("div", { style: "position:absolute;left:50%;top:50%;width:0;height:0" }); rev.append(box);
-    const rays = tinted(`${ROOT}/rw/crate/rays.svg`, col, "position:absolute;left:-450px;top:-450px;width:900px;height:900px;opacity:0"), glow = tinted(`${ROOT}/rw/crate/glow.svg`, col, "position:absolute;left:-260px;top:-210px;width:520px;height:420px;opacity:0");
-    const chest = h("div", { style: "position:absolute;left:-110px;top:-120px;width:220px;height:220px" }), flatImg = h("img", { src: `${ROOT}/rw/crate/crate_icon.svg`, style: "width:220px;height:220px" }); chest.append(flatImg);
-    let c3 = null, t0 = performance.now(), opened = false;
-    chest3d(220, (c) => { c3 = c; flatImg.style.display = "none"; chest.append(c.canvas); const loop = () => { if (!rev.isConnected || (revealed && !opened)) return; const t = (performance.now() - t0) / 1000; c3 && c3.pose(Math.max(0, Math.min(1, (t - 0.7) / 1.6)), opened ? 1 : 0, t); requestAnimationFrame(loop); }; loop(); }, () => { c3 = null; flatImg.style.display = ""; });
-    const flash = h("div", { style: "position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none" }); box.append(rays, glow, chest); rev.append(flash);
-    let done = false, revealed = false; const timers = [];
-    const reveal = () => {
-      if (revealed) return; revealed = true; timers.forEach(clearTimeout); ctx.sfx("unlock"); if (c3) { opened = true; c3.pose(0.2, 1, 1); } // (the lid flies open as the chest bursts)
-      chest.animate([{ transform: "scale(1)", opacity: 1 }, { transform: "scale(1.4)", opacity: 0 }], { duration: 250, fill: "forwards" });
-      flash.animate([{ opacity: 0.9 }, { opacity: 0 }], { duration: 600, easing: "ease-out" });
-      rays.style.opacity = glow.style.opacity = 0.55; rays.animate([{ transform: "rotate(0)" }, { transform: "rotate(360deg)" }], { duration: 24000, iterations: Infinity });
-      const area = { w: ctx.vp.x, h: ctx.vp.y }, wideRow = n === 1 ? 1 : n > 6 ? 5 : 3, gap = 12, cw = n === 1 ? 190 : 112, chh = n === 1 ? 230 : 138;
-      const per = Math.max(1, Math.min(wideRow, Math.floor((area.w - 12 + gap) / (cw + gap)))), rows = Math.ceil(n / per), totalH = rows * chh + (rows - 1) * gap;
-      box.style.transform = `scale(${Math.min(1, Math.max(0.4, (area.h - 60) / totalH))})`;
-      items.forEach((it, i) => {
-        const r = Math.floor(i / per), c = i % per, inRow = Math.min(per, n - r * per), rowW = inRow * cw + (inRow - 1) * gap, rc = RAR[it.rarity].col;
-        const cd = h("div", { style: `position:absolute;left:${c * (cw + gap) - rowW / 2}px;top:${r * (chh + gap) - totalH / 2 - 20}px;width:${cw}px;height:${chh}px;border-radius:14px;border:2px solid ${rc};background:color-mix(in srgb, ${rc} 16%, transparent);display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px;box-sizing:border-box;opacity:0` });
-        const p = picture(it, cw - 24, chh - (n === 1 ? 90 : 62)); const nm = label(it.name, n === 1 ? 18 : 12, 800, T.TEXT); Object.assign(nm.style, { textAlign: "center", whiteSpace: "normal", lineHeight: 1.1 });
-        const rl = label(RAR[it.rarity].name.toUpperCase(), n === 1 ? 12 : 10, 700, T.TEXT); rl.style.color = rc; cd.append(p, nm, rl); box.append(cd);
-        cd.animate([{ opacity: 0, transform: "rotateY(90deg) scale(.6)" }, { opacity: 1, transform: "rotateY(0) scale(1)" }], { duration: 380, delay: 120 + i * 90, easing: "cubic-bezier(.2,1.4,.4,1)", fill: "forwards" });
-      });
-      timers.push(setTimeout(() => { done = true; const tip = label("Tap to close", 12, 600, T.TEXT_2); Object.assign(tip.style, { position: "absolute", left: "0", right: "0", bottom: "24px", textAlign: "center" }); rev.append(tip); }, 400 + n * 90));
+    const small = Math.min(ctx.vp.x, ctx.vp.y) < 560, K = Math.min(1, Math.max(0.55, (ctx.vp.y - 40) / 700)); box.style.transform = `scale(${K})`;
+    const abs = (st) => `position:absolute;pointer-events:none;${st}`;
+    const rays = tinted(`${ROOT}/rw/crate/rays.svg`, bcol, abs("left:-450px;top:-480px;width:900px;height:900px;opacity:0")), halo = tinted(`${ROOT}/rw/crate/glow.svg`, bcol, abs("left:-260px;top:-300px;width:520px;height:420px;opacity:0"));
+    const beam = h("div", { style: abs(`left:-60px;top:-400px;width:120px;height:360px;opacity:0;background:linear-gradient(90deg,transparent,${mix(bcol, 0.35)},transparent);filter:blur(4px)`) });
+    const ring = h("div", { style: abs(`left:-100px;top:-140px;width:200px;height:200px;border-radius:50%;border:4px solid ${mix(bcol, 0.35)};opacity:0`) });
+    const chest = h("div", { style: abs("left:-120px;top:-170px;width:240px;height:240px;opacity:1") }), flatImg = h("img", { src: `${ROOT}/rw/crate/crate_icon.svg`, style: "width:240px;height:240px" }); chest.append(flatImg);
+    const title = label("CRATE", 40, 900, T.TEXT, 8), sub = label("A SKIN OR FLAG  ·  NEVER A DUPLICATE", 12, 700, T.TEXT_2, 2); for (const t of [title, sub]) Object.assign(t.style, { position: "absolute", width: "600px", left: "-300px", textAlign: "center", opacity: 0, pointerEvents: "none" }); title.style.top = "-300px"; sub.style.top = "-244px";
+    // the card: a back (rarity-bordered) and a front (picture, rarity, name, kind, NEW)
+    const CW = 190, CH = 240, card = h("div", { style: abs(`left:${-CW / 2}px;top:${-CH / 2 - 60}px;width:${CW}px;height:${CH}px;display:none;transform-style:preserve-3d`) });
+    const cglow = tinted(`${ROOT}/rw/crate/glow.svg`, bcol, abs("left:-150px;top:-150px;width:490px;height:540px;opacity:0")); card.append(cglow);
+    const back = h("div", { style: abs("inset:0;border-radius:14px;border:3px solid #fff;display:flex;align-items:center;justify-content:center;font:900 70px Rubik,sans-serif;color:rgba(255,255,255,.7)") }), front = h("div", { style: abs("inset:0;border-radius:14px;border:3px solid #fff;display:none;flex-direction:column;align-items:center;gap:6px;padding:12px;box-sizing:border-box;overflow:hidden") });
+    back.textContent = "?"; card.append(back, front); box.append(rays, halo, beam, ring, chest, cglow, card, title, sub);
+    const hint = label("", 13, 700, T.TEXT, 2), hintP = h("div", { style: "position:absolute;left:0;right:0;bottom:26px;text-align:center;opacity:0;pointer-events:none" }); hintP.append(hint); rev.append(hintP);
+    const flash = h("div", { style: "position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none" }); rev.append(flash);
+    // the chest: 3D (lid and shake posed per frame) with the flat icon as a stand-in
+    let c3 = null, P = { shake: 0, lid: 0 }, t0 = performance.now();
+    chest3d(240, (c) => { c3 = c; flatImg.style.display = "none"; chest.append(c.canvas); }, () => { c3 = null; flatImg.style.display = ""; });
+    const frame = () => { if (closed) return; const t = (performance.now() - t0) / 1000; if (c3) c3.pose(P.shake, P.lid, t); else chest.style.transform = `rotate(${Math.sin(t * 55) * 7 * P.shake}deg) scale(${1 + 0.04 * P.shake})`; requestAnimationFrame(frame); }; frame();
+    const wait = (ms, hu) => new Promise((ok) => { const t = performance.now(); const tick = () => { if (closed) return ok(false); if (hu && hurry) { hurry = false; return ok(true); } if (performance.now() - t >= ms) return ok(true); setTimeout(tick, 16); }; tick(); });
+    const pwait = async (cond) => { while (!closed && !cond()) await wait(30); return !closed; };
+    const anim = (el, kf, o) => el.animate(kf, Object.assign({ fill: "forwards" }, o));
+    const kick = (px) => anim(box, [{ transform: `scale(${K}) translate(${px}px,${-px * 0.6}px)` }, { transform: `scale(${K}) translate(${-px * 0.7}px,${px * 0.4}px)` }, { transform: `scale(${K})` }], { duration: 260 });
+    function emit(count, x, y, o) {
+      for (let i = 0; i < count && live < 150; i++) {
+        live++; const a = ((o.dir ?? -90) + (Math.random() - 0.5) * (o.spread ?? 60)) * Math.PI / 180, v = (o.vmin ?? 1) + Math.random() * ((o.vmax ?? 2) - (o.vmin ?? 1)), life = (o.life[0] + Math.random() * (o.life[1] - o.life[0])) * 1000, sz = (o.size ?? 0.06) * 300 * (0.6 + Math.random() * 0.8);
+        const col = o.colors[(Math.random() * o.colors.length) | 0], el = h("div", { style: abs(`left:${x}px;top:${y}px;width:${sz}px;height:${sz * (Math.random() < (o.streaks || 0) ? 2.6 : 1)}px;border-radius:${o.dust ? "50%" : "2px"};background:${col};opacity:.95;filter:${o.dust ? "blur(2px)" : "none"}`) }); box.append(el);
+        const dx = Math.cos(a) * v * 130, dy = Math.sin(a) * v * 130, g = (o.grav ?? 1.5) * 90;
+        anim(el, [{ transform: "translate(0,0) rotate(0)", opacity: 1 }, { transform: `translate(${dx * 0.6}px,${dy * 0.6 + g * 0.1}px) rotate(120deg)`, opacity: 0.9, offset: 0.5 }, { transform: `translate(${dx}px,${dy + g}px) rotate(300deg) scale(${o.grow || 0.4})`, opacity: 0 }], { duration: life, easing: "ease-out" }).onfinish = () => { el.remove(); live--; };
+      }
+    }
+    const GOLDS = [css(GOLD), "#ffe296"];
+    const fillCard = (it) => {
+      const rc = RAR[it.rarity].col; front.replaceChildren(); front.style.borderColor = rc; front.style.background = `color-mix(in srgb, ${rc} 28%, #0e1228)`; back.style.borderColor = mix(rc, 0.2); back.style.background = `color-mix(in srgb, ${rc} 24%, #0e1228)`; cglow.style.background = rc;
+      const p = picture(it, CW - 30, 120); const rl = label(RAR[it.rarity].name.toUpperCase(), 13, 800, T.TEXT, 3); rl.style.color = mix(rc, 0.15); const nm = label(it.name, 20, 900, T.TEXT); Object.assign(nm.style, { textAlign: "center", whiteSpace: "normal", lineHeight: 1.1 });
+      const kd = label(it.kind === "flag" ? "FLAG · SHOWN BY YOUR NAME" : "TERRITORY SKIN", 9, 700, T.TEXT_2, 1), nw = label("NEW", 11, 900, T.TEXT, 2); Object.assign(nw.style, { position: "absolute", right: "8px", top: "8px", background: css(GOLD), color: "#2e1a04", padding: "2px 7px", borderRadius: "8px", opacity: 0 });
+      const shine = h("div", { style: abs("top:0;bottom:0;left:-60px;width:50px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.55),transparent);transform:skewX(-18deg);opacity:0") });
+      front.append(p, rl, nm, kd, nw, shine); return { p, rl, nm, kd, nw, shine };
     };
-    chest.animate([{ transform: "translateY(-260px) scale(.7)" }, { transform: "translateY(0) scale(1.06)", offset: 0.7 }, { transform: "scale(1)" }], { duration: 650, easing: "ease-in" });
-    timers.push(setTimeout(() => chest.animate([0, -6, 6, -9, 9, -12, 12, 0].map((d) => ({ transform: `rotate(${d}deg)` })), { duration: 1200 }), 800));
-    timers.push(setTimeout(() => (glow.animate([{ opacity: 0 }, { opacity: 0.5 }], { duration: 1200, fill: "forwards" })), 800));
-    timers.push(setTimeout(reveal, 2600));
-    rev.addEventListener("pointerdown", (e) => { e.stopPropagation(); if (done) { rev.remove(); refresh(); } else if (!revealed) reveal(); });
-    ctx.sfx("open");
+    async function run() {
+      // land
+      phase = "land"; ctx.sfx("crate_drop", -2); const dropA = anim(chest, [{ transform: "translateY(-330px) rotate(-8deg)" }, { transform: "translateY(0) rotate(0)" }], { duration: 420, easing: "cubic-bezier(.5,0,1,.6)" }); if (!(await wait(420))) return;
+      ctx.sfx("crate_land", -3); anim(chest, [{ transform: "scale(1.12,.86)" }, { transform: "scale(.96,1.05)", offset: .5 }, { transform: "scale(1)" }], { duration: 320 }); kick(small ? 5 : 8);
+      for (const side of [-1, 1]) emit(7, side * 70, 40, { dir: side < 0 ? 180 : 0, spread: 14, vmin: 0.5, vmax: 1.3, size: 0.13, grow: 2, life: [0.5, 0.9], colors: ["rgba(190,176,150,.55)"], dust: true, grav: -0.3 });
+      emit(9, 0, 30, { dir: -90, spread: 70, vmin: 0.7, vmax: 1.6, size: 0.05, grav: 2.4, life: [0.4, 0.75], colors: GOLDS });
+      ring.style.borderColor = css(GOLD, 0.6); anim(ring, [{ opacity: 0.6, transform: "translateY(60px) scale(.5,.15)" }, { opacity: 0, transform: "translateY(60px) scale(3,.7)" }], { duration: 550, easing: "ease-out" });
+      anim(rays, [{ opacity: 0 }, { opacity: 0.18 }], { duration: 500 }); rays.style.background = css(GOLD); halo.style.background = css(GOLD); anim(halo, [{ opacity: 0 }, { opacity: 0.4 }], { duration: 500 });
+      anim(title, [{ opacity: 0, transform: "scale(1.8)" }, { opacity: 1, transform: "scale(1)" }], { duration: 300, easing: "cubic-bezier(.2,1.4,.4,1)" }); anim(sub, [{ opacity: 0, transform: "translateY(10px)" }, { opacity: .9, transform: "none" }], { duration: 300, delay: 120 });
+      if (!(await wait(450))) return;
+      // idle: it waits for a tap, wiggling now and then
+      phase = "idle"; hint.textContent = ctx.touch ? "TAP TO OPEN" : "CLICK TO OPEN"; anim(hintP, [{ opacity: 0 }, { opacity: 1 }], { duration: 250 }); let nextW = 0.3, wt = -1, ti = performance.now();
+      while (!tapped && !closed) { const t = (performance.now() - ti) / 1000; if (wt < 0 && t > nextW) { wt = t; ctx.sfx("crate_rattle", -6); } if (wt >= 0) { const w = t - wt; if (w < 0.7) P.shake = Math.sin(w * 32) * 0.4 * (1 - w / 0.7) + 0.0; else { P.shake = 0; wt = -1; nextW = t + 1.1; } } await wait(16); }
+      if (closed) return; P.shake = 0; anim(hintP, [{ opacity: 1 }, { opacity: 0 }], { duration: 150 });
+      // build up
+      phase = "build"; ctx.sfx("crate_preview_" + bid, -1); const bl = BUILD[bid], tb = performance.now(); let jolt = false;
+      for (;;) { const k = Math.min(1, (performance.now() - tb) / bl); P.shake = 0.15 + k * 0.85 * (Math.sin(k * 40) > -0.3 ? 1 : 0.4); P.lid = k * 0.07; halo.style.opacity = 0.4 + k * 0.4; if (k >= 1) break; await wait(16); if (closed) return; }
+      // burst
+      phase = "burst"; const light = mix(bcol, 0.35); P.shake = 0; ctx.sfx("crate_open", 0); anim(title, [{ opacity: 1 }, { opacity: 0 }], { duration: 200 }); anim(sub, [{ opacity: .9 }, { opacity: 0 }], { duration: 200 });
+      kick(bid === "legendary" ? 22 : bid === "epic" ? 16 : 11); flash.style.background = light; anim(flash, [{ opacity: bid === "legendary" ? 0.42 : 0.55 }, { opacity: 0 }], { duration: 450 });
+      const lt0 = performance.now(); const lidLoop = () => { if (closed) return; const k = Math.min(1, (performance.now() - lt0) / 340); P.lid = 0.07 + (1 - 0.07) * (1 - Math.pow(1 - k, 3)) * (1 + Math.sin(k * Math.PI) * 0.1); if (k < 1) requestAnimationFrame(lidLoop); else P.lid = 1; }; lidLoop();
+      rays.style.background = bcol; rays.animate([{ transform: "rotate(0)" }, { transform: "rotate(360deg)" }], { duration: bid === "legendary" ? 5200 : 8000, iterations: Infinity }); anim(rays, [{ opacity: 0.75, transform: "scale(.3)" }, { opacity: bid === "legendary" ? 0.65 : 0.5, transform: "scale(1.1)" }], { duration: 600, easing: "cubic-bezier(.2,1.3,.4,1)" });
+      halo.style.background = bcol; anim(halo, [{ opacity: 0.8, transform: "scale(.5)" }, { opacity: 0.5, transform: "scale(1)" }], { duration: 800, easing: "ease-out" });
+      anim(beam, [{ opacity: 0.8, transform: "scaleY(.4) scaleX(.5)", transformOrigin: "50% 100%" }, { opacity: 0.8, transform: "scaleY(1) scaleX(1)", transformOrigin: "50% 100%", offset: 0.2 }, { opacity: 0, transform: "scaleY(1)", transformOrigin: "50% 100%" }], { duration: 1100 });
+      ring.style.borderColor = light; anim(ring, [{ opacity: 0.85, transform: "translateY(-20px) scale(.2)" }, { opacity: 0, transform: "translateY(-20px) scale(4)" }], { duration: 600, easing: "ease-out" });
+      const nB = BURST[bid]; emit(nB, 0, -30, { dir: -90, spread: 62, vmin: 1.6, vmax: 3.2, size: 0.06, grav: 2, life: [0.5, 1], colors: [bcol, light, "#fff"], streaks: 0.6 }); emit((nB * 0.6) | 0, 0, -30, { dir: -90, spread: 80, vmin: 0.6, vmax: 1.5, size: 0.07, grav: 1.1, life: [0.7, 1.3], colors: [light, bcol] });
+      if (!(await wait(bid === "legendary" ? 700 : 500))) return;
+      // the cards
+      for (let i = 0; i < n; i++) {
+        const it = items[i], rid = it.rarity, col = RAR[rid].col, last = i === n - 1, F = fillCard(it); phase = "card"; hurry = false; cglow.style.background = col; cglow.style.opacity = 0;
+        card.getAnimations().forEach((x) => x.cancel()); card.style.display = ""; back.style.display = "flex"; front.style.display = "none"; card.style.transform = "none"; ctx.sfx("card_whoosh");
+        const fly = anim(card, [{ transform: "translateY(120px) scale(.12) rotate(-200deg)", opacity: 1 }, { transform: "translateY(0) scale(1) rotate(0)", opacity: 1 }], { duration: 450, easing: "cubic-bezier(.2,1.5,.4,1)" }); anim(chest, [{ transform: "translateY(0) scale(1)" }, { transform: "translateY(60px) scale(.8)" }], { duration: 450, easing: "ease-out" });
+        if (!(await wait(450))) return; fly.cancel(); card.style.transform = "none"; anim(cglow, [{ opacity: 0 }, { opacity: 0.65 }], { duration: 250 }); if (rid === "epic" || rid === "legendary") ctx.sfx("crate_shimmer", -3);
+        if (!(await wait(HOLD[rid], true))) return;
+        // the flip
+        if (last) { anim(chest, [{ transform: "translateY(60px) scale(.8)", opacity: 1 }, { transform: "translateY(300px) scale(.8)", opacity: 0 }], { duration: 400, easing: "ease-in" }); P.lid = 1; }
+        anim(card, [{ transform: "scaleX(1)" }, { transform: "scaleX(.04)" }], { duration: 120, easing: "ease-in" }); ctx.sfx("card_flip"); if (!(await wait(120))) return;
+        back.style.display = "none"; front.style.display = "flex"; anim(card, [{ transform: "scaleX(.04) scale(1.12)" }, { transform: "scaleX(1) scale(1)" }], { duration: 300, easing: "cubic-bezier(.2,1.5,.4,1)" });
+        ctx.sfx("reveal_" + rid); kick(rid === "legendary" ? 12 : 5); anim(cglow, [{ opacity: 0.85 }, { opacity: 0.55 }], { duration: 600 });
+        emit(rid === "legendary" ? 34 : rid === "epic" ? 22 : 12, 0, -60, { dir: -90, spread: 180, vmin: 0.8, vmax: 2, size: 0.055, grav: 1.2, life: [0.5, 1], colors: [col, mix(col, 0.4)], streaks: 0.35 });
+        if (rid === "epic" || rid === "legendary") anim(F.shine, [{ left: "-60px", opacity: 1 }, { left: CW * 1.2 + "px", opacity: 1 }], { duration: 900 });
+        anim(F.nw, [{ opacity: 0, transform: "scale(0)" }, { opacity: 1, transform: "scale(1)" }], { duration: 350, easing: "cubic-bezier(.2,1.5,.4,1)" });
+        [F.rl, F.nm, F.kd].forEach((l, k) => anim(l, [{ opacity: 0, transform: "translateY(10px)" }, { opacity: 1, transform: "none" }], { duration: 300, delay: 80 * (k + 1), easing: "cubic-bezier(.2,1.4,.4,1)" }));
+        if (!(await wait(500))) return;
+        if (!last) {
+          phase = "next"; nextTap = false; hint.textContent = `${i + 1} / ${n}  ·  ${ctx.touch ? "TAP" : "CLICK"} FOR NEXT`; anim(hintP, [{ opacity: 0 }, { opacity: 1 }], { duration: 200 });
+          if (!(await pwait(() => nextTap))) return; anim(hintP, [{ opacity: 1 }, { opacity: 0 }], { duration: 100 }); ctx.sfx("card_whoosh", -4); anim(card, [{ opacity: 1 }, { opacity: 0 }], { duration: 120 }); if (!(await wait(140))) return;
+        }
+      }
+      // the choices
+      phase = "choose"; const it = items[n - 1], kind = it.kind;
+      const row = h("div", { style: "position:absolute;left:0;right:0;bottom:22px;display:flex;gap:10px;justify-content:center;flex-wrap:wrap;opacity:0;cursor:default" }), eat = (e) => e.stopPropagation(); row.addEventListener("pointerdown", eat);
+      const worn = () => cos()[kind] === it.id, wear = button(worn() ? "WEARING" : "WEAR IT", "PrimaryButton", "", 46, () => { cos()[kind] = it.id; keepWorn(); save(); wear.textContent = "WEARING"; wear.disabled = true; ctx.sfx("click"); });
+      wear.disabled = worn(); const left = ITEMS.length - Object.keys(cos().owned).length, again = Math.min(n, left), price = crateCost(again);
+      const more = button(`ANOTHER${again > 1 ? " ×" + again : ""}  ·  ${commas(price)}`, "GhostButton", "star", 46, () => { closed = true; rev.remove(); startOpen(again); }); more.disabled = stars < price || again < 1; if (left < 1) more.style.display = "none";
+      const done = button("DONE", "GhostButton", "", 46, () => { closed = true; rev.remove(); refresh(); }); row.append(wear, more, done); rev.append(row); anim(row, [{ opacity: 0 }, { opacity: 1 }], { duration: 250 });
+    }
+    rev.addEventListener("pointerdown", (e) => { e.stopPropagation(); if (phase === "land" || phase === "idle") tapped = true; else if (phase === "card") hurry = true; else if (phase === "next") nextTap = true; });
+    run().catch(() => {});
   }
   const st = document.createElement("style"); st.textContent = "@keyframes fcbob{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}"; document.head.append(st);
   const api = {
