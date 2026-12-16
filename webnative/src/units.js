@@ -32,7 +32,7 @@ export async function createUnits(assetBase) {
   const beams = []; // railgun flashes {a, b, t0} (main.beams)
   const recvAt = {};
   const samplePos = (w, now) => { if (!w._prev) return w.pos; const f = Math.min(1, Math.max(0, (now - w._recv) / w._dur)); return [w._prev[0] + (w.pos[0] - w._prev[0]) * f, w._prev[1] + (w.pos[1] - w._prev[1]) * f]; };
-  const routes = new Map(); // "boats|uid" -> { pts, cum }: a route travels once per ship, later packets are "lite"
+  const disps = new Map(), routes = new Map(); // "boats|uid" -> { pts, cum }: a route travels once per ship, later packets are "lite"
   const api = {
     lists: { boats: [], traders: [], warships: [], missiles: [], planes: [], munitions: [], wshells: [], samshots: [], trainpos: [] },
     fx: [], // explosions: {x,y,r (tiles),t0,ms,col}
@@ -102,14 +102,21 @@ export async function createUnits(assetBase) {
       ctx.imageSmoothingEnabled = false;
       const put = (col, o, x, y, size = spr) => { if (x < -size || y < -size || x > cw + size || y > ch + size) return; ctx.drawImage(sprite(col, colOf(o)), x - size / 2, y - size / 2, size, size); };
       const subT = Math.min(1.5, Math.max(0, (now - api.tickAt) / api.tickMs));
-      const routePos = (b) => { const { pts, cum } = b; const dd = b.d + (b.v || 0) * subT;  let m = 1; const last = cum.length - 1; while (m < last && cum[m] < dd) m++; const seg = Math.max(.001, cum[m] - cum[m - 1]), f = Math.min(1, Math.max(0, (dd - cum[m - 1]) / seg));
+      // Smooth glide: the drawn distance chases the extrapolated one but never steps back, so a late or early packet (a slow PC's sim) does not rubber-band the ship.
+      const dts = Math.min(0.1, Math.max(0, (now - (api._lastDraw || now)) / 1000)); api._lastDraw = now;
+      const glide = (name, list) => { for (const b of list) { if (!b.pts) continue; const key = name + b.uid, tgt = b.d + (b.v || 0) * subT; let g = disps.get(key);
+        if (!g || tgt < g.d - 6 * TS || tgt > g.d + 40 * TS) g = { d: tgt }; else { const nd = g.d + (tgt - g.d) * (1 - Math.exp(-dts / 0.12)); g = { d: Math.max(g.d, nd) }; }
+        disps.set(key, g); b._dd = g.d; } };
+      glide("b", api.lists.boats); glide("t", api.lists.traders);
+      if (disps.size > 600) { const live = new Set([...api.lists.boats.map((x) => "b" + x.uid), ...api.lists.traders.map((x) => "t" + x.uid)]); for (const k of [...disps.keys()]) if (!live.has(k)) disps.delete(k); }
+      const routePos = (b) => { const { pts, cum } = b; const dd = b._dd ?? b.d + (b.v || 0) * subT;  let m = 1; const last = cum.length - 1; while (m < last && cum[m] < dd) m++; const seg = Math.max(.001, cum[m] - cum[m - 1]), f = Math.min(1, Math.max(0, (dd - cum[m - 1]) / seg));
         return [(pts[2 * (m - 1)] + (pts[2 * m] - pts[2 * (m - 1)]) * f) / TS, (pts[2 * (m - 1) + 1] + (pts[2 * m + 1] - pts[2 * (m - 1) + 1]) * f) / TS]; };
       // trains (S_LISTS trainpos, asked for in C_JOIN caps): p = engine, 5 cars and the tail engine, map tiles; cars once zoomed in
       for (const tr of api.lists.trainpos) { const p = tr.p; if (!p || p.length < 2) continue; const n = (ppt / view.dpr / k) * 2 >= 3 ? p.length / 2 : 1; // cars from CARS_MIN_ZOOM
         for (let j = n - 1; j >= 0; j--) put(j === 0 || j === n - 1 ? COL.TRAIN : COL.CARRIAGE, tr.o, sx(p[2 * j]), sy(p[2 * j + 1])); }
       // transports: the wake (the route sailed so far, then the ship; one full-size tile wide, at least 1.5 px, owner colour at 0.588) under the sprite
       const wakeW = Math.max(1.5 * view.dpr, ppt / k); ctx.lineJoin = "round"; ctx.lineCap = "butt";
-      for (const b of api.lists.boats) { if (b.air || !b.pts) continue; const p = routePos(b), { pts, cum } = b, dd = b.d + (b.v || 0) * subT;
+      for (const b of api.lists.boats) { if (b.air || !b.pts) continue; const p = routePos(b), { pts, cum } = b, dd = b._dd ?? b.d + (b.v || 0) * subT;
         if (pts.length >= 4) { const c = colOf(b.a); ctx.strokeStyle = `rgba(${c[0]},${c[1]},${c[2]},0.588)`; ctx.lineWidth = wakeW; ctx.beginPath(); ctx.moveTo(sx(pts[0] / TS), sy(pts[1] / TS));
           for (let m = 1; m < cum.length && m * 2 + 1 < pts.length && cum[m] < dd; m++) ctx.lineTo(sx(pts[2 * m] / TS), sy(pts[2 * m + 1] / TS)); ctx.lineTo(sx(p[0]), sy(p[1])); ctx.stroke(); }
         put(COL.TRANSPORT, b.a, Math.round(sx(p[0])), Math.round(sy(p[1]))); }
