@@ -169,7 +169,7 @@ function makeHud() {
 
 let joinRanked = false, soloPlay = false;
 let net = null, playerName = NAME, joinMode = "", partyKey = "";
-const OFFLINE = qs.get("offline") === "1" || localStorage.getItem("fcoffline") === "1";
+const OFFLINE = qs.get("offline") !== "0" && localStorage.getItem("fcoffline") !== "0"; // PLAY SOLO runs the match in this page (the sim port); ?offline=0 uses a server room instead
 let attract = null;
 const stopAttract = () => { if (attract) { attract.stop(); attract = null; } };
 let soloOpts = null, soloMenu = null; // what the PLAY SOLO panel picked (map, difficulty, bots, colour) for the next offline match
