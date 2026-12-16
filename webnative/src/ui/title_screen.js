@@ -90,7 +90,7 @@ export function createTitleScreen(ctx, hooks) {
   const head = h("div", { style: "position:absolute;left:0;right:0;display:flex;flex-direction:column;align-items:center;pointer-events:none" });
   const emblem = h("canvas", { style: "opacity:0" });
   const word = h("div", { style: "font-weight:900;white-space:nowrap;line-height:1.05;-webkit-background-clip:text;background-clip:text;color:transparent;opacity:0;position:relative" }); word.textContent = NAME;
-  const wordShadow = h("div", { style: "position:absolute;inset:0;color:rgb(0,5,20);opacity:.42;filter:blur(2.5px);z-index:-1;white-space:nowrap;font-weight:900" }); wordShadow.textContent = NAME;
+  const wordShadow = h("div", { style: "position:absolute;inset:0;color:rgb(0,5,20);opacity:.5;filter:blur(1.5px);z-index:-1;white-space:nowrap;font-weight:900" }); wordShadow.textContent = NAME;
   const wordWrap = h("div", { style: "position:relative;isolation:isolate" }); wordWrap.append(wordShadow, word);
   const tagRow = h("div.row", { style: "gap:16px;opacity:0" });
   const tagL = h("div", { style: `height:2px;width:72px;background:linear-gradient(to right, ${css(T.AMBER, 0)}, ${css(T.AMBER, 0.85)})` }), tagR = h("div", { style: `height:2px;width:72px;background:linear-gradient(to right, ${css(T.AMBER, 0.85)}, ${css(T.AMBER, 0)})` });
