@@ -103,7 +103,7 @@ export class SimWarships {
       switch (code) {
         case 1: k += 3; break;
         case 2: k += 2; break;
-        case 3: { const n = (ev[k + 1] | 0) - 1, arg = ev[k + 2] | 0, to = ev[k + 3] | 0; g.notify_to(to, NOTES[n].replace(/%[sd]/, String(n === 4 ? arg : g._nname_to(arg, to))), NOTE_KIND[n]); k += 4; break; }
+        case 3: { const n = (ev[k + 1] | 0) - 1, arg = ev[k + 2] | 0, to = ev[k + 3] | 0; if (n >= 0 && n <= 3) g.sfx_to(to, "ship_sink", -2.0); g.notify_to(to, NOTES[n].replace(/%[sd]/, String(n === 4 ? arg : g._nname_to(arg, to))), NOTE_KIND[n]); k += 4; break; }
         case 4: g.shells.push({ pos: [f32(ev[k + 1]), f32(ev[k + 2])], t: 0.0 }); k += 3; break;
         case 5: { const i = bt_ids.indexOf(ev[k + 1] | 0); if (i < 0) return this._no(1); g.boats.splice(i, 1); bt_ids.splice(i, 1); k += 2; break; }
         case 6: { const uid = ev[k + 1] | 0; let i = -1; for (let j = 0; j < g.warships.length; j++) if ((g.warships[j].uid | 0) === uid) { i = j; break; } if (i < 0) return this._no(2); g.warships.splice(i, 1); k += 2; break; }
@@ -137,7 +137,7 @@ export class SimWarships {
       const post = sho[k + 11] !== 0.0, shooter = post ? st.lposts[sho[k + 2] | 0] : ws_by.get(sho[k + 1] | 0), tid = sho[k + 5] | 0;
       const tg = (sho[k + 4] | 0) === 0 ? { kind: "boat", ref: st.boat_by.get(tid) } : { kind: "ws", ref: ws_by.get(tid) };
       if (shooter == null || tg.ref == null) return this._no(10);
-      const s = { shooter, o: sho[k + 3] | 0, target: tg, t1: sho[k + 6] | 0, dmg: sho[k + 7] | 0, from: [f32(sho[k + 8]), f32(sho[k + 9])], t0: sho[k + 10] | 0 }; if (post) s.post = true; this.shells.push(s); k += 12;
+      if ((sho[k + 3] | 0) === 1) g.sfx("warship_shot", -4.0, 0.06); const s = { shooter, o: sho[k + 3] | 0, target: tg, t1: sho[k + 6] | 0, dmg: sho[k + 7] | 0, from: [f32(sho[k + 8]), f32(sho[k + 9])], t0: sho[k + 10] | 0 }; if (post) s.post = true; this.shells.push(s); k += 12;
     }
     const oldt = new Map(this.tref); this.tref.clear(); const tro = F64(out.tref); k = 0;
     while (k < tro.length) {

@@ -126,7 +126,7 @@ export const hostProps = {
   },
   _struct_owner(i, old, o) {
     const st = this.struct_at.get(i);
-    if (o > 0 && o !== old) { this._own_sv.set(st.o, (this._own_sv.get(st.o) ?? 0) + 1); st.o = o; this._sv++; this._own_sv.set(o, (this._own_sv.get(o) ?? 0) + 1); st.hits = 0; }
+    if (o === 1 && old > 1) this.sfx("ka_ching"); if (o > 0 && o !== old) { this._own_sv.set(st.o, (this._own_sv.get(st.o) ?? 0) + 1); st.o = o; this._sv++; this._own_sv.set(o, (this._own_sv.get(o) ?? 0) + 1); st.hits = 0; }
     else if (o <= 0) this._struct_remove(st);
   },
   // ---- tile queries
@@ -139,12 +139,12 @@ export const hostProps = {
   has_alliance(a, b) { if (a <= 0 || b <= 0 || a === b || this.allies.size === 0) return false; return this.allies.has(this._akey(a, b)); },
   is_traitor(id) { return (this.traitor.get(id) ?? -1) > this.sim_atk.tick; },
   form_alliance(a, b) {
-    if (this.allied(a, b)) return; const k = this._akey(a, b); this.allies.set(k, this.sim_atk.tick + RULES.ALLIANCE_TICKS); this.ally_ext.set(k, 0); this._close_request(a, b); this._close_request(b, a);
+    if (this.allied(a, b)) return; this.sfx_to(a, "ally_accept"); this.sfx_to(b, "ally_accept"); const k = this._akey(a, b); this.allies.set(k, this.sim_atk.tick + RULES.ALLIANCE_TICKS); this.ally_ext.set(k, 0); this._close_request(a, b); this._close_request(b, a);
     for (const at of this.attacks.slice()) if ((at.a === a && at.t === b) || (at.a === b && at.t === a)) this.sim_atk.end_attack(at, true);
   },
   end_alliance(a, b, traitor_id, expired = false) {
     const k = this._akey(a, b); if (!this.allies.has(k)) return; this.allies.delete(k); this.ally_ext.delete(k);
-    if (traitor_id > 0) { const victim = traitor_id === a ? b : a; this.traitor.set(traitor_id, this.sim_atk.tick + RULES.TRAITOR_TICKS); const gk = "grudge_" + traitor_id; this.nations[victim][gk] = Math.max(this.nations[victim][gk] | 0, this.sim_atk.tick + RULES.HOSTILE_TICKS * 3); }
+    if (traitor_id > 0) { this.sfx_to(a, "ally_broken"); this.sfx_to(b, "ally_broken"); const victim = traitor_id === a ? b : a; this.traitor.set(traitor_id, this.sim_atk.tick + RULES.TRAITOR_TICKS); const gk = "grudge_" + traitor_id; this.nations[victim][gk] = Math.max(this.nations[victim][gk] | 0, this.sim_atk.tick + RULES.HOSTILE_TICKS * 3); }
   },
   break_alliance(breaker, other) { this.end_alliance(breaker, other, breaker); },
   in_extension_window(a, b) { const k = this._akey(a, b); return this.allies.has(k) && this.allies.get(k) <= this.sim_atk.tick + RULES.ALLIANCE_EXTEND_WINDOW_TICKS; },
@@ -179,7 +179,7 @@ export const hostProps = {
   propose_alliance(a, b) {
     if (b <= 0 || b >= this.nations.length || a === b || !this.nations[b].alive) return false; if (this.allied(a, b) || this.has_request(a, b)) return false;
     if (this.has_request(b, a)) { this._close_request(b, a); this.form_alliance(b, a); return true; }
-    if (this.request_cooldown_left(a, b) > 0) return false; this.ally_requests.set(a * 1024 + b, this.sim_atk.tick);
+    if (this.request_cooldown_left(a, b) > 0) return false; this.ally_requests.set(a * 1024 + b, this.sim_atk.tick); this.sfx_to(b, "ally_suggest");
     if (b !== this.PLAYER) { const due = this.sim_atk.tick + (this.kind_of(b) === KT ? 1 : this.rng.randiRange(20, 45)); this.ally_replies.push([due, a, b]); }
     return true;
   },
@@ -227,7 +227,7 @@ export const hostProps = {
       const n = this.nations[id]; if (!n.alive) continue;
       if (Number.isNaN(n.troops) || !Number.isFinite(n.troops)) n.troops = 0.0; if (Number.isNaN(n.gold) || !Number.isFinite(n.gold)) n.gold = 0.0;
       if (n.land <= 0 && (id !== this.PLAYER || this.state === "play")) {
-        n.alive = false; const kb = n.last_by | 0;
+        n.alive = false; const kb = n.last_by | 0; this.sfx_to(kb, "eliminate");
         if (kb > 0 && kb < this.nations.length) { payouts.push([id, kb, this.sim_rules.conquer_gold(this.kind_of(id), n.gold)]); n.gold = 0.0; }
         if (id !== this.PLAYER && n.last_by === this.PLAYER) { this.stats.elims++; if (this.kind_of(id) !== KT) this.stats.conq = (this.stats.conq | 0) + 1; }
         if (id !== this.PLAYER && (this.is_prot(id) || this.rng.randf() < 0.15)) noop();
@@ -253,7 +253,7 @@ export const hostProps = {
   launch_attack(a, t, share) {
     if (this.allied(a, t)) return false; if (t === a || t < 0) return false; if (t > 0 && !this.nations[t].alive) return false; if (this.shielded(t)) return false;
     if (t > 0 && this.shielded(a) && this.kind_of(t) !== KT) this.shield_until.delete(a);
-    const n = this.nations[a], troops = n.troops * clampf(share, 0.0, 1.0); if (troops < 1.0) return false; n.troops -= troops; return this.sim_atk.start(a, t, troops) !== null;
+    const n = this.nations[a], troops = n.troops * clampf(share, 0.0, 1.0); if (troops < 1.0) return false; n.troops -= troops; const ok = this.sim_atk.start(a, t, troops) !== null; if (ok) { if (a === this.PLAYER) this.sfx("attack"); else if (t === this.PLAYER) this.sfx("under_attack", -4.0); } return ok;
   },
   launch_boat(a, click, share, max_nodes = 1000000) {
     const { W, H, owner_map: om } = this; if (click < 0 || click >= W * H) return false; const o = om[click]; if (o < 0 || o === a || this.allied(a, o)) return false;
@@ -272,7 +272,7 @@ export const hostProps = {
   },
   _cum_of(pts) { const cum = [0.0]; for (let m = 1; m < pts.length; m++) cum.push(f32(cum[m - 1] + V.dist(pts[m], pts[m - 1]))); return cum; },
   _spawn_boat(a, pts, dest, troops) {
-    const cum = this._cum_of(pts); this.nations[a].troops -= troops; this.boat_uid++;
+    const cum = this._cum_of(pts); this.nations[a].troops -= troops; this.boat_uid++; this.sfx_to(a, "transport");
     this.boats.push({ a, troops, pts, cum, d: 0.0, dest, sid: this.rng.randi() % 10, uid: this.boat_uid });
   },
   _boat_pos(bt) {

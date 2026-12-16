@@ -223,7 +223,8 @@ export class Server {
     const g = this.g; this.ntick++; const tiles = g.net_dirty; g.net_dirty = []; const ft = g.net_fdirty; g.net_fdirty = [];
     if (ft.length) this.send(raw(S.FALLOUT, this.falloutPkt(ft)));
     const svc = g._sv !== this.sv_sent; this.sv_sent = g._sv; const tp = this.timersPkt();
-    if (tiles.length) this.send(raw(S.DELTA, this.tilesPkt(tiles)));
+    if (tiles.length) { this.send(raw(S.DELTA, this.tilesPkt(tiles)));
+      if (this.joined && g.state === "play") { let mine = 0; const om = g.owner_map; for (const t of tiles) if (om[t] === 1) mine++; if (mine > 0) this.send(pack(S.EVENT, { type: "pop", n: mine, p: Math.min(1, (g.nations[1].land || 0) / (g.W * g.H * 0.2)) })); } }
     if (g.state !== "pick") this.send(raw(S.MINE, encode([this.nationsPkt(1), this.listsPkt(["attacks"], 1), this.ack])));
     if (this.ntick % 3 === 0) this.send(raw(S.NATIONS, this.nationsPkt()));
     const names = ["boats", "traders", "warships", "missiles", "planes", "munitions", "wshells", "samshots"]; if (this.ntick % 5 === 0) names.push("attacks"); if (svc) names.push("structs");

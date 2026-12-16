@@ -130,7 +130,7 @@ export class SimArsenal {
       case EV.LAST_BY: g.nations[a].last_by = b; break;
       case EV.STRIKE_FX: this._strike_fx(a, b, ev[k + 3] | 0); break;
       case EV.SAM_FIRED: {
-        const ms = this._by_mid.get(a), st = this._snap[b], kk = ev[k + 3] | 0; ms.sam_st = st; ms.sam_hit = ev[k + 4] | 0; ms.sam_k = kk;
+        const ms = this._by_mid.get(a), st = this._snap[b], kk = ev[k + 3] | 0; if (st.o === 1 || ms.o === 1) g.sfx("sam_shoot", 0.0, 0.04); ms.sam_st = st; ms.sam_hit = ev[k + 4] | 0; ms.sam_k = kk;
         this.sam_shots.push({ from: tpos(st.tile, W), ms, k: kk, t0: this.now(), t1: ms.sam_hit, o: st.o }); break;
       }
       case EV.SAM_HIT: this._sam_hit_fx(this._by_mid.get(a), b); break;
