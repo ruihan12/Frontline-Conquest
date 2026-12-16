@@ -47,6 +47,7 @@ export class Server {
     this.speed = 1.0; this.acc = 0.0; this.paused = false; this.picked = false; this.lists_prev = {}; this.nuid = 0; this.result = null;
     m.net_rec = true; m.net_dirty = []; m.net_fdirty = []; m.luau_rec = m.luau_rec;
     m.on("note", (text, kind) => { if (this.joined && text && ["info", "good", "bad"].includes(kind)) this.send(pack(S.EVENT, { type: "note", text: String(text).slice(0, 160), kind })); });
+    m.on("viewer", (e) => { if (this.joined && e && e.type) this.send(pack(S.EVENT, e)); }); // nuke_launch / nuke_hit / sam / attack, as net/mp_host.gd _viewer_event
     m.on("sfx", (key, vol, pitch) => { if (this.joined && key && !SOUND_SKIP.has(key)) this.send(pack(S.EVENT, { type: "sfx", key, vol, pitch })); });
   }
   // ---- packets (net/rep.gd)

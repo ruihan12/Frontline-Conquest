@@ -38,7 +38,7 @@ export const hostProps = {
   sfx_to(to, key, vol = 0.0, pitch = -1.0) { if (to === 1) this.emit("sfx", key, vol, pitch); },
   notify(text, kind = "info") { this.emit("note", text, kind); },
   notify_to(to, text, kind = "info") { if (to === 1) this.emit("note", text, kind); },
-  notify_each: noop, add_float: noop, _viewer_event: noop, _on_conquest: noop, _repaint: noop, _fx_shake_at: noop,
+  notify_each: noop, add_float: noop, _viewer_event(e, to) { this.emit("viewer", e, to); }, _on_conquest: noop, _repaint: noop, _fx_shake_at: noop,
   listeners() { return [this.PLAYER]; },
   _nname_to(id, to) { if (id === to) return "You"; if (id <= 0) return "the wilds"; return String(this.nations[id].name); },
   _nname(id) { return this._nname_to(id, this.PLAYER); },
@@ -365,14 +365,16 @@ export const hostProps = {
   _missile_world_pos(ms, s) { return V.mul(RULES.nuke_arc_at(this._missile_arc(ms), s), this.TS); },
   launch_nuke(o, k, tile) {
     const { W, H } = this; if (!NUKES.includes(k) || tile < 0 || tile >= W * H) return false; if (k === 9 && !this.mirv_enabled) return false; this._refresh_nuke_r();
-    const nk = RULES.NUKE_KIND_OF[k] ?? RULES.N_ATOM, victim = this.owner_map[tile]; if (victim === o) return false; if (victim > 0 && this.allied(o, victim)) return false;
-    const cost = this.nuke_cost(k, o); if (this.nations[o].gold < cost) return false; const tp = [f32((tile % W) + 0.5), f32(((tile / W) | 0) + 0.5)], silo = this.nearest_silo(o, tp); if (silo === null) return false;
+    const nk = RULES.NUKE_KIND_OF[k] ?? RULES.N_ATOM, victim = this.owner_map[tile], nm = BUILD_DATA[k][1]; if (victim === o) { this.notify_to(o, "You can't nuke your own land", "info"); return false; } if (victim > 0 && this.allied(o, victim)) { this.notify_to(o, this.same_team(o, victim) ? "You can't nuke a teammate" : "You can't nuke an ally", "info"); return false; }
+    const cost = this.nuke_cost(k, o); if (this.nations[o].gold < cost) { this.notify_to(o, `Not enough gold for ${nm}`, "info"); return false; } const tp = [f32((tile % W) + 0.5), f32(((tile / W) | 0) + 0.5)], silo = this.nearest_silo(o, tp); if (silo === null) { this.notify_to(o, "No missile silo is ready", "info"); return false; }
     this.nations[o].gold -= cost; const icbm = this.icbm_on(o); this._use_slot(silo, 1.0);
     if (icbm) { const shots = silo.shots ?? []; if (shots.length) shots[shots.length - 1] = (shots[shots.length - 1] | 0) - Math.floor(this.sim_ars.reload_ticks(silo) * (1.0 - ICBM_CD_X)); }
     const ms = this.sim_ars.luau_launch(o, k, nk, silo.tile, tile, this.nuke_outer(k, nk), icbm, victim); if (!ms || ms.o === undefined) throw new Error("luau_launch failed");
     if (nk === RULES.N_MIRV) this.count_mirv(o);
     if (victim > 0) { this.nations[victim]["grudge_" + o] = this.sim_atk.tick + RULES.NUKE_GRUDGE_TICKS; this.nations[victim].attacked_tick = this.sim_atk.tick; }
-    if (nk !== RULES.N_MIRV && nk !== RULES.N_EMP) this.sim_ars.break_nuked_alliances(o, tp, ms.r, nk); return true;
+    this.notify_to(o, `${nm} launched at ${this._nname_to(victim, o)}`, "info"); if (victim > 0) this.notify_to(victim, `${this._nname_to(o, victim)} launched a ${nm} at you!`, "bad");
+    if (nk !== RULES.N_MIRV && nk !== RULES.N_EMP) this.sim_ars.break_nuked_alliances(o, tp, ms.r, nk);
+    this._viewer_event({ type: "nuke_launch", actor: o, target: victim, kind: k }, [o, victim]); return true;
   },
   _tick_missiles() { if (this.missiles.length === 0) return; if (this.sim_cap) this.sim_cap.before_missiles(); this.sim_ars.luau_missiles(); if (this.sim_cap) this.sim_cap.after_missiles(); },
   sim_ars_struct_hp_full(st) { return this.sim_ars.struct_hp_full(st); },
