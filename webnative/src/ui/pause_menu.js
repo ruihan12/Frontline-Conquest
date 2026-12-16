@@ -110,15 +110,19 @@ export function createPauseMenu(ctx, parent, hooks) {
     leave.style.minHeight = (compact ? 46 : 56) + "px"; resume.style.minHeight = (compact ? 46 : 50) + "px";
     headActions.style.display = slim ? "flex" : "none"; sub.style.display = slim ? "none" : ""; title.style.fontSize = (slim ? 18 : 20) + "px";
     let a = [], b2 = [];
-    if (slim) { headActions.replaceChildren(tips, done); done.style.minHeight = "38px"; a = [music.el, pops, devSw, newPlayer]; b2 = [labels, confirmSw, chatSw, sharp, tutSw, autoSw, ...(hasSpeed() ? [speedRow] : []), nextPreview]; }
-    else if (page === "settings") { done.style.minHeight = "50px"; a = [music.el, pops, labels, confirmSw, chatSw, sharp, tutSw, autoSw, ...(hasSpeed() ? [speedRow] : []), devSw, tips, newPlayer, nextPreview, done]; }
+    const sec = (t) => { const e = label(t, 11, 800, T.TEXT_3, 2); e.style.cssText += ";letter-spacing:.14em;margin:6px 2px 0"; return e; };
+    if (page === "settings") { // two wide columns, like a game's options screen (Minecraft-style), the groups under small headings
+      headActions.replaceChildren(done); done.style.minHeight = "40px"; headActions.style.display = "flex"; sub.style.display = "none"; title.style.fontSize = (compact ? 18 : 22) + "px";
+      a = [sec("AUDIO"), music.el, pops, sec("DISPLAY"), labels, sharp, autoSw, devSw];
+      b2 = [sec("GAMEPLAY"), confirmSw, chatSw, tutSw, ...(hasSpeed() ? [speedRow] : []), sec("MORE"), tips, newPlayer, nextPreview];
+    }
     else if (compact) { a = [resume, helpBtn]; b2 = [settingsBtn, leave]; }
     else a = [resume, helpBtn, settingsBtn, divider, leave];
     if (!hooks.inMatch()) { labels.style.display = "none"; confirmSw.style.display = "none"; } else { labels.style.display = "flex"; confirmSw.style.display = "flex"; }
     newPlayer.style.display = hooks.newPlayer && !hooks.inMatch() ? "" : "none"; // (Godot: staging and admins; here on the title, the tutorial's way in)
     nextPreview.style.display = !hooks.inMatch() && hooks.staffOrAdmin && hooks.staffOrAdmin() ? "" : "none";
     colA.append(...a); colB.append(...b2);
-    const w = compact ? 290 : 336; colA.style.width = colB.style.width = w + "px"; colB.style.display = b2.length ? "flex" : "none";
+    const vpw = ctx.vp.x, w = page === "settings" ? Math.max(250, Math.min(compact ? 330 : 470, Math.floor((vpw - 96) / 2))) : compact ? 290 : 336; colA.style.width = colB.style.width = w + "px"; colB.style.display = b2.length ? "flex" : "none"; main.style.gap = page === "settings" ? "22px" : "12px";
     panel.style.padding = `${slim ? 12 : compact ? 14 : 22}px ${compact ? 16 : 22}px`;
   }
   function center() { const vp = ctx.vp; panel.style.left = Math.max(4, (vp.x - panel.offsetWidth) / 2) + "px"; panel.style.top = Math.max(4, (vp.y - panel.offsetHeight) / 2) + "px"; }
