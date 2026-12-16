@@ -90,7 +90,7 @@ export function createTitleScreen(ctx, hooks) {
   const head = h("div", { style: "position:absolute;left:0;right:0;display:flex;flex-direction:column;align-items:center;pointer-events:none" });
   const emblem = h("canvas", { style: "opacity:0" });
   const word = h("div", { style: "font-weight:900;white-space:nowrap;line-height:1.05;-webkit-background-clip:text;background-clip:text;color:transparent;opacity:0;position:relative" }); word.textContent = NAME;
-  const wordShadow = h("div", { style: "position:absolute;inset:0;color:rgb(0,5,20);opacity:.55;z-index:-1;white-space:nowrap;font-weight:900" }); wordShadow.textContent = NAME;
+  const wordShadow = h("div", { style: "position:absolute;inset:0;color:rgb(0,5,20);opacity:.42;filter:blur(2.5px);z-index:-1;white-space:nowrap;font-weight:900" }); wordShadow.textContent = NAME;
   const wordWrap = h("div", { style: "position:relative;isolation:isolate" }); wordWrap.append(wordShadow, word);
   const tagRow = h("div.row", { style: "gap:16px;opacity:0" });
   const tagL = h("div", { style: `height:2px;width:72px;background:linear-gradient(to right, ${css(T.AMBER, 0)}, ${css(T.AMBER, 0.85)})` }), tagR = h("div", { style: `height:2px;width:72px;background:linear-gradient(to right, ${css(T.AMBER, 0.85)}, ${css(T.AMBER, 0)})` });
@@ -204,7 +204,7 @@ export function createTitleScreen(ctx, hooks) {
   root.append(arsenal.el, crates.el);
   // ---- layout (TitleScreen.apply_layout)
   let wordPx = 120, wordSpacing = 14, wordTarget = 14;
-  function sizeWord(px) { wordPx = px; wordTarget = wordSpacing = Math.floor(px * 0.12); for (const e of [word, wordShadow]) { e.style.fontSize = px + "px"; e.style.letterSpacing = wordSpacing + "px"; } wordShadow.style.transform = `translateY(${Math.round(px * 0.05)}px)`; wordShadow.style.webkitTextStroke = `${Math.floor(px * 0.1)}px rgb(0,5,20)`; }
+  function sizeWord(px) { wordPx = px; wordTarget = wordSpacing = Math.floor(px * 0.12); for (const e of [word, wordShadow]) { e.style.fontSize = px + "px"; e.style.letterSpacing = wordSpacing + "px"; } wordShadow.style.transform = `translateY(${Math.round(px * 0.02)}px)`; wordShadow.style.webkitTextStroke = `${Math.floor(px * 0.06)}px rgb(0,5,20)`; }
   const clusterW = () => { arsenal.set_scale_k(1); crates.set_scale_k(1); return ctx.insets.z + 28 + crates.size_px()[0] + 6 + arsenal.size_px()[0]; };
   function layout() {
     const vp = viewport(); ctx.vp = vp; ctx.compact = vp.y < 560 || vp.x < 900; const compact = ctx.compact;
