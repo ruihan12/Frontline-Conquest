@@ -219,6 +219,8 @@ class Service:
             from cryptography.hazmat.primitives import serialization
             self.admin_key = serialization.load_pem_private_key(admin_key_pem, password=None)
         self.internal_key = internal_key.encode("utf-8")
+        self._rooms = {}
+        self._rooms_lock = threading.Lock()
         self.guest_secret = guest_secret.encode("utf-8")
         self.clock = clock
         self.limits = Limits(clock)
@@ -250,6 +252,7 @@ class Service:
             ("POST", "/internal/mc-confirm"): self.mc_confirm,
             ("POST", "/internal/match-result"): self.match_result,
             ("POST", "/internal/replay"): self.replay_register,
+            ("POST", "/internal/room-sync"): self.room_sync,
             ("GET", "/replays"): self.replay_list,
             ("GET", "/replay"): self.replay_info,
         }
@@ -748,6 +751,38 @@ class Service:
     def _replays_on(self):
         if not self.replay_dir:
             raise ApiError(503, "replays_off", "Replays are not available.")
+
+    ROOM_TTL = 6.0
+    ROOM_MAX = 8
+
+    def room_sync(self, body, query, token, ip):
+        """Public-match rooms (CUSTOM): each game-server process holds one room, so the three fixed rooms (free-for-all,
+        World, teams) tell each other what they hold through this endpoint. A room posts its own lobby entries and the
+        party sizes of the parties its hub holds, and gets back every other live room's entries, kinds and parties."""
+        room, entries, parties = body.get("room"), body.get("entries", []), body.get("parties", {})
+        kinds, rkinds = body.get("kinds", []), body.get("ranked_kinds", [])
+        if (type(room) is not int or not 1 <= room <= self.ROOM_MAX or not isinstance(entries, list) or len(entries) > 16
+                or not isinstance(parties, dict) or len(parties) > 256 or not isinstance(kinds, list) or not isinstance(rkinds, list)
+                or any(not isinstance(e, dict) for e in entries)
+                or any(not isinstance(k, str) or type(v) is not int for k, v in parties.items())
+                or len(json.dumps(entries)) > 32 * 1024):
+            raise bad_request()
+        now = self.clock()
+        with self._rooms_lock:
+            self._rooms[room] = {"at": now, "entries": entries, "parties": parties,
+                                 "kinds": [k for k in kinds if k in ("ffa", "world", "team")],
+                                 "ranked_kinds": [k for k in rkinds if k in ("ffa", "world", "team")]}
+            out = {"rooms": [], "kinds": [], "ranked_kinds": [], "parties": {}}
+            for n in sorted(self._rooms):
+                r = self._rooms[n]
+                if now - r["at"] > self.ROOM_TTL:
+                    continue
+                if n != room:
+                    out["rooms"] += [dict(e, room=n) for e in r["entries"]]
+                    out["kinds"] += [k for k in r["kinds"] if k not in out["kinds"]]
+                    out["ranked_kinds"] += [k for k in r["ranked_kinds"] if k not in out["ranked_kinds"]]
+                out["parties"].update(r["parties"])
+        return out
 
     def replay_register(self, body, query, token, ip):
         self._replays_on()

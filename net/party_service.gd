@@ -84,6 +84,16 @@ func key_alive(key: String) -> bool:
 	return false
 
 
+## {key: size} of every party this hub holds (shared with the other rooms, net/mp_node.gd _room_sync).
+func sizes() -> Dictionary:
+	var out := {}
+	for peer: int in peers:
+		var k := party.key_of(peer)
+		if k != "" and not out.has(k):
+			out[k] = party.members(peer).size()
+	return out
+
+
 func size_for_key(key: String) -> int:
 	if key.is_empty():
 		return 0
