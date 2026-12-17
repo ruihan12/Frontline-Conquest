@@ -31,6 +31,7 @@ export async function createUnits(assetBase) {
   const speeds = new Map();
   const beams = []; // railgun flashes {a, b, t0} (main.beams)
   const recvAt = {};
+  const missileT = (m, now) => (m._tp === undefined ? m.t : m._tp + (m.t - m._tp) * Math.min(1, Math.max(0, (now - m._tr) / m._td)));
   const samplePos = (w, now) => { if (!w._prev) return w.pos; const f = Math.min(1, Math.max(0, (now - w._recv) / w._dur)); return [w._prev[0] + (w.pos[0] - w._prev[0]) * f, w._prev[1] + (w.pos[1] - w._prev[1]) * f]; };
   const disps = new Map(), routes = new Map(); // "boats|uid" -> { pts, cum }: a route travels once per ship, later packets are "lite"
   const api = {
@@ -84,6 +85,10 @@ export async function createUnits(assetBase) {
           const now = performance.now(), dur = recvAt.warships ? Math.min(250, Math.max(16, now - recvAt.warships)) : 100; recvAt.warships = now;
           const old = new Map(api.lists.warships.map((w) => [w.uid, w]));
           for (const w of arr) { const o = w && old.get(w.uid); if (!o || !o.pos || !w.pos) continue; const from = samplePos(o, now); if (Math.hypot(from[0] - w.pos[0], from[1] - w.pos[1]) > 6) continue; w._prev = from; w._recv = now; w._dur = dur; } }
+        if (name === "missiles") { // ViewerMotion: a flight's drawn time glides from where it was to the new "t" over the time between packets (the host's lt is a sim tick, not our packet tick, so it is not used)
+          const now = performance.now(), dur = recvAt.missiles ? Math.min(250, Math.max(16, now - recvAt.missiles)) : 100; recvAt.missiles = now;
+          const key = (m) => [m.o, m.lt, m.nk, m.from && m.from.join(","), m.to && m.to.join(","), m.t0].join("|"), old = new Map(api.lists.missiles.map((m) => [key(m), m]));
+          for (const m of arr) { const o = m && old.get(key(m)); if (!o || !(m.t >= 0)) continue; const from = missileT(o, now); if (from > m.t) continue; m._tp = from; m._tr = now; m._td = dur; } }
         if (name === "munitions") { // rep.gd _new_slug_beams: a new slug (flown 6 ticks or less) flashes its beam for 0.6 s
           const key = (m) => [m.uid, m.o, m.nk, m.t0, m.from && m.from.join(","), m.to && m.to.join(",")].join("|"), seen = new Set(api.lists.munitions.map(key));
           for (const m of arr) if (m && m.nk === N.SLUG && m.from && m.to && !seen.has(key(m)) && (m.t || 0) <= 6) beams.push({ a: m.from, b: m.to, t0: performance.now() }); }
@@ -133,7 +138,7 @@ export async function createUnits(assetBase) {
       for (const ms of api.lists.missiles) {
         if (!ms.arc || !ms.arc.pts) { if (!ms.from || !ms.to) { heads.push(null); continue; } ms.arc = makeArc(api.H || 1000, ms.from, ms.to, ms.nk ?? 0); }
         const arc = ms.arc;
-        const frac = ms.lt != null ? Math.min(1, Math.max(0, (api.tick - ms.lt + sub) / Math.max(1, ms.ft))) : Math.min(1, (ms.t || 0) / Math.max(.001, ms.dur || 1));
+        const frac = ms.dur > 0 && ms.t != null ? Math.min(1, Math.max(0, missileT(ms, now) / ms.dur)) : ms.lt != null ? Math.min(1, Math.max(0, (api.tick - ms.lt + sub) / Math.max(1, ms.ft))) : 0;
         const lens = arc.lens, total = arc.length, want = frac * total; let hi = 1; while (hi < lens.length - 1 && lens[hi] < want) hi++;
         const lo = hi - 1, seg = lens[hi] - lens[lo], f = seg > 0 ? (want - lens[lo]) / seg : 0;
         const hx = arc.pts[2 * lo] + (arc.pts[2 * hi] - arc.pts[2 * lo]) * f, hy = arc.pts[2 * lo + 1] + (arc.pts[2 * hi + 1] - arc.pts[2 * lo + 1]) * f;
