@@ -60,7 +60,7 @@ R.set(Rules, "DEFENSE_POST_TARGET_FULL", 75.0);
 R.set(Rules, "TRAITOR_DEFENSE_DEBUFF", 0.5);
 R.set(Rules, "TRAITOR_SPEED_DEBUFF", 0.8);
 R.set(Rules, "HOSTILE_TICKS", 600);
-R.set(Rules, "WIN_SHARE", 0.95);
+R.set(Rules, "WIN_SHARE", 0.8);
 R.set(Rules, "MAX_BOATS_PER_OWNER", 3);
 R.set(Rules, "MAX_BOATS_PLAYER", 10);
 R.set(Rules, "BOAT_ATTACK_FRACTION", 0.2);
