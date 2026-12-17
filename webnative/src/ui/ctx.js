@@ -134,7 +134,7 @@ export function createState() {
       }
       return 0;
     },
-    struct_level_sum(id, k) { let n = 0; for (const st of this.raw.structs) if (st.o === id && (S_OF[st.k] ?? -1) === k) n += st.lv || st.l || 1; return n; },
+    struct_level_sum(id, k) { let n = 0; for (const st of this.raw.structs) if (st.o === id && (S_OF[st.k] ?? -1) === k) n += st.level || 1; return n; },
   };
   return s;
 }

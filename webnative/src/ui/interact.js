@@ -256,6 +256,9 @@ export function createInteract(ctx, parts, hooks) {
   function sendNuke(kind, tile, amount) { ctx.send({ type: "nuke", kind, tile, amount, icbm: !!ctx.icbm }); ctx.emit("order", "nuke"); }
   function sendBuild(kind, tile, pl, pos) {
     const av = rules.availability(kind); ctx.send({ type: "build", kind, tile, amount: 1 }); ctx.emit("order", "build:" + kind);
+    // the host's list brings the new level a round trip later: until then the level counts as already raised (so a second click reads Lv 3, not Lv 2 again); put back after 2 s if the host did not take it
+    const up = pl.upgrade ? rules.structure_at(pl.tile != null ? pl.tile : tile, 1) : null;
+    if (up && av.ok !== false) { const was = up.level || 1, now = was + 1; up.level = now; setTimeout(() => { if (up.level === now) up.level = was; }, 2000); }
     fl(pl.upgrade ? `${TITLES[kind]} upgraded to Lv ${pl.level || 2}  ·  ${fmtCost(av.cost)} gold` : `${TITLES[kind]}  ·  ${fmtCost(av.cost)} gold`, kind, T.GOLD, pos);
   }
   function showAim(t, pl, locked = false) {
