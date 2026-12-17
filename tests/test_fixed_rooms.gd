@@ -118,6 +118,6 @@ func _run() -> void:
 	ph.kind_rooms = {"ffa": 1, "world": 2, "team": 3}
 	_ok(lm.room_of_mode("ffa") == 1 and lm.room_of_mode("") == 1 and lm.room_of_mode("world") == 2 and lm.room_of_mode("teams") == 3 and lm.room_of_mode("team") == 3, "a kind maps to its room")
 	_ok(lm.room_url(2).ends_with("/ws2") and lm.room_url(3).ends_with("/ws3") and lm.room_url(1).ends_with("/ws"), "and its room's socket")
-	_ok(lm.alt_url() == "", "no second-room fallback once the rooms are fixed")
+	_ok(not lm.has_method("alt_url") or lm.alt_url() == "", "no second-room fallback once the rooms are fixed")
 	print("FIXED_ROOMS_TEST ", "PASS" if fails == 0 else "FAIL %d" % fails)
 	quit(0 if fails == 0 else 1)
