@@ -7,6 +7,7 @@ extends "res://net/lobby_model.gd"
 const DEFAULT_URL := "wss://frontline.henrymc.org/ws"
 const SiteC := preload("res://net/site.gd")
 const CONNECT_TIMEOUT := 12.0
+const PARTY_ROOM_WAIT := 1.6
 
 var main
 var party = null
@@ -32,7 +33,12 @@ func server_url() -> String:
 ## starts the join on every member's PC, this one included.
 func bind_party(p) -> void:
 	party = p
-	p.go.connect(func(key: String, ranked: bool) -> void: _connect(ranked, key, p.go_mode))
+	p.go.connect(func(key: String, ranked: bool) -> void:
+		if room_of_mode(p.go_mode) != 1:
+			# the party's hub is room 1: the room it is going to learns the party (its key and size) from the room sync
+			# within a second, so wait for it before this PC connects
+			await (Engine.get_main_loop() as SceneTree).create_timer(PARTY_ROOM_WAIT).timeout
+		_connect(ranked, key, p.go_mode))
 	if p.has_signal("p2p_go"):
 		p.p2p_go.connect(_p2p_go)
 		p.rtc.connect(_rtc_in)
@@ -175,6 +181,27 @@ func join_ranked(mode := "ffa") -> void:
 		_connect(true, "", mode)
 
 
+## The fixed public rooms (CUSTOM, owner 2026-12-17): a free-for-all is room 1 (/ws, the party hub), World room 2 (/ws2), a
+## team game room 3 (/ws3), as the server's S_LOBBIES "rooms" says; a server that sends none has one room for every kind.
+func room_of_mode(mode: String) -> int:
+	var kr: Dictionary = party.kind_rooms if party != null and party.get("kind_rooms") is Dictionary else {}
+	if kr.is_empty():
+		return 1
+	var k := "team" if mode in ["teams", "team"] else ("world" if mode == "world" else "ffa")
+	return int(kr.get(k, 1))
+
+
+func room_url(n: int) -> String:
+	var u := server_url()
+	if n <= 1 or not u.ends_with("/ws"):
+		return u
+	return u.trim_suffix("/ws") + "/ws%d" % n
+
+
+func _fixed_rooms() -> bool:
+	return party != null and party.get("kind_rooms") is Dictionary and not party.kind_rooms.is_empty()
+
+
 func _saved_match_token() -> String:
 	return MPNode.saved_resume(server_url())
 
@@ -185,6 +212,16 @@ func resume_from_title() -> void:
 	var resume := _saved_match_token()
 	if not resume.is_empty():
 		_connect(false, "", "", resume)
+		return
+	for n in [2, 3]:  # (a seat saved on room 2 or 3; the hub's room list may not have arrived yet)
+		var r := MPNode.saved_resume(room_url(n))
+		if not r.is_empty() and room_url(n) != server_url():
+			_resume_room = n
+			_connect(false, "", "", r)
+			return
+
+
+var _resume_room := 0  # (a saved seat in room 2 or 3: _connect resumes on that room's socket)
 
 
 func _connect(ranked: bool, party_key := "", mode := "ffa", resume := "") -> void:
@@ -192,7 +229,9 @@ func _connect(ranked: bool, party_key := "", mode := "ffa", resume := "") -> voi
 	_entered = false
 	var gen := _generation
 	var token := str(main.save.get("settings", {}).get("session_token", ""))
-	_node = main.net_join(server_url(), player_name, token, false, party_key, mode, ranked, resume)
+	var url := room_url(_resume_room if _resume_room > 1 and not resume.is_empty() else room_of_mode(mode))
+	_resume_room = 0
+	_node = main.net_join(url, player_name, token, false, party_key, mode, ranked, resume)
 	if _node == null:
 		if resume.is_empty():
 			_fail("Could not start the connection.")

@@ -35,6 +35,9 @@ signal lobbies_changed
 ## waiting}] (null: none heard yet) and the kinds of public match the server offers; ranked_kinds: the kinds it also
 ## offers ranked (port's own, FRONTLINE_RANKED=pick; empty: no ranked rooms)
 var lobbies = null
+## CUSTOM: the fixed public rooms ({"ffa": 1, "world": 2, "team": 3}, S_LOBBIES "rooms"); empty on an older server whose
+## one room serves every kind. A match of a kind connects to its room's socket (net/net_lobby_model.gd room_url).
+var kind_rooms := {}
 var kinds = null
 var ranked_kinds: Array = []
 var lobbies_msec := 0
@@ -214,6 +217,12 @@ func _on_packet(_id: int, data: PackedByteArray) -> void:
 			kinds = (ks as Array).filter(func(k) -> bool: return k in ["ffa", "team", "world"]) if ks is Array else null
 			var rk = d.get("ranked_kinds", [])
 			ranked_kinds = (rk as Array).filter(func(k) -> bool: return k in ["ffa", "world", "team"]) if rk is Array else []
+			var kr = d.get("rooms", {})
+			kind_rooms = {}
+			if kr is Dictionary:
+				for k in ["ffa", "world", "team"]:
+					if (kr as Dictionary).get(k) is int and int(kr[k]) >= 1:
+						kind_rooms[k] = int(kr[k])
 			lobbies_msec = Time.get_ticks_msec()
 			lobbies_changed.emit()
 

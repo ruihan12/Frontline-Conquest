@@ -47,6 +47,19 @@ var ranked := false
 ## the server goes back to casual. Ranked rooms need the account service (INTERNAL_KEY): without it none are offered.
 var ranked_pick := false
 var requested_ranked := false  # client: ask for a ranked room (C_JOIN "ranked")
+## CUSTOM (owner 2026-12-17, "1 mixed (IRL maps), 1 world dedicated, and 1 team mixed, like upstream"): one server process
+## holds one match, so the public matches are three fixed rooms: FRONTLINE_MODE=ffa (free-for-all on a rotating real-world
+## map), world (World only), teams (team games). Each is casual or ranked by its first join (FRONTLINE_RANKED=pick).
+## FRONTLINE_ROOM (1..3) names the room to the others: they trade lobby entries and party sizes through the account
+## service (/internal/room-sync), so the title's cards and a party's go see all three. Empty: the older mixed room.
+var fixed_kind := ""
+var room_no := 0
+var _peer_rooms: Array = []
+var _peer_kinds: Array = []
+var _peer_ranked_kinds: Array = []
+var _peer_parties := {}
+var _sync_t := 0.0
+var _sync_busy := false
 var _spawn_wait := 0.0
 # player-hosted (WebRTC) viewer: the host's page is the server. A hidden tab stops its frames (browsers pause a
 # background page's game loop), so the match pauses for everyone; HOST_QUIET_MS without a packet says so, and
@@ -121,6 +134,11 @@ func start_server(main, port: int, bots: int, map_tab: int, map_i: int, max_huma
 	# team games: FRONTLINE_MODE=teams, FRONTLINE_TEAM_PLAYERS = a team room's places (4-12) before the team list
 	# fits them (net/teams.gd team_slots: Humans Vs Nations has half as many people, as many nations join them)
 	mixed_modes = OS.get_environment("FRONTLINE_MODE") == "mixed"
+	match OS.get_environment("FRONTLINE_MODE"):
+		"ffa": fixed_kind = "ffa"
+		"world": fixed_kind = "world"
+		"teams": fixed_kind = "team"
+	room_no = clampi(int(OS.get_environment("FRONTLINE_ROOM")), 0, 8) if OS.has_environment("FRONTLINE_ROOM") else 0
 	if OS.get_environment("FRONTLINE_MODE") == "teams" or mixed_modes:
 		host.team_game = true
 		host.team_players = _team_players()
@@ -139,8 +157,7 @@ func start_server(main, port: int, bots: int, map_tab: int, map_i: int, max_huma
 	if not host.join_gate.is_valid():  # (the first join picks a room's kind: _join_match)
 		host.join_gate = func(peer: int, d: Dictionary) -> void: _join_match(peer, d, str(d.get("name", "")))
 	party_service = PartyServiceC.new(func(peer: int, t: int, payload) -> void: transport.send(peer, HostC._pack(t, payload)))
-	host.party_valid = party_service.key_alive
-	host.party_size = party_service.size_for_key
+	_wire_party()
 	host.party_joined = party_service.match_joined
 	host.party_left = party_service.match_left
 	transport.peer_connected.connect(func(id: int) -> void: server_peers[id] = true)
@@ -180,6 +197,12 @@ func start_server(main, port: int, bots: int, map_tab: int, map_i: int, max_huma
 	if not internal_key.is_empty() and not use_enet and rtc.is_empty():
 		party_service.commander_lookup = func(session: String, done: Callable) -> void:
 			_api("/internal/verify-session", {"token": session, "hub_stats": true}, done)
+	if fixed_kind == "world":
+		map_tab = 0
+		map_i = g.UpstreamMaps.index_of(WORLD_ID)
+	elif fixed_kind != "":
+		map_tab = 0
+		map_i = _irl_map(-1)
 	_pending = [map_tab, map_i, bots]
 	_last_args = [map_tab, map_i, bots]
 	status = "listening on %d" % port
@@ -445,6 +468,35 @@ var _lobbies_t := 0.0
 
 
 func lobby_list() -> Dictionary:
+	var d := _own_lobbies()
+	if room_no <= 0:
+		return d
+	# (the fixed rooms: the other rooms' entries and kinds from the room sync, each entry tagged with its room)
+	var lobbies: Array = d.lobbies
+	for e in _peer_rooms:
+		if e is Dictionary and int(e.get("room", 0)) != room_no and lobbies.size() < 8:
+			lobbies.append(e)
+	var kinds: Array = d.kinds
+	for k in _peer_kinds:
+		if not k in kinds:
+			kinds.append(k)
+	d["rooms"] = {"ffa": 1, "world": 2, "team": 3}
+	if not _peer_ranked_kinds.is_empty() or d.has("ranked_kinds"):
+		var rk: Array = d.get("ranked_kinds", [])
+		for k in _peer_ranked_kinds:
+			if not k in rk:
+				rk.append(k)
+		d["ranked_kinds"] = rk
+	return d
+
+
+## (a party formed on the hub room may go to another room: that room knows its key and size from the room sync)
+func _wire_party() -> void:
+	host.party_valid = func(key: String) -> bool: return party_service.key_alive(key) or _peer_parties.has(key)
+	host.party_size = func(key: String) -> int: return party_service.size_for_key(key) if party_service.key_alive(key) else int(_peer_parties.get(key, 0))
+
+
+func _own_lobbies() -> Dictionary:
 	var kinds: Array = offered_kinds()
 	var out: Array = []
 	if host == null or local_player or g == null or g.state == "menu":
@@ -493,14 +545,57 @@ func lobby_list() -> Dictionary:
 					other["teams"] = TeamsC.wire(cfg)
 					other["max"] = mini(host.max_humans, int(TeamsC.team_slots(_team_players(), cfg)[0]))
 				out.append(other)
+	if room_no > 0:
+		for e: Dictionary in out:
+			e["room"] = room_no
 	var d := {"lobbies": out, "kinds": kinds}
 	if not rkinds.is_empty():
 		d["ranked_kinds"] = rkinds
 	return d
 
 
+## The room sync (account service /internal/room-sync): twice a second this room posts its lobby entries and, on the hub
+## room, the sizes of its parties, and takes back the other rooms' entries, kinds and parties.
+func _room_sync(dt: float) -> void:
+	if room_no <= 0 or internal_key.is_empty() or role != "server" or host == null or local_player:
+		return
+	_sync_t += dt
+	if _sync_t < ROOM_SYNC_EVERY or _sync_busy:
+		return
+	_sync_t = 0.0
+	_sync_busy = true
+	var own := _own_lobbies()
+	var body := {"room": room_no, "entries": own.lobbies, "kinds": own.kinds, "ranked_kinds": own.get("ranked_kinds", []),
+		"parties": party_service.sizes()}
+	_api("/internal/room-sync", body, func(ok: bool, r: Dictionary) -> void:
+		_sync_busy = false
+		if not ok:
+			_peer_rooms = []
+			_peer_kinds = []
+			_peer_ranked_kinds = []
+			_peer_parties = {}
+			return
+		_peer_rooms = r.get("rooms", []) if r.get("rooms") is Array else []
+		_peer_kinds = r.get("kinds", []) if r.get("kinds") is Array else []
+		_peer_ranked_kinds = r.get("ranked_kinds", []) if r.get("ranked_kinds") is Array else []
+		_peer_parties = r.get("parties", {}) if r.get("parties") is Dictionary else {})
+
+
+const ROOM_SYNC_EVERY := 0.5
+
+
 ## World's own kind of public match (upstream LobbyRules.MODE_WORLD on WORLD_ID): a free-for-all on World.
 const WORLD_ID := "world"
+
+
+## A real-world map for the next free-for-all or team match (the featured regional maps, never World, never the one
+## just played): the fixed rooms rotate through them.
+func _irl_map(avoid: int) -> int:
+	var pool: Array = []
+	for id: String in g.UpstreamMaps.ORDER:
+		if id != WORLD_ID and g.UpstreamMaps.index_of(id) != avoid:
+			pool.append(g.UpstreamMaps.index_of(id))
+	return int(pool[randi() % pool.size()]) if not pool.is_empty() else 0
 
 
 func _map_name(id: String) -> String:
@@ -536,6 +631,8 @@ func room_kind() -> String:
 ## teams, a casual free-for-all server its map and World's (upstream's PUBLIC MATCH and WORLD cards), a ranked
 ## server only its own.
 func offered_kinds() -> Array:
+	if fixed_kind != "":
+		return [fixed_kind]
 	if mixed_modes:
 		return ["ffa", "world", "team"]
 	if host != null and host.team_game:
@@ -551,6 +648,8 @@ func offered_kinds() -> Array:
 func ranked_kinds() -> Array:
 	if not ranked_pick or internal_key == "":
 		return []
+	if fixed_kind != "":
+		return [fixed_kind]
 	if mixed_modes:
 		return ["ffa", "world", "team"]
 	if host != null and host.team_game:
@@ -576,6 +675,8 @@ func _set_ranked(on: bool) -> void:
 ## Does a join asking for this kind fit the current match (a free-for-all takes World's seats too, upstream
 ## LobbyRules.takes_from)?
 func _kind_fits(k: String) -> bool:
+	if fixed_kind != "":
+		return k == fixed_kind
 	var now := room_kind()
 	return k == now or (k == "ffa" and now == "world")
 
@@ -589,6 +690,7 @@ func _can_switch() -> bool:
 func _process(dt: float) -> void:
 	if transport == null:
 		return
+	_room_sync(dt)
 	if not _pending.is_empty():
 		# the match starts in a normal frame: inside the boot's deferred-call flush the UI relayout never settles
 		var pm := _pending
@@ -640,6 +742,8 @@ func _process(dt: float) -> void:
 				host.team_game = not host.team_game  # default for older clients
 				host.team_players = _team_players()
 			_next_teams.clear()
+			if fixed_kind in ["ffa", "team"]:
+				_last_args[1] = _irl_map(int(_last_args[1]))  # (the next real-world map)
 			_pending = _last_args.duplicate()  # the next match starts next frame
 	if netlog and _log_t == 0.0 and not has_meta("first"):
 		set_meta("first", true)
@@ -789,7 +893,7 @@ func _plain(d: Dictionary) -> Dictionary:
 func _join_match(peer: int, data: Dictionary, display_name: String, account := 0) -> void:
 	var asked := str(data.get("mode", ""))
 	var want := {"": "", "ffa": "ffa", "teams": "team", "team": "team", "world": "world"}.get(asked, "?") as String
-	if want == "?":
+	if want == "?" or (fixed_kind != "" and want != "" and want != fixed_kind):
 		host.reject(peer, "mode_unavailable")
 		return
 	if ranked_pick:

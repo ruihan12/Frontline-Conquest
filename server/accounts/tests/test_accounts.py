@@ -511,3 +511,19 @@ def test_wallet_prices_match_the_game_arsenal():
     assert game and set(game) <= set(wallet.ARSENAL)
     for key, cost in game.items():
         assert wallet.ARSENAL[key] == cost, key
+
+
+def test_room_sync_shares_rooms_and_parties(service, clock):
+    e1 = {"id": "m1", "mode": "ffa", "map": "europe", "players": 1}
+    e2 = {"id": "m2", "mode": "world", "map": "world", "players": 0}
+    a = call(service, "POST", "/internal/room-sync", {"room": 1, "entries": [e1], "kinds": ["ffa"], "parties": {"pk1": 3}}, key=KEY)
+    assert a["rooms"] == [] and a["parties"] == {"pk1": 3}
+    b = call(service, "POST", "/internal/room-sync", {"room": 2, "entries": [e2], "kinds": ["world"], "ranked_kinds": ["world"]}, key=KEY)
+    assert b["rooms"] == [dict(e1, room=1)] and b["kinds"] == ["ffa"] and b["parties"] == {"pk1": 3}
+    a = call(service, "POST", "/internal/room-sync", {"room": 1, "entries": [e1], "kinds": ["ffa"]}, key=KEY)
+    assert a["rooms"] == [dict(e2, room=2)] and a["ranked_kinds"] == ["world"]
+    clock[0] += 7  # a room that stopped syncing drops out
+    c = call(service, "POST", "/internal/room-sync", {"room": 3, "entries": []}, key=KEY)
+    assert c["rooms"] == [] and c["parties"] == {}
+    error(400, "bad_request", call, service, "POST", "/internal/room-sync", {"room": 99, "entries": []}, key=KEY)
+    error(403, "forbidden", call, service, "POST", "/internal/room-sync", {"room": 1, "entries": []}, key="wrong")
