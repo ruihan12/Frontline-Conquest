@@ -494,6 +494,8 @@ window.__fcDebug = () => { const proc = {}; for (const t in procMs) proc[t] = +(
 
 // Test hook for test/playthrough.mjs (a scripted run in headless Chrome): where a tile is on screen, what a tile is, what the HUD holds.
 window.__fcPlay = {
+  btn: (k) => { const b = hud && hud.bar.buttons[k]; if (!b || !b.el.getClientRects().length) return null; const r = b.el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; },
+  cost: (k) => (hud ? hud.ctx.rules.cost(k) : 0), avail: (k) => (hud ? hud.ctx.rules.availability(k) : null), place: (k, t) => (hud ? hud.ctx.rules.placement(k, t) : null),
   glEl: () => canvas,
   glFrame: () => new Promise((r) => { window.__fcCapReq = r; }), // (the map's WebGL canvas right after a draw: a headless screenshot does not capture it)
   css: (t) => (terr ? tileCss((t % W) + 0.5, ((t / W) | 0) + 0.5) : null), W: () => W, H: () => H, owner: (t) => (terr ? terr.owner[t] : 0), land: (t) => !!(hud && hud.ctx.state.map && hud.ctx.state.map.is_land(t)),
