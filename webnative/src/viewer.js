@@ -38,6 +38,7 @@ import { createFronts } from "./fronts.js";
 import { createGovernor, namesPlaceMs } from "./governor.js";
 import { createNextMatch } from "./ui/next_match.js";
 import { createFx } from "./fx.js";
+import { ARSENAL_ITEMS, arsenalByKey } from "./ui/arsenal_data.js";
 import { createFalloutGlow } from "./fallout_glow.js";
 import { createNames } from "./names.js";
 import { fmtTroops } from "./ui/theme.js";
@@ -153,7 +154,7 @@ function makeHud() {
     tileAt: (p) => uiToTile(p), worldToUi: (x, y) => { const c = terr ? tileCss(x, y) : null; return c ? cssToUi(c[0], c[1]) : null; },
     pxPerTile: () => (terr ? view().zoom / view().dpr / uiScale() : 1), labelTile: (id) => labels.get(id) ?? -1, aimSams,
     stars: () => walletStars, payAward: (n) => { if (n > 0 && net && net.local && !session.guest && session.token) acct.solo(n).then((w) => { walletStars = (w && w.stars) | 0; }).catch(() => {}); else if (n > 0) setTimeout(refreshWallet, 4000); /* (online: the match server pays; read the wallet again) */ },
-    hasUnlock: (k) => unlocks().has(k), openArsenal: () => hud.toast("Open the Arsenal from the title screen", "info"),
+    hasUnlock: (k) => { const it = arsenalByKey(k) || ARSENAL_ITEMS.find((i) => i.local_id === k); return unlocks().has(it ? it.local_id : k); }, // (the build bar asks by key, "reinforce"; the wallet and the saved list hold the local id, "reinf") openArsenal: () => hud.toast("Open the Arsenal from the title screen", "info"),
     toTitle: () => { if (net) net.leave(); saveSeat(curUrl, ""); location.href = location.pathname; },
     musicOn: () => !isMuted(), toggleMusic: () => setMuted(!isMuted()),
     toggleHelp: () => help.toggle(), openSettings: () => pause.open("settings"), openMenu: () => pause.open("menu"),
@@ -223,7 +224,7 @@ function pollResume(now) {
   const n = connect(roomWs(joinMode), onPacket, (s) => { if (s === "open") n.send(C.JOIN, { resume: resumeToken }); else if ((s === "closed" || s === "error") && !retry) lost(n); });
   net = n;
 }
-function start(resumeAs = null) { stopAttract(); if (OFFLINE && soloPlay) return startLocal(); splash("begin"); const mine = {}; curUrl = resumeAs ? resumeAs.url : roomWs(joinMode); autoResume = !!resumeAs; mine.net = net = connect(curUrl, onPacket, (s) => { status = s === "open" ? "open, joining" : s; if ((s === "error" || s === "closed") && !soloPlay) splash("done"); if (s === "open" && resumeAs) { mark("ws open (resume)"); net.send(C.JOIN, { resume: resumeAs.token }); } else if (s === "open") { mark("ws open"); splash("stage", "map"); net.join(playerName, { token: session.guest ? "" : session.token || "", mode: joinMode, party: partyKey, ranked: joinRanked, flag: session.guest ? "" : localStorage.getItem("fcflag") || "", skin: session.guest ? "" : localStorage.getItem("fcskin") || "" }); }
+function start(resumeAs = null) { stopAttract(); if (OFFLINE && soloPlay) return startLocal(); splash("begin"); const mine = {}; curUrl = resumeAs ? resumeAs.url : roomWs(joinMode); autoResume = !!resumeAs; mine.net = net = connect(curUrl, onPacket, (s) => { status = s === "open" ? "open, joining" : s; if ((s === "error" || s === "closed") && !soloPlay) splash("done"); if (s === "open" && resumeAs) { mark("ws open (resume)"); net.send(C.JOIN, { resume: resumeAs.token }); } else if (s === "open") { mark("ws open"); splash("stage", "map"); net.join(playerName, { token: session.guest ? "" : session.token || "", mode: joinMode, party: partyKey, ranked: joinRanked, flag: session.guest ? "" : localStorage.getItem("fcflag") || "", skin: session.guest ? "" : localStorage.getItem("fcskin") || "", unlocked: [...unlocks()] }); }
   if ((s === "error" || s === "closed") && lost(mine.net)) { /* a match in progress: reconnect with the resume token */ }
   else if ((s === "error" || s === "closed") && soloPlay && status !== "joined" && !terr) { net = null; startLocal(); } /* no server reachable: Play solo runs the match in this page instead */
   else if ((s === "error" || s === "closed") && !soloPlay && !terr && net && net === mine.net) { // never got into a match (server down or unreachable): back to the title, as Godot's lobby model does
@@ -437,7 +438,7 @@ function startTitle() {
   hud.topbar.refresh(); setTimeout(() => { try { resumeFromTitle(); } catch (e) { /* no storage: nothing to resume */ } }, 300);
   (async () => { if (!session.token) { try { await acct.guest(); } catch { /* the account server is away: play as a bare guest */ } } refreshWallet(); adminFor = session.token; adminOk = await con.check(); })();
 }
-if (qs.get("replay")) watchReplay(qs.get("replay")); else if (qs.get("auto") || qs.get("name")) start(); else startTitle();
+if (qs.get("replay")) watchReplay(qs.get("replay")); else if (qs.get("solo") && OFFLINE) { soloPlay = true; soloOpts = { mapId: qs.get("map") || "world", bots: +qs.get("bots") || 9, diff: qs.get("diff") != null ? +qs.get("diff") : 1 }; playerName = qs.get("name") || NAME; start(); } /* (?solo=1&map=&bots=&diff=: a local match without the title, for test/playthrough.mjs) */ else if (qs.get("auto") || qs.get("name")) start(); else startTitle();
 if (window.fcSplash) window.fcSplash.done(); // (the title is up; a failed start leaves the page showing its error instead)
 
 let curPal = [[0, 0, 0]];
@@ -483,9 +484,22 @@ function frame(now) {
       `tick ${state ? state.tick : "-"} (${state ? state.state : "-"})  ticks ${ticks}  delta tiles ${deltaTiles}`;
   }
   expireScaffolds(performance.now());
+  if (window.__fcCapReq) { const r = window.__fcCapReq; window.__fcCapReq = null; r(canvas.toDataURL("image/jpeg", 0.7)); } // (test hook: the map canvas straight after its draw)
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 let maxFronts = 0, maxFx = 0, maxGlow = 0; setInterval(() => { if (!overlay) return; if (overlay.fronts) maxFronts = Math.max(maxFronts, overlay.fronts.entries.size); if (overlay.fx) { const c = overlay.fx.counts; maxFx = Math.max(maxFx, c.rings + c.bursts + c.debris); } if (overlay.glow) maxGlow = Math.max(maxGlow, overlay.glow.hotCount); }, 250);
 window.__fcTest = { aim: (a) => { if (overlay) overlay.aim = aimPreview(a); return overlay ? overlay.aim : null; } }; // (test/viewer_smoke.mjs: an aim preview through the real draw)
 window.__fcDebug = () => { const proc = {}; for (const t in procMs) proc[t] = +(procMs[t] / procN[t]).toFixed(2); let owned = 0; if (terr) for (const v of terr.owner) if (v) owned++; return { proc, owned, desyncs, ticks, nations: nationsInfo.length, status, mine: terr ? terr.mine.size : 0, fronts: overlay && overlay.fronts ? overlay.fronts.entries.size : 0, roads: overlay && overlay.roads ? overlay.roads.count : 0, maxFronts, maxFx, maxGlow, plates: overlay && overlay.nameLayer ? nameNations.filter((n) => n && overlay.nameLayer.name_location(n.id)).length : 0 }; }; // test/viewer_smoke.mjs
+
+// Test hook for test/playthrough.mjs (a scripted run in headless Chrome): where a tile is on screen, what a tile is, what the HUD holds.
+window.__fcPlay = {
+  glEl: () => canvas,
+  glFrame: () => new Promise((r) => { window.__fcCapReq = r; }), // (the map's WebGL canvas right after a draw: a headless screenshot does not capture it)
+  css: (t) => (terr ? tileCss((t % W) + 0.5, ((t / W) | 0) + 0.5) : null), W: () => W, H: () => H, owner: (t) => (terr ? terr.owner[t] : 0), land: (t) => !!(hud && hud.ctx.state.map && hud.ctx.state.map.is_land(t)),
+  mine: () => (terr ? [...terr.mine] : []), structs: () => (overlay ? overlay.structs.filter((s) => s.o === 1).map((s) => ({ tile: s.tile, k: s.k, level: s.level, bt: s.bt })) : []),
+  me: () => { const o = hud && hud.ctx.my(); return o ? { gold: o.gold, troops: o.troops, max: o.max_troops, alive: o.alive, cities: o.cities } : null; },
+  phase: () => (hud ? hud.ctx.state.raw.state && hud.ctx.state.raw.state.state : null),
+  unlocked: () => (hud ? ["reinforce", "artillery", "airfield", "railgun", "mega", "scatter", "emp"].map((k) => [k, hud.ctx.hooks.hasUnlock(k)]) : []),
+  focus: (t) => hud && hud.ctx.hooks.focusTile && hud.ctx.hooks.focusTile(t, 4, 0),
+};
