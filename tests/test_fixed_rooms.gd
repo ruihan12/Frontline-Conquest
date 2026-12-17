@@ -17,6 +17,12 @@ class FakeParty extends RefCounted:
 	var kind_rooms := {}
 
 
+class FakeHub extends RefCounted:
+	signal lobbies_changed
+	var lobbies = []
+	var kind_rooms := {}
+
+
 func _ok(cond: bool, what: String) -> void:
 	if not cond:
 		fails += 1
@@ -119,5 +125,12 @@ func _run() -> void:
 	_ok(lm.room_of_mode("ffa") == 1 and lm.room_of_mode("") == 1 and lm.room_of_mode("world") == 2 and lm.room_of_mode("teams") == 3 and lm.room_of_mode("team") == 3, "a kind maps to its room")
 	_ok(lm.room_url(2).ends_with("/ws2") and lm.room_url(3).ends_with("/ws3") and lm.room_url(1).ends_with("/ws"), "and its room's socket")
 	_ok(not lm.has_method("alt_url") or lm.alt_url() == "", "no second-room fallback once the rooms are fixed")
+	# Quick Play: a free-for-all takes World's seats only on the older single room
+	var qh := FakeHub.new()
+	qh.lobbies = [{"id": "w", "map": "world", "mode": "world", "players": 0, "max": 8, "joinable": true, "live": false}]
+	var qp := QuickPlay.new(qh, func(_m: String) -> void: pass)
+	_ok(not qp.open_room("ffa").is_empty() and not qp.open_room("world").is_empty(), "one room for every kind: PUBLIC MATCH takes World's seats")
+	qh.kind_rooms = {"ffa": 1, "world": 2, "team": 3}
+	_ok(qp.open_room("ffa").is_empty() and not qp.open_room("world").is_empty(), "fixed rooms: PUBLIC MATCH waits for its own room")
 	print("FIXED_ROOMS_TEST ", "PASS" if fails == 0 else "FAIL %d" % fails)
 	quit(0 if fails == 0 else 1)

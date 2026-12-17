@@ -45,16 +45,29 @@ export function createHub(wsUrl, { onGo, onNotice, nameOf, onChange }) {
   return m;
 }
 
-/** QuickPlay: JOIN takes an open room of the kind at once, else waits in line for the next one */
+/** QuickPlay (client/net/quick_play.gd): JOIN takes an open room of the kind at once, else waits in line for the next one;
+ * a join the server refuses with "not now" puts the player back in line, any other refusal ends it. */
+const LINE_REASONS = ["match_started", "match_full", "mode_unavailable", "party_too_big", "skill_range"];
+const GOING_TIMEOUT_MS = 20000; // a seat that never turns into a match goes back to idle (upstream: 20 s with no teleport)
+const kindOf = (lb) => { const m = lb.mode || "ffa"; if (lb.ranked) return m === "team" ? "ranked_team" : m === "world" ? "ranked_world" : "ranked"; return m === "team" || m === "world" ? m : "ffa"; };
 export function createQuickPlay(hub, startJoin) {
-  const q = { state: "idle", mode: "", since: 0, info: null,
+  const q = { state: "idle", mode: "", since: 0, info: null, refusedAt: -1e9,
     join(kind) { q.mode = kind; q.since = performance.now(); q.state = "line"; q.tick(); },
     leave() { q.state = "idle"; q.mode = ""; q.info = null; },
+    /** the server refused the join: back in line when it only means "not now" (true), else idle */
+    refused(reason) {
+      if (q.state !== "going") return false;
+      q.refusedAt = performance.now();
+      if (LINE_REASONS.includes(reason)) { q.state = "line"; q.info = null; q.since = performance.now(); return true; }
+      q.leave(); return false;
+    },
     tick() {
-      if (q.state !== "line" || !hub.lobbies) return;
-      const want = q.mode, ranked = want.startsWith("ranked"), base = want === "ranked" ? "ffa" : want.replace("ranked_", "");
-      const room = hub.lobbies.find((lb) => lb && !lb.live && lb.joinable !== false && (!(lb.max > 0) || lb.players < lb.max) && !!lb.ranked === ranked && ((lb.mode || "ffa") === base || (base === "ffa" && lb.mode === "world")));
-      if (room || hub.lobbies.length === 0 || performance.now() - q.since > 1500) { q.state = "going"; q.info = room ? { map: room.map, map_name: room.map_name } : null; startJoin(want); }
+      const now = performance.now();
+      if (q.state === "going") { if (now - q.since > GOING_TIMEOUT_MS) q.leave(); return; }
+      if (q.state !== "line" || !Array.isArray(hub.lobbies) || now - q.refusedAt < 1500) return;
+      const want = q.mode;
+      const room = hub.lobbies.find((lb) => { if (!lb || lb.live || lb.joinable === false || (lb.max > 0 && lb.players >= lb.max)) return false; const k = kindOf(lb); return k === want || (want === "ffa" && k === "world" && !Object.keys(hub.kind_rooms || {}).length); });
+      if (room) { q.state = "going"; q.since = now; q.info = { map: room.map, map_name: room.map_name }; startJoin(want); }
     },
   };
   return q;

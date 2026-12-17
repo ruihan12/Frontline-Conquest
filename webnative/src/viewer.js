@@ -190,8 +190,10 @@ const splash = (f, a) => { try { window.fcSplash && window.fcSplash[f](a); } cat
 function startLocal() { stopAttract(); splash("begin"); splash("stage", "map"); const so = soloOpts || {}; // the match runs in this page's worker (src/host); the viewer cannot tell it from a server
   status = "offline"; net = connectLocal({ maps: MAPS, mapId: so.mapId || "world", mapIndex: so.mapIndex | 0, diff: so.diff ?? 1, color: so.color, bots: so.bots ?? Math.max(0, Math.min(200, +qs.get("bots") || 0)) }, onPacket, (s, detail) => { status = s === "open" ? "offline, joining" : s; if (s === "open") { mark("worker ready"); splash("stage", "nations"); net.join(playerName, { mode: "ffa" }); } if (s === "error") { splash("done"); hud && hud.toast("The offline match could not start" + (detail ? ": " + String(detail).split("\n")[0].slice(0, 120) : ""), "bad"); } });
 }
-function start() { stopAttract(); if (OFFLINE && soloPlay) return startLocal(); splash("begin"); net = connect(roomWs(joinMode), onPacket, (s) => { status = s === "open" ? "open, joining" : s; if ((s === "error" || s === "closed") && !soloPlay) splash("done"); if (s === "open") { mark("ws open"); splash("stage", "map"); net.join(playerName, { token: session.guest ? "" : session.token || "", mode: joinMode, party: partyKey, ranked: joinRanked, flag: session.guest ? "" : localStorage.getItem("fcflag") || "", skin: session.guest ? "" : localStorage.getItem("fcskin") || "" }); }
-  if ((s === "error" || s === "closed") && soloPlay && status !== "joined" && !terr) { net = null; startLocal(); } /* no server reachable: Play solo runs the match in this page instead */ }); }
+function start() { stopAttract(); if (OFFLINE && soloPlay) return startLocal(); splash("begin"); const mine = {}; mine.net = net = connect(roomWs(joinMode), onPacket, (s) => { status = s === "open" ? "open, joining" : s; if ((s === "error" || s === "closed") && !soloPlay) splash("done"); if (s === "open") { mark("ws open"); splash("stage", "map"); net.join(playerName, { token: session.guest ? "" : session.token || "", mode: joinMode, party: partyKey, ranked: joinRanked, flag: session.guest ? "" : localStorage.getItem("fcflag") || "", skin: session.guest ? "" : localStorage.getItem("fcskin") || "" }); }
+  if ((s === "error" || s === "closed") && soloPlay && status !== "joined" && !terr) { net = null; startLocal(); } /* no server reachable: Play solo runs the match in this page instead */
+  else if ((s === "error" || s === "closed") && !soloPlay && !terr && net && net === mine.net) { // never got into a match (server down or unreachable): back to the title, as Godot's lobby model does
+    net = null; if (quick) quick.leave(); if (title) title.show(); hud && hud.toast("The server did not answer. Try again in a moment.", "bad"); } }); }
 async function onPacket(type, pay) {
   if (type === S.HELLO) {
     mark("hello"); const hl = decode(pay);
@@ -266,7 +268,10 @@ async function onPacket(type, pay) {
   } else if (type === S.END) {
     ended = true; { const d = decode(pay); endWin = d && (d.winner ?? d.win ?? null); hud.end(d); } overExtra(); sfx(endWin === 1 ? "victory" : "defeat");
   } else if (type === S.REJECT) { splash("done");
-    const r = decode(pay); status = "rejected: " + JSON.stringify(r); hud.toast("The server refused the join: " + (r.reason || "?"), "bad");
+    const r = decode(pay); status = "rejected: " + JSON.stringify(r);
+    // back to the title (Godot: the lobby model frees the node): a "not now" keeps the player in line for the next room
+    const line = quick && quick.refused(String(r.reason || "")); if (net) { try { net.close(); } catch {} net = null; } if (title) title.show();
+    if (line) hud.toast("That match just started or filled up: you're in line for the next one.", "info"); else hud.toast("The server refused the join: " + (r.reason || "?"), "bad");
   } else if (type === S.TICK) {
     lastTick = new DataView(pay.buffer, pay.byteOffset, pay.byteLength).getUint32(0, true); ticks++; netMeter.tick(lastTick, performance.now()); if (units) units.setTick(lastTick, performance.now()); hud.tick(lastTick); net.ack(lastTick);
   }
@@ -349,7 +354,7 @@ function startTitle() {
     openHelp: () => help.open(), openAccount: () => account.open(), openArsenal: () => arsenalW.open(), openCrates: () => cratesW.open(),
     signedIn, username: nameNow, stars: () => walletStars,
     quick: () => { quick.tick(); return quick; },
-    hub: () => ({ status: hubM.hub_status(), lobbies: hubM.lobbies, kinds: hubM.kinds, ranked_kinds: hubM.ranked_kinds, at: hubM.lobbies_at, inParty: hubM.in_party(), isLeader: hubM.is_leader() }),
+    hub: () => ({ status: hubM.hub_status(), lobbies: hubM.lobbies, kinds: hubM.kinds, kind_rooms: hubM.kind_rooms, ranked_kinds: hubM.ranked_kinds, at: hubM.lobbies_at, inParty: hubM.in_party(), isLeader: hubM.is_leader() }),
   });
   uiRoot().prepend(title.root); // under the HUD's top bar, help and settings (client_hud.gd: the title sits under every other part)
   if (localStorage.getItem("fcpartyoff") !== "1") title.party = createPartyPanel(ctx, title.root, hubM, { notice: (t) => hud.toast(t, "info"), hostingHelp: () => help.openAt("hosting"), joinAddress: (a) => { location.href = location.pathname + "?ws=" + encodeURIComponent(a); } });

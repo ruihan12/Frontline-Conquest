@@ -163,7 +163,7 @@ export function createTitleScreen(ctx, hooks) {
     const el = (performance.now() - (hub.at || performance.now())) / 1000, open = [];
     for (const lb of hub.lobbies) { if (!lb || lb.live) continue; const left = leftOf(lb, el); if ((!(lb.max > 0) || (lb.players || 0) < lb.max) && lb.joinable !== false && (lb.waiting || Math.ceil(left) > JOIN_CLOSE_S)) open.push(lb); }
     const soonest = {}; let hasTeam = false; for (const lb of open) { const k = modeOf(lb); if (!soonest[k]) soonest[k] = lb; hasTeam = hasTeam || k === "team"; }
-    const cardsOf = Object.assign({}, soonest); const w = soonest.world, f = soonest.ffa; if (w && (!f || (w.starts_in || 0) < (f.starts_in || 0))) cardsOf.ffa = w;
+    const cardsOf = Object.assign({}, soonest); const w = soonest.world, f = soonest.ffa; const fixedRooms = Object.keys(hub.kind_rooms || {}).length > 0; if (!fixedRooms && w && (!f || (w.starts_in || 0) < (f.starts_in || 0))) cardsOf.ffa = w;
     let kinds = Array.isArray(hub.kinds) ? hub.kinds : hasTeam ? ["ffa", "team"] : ["ffa"];
     const rk = Array.isArray(hub.ranked_kinds) ? hub.ranked_kinds : []; modeRow.style.display = rk.length ? "flex" : "none";
     if (rankedView && rk.length) kinds = rk.map((k) => (k === "team" ? "ranked_team" : k === "world" ? "ranked_world" : "ranked"));
