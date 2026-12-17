@@ -2,10 +2,10 @@
 // Packets are handled strictly in arrival order even though inflating is async.
 import { encode } from "./variant.js";
 import { C } from "./rep.js";
+import { inflateSync } from "./inflate.js";
 
-export async function inflateRaw(u8) {
-  return new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(new DecompressionStream("deflate"))).arrayBuffer());
-}
+// Synchronous (see inflate.js: DecompressionStream's task hops fell behind the host's tick on a busy page); callers still `await` it.
+export function inflateRaw(u8) { return inflateSync(u8); }
 
 export function connect(url, onPacket, onState) {
   const ws = new WebSocket(url); ws.binaryType = "arraybuffer";
