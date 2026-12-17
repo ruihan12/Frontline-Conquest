@@ -19,7 +19,7 @@ export class Room {
     this.seats = new Map(); this.slots = [1]; this.ended = false; this.speed = 1.0; this.acc = 0.0; this.paused = false; this.pick_t = 0; this.placed_any = false;
     for (let i = 1; i < this.max; i++) { const id = m._new_nation("(open)", COL.html("808080"), false); m.nations[id].alive = false; this.slots.push(id); }
     m._rebuild_kind_cache(); m.net_humans = new Set(); // (nobody is a person until they join)
-    m.peace = 0.0; m.deploy_t = SPAWN_SECS;
+    m.deploy_t = SPAWN_SECS; // (the sim's own grace period for people stays: _start_game set it)
   }
   get humans() { return this.seats.size; }
   /** one packet from a person's channel */
@@ -42,7 +42,7 @@ export class Room {
     for (const id of this.slots) { if (id === 1 && peer !== 0) continue; if (peer === 0 && id !== 1) break; if (!taken.has(id)) { nid = id; break; } }
     if (nid < 0) { this.send(peer, pack(S.REJECT, { reason: "match_full" })); return; }
     const n = g.nations[nid], name = String(d.name || "").replace(/[^\x20-\x7e]/g, "").trim().slice(0, 20) || "Guest_" + (1000 + Math.floor(Math.random() * 9000));
-    n.name = name; n.alive = true; n.human = nid !== 1; n.ai = false; n.bot = false;
+    n.name = name; n.alive = true; n.human = true; n.ai = false; n.bot = false;
     if (nid !== 1) n.color = COL.fromHsv(g.rng.randf(), g.rng.randfRange(0.6, 0.85), g.rng.randfRange(0.85, 0.97));
     g.net_humans.add(nid); g._rebuild_kind_cache();
     const view = new Server(g, (b) => this.send(peer, b), this.mapIndex, { my: nid, shared: true }); view.p2p = true;

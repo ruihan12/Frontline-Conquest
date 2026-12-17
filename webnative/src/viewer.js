@@ -9,6 +9,7 @@ import { createUnits } from "./units.js";
 import { connectLocal } from "./host/local_net.js";
 import { createAttract } from "./host/attract.js";
 import { connect, inflateRaw } from "./net.js";
+import { connectRtc, createRtcHost } from "./rtc.js";
 import { loadReplay, createPlayer } from "./replay.js";
 import { ITEMS } from "./cosmetics.js";
 import { createConsole } from "./console.js";
@@ -349,6 +350,39 @@ function noGL(e) { // (old Safari/iOS before 15, blocked or crashed GPU: say so 
   const d = document.createElement("div"); d.style.cssText = "position:fixed;inset:0;z-index:99;display:flex;align-items:center;justify-content:center;background:#070b1c;color:#eef2ff;font:600 16px Rubik,system-ui;text-align:center;padding:24px";
   d.innerHTML = "<div style='max-width:420px;line-height:1.5'>This browser could not start the game's graphics (WebGL 2).<br><span style='font-weight:500;color:#adbadb'>Update your browser or iOS, turn on hardware acceleration, then reload.</span><br><br><button style='font:700 15px Rubik,system-ui;padding:10px 18px;border:0;border-radius:10px;background:#ffb547;color:#1a1105' onclick='location.reload()'>Reload</button></div>"; document.body.append(d); console.error(e);
 }
+// ---- a match a friend's browser hosts (net/mp_node.gd start_p2p_host / start_p2p_client): the leader's page runs the match in its worker (host/room.js) and
+// every other party member connects to it over WebRTC (rtc.js); the hub only carries the offers, answers and candidates. No Stars, no Elo, no reconnecting.
+let rtcHost = null, rtcClient = null, rtcHeld = [];
+function rtcIn(from, kind, data) { if (rtcHost) rtcHost.rtcIn(from, kind, data); else if (rtcClient) rtcClient.rtcIn(from, kind, data); else if (rtcHeld.length < 64) rtcHeld.push([from, kind, data]); } // (a friend's offer can beat our own setup)
+function flushRtc() { const held = rtcHeld; rtcHeld = []; for (const a of held) rtcIn(...a); }
+function p2pGo(hostUid, ice, mode, key) {
+  if (net) return; playerName = nameNow() || NAME; joinMode = ""; joinRanked = false; partyKey = key || ""; soloPlay = false; unlock(); if (quick) quick.leave();
+  if (title) title.hide(); for (const w of [account, arsenalW, cratesW]) if (w && w.is_open) w.close(); if (help) help.close(); if (pause) pause.close();
+  stopAttract(); splash("begin"); curUrl = "rtc:" + hostUid;
+  if (hostUid === hubM.me) startHostP2p(ice); else startRtcJoin(hostUid, ice);
+}
+function startHostP2p(ice) {
+  splash("stage", "map"); const people = Math.max(2, Math.min(8, ((hubM.state && hubM.state.members) || []).length));
+  status = "hosting"; net = connectLocal({ maps: MAPS, mapId: "world", mapIndex: 0, diff: 1, bots: 12, multi: true, maxHumans: people }, onPacket, (s, detail) => {
+    status = s === "open" ? "hosting, joining" : s;
+    if (s === "open") { mark("worker ready"); splash("stage", "nations"); net.join(playerName, { mode: "ffa" }); hud && hud.toast("You're hosting. Keep this tab open: the match ends for everyone if you close it.", "info"); }
+    if (s === "error") { splash("done"); hud && hud.toast("The match could not start" + (detail ? ": " + String(detail).split("\n")[0].slice(0, 120) : ""), "bad"); }
+  }, (peer, u8) => { if (rtcHost) rtcHost.send(peer, u8); });
+  rtcHost = createRtcHost({ ice, signal: hubM.signal }, { open() {}, packet: (peer, u8) => net && net.relay(peer, u8.slice()), close: (peer) => net && net.gone(peer) });
+  flushRtc();
+}
+function startRtcJoin(hostUid, ice) {
+  splash("stage", "map"); status = "connecting to the host"; const mine = {};
+  mine.net = net = rtcClient = connectRtc({ hostUid, ice, signal: hubM.signal }, onPacket, (s) => {
+    if (net !== mine.net) return; status = s === "open" ? "open, joining" : s;
+    if (s === "open") net.join(playerName, { mode: "ffa" });
+    else if (s === "closed" || s === "error") {
+      if (terr) { hud && hud.toast("The host left the match.", "bad"); setTimeout(() => { location.href = location.pathname; }, 3000); }
+      else { net = null; rtcClient = null; splash("done"); if (title) title.show(); hud && hud.toast("Could not reach your friend's browser. A network between you may block direct links.", "bad"); }
+    }
+  });
+  flushRtc();
+}
 function goJoin(mode, ranked, key = "", solo = false) {
   if (net) return; playerName = nameNow() || NAME; joinMode = mode || ""; joinRanked = !!ranked; partyKey = key || ""; soloPlay = solo; unlock();
   if (title) title.hide(); for (const w of [account, arsenalW, cratesW]) if (w && w.is_open) w.close(); if (help) help.close(); if (pause) pause.close();
@@ -360,7 +394,7 @@ function startTitle() {
   if (!hud) makeHud();
   const ctx = hud.ctx, top = hud.layers.top;
   hubM = createHub(WS, {
-    onChange: () => hud.waiting.set_top_commander(hubM.top_commander), onGo: (key, mode, ranked) => { if (quick) quick.leave(); /* a party formed on the hub room reaches the other rooms through the room sync: give it a moment */ if (roomOf(mode) !== 1) setTimeout(() => goJoin(mode, ranked, key), 1600); else goJoin(mode, ranked, key); }, onNotice: (t) => hud.toast(t, "info"), nameOf: nameNow });
+    onChange: () => hud.waiting.set_top_commander(hubM.top_commander), onGo: (key, mode, ranked) => { if (quick) quick.leave(); /* a party formed on the hub room reaches the other rooms through the room sync: give it a moment */ if (roomOf(mode) !== 1) setTimeout(() => goJoin(mode, ranked, key), 1600); else goJoin(mode, ranked, key); }, onNotice: (t) => hud.toast(t, "info"), nameOf: nameNow, onP2pGo: p2pGo, onRtc: rtcIn });
   quick = createQuickPlay(hubM, (kind) => { const [mode, ranked] = joinArgs(kind); goJoin(mode, ranked, ""); });
   account = createAccountWindow(ctx, top, () => { refreshWallet(); if (session.token !== adminFor) { adminFor = session.token; con.reset(); con.check().then((ok) => { adminOk = ok; }); } }); // (re-asked only when the session changes)
   // NEXT MATCH (client_hud.gd _next_match_go): solo, or Quick Play into the soonest public match
@@ -384,7 +418,7 @@ function startTitle() {
     hub: () => ({ status: hubM.hub_status(), lobbies: hubM.lobbies, kinds: hubM.kinds, kind_rooms: hubM.kind_rooms, ranked_kinds: hubM.ranked_kinds, at: hubM.lobbies_at, inParty: hubM.in_party(), isLeader: hubM.is_leader() }),
   });
   uiRoot().prepend(title.root); // under the HUD's top bar, help and settings (client_hud.gd: the title sits under every other part)
-  if (localStorage.getItem("fcpartyoff") !== "1") title.party = createPartyPanel(ctx, title.root, hubM, { notice: (t) => hud.toast(t, "info"), hostingHelp: () => help.openAt("hosting"), joinAddress: (a) => { location.href = location.pathname + "?ws=" + encodeURIComponent(a); } });
+  if (localStorage.getItem("fcpartyoff") !== "1") title.party = createPartyPanel(ctx, title.root, hubM, { notice: (t) => hud.toast(t, "info"), hostingHelp: () => help.openAt("hosting"), hostBrowser: () => hubM.request_p2p("ffa"), joinAddress: (a) => { location.href = location.pathname + "?ws=" + encodeURIComponent(a); } });
   title.show(); if (window.fcSplash) window.fcSplash.stage("world");
   { const lite = /Mobi|Android|iPhone|iPad/.test(navigator.userAgent) || (navigator.hardwareConcurrency || 4) < 4 || qs.get("attract") === "0" || localStorage.getItem("fcattract") === "0" || qs.get("lowmem") === "1";
     if (!lite && typeof Worker !== "undefined") { attract = createAttract(title.backdrop, MAPS); setTimeout(() => attract && attract.start(), 1200); } } // the live demo behind the title (not on phones, small CPUs, ?attract=0)

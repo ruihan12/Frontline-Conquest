@@ -4,11 +4,12 @@
 import { connect } from "../net.js";
 import { decode } from "../variant.js";
 import { C } from "../rep.js";
+import { rtcAvailable } from "../rtc.js";
 
-const S_PARTY = 13, S_GO = 14, S_NOTICE = 15, S_LOBBIES = 17, MANUAL_RETRY_MS = 5000, SILENT_MS = 20000;
+const S_PARTY = 13, S_GO = 14, S_NOTICE = 15, S_LOBBIES = 17, S_RTC = 21, MANUAL_RETRY_MS = 5000, SILENT_MS = 20000;
 
-/** onGo(key, mode, ranked), onNotice(text), nameOf() -> the name to list under */
-export function createHub(wsUrl, { onGo, onNotice, nameOf, onChange }) {
+/** onGo(key, mode, ranked), onNotice(text), nameOf() -> the name to list under; onP2pGo(hostUid, ice, mode, key) when the leader hosts in their browser, onRtc(from, kind, data) for the link's signalling */
+export function createHub(wsUrl, { onGo, onNotice, nameOf, onChange, onP2pGo, onRtc }) {
   const dev = localStorage.getItem("fcdev") || (localStorage.setItem("fcdev", Math.random().toString(36).slice(2, 12)), localStorage.getItem("fcdev"));
   let sock = null, ping = 0, heard = 0, manualAt = -1e9, waiting = false, closed = false, sentName = null;
   const m = {
@@ -24,12 +25,18 @@ export function createHub(wsUrl, { onGo, onNotice, nameOf, onChange }) {
     act(action, uid = 0) { if (!m.online) return "Can't reach the server."; if (action === "leave") m.send({ op: "leave" }); else m.send({ op: action, uid }); return ""; },
     join_code(c) { m.send({ op: "join_code", code: String(c).trim().toUpperCase() }); },
     request_go(ranked, mode = "ffa") { m.send({ op: "go", ranked, mode }); },
+    /** HOST IN MY BROWSER (party_net_model.gd request_p2p): the hub tells every member to connect, this page included */
+    request_p2p(mode = "ffa") { m.send({ op: "p2p", mode }); },
+    can_host_p2p: () => rtcAvailable() && !(navigator.maxTouchPoints > 0 && matchMedia("(pointer:coarse)").matches) && m.in_party() && m.is_leader(),
+    /** one signalling message to a party member through the hub (C_RTC) */
+    signal(to, kind, data) { if (sock && m.online) sock.send(C.RTC, { to, k: kind, d: data }); },
     close() { closed = true; clearInterval(ping); if (sock) sock.close(); sock = null; m.online = false; },
   };
   function onPacket(type, pay) {
     let d; try { d = decode(pay); } catch { return; } if (!d || typeof d !== "object") return; heard = performance.now();
     if (type === S_PARTY && d.state) { m.me = d.me | 0; m.state = d.state; m.players = Array.isArray(d.players) ? d.players : []; m.code = String(d.code || ""); m.hub_name = String(d.name || ""); m.top_commander = d.top_commander || {}; m.online = true; waiting = false; m.changed && m.changed(); onChange && onChange(); }
-    else if (type === S_GO) { if (d.p2p) { onNotice && onNotice("Browser-hosted matches need the full game client."); return; } onGo && onGo(String(d.key || ""), String(d.mode || "ffa"), !!d.ranked); }
+    else if (type === S_GO) { if (d.p2p) { if (Number.isInteger(d.p2p) && d.p2p > 0 && onP2pGo) onP2pGo(d.p2p, Array.isArray(d.ice) ? d.ice.filter((e) => e && typeof e === "object") : [], String(d.mode || "ffa"), String(d.key || "")); else onNotice && onNotice("This browser cannot join a match a friend hosts."); return; } onGo && onGo(String(d.key || ""), String(d.mode || "ffa"), !!d.ranked); }
+    else if (type === S_RTC) { if (Number.isInteger(d.from) && onRtc) onRtc(d.from, String(d.k || ""), d.d); }
     else if (type === S_NOTICE) onNotice && onNotice(String(d.text || ""));
     else if (type === S_LOBBIES) { m.lobbies = Array.isArray(d.lobbies) ? d.lobbies.slice(0, 8).filter((e) => e && typeof e === "object") : []; m.kinds = Array.isArray(d.kinds) ? d.kinds.filter((k) => ["ffa", "team", "world"].includes(k)) : null; m.kind_rooms = {}; if (d.rooms && typeof d.rooms === "object") for (const k of ["ffa", "world", "team"]) if (Number.isInteger(d.rooms[k]) && d.rooms[k] >= 1) m.kind_rooms[k] = d.rooms[k]; m.ranked_kinds = Array.isArray(d.ranked_kinds) ? d.ranked_kinds.filter((k) => ["ffa", "world", "team"].includes(k)) : []; m.lobbies_at = performance.now(); m.changed && m.changed(); }
   }

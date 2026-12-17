@@ -1,7 +1,7 @@
 // Port of client/ui/party_panel.gd (PartyPanel): the PARTY panel left of the title (a PARTY pill that opens it on
 // phones): members with the leader's crown and kick, invites to answer, the hint line, INVITE / RETRY CONNECTION / LEAVE,
 // JOIN BY ADDRESS (a ws:// or wss:// server), and the INVITE TO PARTY list (your code, a friend's code, players online).
-// The browser-hosted match (HOST IN MY BROWSER) needs the full game client and is not offered here.
+// HOST IN MY BROWSER (party_panel.gd): shown to a leader of 2+ on a computer with WebRTC; the match then runs in their page (host/room.js) and the friends connect over WebRTC (rtc.js).
 import { T, css, h, label, caption, icon, glass, button, setText } from "./theme.js";
 
 const WIDTH = 250, WIDTH_WIDE = 360, ONE_COLUMN_MAX = 4, SENT_S = 3, ROW_H = 34;
@@ -28,6 +28,7 @@ export function createPartyPanel(ctx, parent, hub, hooks) {
   const retryBtn = small("RETRY CONNECTION", "GlassButton", "", 36, 12); retryBtn.style.flex = "1"; retryBtn.style.display = "none"; retryBtn.addEventListener("click", (e) => { e.stopPropagation(); ctx.sfx("click"); if (hub.retry_now()) api.refresh(); });
   const leaveBtn = small("LEAVE", "GhostButton", "exit", 36, 12); leaveBtn.addEventListener("click", (e) => { e.stopPropagation(); act("leave"); });
   btns.append(inviteBtn, retryBtn, leaveBtn); v.append(btns);
+  const hostBtn = small("HOST IN MY BROWSER", "GlassButton", "globe", 36, 12); hostBtn.style.display = "none"; hostBtn.addEventListener("click", (e) => { e.stopPropagation(); ctx.sfx("click"); hooks.hostBrowser && hooks.hostBrowser(); }); v.append(hostBtn);
   // JOIN BY ADDRESS
   let addrOpen = false;
   const addrToggle = small("JOIN BY ADDRESS", "GhostButton", "globe", 30, 11); addrToggle.addEventListener("click", (e) => { e.stopPropagation(); addrOpen = !addrOpen; refreshAddr(); ctx.sfx(addrOpen ? "open" : "close"); });
@@ -73,7 +74,7 @@ export function createPartyPanel(ctx, parent, hub, hooks) {
     is_open: false,
     refresh() {
       const st = hub.state || {}, me = hub.me, mem = st.members || [], leader = !!st.leader, invs = st.invites || [];
-      const sig = JSON.stringify([mem, invs, leader, hub.online, hub.retry_wait() > 0]); if (sig !== lastSig) {
+      const canP2p = !!hub.can_host_p2p && hub.can_host_p2p() && !!hooks.hostBrowser; hostBtn.style.display = canP2p ? "" : "none"; const sig = JSON.stringify([mem, invs, leader, hub.online, hub.retry_wait() > 0, canP2p]); if (sig !== lastSig) {
         lastSig = sig; const cols = mem.length > ONE_COLUMN_MAX ? 2 : 1; wide = cols > 1; const per = Math.ceil(mem.length / cols); const colEls = [];
         members.replaceChildren(); for (let c = 0; c < cols; c++) { const col = h("div", { style: "display:flex;flex-direction:column;gap:4px;flex:1;min-width:0" }); members.append(col); colEls.push(col); }
         mem.forEach((m, i) => { const row = h("div.row", { style: "gap:6px;min-height:26px" }); const nm = label(m.name + (m.uid === me ? "  (you)" : ""), 13, 600, T.TEXT); Object.assign(nm.style, { flex: "1", overflow: "hidden", textOverflow: "ellipsis" });
