@@ -9,7 +9,7 @@ const GRACE = [300, 180, 120]; // RoWorld human grace per difficulty (SimRules.h
 const BOT_OPTS = [0, 4, 9, 19, 29];
 const BOT_BLURB = "Bot players look and play like people: 2 play smart, the rest are novices. Bot matches also give players a 30 s spawn shield.";
 export const PLAYER_COLORS = ["#268cff", "#e53935", "#43a047", "#fdd835", "#8e24aa", "#fb8c00", "#00acc1", "#ec407a", "#7cb342", "#6d4c41", "#26c6da", "#ff7043"];
-const TABS = ["featured", "world", "europe", "asia", "africa", "north_america", "south_america", "oceania", "continental", "regional"];
+const TABS = ["featured", "world", "europe", "asia", "africa", "north_america", "south_america", "oceania", "antarctica", "continental", "regional", "others"];
 const fmtT = (s) => { s = Math.round(s); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
 
 export function createSoloMenu(ctx, parent, on) {
@@ -49,7 +49,7 @@ export function createSoloMenu(ctx, parent, on) {
   const gridEl = h("div", { style: "display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px;max-height:min(560px,64vh);overflow-y:auto;padding:2px" }); pick.append(gridEl);
   const foot = label("Made with Natural Earth and NOAA ETOPO1 data (public domain)", 11, 500, T.TEXT_3); foot.style.textAlign = "center"; pick.append(foot);
   let tab = "featured", tabBtns = [];
-  function cats() { const seen = new Set(); for (const m of maps) for (const c of m.categories || []) seen.add(c); return TABS.filter((t) => seen.has(t)).concat([...seen].filter((c) => !TABS.includes(c)).sort()); }
+  function cats() { const seen = new Set(); for (const m of maps) for (const c of m.categories || []) seen.add(c); return TABS.filter((t) => seen.has(t)); /* (the OpenFront maps carry sub-tags such as arcade and cosmic: they sit under Others, as in Godot) */ }
   function showTabs() { tabsEl.textContent = ""; tabBtns = cats().map((c) => { const b = button(c.split("_").map((w) => w[0].toUpperCase() + w.slice(1)).join(" "), "ChipButton", "", 36, () => { tab = c; fillGrid(); }); b.style.fontSize = "14px"; b._c = c; tabsEl.append(b); return b; }); }
   function fillGrid() {
     tabBtns.forEach((b) => b.classList.toggle("on", b._c === tab)); gridEl.textContent = "";
@@ -70,6 +70,9 @@ export function createSoloMenu(ctx, parent, on) {
     try {
       const idx = await (await fetch(`${on.maps}/index.json`)).json(), order = on.ids ? await on.ids() : idx.maps.map((m) => m.id);
       for (const m of idx.maps) { const e = { ...m, index: order.indexOf(m.id) }; maps.push(e); byId.set(m.id, e); }
+      // the imported OpenFront maps (index.json "others", sim/upstream_maps.gd ids()): one small json each, listed under their own categories
+      const rest = await Promise.allSettled((idx.others || []).map(async (id) => { const r = await fetch(`${on.maps}/${id}.json`); if (!r.ok) throw new Error(id); const m = await r.json(); return { id: String(id), name: m.name || String(id), categories: m.categories || ["others"], width: m.width, height: m.height, nations: Array.isArray(m.nations) ? m.nations.length : (m.nations | 0), default_tribes: m.default_tribes | 0 }; }));
+      for (const r of rest) if (r.status === "fulfilled") { const e = { ...r.value, index: order.indexOf(r.value.id) }; maps.push(e); byId.set(e.id, e); }
       if (!byId.has(st.map)) st.map = "world"; loaded = true; paint();
     } catch (e) { setText(mapBtn, "Map:  (could not load the list)"); }
   }
