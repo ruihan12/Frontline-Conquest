@@ -143,7 +143,7 @@ function makeHud() {
     pxPerTile: () => (terr ? view().zoom / view().dpr / uiScale() : 1), labelTile: (id) => labels.get(id) ?? -1, aimSams,
     stars: () => walletStars, payAward: (n) => { if (n > 0 && net && net.local && !session.guest && session.token) acct.solo(n).then((w) => { walletStars = (w && w.stars) | 0; }).catch(() => {}); else if (n > 0) setTimeout(refreshWallet, 4000); /* (online: the match server pays; read the wallet again) */ },
     hasUnlock: (k) => unlocks().has(k), openArsenal: () => hud.toast("Open the Arsenal from the title screen", "info"),
-    toTitle: () => { if (net) net.leave(); location.href = location.pathname; },
+    toTitle: () => { if (net) net.leave(); saveSeat(curUrl, ""); location.href = location.pathname; },
     musicOn: () => !isMuted(), toggleMusic: () => setMuted(!isMuted()),
     toggleHelp: () => help.toggle(), openSettings: () => pause.open("settings"), openMenu: () => pause.open("menu"),
     closeOverlays: () => help.close() || pause.close(), pauseOpen: () => pause.is_open,
@@ -190,13 +190,37 @@ const splash = (f, a) => { try { window.fcSplash && window.fcSplash[f](a); } cat
 function startLocal() { stopAttract(); splash("begin"); splash("stage", "map"); const so = soloOpts || {}; // the match runs in this page's worker (src/host); the viewer cannot tell it from a server
   status = "offline"; net = connectLocal({ maps: MAPS, mapId: so.mapId || "world", mapIndex: so.mapIndex | 0, diff: so.diff ?? 1, color: so.color, bots: so.bots ?? Math.max(0, Math.min(200, +qs.get("bots") || 0)) }, onPacket, (s, detail) => { status = s === "open" ? "offline, joining" : s; if (s === "open") { mark("worker ready"); splash("stage", "nations"); net.join(playerName, { mode: "ffa" }); } if (s === "error") { splash("done"); hud && hud.toast("The offline match could not start" + (detail ? ": " + String(detail).split("\n")[0].slice(0, 120) : ""), "bad"); } });
 }
-function start() { stopAttract(); if (OFFLINE && soloPlay) return startLocal(); splash("begin"); const mine = {}; mine.net = net = connect(roomWs(joinMode), onPacket, (s) => { status = s === "open" ? "open, joining" : s; if ((s === "error" || s === "closed") && !soloPlay) splash("done"); if (s === "open") { mark("ws open"); splash("stage", "map"); net.join(playerName, { token: session.guest ? "" : session.token || "", mode: joinMode, party: partyKey, ranked: joinRanked, flag: session.guest ? "" : localStorage.getItem("fcflag") || "", skin: session.guest ? "" : localStorage.getItem("fcskin") || "" }); }
-  if ((s === "error" || s === "closed") && soloPlay && status !== "joined" && !terr) { net = null; startLocal(); } /* no server reachable: Play solo runs the match in this page instead */
+// Resume (net/mp_node.gd _lost_connection / _poll_reconnect, mp_host.gd _resume): S_HELLO carries a one-time token; when the socket drops in a match, a new
+// socket sends C_JOIN {resume} every 2.2 s for 30 s (RESUME_GRACE_MS) and the host puts the person back in their seat with a fresh HELLO and snapshot.
+const RESUME_GRACE_MS = 30000, RESUME_RETRY_MS = 2200;
+let resumeToken = "", retry = null, curUrl = "", autoResume = false;
+// the seat survives a page reload (mp_node.gd _save_resume / saved_resume: sessionStorage, one key per room address)
+const seatKey = (u) => "frontline.resume:" + u;
+const savedSeat = (u) => { try { const t = sessionStorage.getItem(seatKey(u)); return t && t.length === 64 ? t : ""; } catch { return ""; } };
+const saveSeat = (u, t) => { try { if (t) sessionStorage.setItem(seatKey(u), t); else sessionStorage.removeItem(seatKey(u)); } catch {} };
+/** the title: a seat saved on room 1, 2 or 3 is taken back at once (net_lobby_model.gd resume_from_title) */
+function resumeFromTitle() { if (net || soloPlay || qs.get("replay")) return false; for (const n of [1, 2, 3]) { const u = WS.endsWith("/ws") && n > 1 ? WS + n : WS, t = savedSeat(u); if (t) { goResume(u, t); return true; } } return false; }
+function goResume(url, token) { if (net) return; playerName = nameNow() || NAME; joinMode = ""; joinRanked = false; partyKey = ""; soloPlay = false; unlock(); if (title) title.hide(); start({ url, token }); }
+function lost(sock) {
+  if (retry || soloPlay || !terr || ended || !resumeToken || qs.get("replay") || !sock || net !== sock) return false;
+  retry = { until: performance.now() + RESUME_GRACE_MS, at: 0 }; status = "reconnecting"; hud && hud.toast("Connection lost. Reconnecting…", "info"); return true;
+}
+function pollResume(now) {
+  if (!retry || now < retry.at) return;
+  if (now >= retry.until) { retry = null; net = null; resumeToken = ""; if (title) title.show(); hud && hud.toast("Could not rejoin the match.", "bad"); return; }
+  retry.at = now + RESUME_RETRY_MS; if (net && net.ws && net.ws.readyState <= 1) net.close(); // (an attempt still waiting is dropped)
+  const n = connect(roomWs(joinMode), onPacket, (s) => { if (s === "open") n.send(C.JOIN, { resume: resumeToken }); else if ((s === "closed" || s === "error") && !retry) lost(n); });
+  net = n;
+}
+function start(resumeAs = null) { stopAttract(); if (OFFLINE && soloPlay) return startLocal(); splash("begin"); const mine = {}; curUrl = resumeAs ? resumeAs.url : roomWs(joinMode); autoResume = !!resumeAs; mine.net = net = connect(curUrl, onPacket, (s) => { status = s === "open" ? "open, joining" : s; if ((s === "error" || s === "closed") && !soloPlay) splash("done"); if (s === "open" && resumeAs) { mark("ws open (resume)"); net.send(C.JOIN, { resume: resumeAs.token }); } else if (s === "open") { mark("ws open"); splash("stage", "map"); net.join(playerName, { token: session.guest ? "" : session.token || "", mode: joinMode, party: partyKey, ranked: joinRanked, flag: session.guest ? "" : localStorage.getItem("fcflag") || "", skin: session.guest ? "" : localStorage.getItem("fcskin") || "" }); }
+  if ((s === "error" || s === "closed") && lost(mine.net)) { /* a match in progress: reconnect with the resume token */ }
+  else if ((s === "error" || s === "closed") && soloPlay && status !== "joined" && !terr) { net = null; startLocal(); } /* no server reachable: Play solo runs the match in this page instead */
   else if ((s === "error" || s === "closed") && !soloPlay && !terr && net && net === mine.net) { // never got into a match (server down or unreachable): back to the title, as Godot's lobby model does
     net = null; if (quick) quick.leave(); if (title) title.show(); hud && hud.toast("The server did not answer. Try again in a moment.", "bad"); } }); }
 async function onPacket(type, pay) {
   if (type === S.HELLO) {
     mark("hello"); const hl = decode(pay);
+    resumeToken = typeof hl.resume === "string" && hl.resume.length === 64 ? hl.resume : ""; saveSeat(curUrl, resumeToken); if (retry) { retry = null; hud && hud.toast("Reconnected to the match.", "good"); }
     busy = busy || createBusyChip(uiRoot()); if (!terr) busy.show_text("Deploying a new world…  0%");
     ids = ids || await mapIds(MAPS); if (!terr) busy.show_text("Deploying a new world…  30%");
     const m = await loadMap(MAPS, ids[Math.min(hl.map_i, ids.length - 1)]); busy.show_text("Deploying a new world…  80%"); setTimeout(() => busy.hide_chip(), 0);
@@ -266,12 +290,13 @@ async function onPacket(type, pay) {
   } else if (type === S.EVENT) {
     onEvent(decode(pay));
   } else if (type === S.END) {
-    ended = true; { const d = decode(pay); endWin = d && (d.winner ?? d.win ?? null); hud.end(d); } overExtra(); sfx(endWin === 1 ? "victory" : "defeat");
+    ended = true; saveSeat(curUrl, ""); { const d = decode(pay); endWin = d && (d.winner ?? d.win ?? null); hud.end(d); } overExtra(); sfx(endWin === 1 ? "victory" : "defeat");
   } else if (type === S.REJECT) { splash("done");
+    retry = null; resumeToken = ""; saveSeat(curUrl, ""); const quiet = autoResume && String((decode(pay) || {}).reason) === "resume_expired"; autoResume = false;
     const r = decode(pay); status = "rejected: " + JSON.stringify(r);
     // back to the title (Godot: the lobby model frees the node): a "not now" keeps the player in line for the next room
     const line = quick && quick.refused(String(r.reason || "")); if (net) { try { net.close(); } catch {} net = null; } if (title) title.show();
-    if (line) hud.toast("That match just started or filled up: you're in line for the next one.", "info"); else hud.toast("The server refused the join: " + (r.reason || "?"), "bad");
+    if (quiet) { /* a saved seat that is gone: nothing to say */ } else if (line) hud.toast("That match just started or filled up: you're in line for the next one.", "info"); else hud.toast(r.reason === "resume_expired" ? "Your seat is gone: the match moved on without you." : "The server refused the join: " + (r.reason || "?"), "bad");
   } else if (type === S.TICK) {
     lastTick = new DataView(pay.buffer, pay.byteOffset, pay.byteLength).getUint32(0, true); ticks++; netMeter.tick(lastTick, performance.now()); if (units) units.setTick(lastTick, performance.now()); hud.tick(lastTick); net.ack(lastTick);
     // CUSTOM desync check (mp_client.gd S_TICK): the host's sampled ownership hash for this tick; another value = a missed or wrong packet, so ask for a snapshot (at most every 5 s)
@@ -363,7 +388,7 @@ function startTitle() {
   title.show(); if (window.fcSplash) window.fcSplash.stage("world");
   { const lite = /Mobi|Android|iPhone|iPad/.test(navigator.userAgent) || (navigator.hardwareConcurrency || 4) < 4 || qs.get("attract") === "0" || localStorage.getItem("fcattract") === "0" || qs.get("lowmem") === "1";
     if (!lite && typeof Worker !== "undefined") { attract = createAttract(title.backdrop, MAPS); setTimeout(() => attract && attract.start(), 1200); } } // the live demo behind the title (not on phones, small CPUs, ?attract=0)
-  hud.topbar.refresh();
+  hud.topbar.refresh(); setTimeout(() => { try { resumeFromTitle(); } catch (e) { /* no storage: nothing to resume */ } }, 300);
   (async () => { if (!session.token) { try { await acct.guest(); } catch { /* the account server is away: play as a bare guest */ } } refreshWallet(); adminFor = session.token; adminOk = await con.check(); })();
 }
 if (qs.get("replay")) watchReplay(qs.get("replay")); else if (qs.get("auto") || qs.get("name")) start(); else startTitle();
@@ -403,6 +428,7 @@ function frame(now) {
     updateMood({ screen: ended ? "over" : play ? "play" : "title", waiting: !!(lobby && lobby.on && lobby.waiting), me: play || ended ? 1 : 0, alive: ended ? false : true, winner: endWin, fighting: now - fightAt < 4000 }); }
   const avg = dts.reduce((a, b) => a + b, 0) / dts.length, fps = 1000 / Math.max(avg, 1);
   netMeter.frame(now, !!(net && status === "joined" && !qs.get("replay")), fps);
+  pollResume(now);
   memOverlay.frame(now, { tick: state ? state.tick : lastTick, fps, w: canvas.width, h: canvas.height });
   if (dev.style.display !== "none" && dts.length % 15 === 0) {
     const s = [...dts].sort((a, b) => a - b);
