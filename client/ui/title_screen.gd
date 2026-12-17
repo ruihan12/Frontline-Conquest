@@ -591,8 +591,9 @@ func _refresh_lobby_cards() -> void:
 	var cards_of := soonest.duplicate()
 	var w = soonest.get("world")
 	var f = soonest.get("ffa")
-	if w != null and (f == null or float(w.get("starts_in", 0)) < float(f.get("starts_in", 0))):
-		cards_of["ffa"] = w
+	var fixed_rooms: bool = hub.get("kind_rooms") is Dictionary and not (hub.get("kind_rooms") as Dictionary).is_empty()
+	if not fixed_rooms and w != null and (f == null or float(w.get("starts_in", 0)) < float(f.get("starts_in", 0))):
+		cards_of["ffa"] = w  # (with the fixed rooms a free-for-all is its own room: World's seats are not its)
 	var kinds: Array = hub.kinds if hub.kinds is Array else (["ffa", "team"] if has_team else ["ffa"])
 	# port's own: the Ranked side shows the rated kinds the server offers (RANKED MATCH, RANKED TEAM GAME)
 	var rkinds: Array = hub.get("ranked_kinds") if hub.get("ranked_kinds") is Array else []

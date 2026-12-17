@@ -59,9 +59,14 @@ func open_room(mode: String) -> Dictionary:
 		if not (lb is Dictionary) or bool(lb.get("live", false)) or not bool(lb.get("joinable", true)):
 			continue
 		var k := mode_of(lb)
-		if k == mode or (mode == "ffa" and k == "world"):
+		if k == mode or (mode == "ffa" and k == "world" and not _fixed_rooms()):
 			return lb
 	return {}
+
+
+## The server's public matches are three fixed rooms (a free-for-all does not take World's seats then).
+func _fixed_rooms() -> bool:
+	return hub != null and hub.get("kind_rooms") is Dictionary and not (hub.get("kind_rooms") as Dictionary).is_empty()
 
 
 func busy() -> bool:
