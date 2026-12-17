@@ -39,3 +39,13 @@ export function structTimers(raw) {
 }
 /** S_FALLOUT uses the tile packet layout; the "owner" is 1 where fallout is now, 0 where it ended */
 export const falloutPacket = tilesPacket;
+
+/** net/rep.gd sample_hash (CUSTOM, owner 2026-12-07, desync detector): SAMPLE_N tiles picked by `salt` (the tick), their owners folded into 32 bits.
+ * The host's owner_map holds -1 on water (map code 0) and 0 on neutral land; the viewer's array holds 0 for both, so `codes` (the map's land codes) tells water.
+ * The viewer is nation 1 in its own id space, so no id swap. A value other than the host's S_TICK trailing u32 means a missed or wrong packet. */
+export function sampleHash(owner, salt, codes) {
+  const n = owner.length; if (!n) return 0;
+  let h = 5381; const step = n > 7919 ? 7919 : 1;
+  for (let i = 0; i < 4096; i++) { const t = (i * step + salt * 131) % n, o = owner[t] > 0 ? owner[t] : codes && codes[t] === 0 ? -1 : 0; h = (((h * 33) ^ (o + 3) ^ (t & 0xff)) >>> 0); }
+  return h;
+}

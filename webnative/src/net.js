@@ -23,6 +23,7 @@ export function connect(url, onPacket, onState) {
     join(name, extra = {}) { send(C.JOIN, Object.assign({ name, token: "", party: "", mode: "", ranked: false, build: "webnative", flag: "", skin: "", unlocked: [], caps: ["trainpos", "rails"] }, extra)); },
     ack(tick) { send(C.ACK, { t: tick }); },
     leave() { send(C.LEAVE, {}); },
+    resync() { send(C.RESYNC, {}); },
     close() { try { ws.close(); } catch (e) { /* already closed */ } },
   };
 }

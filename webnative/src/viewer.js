@@ -3,7 +3,7 @@
 // the overlay and the HUD (src/ui: the Godot client's HUD, ported), and sends the player's orders.
 // ?ws=wss://host/ws  ?name=...  ?maps=...  ?assets=...  ?debug=1 shows the dev readout
 import { decode } from "./variant.js";
-import { S, C, tilesPacket, nationsPacket, structTimers, falloutPacket } from "./rep.js";
+import { S, C, tilesPacket, nationsPacket, structTimers, falloutPacket, sampleHash } from "./rep.js";
 import { createOverlay } from "./overlay.js";
 import { createUnits } from "./units.js";
 import { connectLocal } from "./host/local_net.js";
@@ -60,7 +60,7 @@ if (!qs.get("debug") && localStorage.getItem("fcdebug") !== "1") dev.style.displ
 
 const T0 = performance.now(); const marks = {}; const mark = (k) => { if (!(k in marks)) marks[k] = Math.round(performance.now() - T0); };
 let units = null, overlay = null, hud = null, terr = null, W = 0, H = 0, mapName = "", nationsInfo = [], lobby = null, state = null, nations = [];
-let ticks = 0, deltaTiles = 0, lastTick = 0, status = "connecting", ended = false;
+let desyncs = 0, resyncAt = -1e9, ticks = 0, deltaTiles = 0, lastTick = 0, status = "connecting", ended = false;
 const dts = []; let last = performance.now(), upMs = 0, structsAt = new Map(), seq = 0;
 let land = null, landAt = 0, labels = new Map(), voted = false;
 let ids = null, lastTapTile = -1, replayCode = "", lastResult = null;
@@ -274,6 +274,8 @@ async function onPacket(type, pay) {
     if (line) hud.toast("That match just started or filled up: you're in line for the next one.", "info"); else hud.toast("The server refused the join: " + (r.reason || "?"), "bad");
   } else if (type === S.TICK) {
     lastTick = new DataView(pay.buffer, pay.byteOffset, pay.byteLength).getUint32(0, true); ticks++; netMeter.tick(lastTick, performance.now()); if (units) units.setTick(lastTick, performance.now()); hud.tick(lastTick); net.ack(lastTick);
+    // CUSTOM desync check (mp_client.gd S_TICK): the host's sampled ownership hash for this tick; another value = a missed or wrong packet, so ask for a snapshot (at most every 5 s)
+    if (pay.length >= 8 && terr && terr.owner) { const want = new DataView(pay.buffer, pay.byteOffset, pay.byteLength).getUint32(4, true), mine = sampleHash(terr.owner, lastTick, mapCodes); if (mine !== want) { desyncs++; if (net.resync && performance.now() - resyncAt >= 5000) { resyncAt = performance.now(); net.resync(); } } }
   }
 }
 function overExtra() { // the results screen's web-only lines: the ranked result and the replay link
@@ -413,4 +415,4 @@ function frame(now) {
 requestAnimationFrame(frame);
 let maxFronts = 0, maxFx = 0, maxGlow = 0; setInterval(() => { if (!overlay) return; if (overlay.fronts) maxFronts = Math.max(maxFronts, overlay.fronts.entries.size); if (overlay.fx) { const c = overlay.fx.counts; maxFx = Math.max(maxFx, c.rings + c.bursts + c.debris); } if (overlay.glow) maxGlow = Math.max(maxGlow, overlay.glow.hotCount); }, 250);
 window.__fcTest = { aim: (a) => { if (overlay) overlay.aim = aimPreview(a); return overlay ? overlay.aim : null; } }; // (test/viewer_smoke.mjs: an aim preview through the real draw)
-window.__fcDebug = () => { let owned = 0; if (terr) for (const v of terr.owner) if (v) owned++; return { owned, ticks, nations: nationsInfo.length, status, mine: terr ? terr.mine.size : 0, fronts: overlay && overlay.fronts ? overlay.fronts.entries.size : 0, roads: overlay && overlay.roads ? overlay.roads.count : 0, maxFronts, maxFx, maxGlow, plates: overlay && overlay.nameLayer ? nameNations.filter((n) => n && overlay.nameLayer.name_location(n.id)).length : 0 }; }; // test/viewer_smoke.mjs
+window.__fcDebug = () => { let owned = 0; if (terr) for (const v of terr.owner) if (v) owned++; return { owned, desyncs, ticks, nations: nationsInfo.length, status, mine: terr ? terr.mine.size : 0, fronts: overlay && overlay.fronts ? overlay.fronts.entries.size : 0, roads: overlay && overlay.roads ? overlay.roads.count : 0, maxFronts, maxFx, maxGlow, plates: overlay && overlay.nameLayer ? nameNations.filter((n) => n && overlay.nameLayer.name_location(n.id)).length : 0 }; }; // test/viewer_smoke.mjs
