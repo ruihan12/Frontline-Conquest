@@ -41,7 +41,7 @@ export function createAlertBanner(ctx, parent) {
       panel.style.pointerEvents = ctx.touch ? "auto" : "none";
       const w = ctx.compact ? 330 : 380; title.style.width = detail.style.width = w + "px";
       if (rightX >= 0) Object.assign(panel.style, { right: rightX + "px", left: "", transform: "", top: y + "px" });
-      else { const pt = ctx.place_top(w + 82, y); Object.assign(panel.style, { left: pt[0] + "px", right: "", transform: "translateX(-50%)", top: pt[1] + "px" }); }
+      else { const pt = ctx.place_top(w + 82, y); Object.assign(panel.style, { left: `calc(50% + ${pt[0]}px)`, right: "", transform: "translateX(-50%)", top: pt[1] + "px" }); }
     },
     clear() { incoming.clear(); green = 0; show(panel, false); setRed(); },
     is_green: () => green > 0,

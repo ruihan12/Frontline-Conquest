@@ -99,7 +99,7 @@ export function createEventFeed(ctx, parent, topMode = false) {
     stack, top_mode: topMode, toast,
     apply_layout_top(y) {
       let w = ctx.compact ? 380 : 520; w = Math.min(w, ctx.vp.x - ctx.insets.x - ctx.insets.z - 24);
-      const pt = ctx.place_top(w, y); Object.assign(stack.style, { left: pt[0] - w / 2 + "px", top: pt[1] + "px", width: w + "px", bottom: "", alignItems: "stretch" });
+      const pt = ctx.place_top(w, y); Object.assign(stack.style, { left: `calc(50% + ${pt[0] - w / 2}px)`, top: pt[1] + "px", width: w + "px", bottom: "", alignItems: "stretch" });
       bottom = ctx.vp.y; topLimit = 0;
     },
     apply_layout(bottomY) {
