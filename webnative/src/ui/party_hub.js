@@ -13,7 +13,7 @@ export function createHub(wsUrl, { onGo, onNotice, nameOf, onChange }) {
   let sock = null, ping = 0, heard = 0, manualAt = -1e9, waiting = false, closed = false, sentName = null;
   const m = {
     online: false, me: 0, state: { members: [], invites: [], leader: false, max: 8 }, players: [], code: "", hub_name: "", top_commander: {},
-    lobbies: null, kinds: null, ranked_kinds: [], lobbies_at: 0, changed: null,
+    lobbies: null, kind_rooms: {}, kinds: null, ranked_kinds: [], lobbies_at: 0, changed: null,
     hub_status: () => (m.online ? "connected" : sock || waiting ? "connecting" : "offline"),
     retry_wait: () => Math.max(0, (MANUAL_RETRY_MS - (performance.now() - manualAt)) / 1000),
     retry_now() { if (m.online || m.retry_wait() > 0) return false; manualAt = performance.now(); open(); return true; },
@@ -31,7 +31,7 @@ export function createHub(wsUrl, { onGo, onNotice, nameOf, onChange }) {
     if (type === S_PARTY && d.state) { m.me = d.me | 0; m.state = d.state; m.players = Array.isArray(d.players) ? d.players : []; m.code = String(d.code || ""); m.hub_name = String(d.name || ""); m.top_commander = d.top_commander || {}; m.online = true; waiting = false; m.changed && m.changed(); onChange && onChange(); }
     else if (type === S_GO) { if (d.p2p) { onNotice && onNotice("Browser-hosted matches need the full game client."); return; } onGo && onGo(String(d.key || ""), String(d.mode || "ffa"), !!d.ranked); }
     else if (type === S_NOTICE) onNotice && onNotice(String(d.text || ""));
-    else if (type === S_LOBBIES) { m.lobbies = Array.isArray(d.lobbies) ? d.lobbies.slice(0, 8).filter((e) => e && typeof e === "object") : []; m.kinds = Array.isArray(d.kinds) ? d.kinds.filter((k) => ["ffa", "team", "world"].includes(k)) : null; m.ranked_kinds = Array.isArray(d.ranked_kinds) ? d.ranked_kinds.filter((k) => ["ffa", "world", "team"].includes(k)) : []; m.lobbies_at = performance.now(); m.changed && m.changed(); }
+    else if (type === S_LOBBIES) { m.lobbies = Array.isArray(d.lobbies) ? d.lobbies.slice(0, 8).filter((e) => e && typeof e === "object") : []; m.kinds = Array.isArray(d.kinds) ? d.kinds.filter((k) => ["ffa", "team", "world"].includes(k)) : null; m.kind_rooms = {}; if (d.rooms && typeof d.rooms === "object") for (const k of ["ffa", "world", "team"]) if (Number.isInteger(d.rooms[k]) && d.rooms[k] >= 1) m.kind_rooms[k] = d.rooms[k]; m.ranked_kinds = Array.isArray(d.ranked_kinds) ? d.ranked_kinds.filter((k) => ["ffa", "world", "team"].includes(k)) : []; m.lobbies_at = performance.now(); m.changed && m.changed(); }
   }
   function open() {
     if (closed) return; if (sock) { try { sock.close(); } catch {} } m.online = false; waiting = true; clearInterval(ping);

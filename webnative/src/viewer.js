@@ -48,6 +48,10 @@ try { versionTag(VERSION); } catch (_) { /* (no DOM in some tests) */ }
 const SKINS = ITEMS.filter((i) => i.kind === "skin"), SKIN_BY_ID = Object.fromEntries(SKINS.map((s) => [s.id, s]));
 const qs = new URLSearchParams(location.search);
 const WS = qs.get("ws") || `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`;
+// The fixed public rooms (CUSTOM, owner 2026-12-17): a free-for-all is room 1 (/ws, the party hub), World room 2 (/ws2), a team game
+// room 3 (/ws3), as the hub's S_LOBBIES "rooms" says; a server that sends none has one room for every kind.
+const roomOf = (mode) => { const kr = (hubM && hubM.kind_rooms) || {}; const k = mode === "teams" || mode === "team" ? "team" : mode === "world" ? "world" : "ffa"; return kr[k] || 1; };
+const roomWs = (mode) => { const n = roomOf(mode); return n > 1 && WS.endsWith("/ws") ? WS + n : WS; };
 const NAME = qs.get("name") || "webviewer";
 const MAPS = qs.get("maps") || "../maps/upstream";
 const ASSETS = qs.get("assets") || "../assets/rw/map_sprites";
@@ -186,7 +190,7 @@ const splash = (f, a) => { try { window.fcSplash && window.fcSplash[f](a); } cat
 function startLocal() { stopAttract(); splash("begin"); splash("stage", "map"); const so = soloOpts || {}; // the match runs in this page's worker (src/host); the viewer cannot tell it from a server
   status = "offline"; net = connectLocal({ maps: MAPS, mapId: so.mapId || "world", mapIndex: so.mapIndex | 0, diff: so.diff ?? 1, color: so.color, bots: so.bots ?? Math.max(0, Math.min(200, +qs.get("bots") || 0)) }, onPacket, (s, detail) => { status = s === "open" ? "offline, joining" : s; if (s === "open") { mark("worker ready"); splash("stage", "nations"); net.join(playerName, { mode: "ffa" }); } if (s === "error") { splash("done"); hud && hud.toast("The offline match could not start" + (detail ? ": " + String(detail).split("\n")[0].slice(0, 120) : ""), "bad"); } });
 }
-function start() { stopAttract(); if (OFFLINE && soloPlay) return startLocal(); splash("begin"); net = connect(WS, onPacket, (s) => { status = s === "open" ? "open, joining" : s; if ((s === "error" || s === "closed") && !soloPlay) splash("done"); if (s === "open") { mark("ws open"); splash("stage", "map"); net.join(playerName, { token: session.guest ? "" : session.token || "", mode: joinMode, party: partyKey, ranked: joinRanked, flag: session.guest ? "" : localStorage.getItem("fcflag") || "", skin: session.guest ? "" : localStorage.getItem("fcskin") || "" }); }
+function start() { stopAttract(); if (OFFLINE && soloPlay) return startLocal(); splash("begin"); net = connect(roomWs(joinMode), onPacket, (s) => { status = s === "open" ? "open, joining" : s; if ((s === "error" || s === "closed") && !soloPlay) splash("done"); if (s === "open") { mark("ws open"); splash("stage", "map"); net.join(playerName, { token: session.guest ? "" : session.token || "", mode: joinMode, party: partyKey, ranked: joinRanked, flag: session.guest ? "" : localStorage.getItem("fcflag") || "", skin: session.guest ? "" : localStorage.getItem("fcskin") || "" }); }
   if ((s === "error" || s === "closed") && soloPlay && status !== "joined" && !terr) { net = null; startLocal(); } /* no server reachable: Play solo runs the match in this page instead */ }); }
 async function onPacket(type, pay) {
   if (type === S.HELLO) {
@@ -324,7 +328,7 @@ function startTitle() {
   if (!hud) makeHud();
   const ctx = hud.ctx, top = hud.layers.top;
   hubM = createHub(WS, {
-    onChange: () => hud.waiting.set_top_commander(hubM.top_commander), onGo: (key, mode, ranked) => { if (quick) quick.leave(); goJoin(mode, ranked, key); }, onNotice: (t) => hud.toast(t, "info"), nameOf: nameNow });
+    onChange: () => hud.waiting.set_top_commander(hubM.top_commander), onGo: (key, mode, ranked) => { if (quick) quick.leave(); /* a party formed on the hub room reaches the other rooms through the room sync: give it a moment */ if (roomOf(mode) !== 1) setTimeout(() => goJoin(mode, ranked, key), 1600); else goJoin(mode, ranked, key); }, onNotice: (t) => hud.toast(t, "info"), nameOf: nameNow });
   quick = createQuickPlay(hubM, (kind) => { const [mode, ranked] = joinArgs(kind); goJoin(mode, ranked, ""); });
   account = createAccountWindow(ctx, top, () => { refreshWallet(); if (session.token !== adminFor) { adminFor = session.token; con.reset(); con.check().then((ok) => { adminOk = ok; }); } }); // (re-asked only when the session changes)
   // NEXT MATCH (client_hud.gd _next_match_go): solo, or Quick Play into the soonest public match

@@ -126,9 +126,9 @@ export function createTitleScreen(ctx, hooks) {
   function setRanked(on) { modeChips.forEach((c, j) => c.classList.toggle("on", (j === 1) === on)); if (on === rankedView) return; rankedView = on; ctx.set_setting("mp_ranked", on); refreshMp(); }
   modeChips.forEach((c, j) => c.classList.toggle("on", (j === 1) === rankedView));
   function lobbyCard(i) {
-    const btn = button("", i === 0 ? "PublicButton" : "GlassButton", "", 62, () => onCard(card, i)); btn.style.justifyContent = "flex-start"; btn.style.padding = "0 12px 0 10px"; btn.style.gap = "12px";
+    const btn = button("", i === 0 ? "PublicButton" : "GlassButton", "", 74, () => onCard(card, i)); btn.style.justifyContent = "flex-start"; btn.style.padding = "0 12px 0 10px"; btn.style.gap = "12px";
     if (btn._t) btn._t.remove();
-    const thumb = h("img", { style: "width:58px;height:40px;object-fit:contain;display:none;flex:0 0 auto", draggable: false });
+    const thumb = h("img", { style: "width:96px;height:56px;object-fit:contain;border-radius:5px;display:none;flex:0 0 auto", draggable: false });
     const uic = icon("users", 22, T.CYAN);
     const mv = h("div", { style: "display:flex;flex-direction:column;gap:1px;flex:1;min-width:0;text-align:left" });
     const title = label("PUBLIC MATCH", 15, 800, T.TEXT, 2); Object.assign(title.style, { overflow: "hidden", textOverflow: "ellipsis" });

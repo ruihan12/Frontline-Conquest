@@ -46,23 +46,23 @@ export function createSoloMenu(ctx, parent, on) {
   const ph = h("div.row", { style: "gap:10px;align-items:center" }), pt = label("CHOOSE A MAP", 20, 800, T.TEXT, 3); pt.style.flex = "1";
   const back = button("", "GhostButton", "close", 44, () => showMain()); back.style.width = "44px"; back.style.padding = "0"; ph.append(pt, back); pick.append(ph);
   const tabsEl = h("div.row", { style: "gap:6px;flex-wrap:wrap" }); pick.append(tabsEl);
-  const gridEl = h("div", { style: "display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;max-height:min(420px,50vh);overflow-y:auto;padding:2px" }); pick.append(gridEl);
+  const gridEl = h("div", { style: "display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px;max-height:min(560px,64vh);overflow-y:auto;padding:2px" }); pick.append(gridEl);
   const foot = label("Made with Natural Earth and NOAA ETOPO1 data (public domain)", 11, 500, T.TEXT_3); foot.style.textAlign = "center"; pick.append(foot);
   let tab = "featured", tabBtns = [];
   function cats() { const seen = new Set(); for (const m of maps) for (const c of m.categories || []) seen.add(c); return TABS.filter((t) => seen.has(t)).concat([...seen].filter((c) => !TABS.includes(c)).sort()); }
-  function showTabs() { tabsEl.textContent = ""; tabBtns = cats().map((c) => { const b = button(c.split("_").map((w) => w[0].toUpperCase() + w.slice(1)).join(" "), "ChipButton", "", 30, () => { tab = c; fillGrid(); }); b.style.fontSize = "12px"; b._c = c; tabsEl.append(b); return b; }); }
+  function showTabs() { tabsEl.textContent = ""; tabBtns = cats().map((c) => { const b = button(c.split("_").map((w) => w[0].toUpperCase() + w.slice(1)).join(" "), "ChipButton", "", 36, () => { tab = c; fillGrid(); }); b.style.fontSize = "14px"; b._c = c; tabsEl.append(b); return b; }); }
   function fillGrid() {
     tabBtns.forEach((b) => b.classList.toggle("on", b._c === tab)); gridEl.textContent = "";
     for (const m of maps.filter((q) => (q.categories || []).includes(tab))) {
-      const c = h("button", { style: `display:flex;flex-direction:column;gap:6px;padding:8px;border-radius:10px;cursor:pointer;text-align:left;color:inherit;font:inherit;background:rgba(255,255,255,.05);border:2px solid ${m.id === st.map ? css(T.CYAN) : "rgba(255,255,255,.12)"}` });
+      const c = h("button", { style: `display:flex;flex-direction:column;gap:6px;padding:10px;border-radius:12px;cursor:pointer;text-align:left;color:inherit;font:inherit;background:rgba(255,255,255,.05);border:2px solid ${m.id === st.map ? css(T.CYAN) : "rgba(255,255,255,.12)"}` });
       const im = h("img", { style: "width:100%;aspect-ratio:296/164;object-fit:cover;border-radius:6px;background:#1a2a44", draggable: false }); const src = on.thumbOf(m.id); if (src) im.src = src;
-      const nm = label(m.name, 14, 800, T.TEXT); nm.style.whiteSpace = "nowrap"; nm.style.overflow = "hidden"; nm.style.textOverflow = "ellipsis";
-      const sub = label(`${m.width}×${m.height} · ${m.nations} nations · ${m.default_tribes} tribes`, 10.5, 500, T.TEXT_3); sub.style.whiteSpace = "normal";
+      const nm = label(m.name, 16, 800, T.TEXT); nm.style.whiteSpace = "nowrap"; nm.style.overflow = "hidden"; nm.style.textOverflow = "ellipsis";
+      const sub = label(`${m.width}×${m.height} · ${m.nations} nations · ${m.default_tribes} tribes`, 12, 500, T.TEXT_3); sub.style.whiteSpace = "normal";
       c.append(im, nm, sub); c.addEventListener("click", (e) => { e.stopPropagation(); st.map = m.id; ctx.set_setting("solo_map", m.id); showMain(); }); gridEl.append(c);
       if (!src) { const t = setInterval(() => { const s = on.thumbOf(m.id); if (s) { im.src = s; clearInterval(t); } else if (!root.isConnected || pick.style.display === "none") clearInterval(t); }, 300); }
     }
   }
-  function showMaps() { main.style.display = "none"; pick.style.display = "flex"; panel.style.width = "min(760px, calc(100% - 24px))"; const m = byId.get(st.map); tab = m && (m.categories || []).includes(tab) ? tab : m && m.categories ? m.categories[0] : "featured"; showTabs(); fillGrid(); }
+  function showMaps() { main.style.display = "none"; pick.style.display = "flex"; panel.style.width = "min(1040px, calc(100% - 24px))"; const m = byId.get(st.map); tab = m && (m.categories || []).includes(tab) ? tab : m && m.categories ? m.categories[0] : "featured"; showTabs(); fillGrid(); }
   function showMain() { pick.style.display = "none"; main.style.display = "flex"; panel.style.width = "min(440px, calc(100% - 24px))"; paint(); }
 
   async function load() {

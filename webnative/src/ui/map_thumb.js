@@ -14,7 +14,7 @@ export function terrainColor(tb) {
   if (shore) return SHORE;
   return mag < 1 ? WATER[0] : mag <= WATER.length ? WATER[mag - 1] : DEEP;
 }
-export function createThumbs(base, onReady, pw = 148, ph = 82) {
+export function createThumbs(base, onReady, pw = 296, ph = 164) {
   const cache = new Map(); // id -> data URL, "" while loading or if it cannot be had
   async function load(id) {
     try {
