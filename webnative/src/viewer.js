@@ -241,7 +241,7 @@ async function onPacketIn(type, pay) {
     mark("map loaded"); W = m.w; H = m.h; mapName = m.name; mapCodes = m.codes; mapTiles = m.tiles || null; mapK = (m.meta && +m.meta.k_lin) || 1; if (units) units.k = mapK; if (overlay) overlay.k = mapK;
     if (terr && (terr.w !== W || terr.h !== H)) { location.reload(); return; } // another map: start over
     if (!terr) {
-      try { terr = createTerritory(canvas, W, H, m.codes, m.tiles || null); } catch (e) { noGL(e); return; }
+      try { terr = createTerritory(canvas, W, H, m.codes, m.tiles || null); } catch (e) { noGL(e); return; } stDirty = true; terr.track = statsTrack; terr.onClear = () => { stDirty = true; };
       terr.w = W; terr.h = H; terr.fit();
       /* the aim preview follows a mouse (main.gd _draw_overlay_inner draws it at the mouse position); touch keeps it on the tile */
       canvas.addEventListener("pointermove", (e) => { if (!overlay) return; if (e.pointerType !== "mouse") { overlay.mouse = null; return; } const r = canvas.getBoundingClientRect(), d = view().dpr; overlay.mouse = [(e.clientX - r.left) * d, (e.clientY - r.top) * d]; });
@@ -446,12 +446,20 @@ function applyPalette() { // nation colours plus each one's worn skin (HELLO nat
   const pal = [[0, 0, 0]], sk = [null]; for (const n of nationsInfo) { pal.push(hexRgb(n ? n[1] : "#888888")); sk.push(n && n[8] ? SKIN_BY_ID[n[8]] || null : null); }
   terr.setPalette(pal); terr.setSkins(sk, pal, SKINS); curPal = pal; if (overlay) overlay.colors = pal;
 }
-function updateLand() { // tiles per nation from the ownership array (one pass, rows and columns counted instead of divided out), plus name labels at each land's centre
-  const o = terr.owner; land = land && land.length === nationsInfo.length + 2 ? land : new Int32Array(nationsInfo.length + 2); land.fill(0);
-  const n = land.length, sx = new Float64Array(n), sy = new Float64Array(n), bb = new Int32Array(n * 4);
-  for (let id = 0; id < n; id++) { bb[id * 4] = W; bb[id * 4 + 1] = H; bb[id * 4 + 2] = -1; bb[id * 4 + 3] = -1; }
-  for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i++) { const id = o[i]; if (!id) continue; land[id]++; sx[id] += x; sy[id] += y; const k = id * 4; if (x < bb[k]) bb[k] = x; if (y < bb[k + 1]) bb[k + 1] = y; if (x > bb[k + 2]) bb[k + 2] = x; if (y > bb[k + 3]) bb[k + 3] = y; }
-  const top = []; for (let id = 1; id <= nationsInfo.length; id++) if (land[id]) top.push(id); top.sort((a, b) => land[b] - land[a]);
+let stN = 0, stCnt = null, stSx = null, stSy = null, stBb = null, stDirty = true, stAt = 0;
+function statsReset(n) { stN = n; stCnt = new Int32Array(n); stSx = new Float64Array(n); stSy = new Float64Array(n); stBb = new Int32Array(n * 4); for (let id = 0; id < n; id++) { stBb[id * 4] = W; stBb[id * 4 + 1] = H; stBb[id * 4 + 2] = -1; stBb[id * 4 + 3] = -1; } }
+function statsRecount() { // the whole map once (a snapshot, a changed nation list, and every 10 s to shrink the boxes); between those, track() keeps the numbers from the changed tiles
+  const o = terr.owner; statsReset(nationsInfo.length + 2); const cnt = stCnt, sx = stSx, sy = stSy, bb = stBb;
+  for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i++) { const id = o[i]; if (!id) continue; cnt[id]++; sx[id] += x; sy[id] += y; const k = id * 4; if (x < bb[k]) bb[k] = x; if (y < bb[k + 1]) bb[k + 1] = y; if (x > bb[k + 2]) bb[k + 2] = x; if (y > bb[k + 3]) bb[k + 3] = y; }
+  stDirty = false; stAt = performance.now();
+}
+function statsTrack(t, o, n) { if (stDirty || !stCnt) return; const x = t % W, y = (t / W) | 0;
+  if (o && o < stN) { stCnt[o]--; stSx[o] -= x; stSy[o] -= y; }
+  if (n && n < stN) { stCnt[n]++; stSx[n] += x; stSy[n] += y; const k = n * 4; if (x < stBb[k]) stBb[k] = x; if (y < stBb[k + 1]) stBb[k + 1] = y; if (x > stBb[k + 2]) stBb[k + 2] = x; if (y > stBb[k + 3]) stBb[k + 3] = y; } }
+function updateLand() { // tiles per nation, centres and boxes (kept up to date from the changed tiles, see statsTrack), plus name labels at each land's centre
+  if (!stCnt || stDirty || stN !== nationsInfo.length + 2 || performance.now() - stAt > 10000) statsRecount();
+  land = land && land.length === stN ? land : new Int32Array(stN); land.set(stCnt); const sx = stSx, sy = stSy, bb = stBb;
+  const top = []; for (let id = 1; id <= nationsInfo.length; id++) if (land[id] > 0) top.push(id); top.sort((a, b) => land[b] - land[a]);
   labels = new Map(); for (const id of top) labels.set(id, Math.min(W * H - 1, Math.round(sy[id] / land[id]) * W + Math.round(sx[id] / land[id])));
   { const st = hud.ctx.state;
     const arr = [null]; for (let id = 1; id <= nationsInfo.length; id++) { const ow = st.get_owner(id), ni = nationsInfo[id - 1] || [];
@@ -460,13 +468,14 @@ function updateLand() { // tiles per nation from the ownership array (one pass, 
   hud.land(land);
 }
 
+const NODRAW = qs.get("nodraw") === "1"; // (test only: skip the map's GL draw so a profile on a machine without a GPU shows the JavaScript cost alone)
 function frame(now) {
   const dt = now - last; last = now; dts.push(dt); if (dts.length > 600) dts.shift();
   gov.set_frozen(!!state && !!hud && (hud.ctx.state.stateName === "pick" || hud.ctx.state.stateName === "play")); // no level change during a match
   if (gov.feed(dt / 1000)) govApply();
   surfaceStep(now);
   keyPan(Math.min(0.25, dt / 1000));
-  if (terr) { if (!("first frame" in marks)) mark("first frame"); upMs = terr.draw(); if (overlay) overlay.draw(W, now); }
+  if (terr) { if (!("first frame" in marks)) mark("first frame"); upMs = NODRAW ? 0 : terr.draw(); if (overlay) overlay.draw(W, now); }
   if (terr && overlay && hud && now - landAt > 500) { landAt = now; updateLand(); }
   if (hud) hud.frame(Math.min(0.25, dt / 1000));
   { const want = !!(net && net.local && ((pause && pause.is_open) || (help && help.is_open)) && !ended); if (want !== simPaused) { simPaused = want; net.pause(want); } } // the match waits behind the menu / help (offline only)
@@ -493,7 +502,7 @@ window.__fcTest = { aim: (a) => { if (overlay) overlay.aim = aimPreview(a); retu
 window.__fcDebug = () => { const proc = {}; for (const t in procMs) proc[t] = +(procMs[t] / procN[t]).toFixed(2); let owned = 0; if (terr) for (const v of terr.owner) if (v) owned++; return { proc, owned, desyncs, ticks, nations: nationsInfo.length, status, mine: terr ? terr.mine.size : 0, fronts: overlay && overlay.fronts ? overlay.fronts.entries.size : 0, roads: overlay && overlay.roads ? overlay.roads.count : 0, maxFronts, maxFx, maxGlow, plates: overlay && overlay.nameLayer ? nameNations.filter((n) => n && overlay.nameLayer.name_location(n.id)).length : 0 }; }; // test/viewer_smoke.mjs
 
 // Test hook for test/playthrough.mjs (a scripted run in headless Chrome): where a tile is on screen, what a tile is, what the HUD holds.
-window.__fcPlay = {
+window.__fcPlay = { statsCheck() { if (!stCnt || stDirty) return "dirty"; const o = terr.owner, c = new Int32Array(stN), sx = new Float64Array(stN); let bad = 0; for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i++) { const id = o[i]; if (id) { c[id]++; sx[id] += x; } } for (let id = 0; id < stN; id++) if (c[id] !== stCnt[id] || sx[id] !== stSx[id]) bad++; return "nations differing: " + bad + " of " + stN; },
   btn: (k) => { const b = hud && hud.bar.buttons[k]; if (!b || !b.el.getClientRects().length) return null; const r = b.el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; },
   cost: (k) => (hud ? hud.ctx.rules.cost(k) : 0), avail: (k) => (hud ? hud.ctx.rules.availability(k) : null), place: (k, t) => (hud ? hud.ctx.rules.placement(k, t) : null),
   glEl: () => canvas,

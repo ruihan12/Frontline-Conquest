@@ -16,7 +16,7 @@ async function launch1({ w = 1280, h = 720, port = 9333, bin, extra = [] } = {})
   let id = 0; const wait = new Map(), logs = [], errors = [];
   ws.on("message", (m) => { const j = JSON.parse(m); if (j.id && wait.has(j.id)) { wait.get(j.id)(j); wait.delete(j.id); } else if (j.method === "Runtime.consoleAPICalled") logs.push(j.params.type + ": " + j.params.args.map((a) => a.value ?? a.description ?? "").join(" ")); else if (j.method === "Runtime.exceptionThrown") errors.push((j.params.exceptionDetails.exception && j.params.exceptionDetails.exception.description) || j.params.exceptionDetails.text); });
   const send = (method, params = {}) => new Promise((res, rej) => { const i = ++id; wait.set(i, (j) => (j.error ? rej(new Error(method + ": " + j.error.message)) : res(j.result))); ws.send(JSON.stringify({ id: i, method, params })); });
-  await send("Page.enable"); await send("Runtime.enable"); await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: false });
+  await send("Page.enable"); await send("Runtime.enable"); if (+process.env.CPU_THROTTLE > 1) await send("Emulation.setCPUThrottlingRate", { rate: +process.env.CPU_THROTTLE }); // (CPU_THROTTLE=4: the page runs 4x slower, about a Celeron-class Chromebook core; the sim worker is not slowed) await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: false });
   const api = {
     logs, errors, send, w, h,
     async goto(url) { await send("Page.navigate", { url }); await sleep(500); },

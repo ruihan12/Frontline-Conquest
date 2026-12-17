@@ -179,13 +179,15 @@ export function createTerritory(canvas, W, H, codes, tiles = null) {
     setAllies(n, pairs) { n = Math.max(1, Math.min(1024, n)); const m = new Uint8Array(n * n); for (const [a, b] of pairs) if (a > 0 && b > 0 && a < n && b < n) { m[a * n + b] = 1; m[b * n + a] = 1; }
       gl.deleteTexture(allyTex); allyTex = tex(5, gl.R8UI, gl.RED_INTEGER, gl.UNSIGNED_BYTE, n, n, m); gl.useProgram(prog); gl.uniform1i(U("uAllyN"), n); },
     /** apply changed tiles (ids + final owners); the upload happens in draw() so several packets in a frame cost one pass */
-    apply(tiles, owners) { for (let i = 0; i < tiles.length; i++) { const t = tiles[i]; if (owners[i] === 1) mine.add(t); else if (owner[t] === 1) mine.delete(t); owner[t] = owners[i]; dirtyRows.add((t / W) | 0); if (owners[i] > 0 && fall[t]) { fall[t] = 0; fallRows.add((t / W) | 0); } } }, // (game/map.gd _set_owner: taking a tile ends its fallout, here as on the host)
+    /** `track(tile, oldOwner, newOwner)`: the viewer keeps per-nation land counts from the changes instead of recounting the whole map */
+    track: null,
+    apply(tiles, owners) { for (let i = 0; i < tiles.length; i++) { const t = tiles[i]; if (api.track && owner[t] !== owners[i]) api.track(t, owner[t], owners[i]); if (owners[i] === 1) mine.add(t); else if (owner[t] === 1) mine.delete(t); owner[t] = owners[i]; dirtyRows.add((t / W) | 0); if (owners[i] > 0 && fall[t]) { fall[t] = 0; fallRows.add((t / W) | 0); } } }, // (game/map.gd _set_owner: taking a tile ends its fallout, here as on the host)
     /** the local player's tiles (owner 1 in the viewer's id space), kept by apply (the front layer reads its border) */
     mine,
     /** S_FALLOUT: tiles and 1 (fallout now) / 0 (ended) */
     setFallout(tiles, vals) { for (let i = 0; i < tiles.length; i++) { fall[tiles[i]] = vals[i] ? 1 : 0; fallRows.add((tiles[i] / W) | 0); } },
     clearFallout() { fall.fill(0); for (let y = 0; y < H; y++) fallRows.add(y); },
-    clearOwners() { owner.fill(0); mine.clear(); for (let y = 0; y < H; y++) dirtyRows.add(y); },
+    clearOwners() { if (api.onClear) api.onClear(); owner.fill(0); mine.clear(); for (let y = 0; y < H; y++) dirtyRows.add(y); },
     resize() {
       const r = Math.min(devicePixelRatio || 1, +(localStorage.getItem("fcres") || 1.5), api.dprCap || 99); view.dpr = r; // (dprCap: auto quality floor)
       canvas.width = Math.max(1, Math.floor(canvas.clientWidth * r)); canvas.height = Math.max(1, Math.floor(canvas.clientHeight * r));

@@ -130,7 +130,7 @@ export function createAdvisor(ctx, hud) {
       for (const d of [1, -1, W, -W]) { const nb = t + d; if (nb < 0 || nb >= total) continue; if (own[nb] !== me) border = true; if (own[nb] === 0 && m.is_contestable(nb) && !s.has_fallout(nb)) { const p = ctx.tile_screen_pos(nb); if (p && p[0] >= 0) { fTile = nb; return p; } } }
       if (border) n++;
     }
-    const lt = hud.labelTile ? hud.labelTile(me) : -1; return lt >= 0 ? ctx.tile_screen_pos(lt) : null;
+    const lt = hud.labelTile ? hud.labelTile(me) : -1; if (lt >= 0) fTile = lt; return lt >= 0 ? ctx.tile_screen_pos(lt) : null;
   }
   return {
     frontier_point: frontierPoint,
