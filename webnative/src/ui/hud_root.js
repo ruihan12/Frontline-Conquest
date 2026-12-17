@@ -3,7 +3,7 @@
 // viewer's packets into the state facade. The viewer owns the map, the network and the drawing; it calls:
 //   hello(h, map), nations(list), mine(n, attacks), lists(L), state(st), lobby(lb), teams(t), land(arr), event(e),
 //   end(e), result(r), reject(r), pointer events (hover / click / context / hold), key(e), frame(dt), toast(text, kind).
-import { T, uiRoot, onLayout, uiScale, viewport, touchDevice, relayout, h, label, glass, button, show } from "./theme.js";
+import { T, uiRoot, onLayout, uiScale, viewport, touchDevice, relayout, h, label, glass, button, show, icon } from "./theme.js";
 import { KIND_TRIBE, createState, createCtx, PHASE_SPAWN, PHASE_PLAYING, PHASE_OVER, S_OF } from "./ctx.js";
 import { createRules, createMapInfo } from "./rules.js";
 import { createTopStatus } from "./top_status.js";
@@ -79,7 +79,22 @@ export function createHudRoot(hooks) {
   ctx.on("select", () => coach.offer("select"));
   const quickChat = createQuickChat(ctx, layers.top, (id) => hooks.qchat && hooks.qchat(id, interact.hover_tile >= 0 ? interact.hover_tile : interact.last_pick));
   const over = createGameOver(ctx, layers.top, { toTitle: () => hooks.toTitle && hooks.toTitle(), spectate: () => (spectating = true), openArsenal: (k, f) => hooks.openArsenal && hooks.openArsenal(k, f), hasUnlock: (k) => (hooks.hasUnlock ? hooks.hasUnlock(k) : false), nextLobby: () => null });
+  // client_hud.gd _toast_now / _naval_kind: a bad line about a nuke, bomb, incoming or attack is an alert, an alliance line wears the alliance colour,
+  // naval news the warship glyph, a betrayal the betray glyph, a formed or ended alliance the alliance glyph
+  const KIND_CAT = { good: MSG.GOOD, bad: MSG.BAD, warn: MSG.BAD, info: MSG.INFO, alert: MSG.ALERT, ally: MSG.ALLIANCE };
+  function toastNow(text, kind) {
+    const t = String(text).toLowerCase(); let k = kind;
+    if ((kind === "bad" || kind === "warn") && /nuke|bomb|incoming|attack/.test(t)) k = "alert"; else if (/alliance|allied|ally/.test(t)) k = "ally";
+    const naval = t.includes("sank your") || t.includes("your transport was sunk") || t.includes("your warship was sunk") || t.includes("you sank") || t.includes("your warship sank") || t.includes("trade ship");
+    const ic = naval ? "warship" : t.includes("betrayed you") ? "betray" : t.startsWith("alliance formed") || (t.startsWith("your alliance with") && t.endsWith("has ended")) ? "alliance" : "";
+    feed.toast(KIND_CAT[k] ?? MSG.INFO, text, ic);
+  }
   const tooltip = createTooltip(ctx, layers.top); ctx.tooltip = tooltip;
+  // SpectatePill (client_hud.gd _build_spectate_pill): shown at the bottom while the player watches a match their nation is out of (online: Leave only)
+  const specSub = label("Drag to look around · click a nation for details", 11, 500, T.TEXT_2);
+  const specLeave = button("Leave", "b-glass", "exit", 44, () => { spectating = false; hooks.toTitle && hooks.toTitle(); }); specLeave.style.fontSize = "13px";
+  const specPill = glass(16, 8, 999, {}); Object.assign(specPill.style, { position: "absolute", left: "50%", bottom: "14px", transform: "translateX(-50%)", display: "none", zIndex: 40, pointerEvents: "auto" });
+  specPill.append(h("div.row", { style: "gap:12px;align-items:center" }, icon("eye", 18, T.CYAN), h("div.col", { style: "gap:0" }, label("SPECTATING", 13, 800, T.TEXT), specSub), specLeave)); layers.top.append(specPill);
   const interact = createInteract(ctx, { tooltip, radial, bar, targetCard, placeConfirm, floatLayer: layers.float }, {
     world: (name, ...a) => { if (name === "selectedUnit") { if (a[0] > 0) unitCard.show_unit(a[0]); else unitCard.hide_card(); } return hooks.world && hooks.world(name, ...a); }, tileAt: (p) => (hooks.tileAt ? hooks.tileAt(p) : -1), worldToUi: (x, y) => (hooks.worldToUi ? hooks.worldToUi(x, y) : null),
     pxPerTile: () => (hooks.pxPerTile ? hooks.pxPerTile() : 1), labelTile: (id) => (hooks.labelTile ? hooks.labelTile(id) : -1), aimSams: (t, k) => (hooks.aimSams ? hooks.aimSams(t, k) : 0),
@@ -160,7 +175,7 @@ export function createHudRoot(hooks) {
     const wasSpawn = spawn.visible; spawn.visible = ph === PHASE_SPAWN && !state.inWaitingRoom(); if (spawn.visible && !wasSpawn) spawn.on_show();
     if (ph !== PHASE_PLAYING) alert.clear();
     board.visible = ph === PHASE_PLAYING; attacks.visible = ph === PHASE_PLAYING;
-    if (ph === PHASE_SPAWN || (ph === PHASE_PLAYING && before !== PHASE_SPAWN) || ph === -1) { feed.clear(); openReq.clear(); openRenew.clear(); board.close_for_match(); ctx.play_start_tick = -1; ctx.alive_from_tick = NaN; resetStats(); spectating = false; warBegun = false; coach.clear(); advisor.reset(); attackedSeen = false; }
+    if (ph === PHASE_SPAWN || (ph === PHASE_PLAYING && before !== PHASE_SPAWN) || ph === -1) { spectating = false; feed.clear(); openReq.clear(); openRenew.clear(); board.close_for_match(); ctx.play_start_tick = -1; ctx.alive_from_tick = NaN; resetStats(); spectating = false; warBegun = false; coach.clear(); advisor.reset(); attackedSeen = false; }
     if (ph === PHASE_PLAYING && before === PHASE_SPAWN && !warBegun) { warBegun = true; advisor.war_begins(); }
     if (ph === PHASE_PLAYING) { ctx.play_start_tick = state.tick; board.refresh(); attacks.mark_dirty(); }
     layout();
@@ -222,7 +237,7 @@ export function createHudRoot(hooks) {
     tick(t) { state.raw.tick = t; state.raw.tickAt = performance.now(); },
     event(e) {
       if (!e) return;
-      if (e.type === "note" && e.text) { const cat = { good: MSG.GOOD, bad: MSG.BAD, warn: MSG.BAD, alert: MSG.ALERT, ally: MSG.ALLIANCE }[e.kind] ?? MSG.INFO; feed.toast(cat, e.text); }
+      if (e.type === "note" && e.text) toastNow(e.text, e.kind || "info");
       else if (e.type === "ally_request" && e.actor > 0) feed.alliance_request(e.actor);
       else if (e.type === "ally_renew" && e.actor > 0) feed.alliance_renewal(e.actor, e.until || state.tick + 300, !!e.asked);
       else if (e.type === "alliance_request" && e.actor > 0) feed.toast(MSG.ALLIANCE, `${state.owner_name(e.actor)} sent you an alliance request`);
@@ -238,7 +253,7 @@ export function createHudRoot(hooks) {
       if (win) showBanner(ctx, layers.float, "VICTORY", "", T.GOLD, 1.2, -1, 0, true);
     },
     set_over_extra(nodes) { over.set_extra(nodes); },
-    toast(text, kind = "info") { const cat = { good: MSG.GOOD, bad: MSG.BAD, warn: MSG.BAD, alert: MSG.ALERT, ally: MSG.ALLIANCE }[kind] ?? MSG.INFO; feed.toast(cat, text); },
+    toast(text, kind = "info") { toastNow(text, kind); },
     notice(text, kind = "info") { notices.toast(kind === "bad" ? MSG.BAD : MSG.INFO, text); },
     // ---- pointer (ui px; the viewer converts) and keys
     hover(tile) { interact.on_hover(tile); },
@@ -257,6 +272,8 @@ export function createHudRoot(hooks) {
       interact.enabled = inMatch && (ss === "pick" || ss === "play") && !over.is_open && !(waiting.visible);
       const alive = !!(ctx.my() && ctx.my().alive);
       const barOn = play && alive && !spectating;
+      { const sp = spectating && play && !over.is_open; if (sp !== (specPill.style.display !== "none")) specPill.style.display = sp ? "" : "none";
+        if (sp) { const k = state.raw.nations[0] ? state.raw.nations[0].killer || 0 : 0; const t = k > 0 ? `Conquered by ${state.owner_name(k)} · the war goes on without you` : "Your nation fell · the war goes on without you"; if (specSub.textContent !== t) specSub.textContent = t; } }
       if (barOn !== wasPlay) { wasPlay = barOn; bar.visible = barOn; if (barOn) { bar.reset_rate(); bar.refresh(false); } else interact.cancel_aim(false); layout(); }
       if (play) {
         sampleStats();
