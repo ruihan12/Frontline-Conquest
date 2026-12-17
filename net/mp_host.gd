@@ -962,7 +962,7 @@ func check_end() -> void:
 	var winner_team := 0
 	var capital_win := false
 	if team_game:
-		# the team's land together reaches WIN_SHARE (95%, owner custom) of the contestable land (upstream Sim._check_victory); players only
+		# the team's land together reaches WIN_SHARE (80%) of the contestable land (upstream Sim._check_victory); players only
 		if teams_ready:
 			var sums := team_land()
 			for t in range(1, sums.size()):

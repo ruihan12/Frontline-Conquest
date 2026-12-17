@@ -1,6 +1,6 @@
 # Port of src/client/UI/TopStatus.luau (scripts/ui/top_status.gd, UITopStatus).
 # Top-centre status pill: match clock (and time limit), phase, and world-control progress towards
-# the WIN_SHARE (95 %, owner custom) victory share for you and the current leader. Phones get a one-line mini pill (clock ·
+# the WIN_SHARE (80 %) victory share for you and the current leader. Phones get a one-line mini pill (clock ·
 # rank · share, a tiny Protected chip) whose tap opens the leaderboard.
 #
 # Members: panel, rank_provider (Callable -> int, set by UIRoot).
@@ -190,7 +190,7 @@ func _fit_hit() -> void:
 func apply_layout() -> void:
 	var p := panel
 	var top := 12.0 + ctx.insets.y
-	# Phones drop the "WORLD CONTROL · GOAL 95%" header: the bar and its gold goal line say it.
+	# Phones drop the "WORLD CONTROL · GOAL 80%" header: the bar and its gold goal line say it.
 	_head.visible = not ctx.compact
 	_full.visible = not ctx.compact
 	_mini.visible = ctx.compact

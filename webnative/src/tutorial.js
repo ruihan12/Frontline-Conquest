@@ -6,7 +6,7 @@ const STEPS = [
   { text: "Open Build and place a City on your land: it raises your troop cap. Gold comes in over time.", done: (c, s) => (c.owned[0] || 0) > s.cities0, start: (c, s) => { s.cities0 = c.owned[0] || 0; } },
   { text: "Hold a finger on the map (or right-click) for the quick menu: attack, boat, build and bombs at that spot.", done: (c) => c.radial },
   { text: "Tap another nation's land for its card. Allies can't attack each other; you can send them troops or gold.", done: (c) => c.cardOpened },
-  { text: "Take 95% of the land to win. Watch out for bombs: a SAM on your land shoots them down. Good luck!", next: true },
+  { text: "Take 80% of the land to win. Watch out for bombs: a SAM on your land shoots them down. Good luck!", next: true },
 ];
 export function createTutorial(hud) {
   if (localStorage.getItem("fctut") === "1") return { check() {}, active: false };

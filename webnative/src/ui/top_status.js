@@ -1,5 +1,5 @@
 // Port of client/ui/top_status.gd (TopStatus.luau): the top-centre status pill: match clock, phase, protection, and world
-// control toward the 95 % goal for you and the leader. Phones get the one-line mini pill whose tap opens the leaderboard.
+// control toward the 80 % goal for you and the leader. Phones get the one-line mini pill whose tap opens the leaderboard.
 import { T, css, h, label, caption, icon, glass, swatch, show, fmtTime, fmtPct, ownerUiColor, measure } from "./theme.js";
 import { fillBar } from "./widgets.js";
 import { PHASE_SPAWN, PHASE_PLAYING, PHASE_OVER, TICK_RATE, WIN_SHARE } from "./ctx.js";

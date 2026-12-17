@@ -6,7 +6,7 @@ import { T, color, ownerUiColor, viewport, touchDevice } from "./theme.js";
 export const PHASE_SPAWN = 0, PHASE_PLAYING = 1, PHASE_OVER = 2;
 export const KIND_NATION = 0, KIND_TRIBE = 1, KIND_HUMAN = 2;
 export const TICK_RATE = 10;
-export const WIN_SHARE = 0.95; // owner custom (SimRules.WIN_SHARE)
+export const WIN_SHARE = 0.8; // SimRules.WIN_SHARE (upstream 0.8; owner 2026-12-17)
 export const RATIO_STOPS = [0.10, 0.25, 0.35, 0.50, 0.75], DEFAULT_RATIO = 0.25;
 export const STRUCT_NAMES = ["city", "port", "factory", "defense", "sam", "silo", "artillery", "airfield", "railgun", "bunker"];
 export const STRUCT_TITLES = ["City", "Port", "Factory", "Defense Post", "SAM Launcher", "Missile Silo", "Artillery", "Airfield", "Railgun", "Bunker"];
