@@ -121,11 +121,13 @@ export function createAdvisor(ctx, hud) {
   const warned = new Map();
   const cooldown = (key, ms) => { const now = performance.now(); if (warned.has(key) && now - warned.get(key) < ms) return false; warned.set(key, now); return true; };
   const centre = (el) => { if (!el || !el.isConnected || el.offsetParent === null) return null; const r = ctx.rect_of(el); return [r.x + r.w / 2, r.y + r.h / 2]; };
+  let fTile = -1, fAt = 0; // (the frontier tile is looked up at most once a second; the screen position follows pan and zoom every call)
   function frontierPoint() {
-    const s = ctx.state, me = ctx.me(), own = s.raw.owner, m = s.map; if (!own || !m) return null; const W = m.W, total = own.length; let n = 0;
+    const now = performance.now(); if (fTile >= 0 && now - fAt < 1000) { const p = ctx.tile_screen_pos(fTile); if (p && p[0] >= 0) return p; }
+    const s = ctx.state, me = ctx.me(), own = s.raw.owner, m = s.map; if (!own || !m) return null; const W = m.W, total = own.length; let n = 0; fAt = now; fTile = -1;
     for (let t = 0; t < total && n < 400; t++) {
       if (own[t] !== me) continue; let border = false;
-      for (const d of [1, -1, W, -W]) { const nb = t + d; if (nb < 0 || nb >= total) continue; if (own[nb] !== me) border = true; if (own[nb] === 0 && m.is_contestable(nb) && !s.has_fallout(nb)) { const p = ctx.tile_screen_pos(nb); if (p && p[0] >= 0) return p; } }
+      for (const d of [1, -1, W, -W]) { const nb = t + d; if (nb < 0 || nb >= total) continue; if (own[nb] !== me) border = true; if (own[nb] === 0 && m.is_contestable(nb) && !s.has_fallout(nb)) { const p = ctx.tile_screen_pos(nb); if (p && p[0] >= 0) { fTile = nb; return p; } } }
       if (border) n++;
     }
     const lt = hud.labelTile ? hud.labelTile(me) : -1; return lt >= 0 ? ctx.tile_screen_pos(lt) : null;

@@ -99,12 +99,16 @@ export function createState() {
     _borders() {
       const now = performance.now(); if (now - this._bScan < 400) return; this._bScan = now;
       const own = this.raw.owner, m = this.map; this._nbr = new Set(); this._coast = false; if (!own || !m) return;
-      const W = m.W, H = m.H, me = this.local_owner, nbr = this._nbr;
-      for (let t = 0; t < own.length; t++) {
-        if (own[t] !== me) continue; const x = t % W;
+      const W = m.W, H = m.H, me = this.local_owner, nbr = this._nbr, bx = this.raw.myBox; // (only the rows and columns my land spans, from the last land count: a whole-map scan took 10s of ms on a slow core)
+      const x0 = bx ? Math.max(0, bx[0] - 2) : 0, y0 = bx ? Math.max(0, bx[1] - 2) : 0, x1 = bx ? Math.min(W - 1, bx[2] + 2) : W - 1, y1 = bx ? Math.min(H - 1, bx[3] + 2) : H - 1;
+      for (let y = y0; y <= y1; y++) for (let x = x0, t = y * W + x0; x <= x1; x++, t++) {
+        if (own[t] !== me) continue;
         if (!this._coast && m.is_coastal(t)) this._coast = true;
-        const look = (n) => { const o = own[n]; if (o !== me && m.is_land(n)) nbr.add(o); };
-        if (x > 0) look(t - 1); if (x < W - 1) look(t + 1); if (t >= W) look(t - W); if (t < (H - 1) * W) look(t + W);
+        let o;
+        if (x > 0 && (o = own[t - 1]) !== me && m.is_land(t - 1)) nbr.add(o);
+        if (x < W - 1 && (o = own[t + 1]) !== me && m.is_land(t + 1)) nbr.add(o);
+        if (y > 0 && (o = own[t - W]) !== me && m.is_land(t - W)) nbr.add(o);
+        if (y < H - 1 && (o = own[t + W]) !== me && m.is_land(t + W)) nbr.add(o);
       }
       this.raw.myCoast = this._coast;
     },

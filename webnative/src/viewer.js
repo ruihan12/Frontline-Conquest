@@ -446,17 +446,17 @@ function applyPalette() { // nation colours plus each one's worn skin (HELLO nat
   const pal = [[0, 0, 0]], sk = [null]; for (const n of nationsInfo) { pal.push(hexRgb(n ? n[1] : "#888888")); sk.push(n && n[8] ? SKIN_BY_ID[n[8]] || null : null); }
   terr.setPalette(pal); terr.setSkins(sk, pal, SKINS); curPal = pal; if (overlay) overlay.colors = pal;
 }
-function updateLand() { // tiles per nation from the ownership array (about 4 ms on the biggest map), plus name labels at each land's centre
+function updateLand() { // tiles per nation from the ownership array (one pass, rows and columns counted instead of divided out), plus name labels at each land's centre
   const o = terr.owner; land = land && land.length === nationsInfo.length + 2 ? land : new Int32Array(nationsInfo.length + 2); land.fill(0);
-  const sx = new Float64Array(land.length), sy = new Float64Array(land.length);
-  for (let i = 0; i < o.length; i++) { const id = o[i]; if (id) { land[id]++; sx[id] += i % W; sy[id] += (i / W) | 0; } }
+  const n = land.length, sx = new Float64Array(n), sy = new Float64Array(n), bb = new Int32Array(n * 4);
+  for (let id = 0; id < n; id++) { bb[id * 4] = W; bb[id * 4 + 1] = H; bb[id * 4 + 2] = -1; bb[id * 4 + 3] = -1; }
+  for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i++) { const id = o[i]; if (!id) continue; land[id]++; sx[id] += x; sy[id] += y; const k = id * 4; if (x < bb[k]) bb[k] = x; if (y < bb[k + 1]) bb[k + 1] = y; if (x > bb[k + 2]) bb[k + 2] = x; if (y > bb[k + 3]) bb[k + 3] = y; }
   const top = []; for (let id = 1; id <= nationsInfo.length; id++) if (land[id]) top.push(id); top.sort((a, b) => land[b] - land[a]);
   labels = new Map(); for (const id of top) labels.set(id, Math.min(W * H - 1, Math.round(sy[id] / land[id]) * W + Math.round(sx[id] / land[id])));
-  { const st = hud.ctx.state, bb = new Int32Array(land.length * 4); for (let id = 0; id < land.length; id++) { bb[id * 4] = W; bb[id * 4 + 1] = H; bb[id * 4 + 2] = -1; bb[id * 4 + 3] = -1; }
-    for (let i = 0; i < o.length; i++) { const id = o[i]; if (!id) continue; const x = i % W, y = (i / W) | 0, k = id * 4; if (x < bb[k]) bb[k] = x; if (y < bb[k + 1]) bb[k + 1] = y; if (x > bb[k + 2]) bb[k + 2] = x; if (y > bb[k + 3]) bb[k + 3] = y; }
+  { const st = hud.ctx.state;
     const arr = [null]; for (let id = 1; id <= nationsInfo.length; id++) { const ow = st.get_owner(id), ni = nationsInfo[id - 1] || [];
       arr.push({ id, name: nameOf(id), alive: ow ? ow.alive !== false : true, land: land[id] || 0, sx: sx[id], sy: sy[id], bb: land[id] ? [bb[id * 4], bb[id * 4 + 1], bb[id * 4 + 2], bb[id * 4 + 3]] : null, kind: ow ? ow.kind : 0, troops: ow ? ow.troops || 0 : 0, flag: ni[7] || "", color: overlay.colors[id] || [136, 136, 136] }); }
-    nameNations = arr; }
+    nameNations = arr; const mine = arr[st.local_owner || 0]; st.raw.myBox = mine && mine.bb ? mine.bb : null; }
   hud.land(land);
 }
 
