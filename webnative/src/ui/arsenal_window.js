@@ -2,10 +2,11 @@
 // detail pane (coloured preview with the item's render, title, chips, plain line) and the UNLOCK button that asks
 // PRESS AGAIN TO SPEND before it pays; a progress bar when the Stars are short. Stars and unlocks are server-held
 // (wallet op buy); the unlock list is kept in localStorage fcunlocks for the match's build bar.
-// The live demo map behind the preview (ArsenalDemo) is left out: the preview is the item's gradient and render.
+// The preview plays what the item does in a match (ui/arsenal_demo.js, ArsenalDemo); items with no demo keep the gradient and the item's render.
 import { T, css, h, label, icon, glass, commas } from "./theme.js";
 import { fillBar } from "./widgets.js";
 import * as acct from "../account.js";
+import { createArsenalDemo } from "./arsenal_demo.js";
 
 const ROOT = new URLSearchParams(location.search).get("uiassets") || "../assets";
 // client/data/arsenal.gd ITEMS (key, local_id, title, kind, icon, plain, facts, stars, colour pair)
@@ -45,7 +46,7 @@ export function createArsenalWindow(ctx, parent, onStars) {
   const body = h("div.row", { style: "gap:14px;align-items:flex-start" }); panel.append(body);
   const listHost = h("div", { style: "overflow-y:auto;overflow-x:hidden;flex:0 0 auto" }); const list = h("div", { style: "display:flex;flex-direction:column;gap:4px" }); listHost.append(list);
   const detailHost = h("div", { style: "position:relative;flex:0 0 auto" }); body.append(listHost, detailHost);
-  let stars = 0, owned = new Set(JSON.parse(localStorage.getItem("fcunlocks") || "[]")), sel = "", confirm = "", confirmUntil = 0, note = "", noteUntil = 0, noteColor = GOLD, rows = {}, cta = null, flash = null, sticker = null, timer = 0, dw = DETAIL_W, dh = 400, busy = false;
+  let demo = null, stars = 0, owned = new Set(JSON.parse(localStorage.getItem("fcunlocks") || "[]")), sel = "", confirm = "", confirmUntil = 0, note = "", noteUntil = 0, noteColor = GOLD, rows = {}, cta = null, flash = null, sticker = null, timer = 0, dw = DETAIL_W, dh = 400, busy = false;
   const item = (k) => ITEMS.find((i) => i.key === k);
   const isOwned = (it) => owned.has(it.local_id);
   function pick(focus) { if (item(focus)) return focus; return (ITEMS.find((i) => !isOwned(i) && stars >= i.stars) || ITEMS.find((i) => !isOwned(i)) || ITEMS[0]).key; }
@@ -75,10 +76,14 @@ export function createArsenalWindow(ctx, parent, onStars) {
   function buildDetail() {
     detailHost.replaceChildren(); const it = item(sel); if (!it) return; const compact = ctx.compact, side = compact;
     const pv = side ? [Math.floor(Math.min(dw * 0.42, dh * 1.25)), dh] : [dw, PREVIEW_H]; const top = hx(it.color[0]), bottom = hx(it.color[1]);
-    const ground = h("div", { style: `position:absolute;left:0;top:0;width:${pv[0]}px;height:${pv[1]}px;border-radius:12px;overflow:hidden;background:linear-gradient(to bottom, ${css(mix(top, NIGHT, 0.42))}, ${css(mix(bottom, NIGHT, 0.8))})` });
-    const src = render(it); const sh = 0.8 * pv[1], mw = pv[0] * 0.8;
-    sticker = src ? h("img", { src, draggable: false, style: `position:absolute;left:50%;top:50%;width:${Math.min(mw, sh)}px;height:${sh}px;object-fit:contain;transform:translate(-50%,-50%)` }) : icon(it.icon, Math.min(mw, sh) * 0.6, T.WHITE);
-    if (!src) Object.assign(sticker.style, { position: "absolute", left: "50%", top: "50%", transform: "translate(-50%,-50%)" });
+    demo && demo.destroy(); demo = createArsenalDemo(it.key, pv[0], pv[1], ROOT); // what the item does in a match (ArsenalDemo), over the map; the gradient is the fallback
+    const ground = h("div", { style: `position:absolute;left:0;top:0;width:${pv[0]}px;height:${pv[1]}px;border-radius:12px;overflow:hidden;${demo ? "background:#1e263a" : `background:linear-gradient(to bottom, ${css(mix(top, NIGHT, 0.42))}, ${css(mix(bottom, NIGHT, 0.8))})`}` });
+    if (demo) ground.append(demo.canvas);
+    const src = render(it); let sh = (demo ? 0.36 : 0.8) * pv[1], mw = pv[0] * (demo ? 0.28 : 0.8), sw = Math.min(mw, sh);
+    if (demo && src) { sw = sh * 0.6; if (sw > mw) { sh *= mw / sw; sw = mw; } } // (the render is a sticker in the top left corner, as upstream; centred by the same translate the shake animation uses)
+    const cx = demo ? 8 + sw / 2 : null, cy = demo ? 6 + sh / 2 : null, pos = demo ? `left:${cx}px;top:${cy}px` : "left:50%;top:50%";
+    sticker = src ? h("img", { src, draggable: false, style: `position:absolute;${pos};width:${sw}px;height:${sh}px;object-fit:contain;transform:translate(-50%,-50%)` }) : icon(it.icon, Math.min(mw, sh) * 0.6, T.WHITE);
+    if (!src) Object.assign(sticker.style, { position: "absolute", left: demo ? cx + "px" : "50%", top: demo ? cy + "px" : "50%", transform: "translate(-50%,-50%)" });
     flash = h("div", { style: `position:absolute;inset:0;border-radius:12px;background:${css(top)};opacity:0;pointer-events:none` }); ground.append(sticker, flash);
     const x0 = side ? pv[0] + 14 : 0, y0 = side ? 0 : pv[1] + 12;
     const col = h("div", { style: `position:absolute;left:${x0}px;top:${y0}px;width:${dw - x0}px;display:flex;flex-direction:column;gap:${compact ? 6 : 8}px` });
@@ -133,7 +138,7 @@ export function createArsenalWindow(ctx, parent, onStars) {
       sel = pick(focus); api.apply_layout();
       try { setWallet(await acct.wallet()); sel = pick(focus); api.apply_layout(); } catch (e) { say(e.message || "Can't reach the account server.", T.RED); }
     },
-    close() { if (!api.is_open) return; api.is_open = false; clearInterval(timer); ctx.sfx("close"); const a = root.animate([{ opacity: 1 }, { opacity: 0 }], 150); a.onfinish = () => { if (!api.is_open) root.style.display = "none"; }; },
+    close() { if (!api.is_open) return; api.is_open = false; clearInterval(timer); if (demo) { demo.destroy(); demo = null; } ctx.sfx("close"); const a = root.animate([{ opacity: 1 }, { opacity: 0 }], 150); a.onfinish = () => { if (!api.is_open) root.style.display = "none"; }; },
     set_wallet: setWallet,
     apply_layout() {
       if (!api.is_open) return; const compact = ctx.compact, vp = ctx.vp, ins = ctx.insets;
