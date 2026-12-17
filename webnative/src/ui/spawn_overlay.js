@@ -41,8 +41,8 @@ export function createSpawnOverlay(ctx, parent) {
     on_show() { lastSec = -1; accum = 0; api.refresh(); panel.style.animation = "ui-pop .45s .05s both"; },
     refresh() {
       const o = ctx.my(), placed = !!(o && o.spawned), gs = s.spawn_seconds_left(); let left = -1;
-      const mp = !!(s.raw.lobby && s.raw.lobby.on), solo = !mp;
-      if (gs >= 0) { left = gs; total = mp ? s.raw.lobby.spawn || 20 : 50 / 10; } // (solo: SOLO_COUNTDOWN_TICKS / TICK_RATE = 5 s; online: the one shared spawn timer)
+      const mp = s.sharedSpawn(), solo = !mp; // (the room's S_LOBBY "on" is only the waiting room: after it closes this is still an online match)
+      if (gs >= 0) { left = gs; total = mp ? (s.raw.lobby && s.raw.lobby.spawn) || 20 : 50 / 10; } // (solo: SOLO_COUNTDOWN_TICKS / TICK_RATE = 5 s; online: the one shared spawn timer)
       const ringOn = left >= 0 && s.phase === PHASE_SPAWN && (mp || placed); // (solo: the countdown starts once the capital is placed)
       ring.style.display = ringOn ? "" : "none";
       if (left >= 0 && (mp || placed)) {

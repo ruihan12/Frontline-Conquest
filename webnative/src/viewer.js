@@ -67,8 +67,18 @@ let land = null, landAt = 0, labels = new Map(), voted = false;
 let ids = null, lastTapTile = -1, replayCode = "", lastResult = null;
 
 const netMeter = createNetMeter(qs.get("netmeter") === "1");
+netMeter.extra = () => { let ms = 0; for (const t in procMs) if (t !== "1" && t !== "2") ms += procMs[t]; return `packets ${(ms / Math.max(1, ticks)).toFixed(1)} ms/tick (limit 100)`; }; // (what the page spends on a tick's packets: past 100 ms it falls behind the host)
 const memOverlay = createMemOverlay(qs.get("mem") === "1" && qs.get("nomem") !== "1");
-function intent(d) { if (net) { net.send(C.INTENT, Object.assign({ seq: ++seq }, d)); netMeter.order(seq, d.type === "attack" || d.type === "boat", land ? land[1] || 0 : 0, performance.now()); } }
+// A building you order shows at once as a scaffold (the host's list replaces it a tick later; one it refuses is dropped after 1.5 s): a viewer would otherwise wait out the round trip
+// to the host and its next tick before anything happens on the map. Upgrades (a building already there) and strikes (not your land) get no scaffold.
+const STRUCT_K = { city: 0, port: 1, factory: 2, defense: 3, sam: 4, silo: 5, artillery: 10, airfield: 14, railgun: 15, bunker: 17 };
+let scaffolds = 0;
+function scaffold(d) {
+  const k = STRUCT_K[d.kind]; if (k === undefined || !overlay || !terr || !(d.tile >= 0) || terr.owner[d.tile] !== 1 || structsAt.has(d.tile)) return;
+  const st = { tile: d.tile, k, o: 1, level: 1, bt: 2, bmax: 2, hp: -1, shots: [], _pending: performance.now() }; overlay.structs.push(st); structsAt.set(d.tile, st); scaffolds++;
+}
+function expireScaffolds(now) { if (!scaffolds || !overlay) return; if (!overlay.structs.some((st) => st._pending && now - st._pending > 1500)) return; overlay.structs = overlay.structs.filter((st) => !(st._pending && now - st._pending > 1500)); structsAt = new Map(overlay.structs.map((st) => [st.tile, st])); scaffolds = overlay.structs.filter((st) => st._pending).length; }
+function intent(d) { if (net) { net.send(C.INTENT, Object.assign({ seq: ++seq }, d)); netMeter.order(seq, d.type === "attack" || d.type === "boat", land ? land[1] || 0 : 0, performance.now()); if (d.type === "build" && !(d.amount > 1)) scaffold(d); } }
 const con = createConsole((d) => net && intent(d), () => lastTapTile, () => (hud && hud.ctx.state.nations()) || [], () => !!(net && net.local));
 const nameOf = (id) => (nationsInfo[id - 1] ? nationsInfo[id - 1][0] : "Nation " + id);
 const unlocks = () => { try { return new Set(JSON.parse(localStorage.getItem("fcunlocks") || "[]")); } catch { return new Set(); } };
@@ -218,7 +228,9 @@ function start(resumeAs = null) { stopAttract(); if (OFFLINE && soloPlay) return
   else if ((s === "error" || s === "closed") && soloPlay && status !== "joined" && !terr) { net = null; startLocal(); } /* no server reachable: Play solo runs the match in this page instead */
   else if ((s === "error" || s === "closed") && !soloPlay && !terr && net && net === mine.net) { // never got into a match (server down or unreachable): back to the title, as Godot's lobby model does
     net = null; if (quick) quick.leave(); if (title) title.show(); hud && hud.toast("The server did not answer. Try again in a moment.", "bad"); } }); }
-async function onPacket(type, pay) {
+const procMs = {}, procN = {}; // wall time per packet type (inflate waits included): the sum of a tick's packets must stay well under 100 ms or the viewer falls behind the host
+async function onPacket(type, pay) { const t0 = performance.now(); try { return await onPacketIn(type, pay); } finally { procMs[type] = (procMs[type] || 0) + performance.now() - t0; procN[type] = (procN[type] || 0) + 1; } }
+async function onPacketIn(type, pay) {
   if (type === S.HELLO) {
     mark("hello"); const hl = decode(pay);
     resumeToken = typeof hl.resume === "string" && hl.resume.length === 64 ? hl.resume : ""; saveSeat(curUrl, resumeToken); if (retry) { retry = null; hud && hud.toast("Reconnected to the match.", "good"); }
@@ -271,7 +283,7 @@ async function onPacket(type, pay) {
     const L = decode(await inflateRaw(p[1])); netMeter.mine(L.ack || 0, n.length ? n[0].land || 0 : 0, performance.now()); hud.mine(n.length ? n[0] : null, (L.attacks || []).filter((a) => a.aid > 0));
   } else if (type === S.LISTS) {
     const L = decode(await inflateRaw(pay));
-    if (L.structs) { overlay.structs = L.structs; structsAt = new Map(L.structs.map((st) => [st.tile, st])); }
+    if (L.structs) { overlay.structs = L.structs; structsAt = new Map(L.structs.map((st) => [st.tile, st])); scaffolds = 0; }
     if (L.rails && overlay.roads) overlay.roads.set(L.rails, W);
     if (units) units.ingest(L);
     hud.lists(L);
@@ -470,9 +482,10 @@ function frame(now) {
       `fps ${(1000 / avg).toFixed(0)}  p50 ${s[s.length >> 1].toFixed(1)}  p95 ${s[(s.length * .95) | 0].toFixed(1)}  max ${s[s.length - 1].toFixed(1)} ms  upload ${upMs.toFixed(2)} ms  ${gov.label()}\n` +
       `tick ${state ? state.tick : "-"} (${state ? state.state : "-"})  ticks ${ticks}  delta tiles ${deltaTiles}`;
   }
+  expireScaffolds(performance.now());
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 let maxFronts = 0, maxFx = 0, maxGlow = 0; setInterval(() => { if (!overlay) return; if (overlay.fronts) maxFronts = Math.max(maxFronts, overlay.fronts.entries.size); if (overlay.fx) { const c = overlay.fx.counts; maxFx = Math.max(maxFx, c.rings + c.bursts + c.debris); } if (overlay.glow) maxGlow = Math.max(maxGlow, overlay.glow.hotCount); }, 250);
 window.__fcTest = { aim: (a) => { if (overlay) overlay.aim = aimPreview(a); return overlay ? overlay.aim : null; } }; // (test/viewer_smoke.mjs: an aim preview through the real draw)
-window.__fcDebug = () => { let owned = 0; if (terr) for (const v of terr.owner) if (v) owned++; return { owned, desyncs, ticks, nations: nationsInfo.length, status, mine: terr ? terr.mine.size : 0, fronts: overlay && overlay.fronts ? overlay.fronts.entries.size : 0, roads: overlay && overlay.roads ? overlay.roads.count : 0, maxFronts, maxFx, maxGlow, plates: overlay && overlay.nameLayer ? nameNations.filter((n) => n && overlay.nameLayer.name_location(n.id)).length : 0 }; }; // test/viewer_smoke.mjs
+window.__fcDebug = () => { const proc = {}; for (const t in procMs) proc[t] = +(procMs[t] / procN[t]).toFixed(2); let owned = 0; if (terr) for (const v of terr.owner) if (v) owned++; return { proc, owned, desyncs, ticks, nations: nationsInfo.length, status, mine: terr ? terr.mine.size : 0, fronts: overlay && overlay.fronts ? overlay.fronts.entries.size : 0, roads: overlay && overlay.roads ? overlay.roads.count : 0, maxFronts, maxFx, maxGlow, plates: overlay && overlay.nameLayer ? nameNations.filter((n) => n && overlay.nameLayer.name_location(n.id)).length : 0 }; }; // test/viewer_smoke.mjs

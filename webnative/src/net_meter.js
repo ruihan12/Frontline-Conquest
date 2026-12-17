@@ -10,7 +10,8 @@ export function createNetMeter(enabled) {
     document.body.appendChild(el);
   }
   const s = (ms) => (ms < 0 ? "-" : `${Math.round(ms)} ms`);
-  return {
+  const api = {
+    extra: null,
     order(seq, isAtk, land, now) {
       if (!enabled) return;
       orders.set(seq, now);
@@ -46,7 +47,8 @@ export function createNetMeter(enabled) {
       for (const e of ticks) if (now - e[0] <= 1000) rate++;
       for (const e of stalls) if (e[1] > worst) worst = e[1];
       const behind = base < 0 ? 0 : Math.max(0, off - base);
-      el.textContent = `order ${s(orderMs)} | attack to land ${s(landMs)} | updates ${rate}/s, longest gap ${Math.round(gapMs)} ms, behind ${Math.round(behind)} ms | fps ${Math.round(fps)} | longest frame ${Math.round(worst)} ms`;
+      el.textContent = `order ${s(orderMs)} | attack to land ${s(landMs)} | updates ${rate}/s, longest gap ${Math.round(gapMs)} ms, behind ${Math.round(behind)} ms | fps ${Math.round(fps)} | longest frame ${Math.round(worst)} ms${api.extra ? " | " + api.extra() : ""}`;
     },
   };
+  return api;
 }

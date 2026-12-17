@@ -15,7 +15,7 @@ function iconDisc(name, col, px) {
 }
 
 export function createEventFeed(ctx, parent, topMode = false) {
-  const stack = h("div.col", { style: "position:absolute;gap:8px;pointer-events:none" }); parent.append(stack);
+  const stack = h("div.col", { style: "position:absolute;gap:8px;pointer-events:none;z-index:30" }); // (above the bar: a toast must never sit under it) parent.append(stack);
   const cards = new Map(), recent = new Map(); let bottom = 120, topLimit = 340;
   const now = () => performance.now();
   const live = () => [...stack.children].filter((c) => !c._leaving);

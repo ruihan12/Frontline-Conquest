@@ -133,8 +133,10 @@ export function createHudRoot(hooks) {
     const attTop = Math.max(board.visible ? board.bottom_edge() : 0, top.visible ? top.bottom_edge() : 0) + 10;
     attacks.tray_open = bar.tray.style.display !== "none";
     attacks.apply_layout(attTop, (bar.visible ? bar.top_edge() : vp.y - ctx.insets.w) - 8); if (attacks.visible) attacks.refresh();
-    let barTop = bar.visible ? bar.top_edge() : vp.y - ctx.insets.w;
-    if (bar.visible && bar.panel.offsetLeft > 16 + 340 + 12) barTop = vp.y - ctx.insets.w - 4;
+    // the feed (340 px wide at the left) sits above whatever part of the bar (panel, tray, aim chip) reaches under it; a bar that starts to its right leaves the corner free
+    let barTop = vp.y - ctx.insets.w - 4; const fx0 = 16 + ctx.insets.x, fx1 = fx0 + 340 + 12;
+    if (bar.visible) for (const el of [bar.panel, bar.tray, bar.placeChip]) { if (!el || el.style.display === "none") continue; const r = ctx.rect_of(el); if (r.x < fx1 && r.x + r.w > fx0) barTop = Math.min(barTop, r.y); }
+    if (!ctx.compact) barTop = Math.min(barTop, vp.y - ctx.insets.w - 4);
     feed.apply_layout(barTop - 12); notices.apply_layout_top((top.visible ? top.bottom_edge() : 12) + 10);
     capAlert.style.bottom = vp.y - barTop + 10 + "px";
     layoutAlert(); if (over.is_open) over.apply_layout();
@@ -229,7 +231,7 @@ export function createHudRoot(hooks) {
       if (Lst.missiles) alert.sync(Lst.missiles);
     },
     units(lists) { state.raw.units = lists; },
-    state(st) { state.raw.state = st; state.raw.tick = st.tick; state.raw.tickAt = performance.now(); state.bump(); },
+    state(st) { const was = state.raw.state; state.raw.deployRun = !!(was && was.state === "pick" && st.state === "pick" && st.deploy_t < was.deploy_t); /* the shared spawn timer is running (it fell since the last number) */ state.raw.state = st; state.raw.tick = st.tick; state.raw.tickAt = performance.now(); state.bump(); },
     lobby(lb) { state.raw.lobby = lb; },
     teams(t) { state.raw.teams = t; state.bump(); },
     land(arr) { state.raw.land = arr; state.bump(); },
