@@ -23,7 +23,7 @@ export const hostProps = {
   initHost() {
     Object.assign(this, {
       TS: 2.0, PLAYER: 1, WATER, NEUTRAL: 0, AI_MAX_ALLIES: RULES.AI_MAX_ALLIES, build_data: BUILD_DATA, boat_speed: 1.0, warship_speed: 1.0, boat_uid: 0, team_mode: false,
-      luau_dirty: [], luau_fdirty: [], luau_rec: false, luau_frec: false, sim_epoch: this.sim_epoch || 0, net_remote: false, net_fdirty: [], net_dirty: [], mirv_enabled: true, icbm_mode: false,
+      luau_dirty: [], luau_fdirty: [], luau_rec: false, luau_frec: false, sim_epoch: this.sim_epoch || 0, net_remote: false, net_humans: new Set([1]), net_fdirty: [], net_dirty: [], mirv_enabled: true, icbm_mode: false,
       allies: new Map(), ally_ext: new Map(), ally_extensions: [], traitor: new Map(), embargoes: new Map(), trade_war: new Map(), ally_requests: new Map(), ally_req_last: new Map(), ally_replies: [],
       bonus_acc: new Map(), bonus_rate: new Map(), def_posts: new Map(), def_r2: new Map(), def_lv: new Map(), missiles: [], warships: [], traders: [], trains: [], shells: [],
       path_cache: new Map(), path_fail: new Map(), _sv: 0, _oc_ver: -1, _oc_lvl: new Map(), _oc_cnt: new Map(), _own_sv: new Map(), _rail_sv: 0, rail_cache: new Map(), _rail_nb_cache: new Map(),
@@ -34,15 +34,15 @@ export const hostProps = {
   },
   emit_nothing: noop,
   // the host (src/host/server.js) listens: notes and sounds for the one person here (nation 1)
-  sfx(key, vol = 0.0, pitch = -1.0, to = 1) { if (to === 1) this.emit("sfx", key, vol, pitch); },
-  sfx_to(to, key, vol = 0.0, pitch = -1.0) { if (to === 1) this.emit("sfx", key, vol, pitch); },
+  sfx(key, vol = 0.0, pitch = -1.0, to = 1) { if (this.net_humans.has(to)) this.emit("sfx", key, vol, pitch, to); },
+  sfx_to(to, key, vol = 0.0, pitch = -1.0) { if (this.net_humans.has(to)) this.emit("sfx", key, vol, pitch, to); },
   notify(text, kind = "info") { this.emit("note", text, kind); },
-  notify_to(to, text, kind = "info") { if (to === 1) this.emit("note", text, kind); },
+  notify_to(to, text, kind = "info") { if (this.net_humans.has(to)) this.emit("note", text, kind, to); },
   notify_each: noop, add_float: noop, _viewer_event(e, to) { this.emit("viewer", e, to); }, _on_conquest: noop, _repaint: noop, _fx_shake_at: noop,
-  listeners() { return [this.PLAYER]; },
+  listeners() { const o = [this.PLAYER]; for (const id of this.net_humans) if (id !== this.PLAYER) o.push(id); return o; }, // (net/mp_host: every person in a hosted match, the host's own nation first)
   _nname_to(id, to) { if (id === to) return "You"; if (id <= 0) return "the wilds"; return String(this.nations[id].name); },
   _nname(id) { return this._nname_to(id, this.PLAYER); },
-  con_on() { return false }, is_net_human() { return false }, rapid_reload() { return false },
+  con_on() { return false }, is_net_human(id) { return id > 1 && this.net_humans.has(id); }, rapid_reload() { return false },
   // ---- kinds
   kind_of(id) {
     if (id < this._kind_cache.length) return this._kind_cache[id];
@@ -57,7 +57,7 @@ export const hostProps = {
   troop_kind(id) { return this.is_novice_bot(id) ? KN : this.kind_of(id); },
   troop_diff(id) { return this.is_novice_bot(id) ? NOVICE_SKILL : this.diff_i; },
   is_prot(id) { return id > 0 && id < this.nations.length && (!!this.nations[id].prot || !!this.nations[id].bot); },
-  can_build(id) { return id === this.PLAYER || this.is_prot(id); },
+  can_build(id) { return id === this.PLAYER || this.is_prot(id) || this.is_net_human(id); },
   shielded(id) { return id > 0 && this.sim_atk !== null && (this.shield_until.get(id) ?? 0) > this.sim_atk.tick; },
   // `smart`: plays at SMART_SKILL with human troop numbers; otherwise a novice (game/nations.gd add_bot_player; the bot's flag and skin are cosmetics the sim never reads)
   start_troops_of(id) { return this.is_novice_bot(id) ? this.sim_rules.start_troops(KN, NOVICE_SKILL) : this.sim_rules.start_troops(RULES.KIND_HUMAN, this.diff_i); },
