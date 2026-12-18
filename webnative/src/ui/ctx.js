@@ -54,7 +54,7 @@ export function createState() {
         if (kind === KIND_TRIBE) cap /= 3; else if (kind === KIND_NATION) cap *= NATION_TROOP_MULT[Math.max(0, Math.min(2, this.raw.diff | 0))];
         const tm = this.teamOfRaw(id);
         const o = { id, name: n.name, color: color(n.color), hex: n.color, tiles, troops: n.troops || 0, gold: n.gold || 0, alive: n.alive !== false && (tiles > 0 || this.phase === PHASE_SPAWN || n.alive), max_troops: n.alive !== false ? cap : 0, kind, team: tm || 0, flag: n.flag || "", cflag: n.flag || "", skin: n.skin || "", human: !!n.human, spawned: true, traitor_until: this.raw.state && this.raw.state.traitor ? this.raw.state.traitor[id] || 0 : 0, label_tile: n.label_tile ?? -1, bonus: n.bonus || 0, reinfCd: n.reinfCd || 0, donCd: n.donCd || 0, donGcd: n.donGcd || 0, killer: n.killer || 0 };
-        if (id === 1) o.spawned = this.phase !== PHASE_SPAWN || tiles > 0;
+        o.spawned = this.phase !== PHASE_SPAWN || tiles > 0; /* (placed = holds land: the "N / M placed" count read every other player as unplaced here, and as placed in the Godot client) */
         this._owners.push(o); this._byId.set(id, o);
       }
     },

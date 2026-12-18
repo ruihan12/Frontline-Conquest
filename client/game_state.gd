@@ -234,7 +234,7 @@ func _fill(o: Dictionary, id: int) -> void:
 	o["max_troops"] = float(g.troop_cap(id)) if o["alive"] else 0.0
 	o["kind"] = _kind(g.kind_of(id))
 	o["team"] = int(n.get("team", 0)) if g.team_mode else 0
-	o["spawned"] = (g.state != "pick" or g.start_tile >= 0) if id == local_owner else true
+	o["spawned"] = (g.state != "pick" or g.start_tile >= 0) if id == local_owner else (g.state != "pick" or int(n.get("land", 0)) > 0)  # others: placed once they hold land (was always true, so the spawn overlay counted everyone placed)
 	o["flag"] = n.get("flag", "")
 	o["cflag"] = g.flag_of(id)  # the flag item worn beside the name (upstream cosmetics[o].flag)
 	o["traitor_until"] = int(g.traitor.get(id, 0))
