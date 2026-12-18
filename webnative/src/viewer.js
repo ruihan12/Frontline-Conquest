@@ -237,7 +237,7 @@ async function onPacketIn(type, pay) {
     resumeToken = typeof hl.resume === "string" && hl.resume.length === 64 ? hl.resume : ""; saveSeat(curUrl, resumeToken); if (retry) { retry = null; hud && hud.toast("Reconnected to the match.", "good"); }
     busy = busy || createBusyChip(uiRoot()); if (!terr) busy.show_text("Deploying a new world…  0%");
     ids = ids || await mapIds(MAPS); if (!terr) busy.show_text("Deploying a new world…  30%");
-    const m = await loadMap(MAPS, ids[Math.min(hl.map_i, ids.length - 1)]); busy.show_text("Deploying a new world…  80%"); setTimeout(() => busy.hide_chip(), 0);
+    curMapId = ids[Math.min(hl.map_i, ids.length - 1)]; curMapIdx = hl.map_i | 0; const m = await loadMap(MAPS, curMapId); busy.show_text("Deploying a new world…  80%"); setTimeout(() => busy.hide_chip(), 0);
     mark("map loaded"); W = m.w; H = m.h; mapName = m.name; mapCodes = m.codes; mapTiles = m.tiles || null; mapK = (m.meta && +m.meta.k_lin) || 1; if (units) units.k = mapK; if (overlay) overlay.k = mapK;
     if (terr && (terr.w !== W || terr.h !== H)) { location.reload(); return; } // another map: start over
     if (!terr) {
@@ -456,7 +456,8 @@ function statsRecount() { // the whole map once (a snapshot, a changed nation li
 function statsTrack(t, o, n) { if (stDirty || !stCnt) return; const x = t % W, y = (t / W) | 0;
   if (o && o < stN) { stCnt[o]--; stSx[o] -= x; stSy[o] -= y; }
   if (n && n < stN) { stCnt[n]++; stSx[n] += x; stSy[n] += y; const k = n * 4; if (x < stBb[k]) stBb[k] = x; if (y < stBb[k + 1]) stBb[k + 1] = y; if (x > stBb[k + 2]) stBb[k + 2] = x; if (y > stBb[k + 3]) stBb[k + 3] = y; } }
-function updateLand() { // tiles per nation, centres and boxes (kept up to date from the changed tiles, see statsTrack), plus name labels at each land's centre
+function updateLand() {
+  if (waitSim) { labels = new Map(); nameNations = [null]; return; } // tiles per nation, centres and boxes (kept up to date from the changed tiles, see statsTrack), plus name labels at each land's centre
   if (!stCnt || stDirty || stN !== nationsInfo.length + 2 || performance.now() - stAt > 10000) statsRecount();
   land = land && land.length === stN ? land : new Int32Array(stN); land.set(stCnt); const sx = stSx, sy = stSy, bb = stBb;
   const top = []; for (let id = 1; id <= nationsInfo.length; id++) if (land[id] > 0) top.push(id); top.sort((a, b) => land[b] - land[a]);
@@ -468,13 +469,32 @@ function updateLand() { // tiles per nation, centres and boxes (kept up to date 
   hud.land(land);
 }
 
+// The online waiting room's backdrop, as upstream's Session._show_wait_map: an AI-only match on the lobby's map plays behind the card and the map cannot be used (no
+// pan, zoom or clicks); when the lobby closes it is dropped and the room's own picture is asked for again. The AI match is drawn through the real map (ownership in
+// the territory), so it looks like the match will; nothing of the HUD is fed by it (labels are off meanwhile).
+let curMapId = "world", curMapIdx = 0, waitSim = null, wasWaiting = false;
+function startWaitSim() {
+  if (waitSim || !terr || soloPlay) return; const gen = {}; waitSim = gen;
+  gen.net = connectLocal({ maps: MAPS, mapId: curMapId, mapIndex: curMapIdx, attract: true }, async (type, pay) => {
+    if (waitSim !== gen) return;
+    if (type === S.HELLO) terr.setPalette([[0, 0, 0], ...decode(pay).nations.map((n) => hexRgb(n[1]))]);
+    else if (type === S.SNAPSHOT || type === S.DELTA) { const r = tilesPacket(await inflateRaw(pay)); if (waitSim !== gen) return; if (type === S.SNAPSHOT) terr.clearOwners(); terr.apply(r.tiles, r.owners); }
+  }, (st) => { if (st === "open" && waitSim === gen) gen.net.join("attract", {}); });
+}
+function stopWaitSim() { const g = waitSim; if (!g) return; waitSim = null; g.net.close(); if (terr) { terr.clearOwners(); applyPalette(); } if (net) net.send(C.RESYNC, {}); labels = new Map(); landAt = 0; }
+function waitStep(now, dt) {
+  const w = !soloPlay && !!(hud && hud.ctx.state.inWaitingRoom() && terr && !replayCode);
+  if (w !== wasWaiting) { wasWaiting = w; canvas.style.pointerEvents = w ? "none" : ""; if (w) startWaitSim(); else stopWaitSim(); }
+  if (w) terr.pan(Math.cos(now / 12000) * 10 * (dt / 1000), 0); // (the title's slow drift)
+  return w;
+}
 const NODRAW = qs.get("nodraw") === "1"; // (test only: skip the map's GL draw so a profile on a machine without a GPU shows the JavaScript cost alone)
 function frame(now) {
   const dt = now - last; last = now; dts.push(dt); if (dts.length > 600) dts.shift();
   gov.set_frozen(!!state && !!hud && (hud.ctx.state.stateName === "pick" || hud.ctx.state.stateName === "play")); // no level change during a match
   if (gov.feed(dt / 1000)) govApply();
   surfaceStep(now);
-  keyPan(Math.min(0.25, dt / 1000));
+  if (!waitStep(now, dt)) keyPan(Math.min(0.25, dt / 1000));
   if (terr) { if (!("first frame" in marks)) mark("first frame"); upMs = NODRAW ? 0 : terr.draw(); if (overlay) overlay.draw(W, now); }
   if (terr && overlay && hud && now - landAt > 500) { landAt = now; updateLand(); }
   if (hud) hud.frame(Math.min(0.25, dt / 1000));
@@ -502,7 +522,7 @@ window.__fcTest = { aim: (a) => { if (overlay) overlay.aim = aimPreview(a); retu
 window.__fcDebug = () => { const proc = {}; for (const t in procMs) proc[t] = +(procMs[t] / procN[t]).toFixed(2); let owned = 0; if (terr) for (const v of terr.owner) if (v) owned++; return { proc, owned, desyncs, ticks, nations: nationsInfo.length, status, mine: terr ? terr.mine.size : 0, fronts: overlay && overlay.fronts ? overlay.fronts.entries.size : 0, roads: overlay && overlay.roads ? overlay.roads.count : 0, maxFronts, maxFx, maxGlow, plates: overlay && overlay.nameLayer ? nameNations.filter((n) => n && overlay.nameLayer.name_location(n.id)).length : 0 }; }; // test/viewer_smoke.mjs
 
 // Test hook for test/playthrough.mjs (a scripted run in headless Chrome): where a tile is on screen, what a tile is, what the HUD holds.
-window.__fcPlay = { spawnLeft: () => hud.ctx.state.spawn_seconds_left(), marks: () => marks, statsCheck() { if (!stCnt || stDirty) return "dirty"; const o = terr.owner, c = new Int32Array(stN), sx = new Float64Array(stN); let bad = 0; for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i++) { const id = o[i]; if (id) { c[id]++; sx[id] += x; } } for (let id = 0; id < stN; id++) if (c[id] !== stCnt[id] || sx[id] !== stSx[id]) bad++; return "nations differing: " + bad + " of " + stN; },
+window.__fcPlay = { wait: () => { let n = 0; if (terr) for (let i = 0; i < terr.owner.length; i += 7) if (terr.owner[i]) n++; return { waiting: wasWaiting, sim: !!waitSim, ownedSample: n, pe: canvas.style.pointerEvents, phase: hud && hud.ctx.state.stateName }; }, spawnLeft: () => hud.ctx.state.spawn_seconds_left(), marks: () => marks, statsCheck() { if (!stCnt || stDirty) return "dirty"; const o = terr.owner, c = new Int32Array(stN), sx = new Float64Array(stN); let bad = 0; for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i++) { const id = o[i]; if (id) { c[id]++; sx[id] += x; } } for (let id = 0; id < stN; id++) if (c[id] !== stCnt[id] || sx[id] !== stSx[id]) bad++; return "nations differing: " + bad + " of " + stN; },
   btn: (k) => { const b = hud && hud.bar.buttons[k]; if (!b || !b.el.getClientRects().length) return null; const r = b.el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; },
   cost: (k) => (hud ? hud.ctx.rules.cost(k) : 0), avail: (k) => (hud ? hud.ctx.rules.availability(k) : null), place: (k, t) => (hud ? hud.ctx.rules.placement(k, t) : null),
   glEl: () => canvas,
