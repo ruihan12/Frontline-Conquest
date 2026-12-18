@@ -13,7 +13,8 @@ export const STRUCT_TITLES = ["City", "Port", "Factory", "Defense Post", "SAM La
 // sim struct kind ids (LISTS structs k) -> the client's S_* (GameState.S_OF)
 export const S_OF = { 0: 0, 1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 10: 6, 14: 7, 15: 8, 17: 9 };
 const NATION_TROOP_MULT = [0.5, 0.75, 1.0];
-const TEAM_COLORS = ["#5aa0ff", "#ff5a5a", "#5adf7a", "#ffd24a", "#c07aff", "#ff9b4a", "#4ae0e0", "#ff7ad0"];
+const TEAM_BASE = { Red: "#eb3333", Blue: "#2962ff", Yellow: "#e7b008", Green: "#41be52", Purple: "#9234ea", Orange: "#ff7f0e", Teal: "#06b6d4", Humans: "#2962ff", Nations: "#eb3333" }; // net/teams.gd BASE
+const NUMBERED_PALETTE = ["#ff5d8f", "#00a896", "#8d99ae", "#bc6c25", "#7209b7", "#80b918", "#f72585", "#3a86ff", "#fb8500", "#2ec4b6", "#b5179e", "#9d4edd"]; // net/teams.gd NUMBERED_PALETTE
 
 function lsGet(k, d) { try { const v = localStorage.getItem("fcui." + k); return v == null ? d : JSON.parse(v); } catch { return d; } }
 function lsSet(k, v) { try { localStorage.setItem("fcui." + k, JSON.stringify(v)); } catch { /* private mode */ } }
@@ -81,7 +82,7 @@ export function createState() {
     team_of(id) { return this.teamOfRaw(id); },
     same_team(a, b) { if (!this.is_team_game()) return false; const x = this.team_of(a); return x !== 0 && x === this.team_of(b); },
     team_name(t) { const tt = this.raw.teams; if (!tt) return ""; const n = tt.names && (tt.names[t] ?? tt.names[t - 1]); return n != null ? String(n) : "Team " + t; },
-    team_color(t) { const n = this.team_name(t).toLowerCase(); const named = { red: "#ff5a5a", blue: "#5aa0ff", green: "#5adf7a", yellow: "#ffd24a", purple: "#c07aff", orange: "#ff9b4a", teal: "#4ae0e0", pink: "#ff7ad0", humans: "#5aa0ff", nations: "#ff5a5a" }; for (const k in named) if (n.startsWith(k)) return color(named[k]); return color(TEAM_COLORS[(t - 1 + TEAM_COLORS.length) % TEAM_COLORS.length]); },
+    team_color(t) { const n = this.team_name(t), base = TEAM_BASE[n]; return color(base || NUMBERED_PALETTE[((t - 1) * 7) % NUMBERED_PALETTE.length]); }, // (net/teams.gd color(): the named teams' base colours, else the numbered palette; the Godot client reads the same table)
     team_ranking() { const by = new Map(); for (const o of this.owners()) { if (!o.team || !o.alive) continue; const r = by.get(o.team) || { team: o.team, tiles: 0, members: 0 }; r.tiles += o.tiles; r.members++; by.set(o.team, r); } return [...by.values()].sort((a, b) => b.tiles - a.tiles || a.team - b.team); },
     land_share(id) { const o = this.get_owner(id); return o ? o.tiles / Math.max(this.contestable, 1) : 0; },
     ranking() { return this.owners().filter((o) => o.alive && o.tiles > 0).sort((a, b) => b.tiles - a.tiles || a.id - b.id); },
