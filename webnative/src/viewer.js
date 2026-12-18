@@ -171,7 +171,7 @@ function makeHud() {
       if (!("tutorial_off" in st) && !("tutorial" in st)) hud.ctx.set_setting("tutorial_off", true); /* an account that never recorded the tutorial is not new: tips stay off (Settings has the switch) */ if (hud.coach && hud.coach.dismiss && st.tutorial) hud.coach.dismiss(); }).catch(() => {});
   }
   pause = createPauseMenu(hud.ctx, hud.layers.top, {
-    leave: () => hud.ctx.hooks && (net && net.leave(), (location.href = location.pathname)), musicOn: () => !isMuted(), setMusic: (on) => setMuted(!on),
+    leave: () => hud.ctx.hooks && (net && net.leave(), saveSeat(curUrl, ""), (location.href = location.pathname)), musicOn: () => !isMuted(), setMusic: (on) => setMuted(!on),
     showNames: () => localStorage.getItem("fcnames") !== "0", setNames: (on) => { localStorage.setItem("fcnames", on ? "1" : "0"); if (overlay) overlay.showNames = on; },
     sharpness: () => +(localStorage.getItem("fcres") || 1.5), setSharpness: (v) => { localStorage.setItem("fcres", String(v)); if (terr) terr.fit(); },
     devStats: () => localStorage.getItem("fcdebug") === "1", setDevStats: (on) => { localStorage.setItem("fcdebug", on ? "1" : "0"); dev.style.display = on || qs.get("debug") ? "block" : "none"; },
@@ -208,18 +208,27 @@ const RESUME_GRACE_MS = 30000, RESUME_RETRY_MS = 2200;
 let resumeToken = "", retry = null, curUrl = "", autoResume = false;
 // the seat survives a page reload (mp_node.gd _save_resume / saved_resume: sessionStorage, one key per room address)
 const seatKey = (u) => "frontline.resume:" + u;
-const savedSeat = (u) => { try { const t = sessionStorage.getItem(seatKey(u)); return t && t.length === 64 ? t : ""; } catch { return ""; } };
-const saveSeat = (u, t) => { try { if (t) sessionStorage.setItem(seatKey(u), t); else sessionStorage.removeItem(seatKey(u)); } catch {} };
+// (the seat is stored as "token|time of the last sign of life": the host frees a seat 30 s after the socket drops, so a seat older than SEAT_MAX_AGE_MS is gone
+// anyway: a Chromebook that slept for an hour must not go through reconnect attempts that can only fail)
+const SEAT_MAX_AGE_MS = 60000;
+const savedSeat = (u) => { try { const [t, at] = String(sessionStorage.getItem(seatKey(u)) || "").split("|"); if (t && t.length === 64 && Date.now() - (+at || 0) <= SEAT_MAX_AGE_MS) return t; if (t) sessionStorage.removeItem(seatKey(u)); return ""; } catch { return ""; } };
+const saveSeat = (u, t) => { try { if (t) sessionStorage.setItem(seatKey(u), t + "|" + Date.now()); else sessionStorage.removeItem(seatKey(u)); } catch {} };
+/** back to the title with a note: a full reload, as Leave does, so no panel of the lost match stays up (the note shows once the title is back) */
+function leaveWithNote(msg) {  try { sessionStorage.setItem("fcnote", msg); } catch {} saveSeat(curUrl, ""); net = null; location.replace(location.pathname); }
+let lastAlive = Date.now(); // (wall clock of the last packet from the host: a jump past it means the machine slept)
 /** the title: a seat saved on room 1, 2 or 3 is taken back at once (net_lobby_model.gd resume_from_title) */
 function resumeFromTitle() { if (net || soloPlay || qs.get("replay")) return false; for (const n of [1, 2, 3]) { const u = WS.endsWith("/ws") && n > 1 ? WS + n : WS, t = savedSeat(u); if (t) { goResume(u, t); return true; } } return false; }
 function goResume(url, token) { if (net) return; playerName = nameNow() || NAME; joinMode = ""; joinRanked = false; partyKey = ""; soloPlay = false; unlock(); if (title) title.hide(); start({ url, token }); }
 function lost(sock) {
   if (retry || soloPlay || !terr || ended || !resumeToken || qs.get("replay") || !sock || net !== sock) return false;
-  retry = { until: performance.now() + RESUME_GRACE_MS, at: 0 }; status = "reconnecting"; hud && hud.toast("Connection lost. Reconnecting…", "info"); return true;
+  if (Date.now() - lastAlive > SEAT_MAX_AGE_MS - 15000) { // the host stopped hearing from us long ago (sleep, hibernate, lid closed): the seat is gone, so don't try
+    leaveWithNote("You were away for a while, so the match went on without you."); return true; }
+  retry = { until: Date.now() + RESUME_GRACE_MS, at: 0 }; status = "reconnecting"; hud && hud.toast("Connection lost. Reconnecting…", "info"); return true;
 }
-function pollResume(now) {
+function pollResume(_perfNow) {
+  const now = Date.now(); // (not performance.now(): that clock stops while the machine sleeps)
   if (!retry || now < retry.at) return;
-  if (now >= retry.until) { retry = null; net = null; resumeToken = ""; if (title) title.show(); hud && hud.toast("Could not rejoin the match.", "bad"); return; }
+  if (now >= retry.until) { retry = null; net = null; resumeToken = ""; leaveWithNote("Could not rejoin the match: it went on without you."); return; }
   retry.at = now + RESUME_RETRY_MS; if (net && net.ws && net.ws.readyState <= 1) net.close(); // (an attempt still waiting is dropped)
   const n = connect(roomWs(joinMode), onPacket, (s) => { if (s === "open") n.send(C.JOIN, { resume: resumeToken }); else if ((s === "closed" || s === "error") && !retry) lost(n); });
   net = n;
@@ -230,7 +239,7 @@ function start(resumeAs = null) { stopAttract(); if (OFFLINE && soloPlay) return
   else if ((s === "error" || s === "closed") && !soloPlay && !terr && net && net === mine.net) { // never got into a match (server down or unreachable): back to the title, as Godot's lobby model does
     net = null; if (quick) quick.leave(); if (title) title.show(); hud && hud.toast("The server did not answer. Try again in a moment.", "bad"); } }); }
 const procMs = {}, procN = {}; // wall time per packet type (inflate waits included): the sum of a tick's packets must stay well under 100 ms or the viewer falls behind the host
-async function onPacket(type, pay) { const t0 = performance.now(); try { return await onPacketIn(type, pay); } finally { procMs[type] = (procMs[type] || 0) + performance.now() - t0; procN[type] = (procN[type] || 0) + 1; } }
+async function onPacket(type, pay) { const t0 = performance.now(), wn = Date.now(); if (wn - lastAlive > 5000 && resumeToken) saveSeat(curUrl, resumeToken); lastAlive = wn; try { return await onPacketIn(type, pay); } finally { procMs[type] = (procMs[type] || 0) + performance.now() - t0; procN[type] = (procN[type] || 0) + 1; } }
 async function onPacketIn(type, pay) {
   if (type === S.HELLO) {
     mark("hello"); const hl = decode(pay);
@@ -435,7 +444,7 @@ function startTitle() {
   title.show(); if (window.fcSplash) window.fcSplash.stage("world");
   { const lite = /Mobi|Android|iPhone|iPad/.test(navigator.userAgent) || (navigator.hardwareConcurrency || 4) < 4 || qs.get("attract") === "0" || localStorage.getItem("fcattract") === "0" || qs.get("lowmem") === "1";
     if (!lite && typeof Worker !== "undefined") { attract = createAttract(title.backdrop, MAPS); setTimeout(() => attract && attract.start(), 1200); } } // the live demo behind the title (not on phones, small CPUs, ?attract=0)
-  hud.topbar.refresh(); setTimeout(() => { try { resumeFromTitle(); } catch (e) { /* no storage: nothing to resume */ } }, 300);
+  hud.topbar.refresh(); try { const note = sessionStorage.getItem("fcnote"); if (note) { sessionStorage.removeItem("fcnote"); setTimeout(() => hud && hud.toast(note, "info"), 1200); } } catch {} setTimeout(() => { try { resumeFromTitle(); } catch (e) { /* no storage: nothing to resume */ } }, 300);
   (async () => { if (!session.token) { try { await acct.guest(); } catch { /* the account server is away: play as a bare guest */ } } refreshWallet(); adminFor = session.token; adminOk = await con.check(); })();
 }
 if (qs.get("replay")) watchReplay(qs.get("replay")); else if (qs.get("solo") && OFFLINE) { soloPlay = true; soloOpts = { mapId: qs.get("map") || "world", bots: +qs.get("bots") || 9, diff: qs.get("diff") != null ? +qs.get("diff") : 1 }; playerName = qs.get("name") || NAME; start(); } /* (?solo=1&map=&bots=&diff=: a local match without the title, for test/playthrough.mjs) */ else if (qs.get("auto") || qs.get("name")) start(); else startTitle();
@@ -522,7 +531,7 @@ window.__fcTest = { aim: (a) => { if (overlay) overlay.aim = aimPreview(a); retu
 window.__fcDebug = () => { const proc = {}; for (const t in procMs) proc[t] = +(procMs[t] / procN[t]).toFixed(2); let owned = 0; if (terr) for (const v of terr.owner) if (v) owned++; return { proc, owned, desyncs, ticks, nations: nationsInfo.length, status, mine: terr ? terr.mine.size : 0, fronts: overlay && overlay.fronts ? overlay.fronts.entries.size : 0, roads: overlay && overlay.roads ? overlay.roads.count : 0, maxFronts, maxFx, maxGlow, plates: overlay && overlay.nameLayer ? nameNations.filter((n) => n && overlay.nameLayer.name_location(n.id)).length : 0 }; }; // test/viewer_smoke.mjs
 
 // Test hook for test/playthrough.mjs (a scripted run in headless Chrome): where a tile is on screen, what a tile is, what the HUD holds.
-window.__fcPlay = { wait: () => { let n = 0; if (terr) for (let i = 0; i < terr.owner.length; i += 7) if (terr.owner[i]) n++; return { waiting: wasWaiting, sim: !!waitSim, ownedSample: n, pe: canvas.style.pointerEvents, phase: hud && hud.ctx.state.stateName }; }, spawnLeft: () => hud.ctx.state.spawn_seconds_left(), marks: () => marks, statsCheck() { if (!stCnt || stDirty) return "dirty"; const o = terr.owner, c = new Int32Array(stN), sx = new Float64Array(stN); let bad = 0; for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i++) { const id = o[i]; if (id) { c[id]++; sx[id] += x; } } for (let id = 0; id < stN; id++) if (c[id] !== stCnt[id] || sx[id] !== stSx[id]) bad++; return "nations differing: " + bad + " of " + stN; },
+window.__fcPlay = { fakeSleep: () => { lastAlive -= 120000; return lost(net); }, wait: () => { let n = 0; if (terr) for (let i = 0; i < terr.owner.length; i += 7) if (terr.owner[i]) n++; return { waiting: wasWaiting, sim: !!waitSim, ownedSample: n, pe: canvas.style.pointerEvents, phase: hud && hud.ctx.state.stateName }; }, spawnLeft: () => hud.ctx.state.spawn_seconds_left(), marks: () => marks, statsCheck() { if (!stCnt || stDirty) return "dirty"; const o = terr.owner, c = new Int32Array(stN), sx = new Float64Array(stN); let bad = 0; for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i++) { const id = o[i]; if (id) { c[id]++; sx[id] += x; } } for (let id = 0; id < stN; id++) if (c[id] !== stCnt[id] || sx[id] !== stSx[id]) bad++; return "nations differing: " + bad + " of " + stN; },
   btn: (k) => { const b = hud && hud.bar.buttons[k]; if (!b || !b.el.getClientRects().length) return null; const r = b.el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; },
   cost: (k) => (hud ? hud.ctx.rules.cost(k) : 0), avail: (k) => (hud ? hud.ctx.rules.availability(k) : null), place: (k, t) => (hud ? hud.ctx.rules.placement(k, t) : null),
   glEl: () => canvas,

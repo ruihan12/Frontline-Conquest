@@ -179,6 +179,7 @@ export function createTitleScreen(ctx, hooks) {
     else if (mapId) { const src = hooks.thumb ? hooks.thumb(mapId) : ""; card.thumb.src = src || ""; card.thumb.style.display = src ? "" : "none"; card.icon.style.display = src ? "none" : ""; card.title.textContent = String(mapName || mapId).toUpperCase(); }
     else { card.icon.style.display = ""; card.thumb.style.display = "none"; card.title.textContent = KIND_TITLE[kind] || "PUBLIC MATCH"; }
     if (isRanked(kind) && !going) card.title.textContent = KIND_TITLE[kind];
+    const teamKind = kind === "team" || kind === "ranked_team"; if (teamKind && !(tight && going)) card.title.textContent = KIND_TITLE[kind]; // (TEAM GAME / RANKED TEAM GAME, the map goes in the line under it)
     let teams = null; if (l && (modeOf(l) === "team" || modeOf(l) === "ranked_team") && l.teams != null && String(l.teams) !== "") teams = typeof l.teams === "number" ? `${l.teams} Teams` : l.teams === "Humans Vs Nations" && ctx.compact ? "H vs N" : String(l.teams);
     let text = "";
     const since = q.since ? fmtTime((performance.now() - q.since) / 1000) : "0:00";
@@ -186,11 +187,13 @@ export function createTitleScreen(ctx, hooks) {
     else if (mine) text = ps === "going" ? "Joining…" : "Finding a seat…";
     else if (l) {
       const waiting = !!l.waiting, left = Math.max(0, Math.ceil(leftOf(l, el))), np = l.players || 0, mx = l.max || 0, players = `${np} / ${mx} players`, when = waiting ? "waiting for players" : fmtTime(left);
-      if (teams) text = ctx.compact ? `${teams} · ${np}/${mx} · ${when}` : `${teams}  ·  ${players}  ·  ${when}`;
+      const mapPart = teamKind && mapName ? String(mapName) : "";
+      if (teams) { const sh = mapPart ? (waiting ? "waiting" : fmtTime(left)) : when; text = (mapPart ? mapPart + (ctx.compact ? " · " : "  ·  ") : "") + (ctx.compact ? `${teams} · ${np}/${mx} · ${sh}` : `${teams}  ·  ${mapPart ? np + " / " + mx : players}  ·  ${sh}`); } // (with the map in front the line gets "0 / 6  ·  waiting" so it fits the card)
+      else if (mapPart) text = mapPart + (ctx.compact ? ` · ${np}/${mx} · ${waiting ? "waiting" : fmtTime(left)}` : `  ·  ${np} / ${mx}  ·  ${waiting ? "waiting" : "starts in " + fmtTime(left)}`);
       else { text = ctx.compact ? `${np}/${mx}  ·  ${when}` : `${players}  ·  ${waiting ? "waiting for players" : "starts in " + when}`; if (nextMap) text = (ctx.compact ? "" : "Next: ") + nextMap + "  ·  " + text; }
     } else text = ctx.compact ? "Next match soon" : "Next match opening soon";
     if (tight && mine && ps === "line") text = "In line  ·  " + since + "  ·  tap to cancel";
-    const logIn = isRanked(kind) && !hooks.signedIn() && !mine; if (logIn) text = ctx.compact ? "Log in to play" : "Log in to play ranked";
+    const logIn = isRanked(kind) && !hooks.signedIn() && !mine; if (logIn) text = (teamKind && mapName ? String(mapName) + "  ·  " : "") + (ctx.compact ? "Log in to play" : "Log in to play ranked");
     card.status.textContent = text; card.dot.style.background = css(l || mine ? T.GREEN : T.AMBER); card.pill.style.display = tight ? "none" : "";
     let pill = "JOIN"; if (follower) pill = "LEADER"; else if (mine && ps === "line") pill = "CANCEL"; else if (mine) pill = "…"; else if (logIn) pill = "LOG IN"; else if (teams && !ctx.compact) pill = "JOIN TEAMS";
     card.pl.textContent = pill; pillColor(card, logIn ? T.AMBER : T.CYAN); card.title.style.color = css(T.TEXT);
