@@ -223,7 +223,7 @@ export class Server {
     const g = this.g; if (!this.joined || this.ended) return;
     if (this.attract && this.speed > 1.0 && g.elapsed >= 8.0 * 5) this.speed = 1.0;
     if (g.state === "pick") {
-      this.pick_t = (this.pick_t ?? 0) + dt; if (this.pick_t >= 0.1) { this.pick_t = 0; this.on_tick(); }
+      this.pick_t = (this.pick_t ?? 0) + dt; if (this.pick_t >= 0.1) { this.pick_t = Math.min(this.pick_t - 0.1, 0.1); this.on_tick(); } /* (keeps the remainder: resetting to 0 made each tick wait 7 timer steps = 112 ms, so the spawn phase ran 12% slow and ?netmeter=1 then showed ~2 s "behind" for the whole match) */
       if (this.picked) g.deploy_t -= dt;
       if (this.picked && g.deploy_t <= 0) { if (g.start_tile < 0) { const st = g._find_spawn_tile((g.W / 2) | 0, (g.H / 3) | 0); g._place_start(st); } g.state = "play"; g.begin_shields(); this.send(pack(S.STATE, this.state())); }
       return;
