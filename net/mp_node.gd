@@ -138,6 +138,8 @@ func start_server(main, port: int, bots: int, map_tab: int, map_i: int, max_huma
 		"ffa": fixed_kind = "ffa"
 		"world": fixed_kind = "world"
 		"teams": fixed_kind = "team"
+	if OS.has_environment("FRONTLINE_TEAM_CONFIG") and str(OS.get_environment("FRONTLINE_TEAM_CONFIG")) in ["2", "3", "4", "5", "6", "7", TeamsC.DUOS, TeamsC.TRIOS, TeamsC.QUADS, TeamsC.HVN]:
+		host.team_fixed = str(OS.get_environment("FRONTLINE_TEAM_CONFIG"))  # CUSTOM: a room can keep one team list (server env)
 	room_no = clampi(int(OS.get_environment("FRONTLINE_ROOM")), 0, 8) if OS.has_environment("FRONTLINE_ROOM") else 0
 	if OS.get_environment("FRONTLINE_MODE") == "teams" or mixed_modes:
 		host.team_game = true
@@ -608,6 +610,8 @@ var _next_teams := {}
 
 
 func _upcoming_team(r: bool) -> String:
+	if host != null and host.team_fixed != "":
+		return host.team_fixed
 	if not _next_teams.has(r):
 		var mid: String = g.UpstreamMaps.id_at(int(_last_args[1]) if _last_args.size() > 1 else int(g.map_i))
 		_next_teams[r] = TeamsC.team_config(mid, randf(), randf(), r)

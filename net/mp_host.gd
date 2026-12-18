@@ -137,6 +137,7 @@ var team_expected := 0       # the roster size; the teams are made when this man
 var teams_ready := false
 var team_config := ""        # the team list (net/teams.gd): "2".."7" teams, Duos / Trios / Quads, Humans Vs Nations
 var team_players := 0        # FRONTLINE_TEAM_PLAYERS: the places a team room has before team_slots (0: team_expected as set)
+var team_fixed := ""         # FRONTLINE_TEAM_CONFIG (owner 2026-12-18, "set the team game server to duos"): every team game of this room uses this list ("" draws one as upstream)
 var team_force := ""         # the next team list, when the room's card already showed one (net/mp_node.gd); "" draws one
 var pending_party := {}     # peer -> party key named in its join (checked by party_valid)
 var party_valid := Callable()
@@ -1316,6 +1317,8 @@ func frame(dt: float) -> void:
 func pick_team_config() -> void:
 	var cfg := team_force
 	team_force = ""
+	if cfg == "" and team_fixed != "":
+		cfg = team_fixed
 	if cfg == "" or (ranked and cfg == TeamsC.HVN):
 		var rng := RandomNumberGenerator.new()
 		rng.randomize()
