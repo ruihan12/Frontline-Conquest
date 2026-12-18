@@ -474,12 +474,12 @@ function updateLand() {
 // the territory), so it looks like the match will; nothing of the HUD is fed by it (labels are off meanwhile).
 let curMapId = "world", curMapIdx = 0, waitSim = null, wasWaiting = false;
 function startWaitSim() {
-  if (waitSim || !terr || soloPlay) return; const gen = {}; waitSim = gen;
-  gen.net = connectLocal({ maps: MAPS, mapId: curMapId, mapIndex: curMapIdx, attract: true }, async (type, pay) => {
+  if (waitSim || !terr || soloPlay || typeof Worker === "undefined") return; const gen = {}; waitSim = gen;
+  try { gen.net = connectLocal({ maps: MAPS, mapId: curMapId, mapIndex: curMapIdx, attract: true }, async (type, pay) => {
     if (waitSim !== gen) return;
     if (type === S.HELLO) terr.setPalette([[0, 0, 0], ...decode(pay).nations.map((n) => hexRgb(n[1]))]);
     else if (type === S.SNAPSHOT || type === S.DELTA) { const r = tilesPacket(await inflateRaw(pay)); if (waitSim !== gen) return; if (type === S.SNAPSHOT) terr.clearOwners(); terr.apply(r.tiles, r.owners); }
-  }, (st) => { if (st === "open" && waitSim === gen) gen.net.join("attract", {}); });
+  }, (st) => { if (st === "open" && waitSim === gen) gen.net.join("attract", {}); }); } catch (e) { waitSim = null; console.error("waiting-room backdrop", e); }
 }
 function stopWaitSim() { const g = waitSim; if (!g) return; waitSim = null; g.net.close(); if (terr) { terr.clearOwners(); applyPalette(); } if (net) net.send(C.RESYNC, {}); labels = new Map(); landAt = 0; }
 function waitStep(now, dt) {
