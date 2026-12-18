@@ -1538,6 +1538,7 @@ func _badge(p: Vector2, t: String, col: Color, left: bool, center := false) -> v
 
 func _pan(dt: float) -> void:
 	if console_panel != null and console_panel.visible: return
+	if _waiting_backdrop(): return
 	var v := Vector2.ZERO
 	# (letter or place on the keyboard: an IME or a non-Latin layout sends only the place, client/map/map_input.gd key_down)
 	if MapInput.key_down(KEY_A) or MapInput.key_down(KEY_LEFT): v.x -= 1
@@ -1571,7 +1572,7 @@ func _cam_tick(dt: float) -> void:
 		mcam.halt()
 		mcam.scale = mcam.clamp_scale(cam.zoom.x * TS); mcam.target_scale = mcam.scale
 		mcam.look_at(cam.position.x / TS, cam.position.y / TS)
-	mcam.attract = state == "menu"
+	mcam.attract = state == "menu" or _waiting_backdrop()  # (the waiting room: the title's slow drift, as upstream)
 	if _minput_on():
 		minput.tick(dt)
 		dragging = minput.is_dragging()
@@ -1667,13 +1668,18 @@ func _minput_on() -> bool:
 func _make_minput() -> void:
 	minput = MapInput.new(mcam)
 	minput.active = func() -> bool:
-		return state != "menu" and client.ctx.world.input_enabled and not (console_panel != null and console_panel.visible)
+		return state != "menu" and not _waiting_backdrop() and client.ctx.world.input_enabled and not (console_panel != null and console_panel.visible)
 	minput.tile_at = func(pos: Vector2) -> int: return client.ctx.tile_at(pos)
 	minput.over_gui = func(_pos: Vector2) -> bool: return get_viewport().gui_get_hovered_control() != null
 	minput.tile_clicked.connect(_map_click)
 	minput.tile_context.connect(_map_context)
 
 var _pick_net_t := 0.0
+
+## The waiting room's map is a backdrop, not something to use (upstream shows an AI match behind the card and the map takes no
+## pan, zoom or clicks); it is usable again once the room closes and the shared spawn phase starts.
+func _waiting_backdrop() -> bool:
+	return state == "pick" and in_waiting_room()
 
 ## Online, before the match: the waiting room is open (nobody places a start yet).
 func in_waiting_room() -> bool:
@@ -1695,6 +1701,8 @@ func _map_context(tile: int, pos: Vector2) -> void:
 
 func _unhandled_input(e: InputEvent) -> void:
 	_try_unlock_web_audio(e)
+	if _waiting_backdrop() and (e is InputEventMouseButton or e is InputEventMouseMotion or e is InputEventScreenTouch or e is InputEventScreenDrag or e is InputEventMagnifyGesture or e is InputEventPanGesture):
+		return  # (the waiting room's map takes no input)
 	if _mcam_on() and client != null and minput == null: _make_minput()
 	if _minput_on() and not (e is InputEventKey):
 		minput.input(e)
