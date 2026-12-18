@@ -231,7 +231,10 @@ export function createHudRoot(hooks) {
       if (Lst.missiles) alert.sync(Lst.missiles);
     },
     units(lists) { state.raw.units = lists; },
-    state(st) { const was = state.raw.state; state.raw.deployRun = !!(was && was.state === "pick" && st.state === "pick" && st.deploy_t < was.deploy_t); /* the shared spawn timer is running (it fell since the last number) */ state.raw.state = st; state.raw.tick = st.tick; state.raw.tickAt = performance.now(); state.bump(); },
+    state(st) { const was = state.raw.state; state.raw.deployRun = !!(was && was.state === "pick" && st.state === "pick" && st.deploy_t < was.deploy_t); /* the shared spawn timer is running (it fell since the last number) */
+      { const now = performance.now(), end = now + (st.deploy_t || 0) * 1000, r = state.raw; // the countdown's end on this page's clock: a new number only nudges it (a big jump, as a restart, replaces it), so the display counts down smoothly between the host's numbers
+        if (!state.raw.deployRun || r.deployEnd == null || Math.abs(end - r.deployEnd) > 600) r.deployEnd = end; else r.deployEnd += (end - r.deployEnd) * 0.15; }
+      state.raw.state = st; state.raw.tick = st.tick; state.raw.tickAt = performance.now(); state.bump(); },
     lobby(lb) { state.raw.lobby = lb; },
     teams(t) { state.raw.teams = t; state.bump(); },
     land(arr) { state.raw.land = arr; state.bump(); },

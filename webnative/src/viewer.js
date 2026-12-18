@@ -483,7 +483,7 @@ function frame(now) {
     if (play && !wasPlay) beginMatch(); else if (!play && wasPlay) endMatch(); wasPlay = play;
     updateMood({ screen: ended ? "over" : play ? "play" : "title", waiting: !!(lobby && lobby.on && lobby.waiting), me: play || ended ? 1 : 0, alive: ended ? false : true, winner: endWin, fighting: now - fightAt < 4000 }); }
   const avg = dts.reduce((a, b) => a + b, 0) / dts.length, fps = 1000 / Math.max(avg, 1);
-  netMeter.frame(now, !!(net && status === "joined" && !qs.get("replay")), fps);
+  netMeter.frame(now, true, fps);
   pollResume(now);
   memOverlay.frame(now, { tick: state ? state.tick : lastTick, fps, w: canvas.width, h: canvas.height });
   if (dev.style.display !== "none" && dts.length % 15 === 0) {
@@ -502,7 +502,7 @@ window.__fcTest = { aim: (a) => { if (overlay) overlay.aim = aimPreview(a); retu
 window.__fcDebug = () => { const proc = {}; for (const t in procMs) proc[t] = +(procMs[t] / procN[t]).toFixed(2); let owned = 0; if (terr) for (const v of terr.owner) if (v) owned++; return { proc, owned, desyncs, ticks, nations: nationsInfo.length, status, mine: terr ? terr.mine.size : 0, fronts: overlay && overlay.fronts ? overlay.fronts.entries.size : 0, roads: overlay && overlay.roads ? overlay.roads.count : 0, maxFronts, maxFx, maxGlow, plates: overlay && overlay.nameLayer ? nameNations.filter((n) => n && overlay.nameLayer.name_location(n.id)).length : 0 }; }; // test/viewer_smoke.mjs
 
 // Test hook for test/playthrough.mjs (a scripted run in headless Chrome): where a tile is on screen, what a tile is, what the HUD holds.
-window.__fcPlay = { marks: () => marks, statsCheck() { if (!stCnt || stDirty) return "dirty"; const o = terr.owner, c = new Int32Array(stN), sx = new Float64Array(stN); let bad = 0; for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i++) { const id = o[i]; if (id) { c[id]++; sx[id] += x; } } for (let id = 0; id < stN; id++) if (c[id] !== stCnt[id] || sx[id] !== stSx[id]) bad++; return "nations differing: " + bad + " of " + stN; },
+window.__fcPlay = { spawnLeft: () => hud.ctx.state.spawn_seconds_left(), marks: () => marks, statsCheck() { if (!stCnt || stDirty) return "dirty"; const o = terr.owner, c = new Int32Array(stN), sx = new Float64Array(stN); let bad = 0; for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i++) { const id = o[i]; if (id) { c[id]++; sx[id] += x; } } for (let id = 0; id < stN; id++) if (c[id] !== stCnt[id] || sx[id] !== stSx[id]) bad++; return "nations differing: " + bad + " of " + stN; },
   btn: (k) => { const b = hud && hud.bar.buttons[k]; if (!b || !b.el.getClientRects().length) return null; const r = b.el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; },
   cost: (k) => (hud ? hud.ctx.rules.cost(k) : 0), avail: (k) => (hud ? hud.ctx.rules.availability(k) : null), place: (k, t) => (hud ? hud.ctx.rules.placement(k, t) : null),
   glEl: () => canvas,
