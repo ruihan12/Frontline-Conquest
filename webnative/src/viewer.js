@@ -537,7 +537,7 @@ window.__fcPlay = { fakeSleep: () => { lastAlive -= 120000; return lost(net); },
   glEl: () => canvas,
   glFrame: () => new Promise((r) => { window.__fcCapReq = r; }), // (the map's WebGL canvas right after a draw: a headless screenshot does not capture it)
   css: (t) => (terr ? tileCss((t % W) + 0.5, ((t / W) | 0) + 0.5) : null), W: () => W, H: () => H, owner: (t) => (terr ? terr.owner[t] : 0), land: (t) => !!(hud && hud.ctx.state.map && hud.ctx.state.map.is_land(t)),
-  mine: () => (terr ? [...terr.mine] : []), structs: () => (overlay ? overlay.structs.filter((s) => s.o === 1).map((s) => ({ tile: s.tile, k: s.k, level: s.level, bt: s.bt })) : []),
+  mine: () => (terr ? [...terr.mine] : []), structs: () => (overlay ? overlay.structs.filter((s) => s.o === 1).map((s) => ({ tile: s.tile, k: s.k, level: s.level, bt: s.bt, shots: s.shots, cd: s.cd, cmax: s.cmax, tick: units ? units.tick : null })) : []),
   me: () => { const o = hud && hud.ctx.my(); return o ? { gold: o.gold, troops: o.troops, max: o.max_troops, alive: o.alive, cities: o.cities } : null; },
   phase: () => (hud ? hud.ctx.state.raw.state && hud.ctx.state.raw.state.state : null),
   unlocked: () => (hud ? ["reinforce", "artillery", "airfield", "railgun", "mega", "scatter", "emp"].map((k) => [k, hud.ctx.hooks.hasUnlock(k)]) : []),

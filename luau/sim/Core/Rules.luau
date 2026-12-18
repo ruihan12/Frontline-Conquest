@@ -212,15 +212,15 @@ Rules.ARTILLERY_GAP_MIN = 40
 Rules.ARTILLERY_GAP_MAX = 70
 Rules.ARTILLERY_IDLE_TICKS = 20
 Rules.ARTILLERY_SAMPLES = 24
-Rules.SHELL_KILL_FRAC = 0.072 -- owner custom 2026-11-28: x2.5 (STRIKE_BUFF), upstream 0.0288
-Rules.SHELL_KILL_MIN = 3600.0 -- owner custom 2026-11-28: x2.5 (STRIKE_BUFF), upstream 1440
-Rules.SHELL_KILL_MAX = 48000.0 -- owner custom 2026-11-28: x2.5 (STRIKE_BUFF), upstream 19200
+Rules.SHELL_KILL_FRAC = 0.0144 -- CUSTOM: owner 2026-12-18, artillery damage /5 (was 0.072 = x2.5 STRIKE_BUFF), upstream 0.0288
+Rules.SHELL_KILL_MIN = 720.0 -- CUSTOM: owner 2026-12-18, /5 (was 3600), upstream 1440
+Rules.SHELL_KILL_MAX = 9600.0 -- CUSTOM: owner 2026-12-18, /5 (was 48000), upstream 19200
 Rules.AIRFIELD_RANGE_FULL = 390.0 -- owner custom 2026-11-28: x2.5 (STRIKE_BUFF), upstream 156
 Rules.AIRSTRIKE_KILL_PER_TILE = 150.0 -- owner custom 2026-11-28: x2.5 (STRIKE_BUFF), upstream 60
 Rules.AIRSTRIKE_KILL_FRAC = 0.15 -- owner custom 2026-11-28: x2.5 (STRIKE_BUFF), upstream 0.06
 Rules.SLUG_KILL_PER_TILE = 375.0 -- owner custom 2026-11-28: x2.5 (STRIKE_BUFF), upstream 150
 Rules.SLUG_KILL_FRAC = 0.1 -- owner custom 2026-11-28: x2.5 (STRIKE_BUFF), upstream 0.04
-Rules.STRIKE_DAMAGE = { [0] = 0, 0, 0, 0, 0, 0, 375, 1500, 2500 } -- owner custom 2026-11-28: x2.5 (STRIKE_BUFF), upstream 150, 600, 1000
+Rules.STRIKE_DAMAGE = { [0] = 0, 0, 0, 0, 0, 0, 75, 1500, 2500 } -- owner custom 2026-11-28: x2.5 (STRIKE_BUFF), upstream 150, 600, 1000; artillery (col 6) /5 on 2026-12-18 (was 375)
 Rules.SCATTER_MIN = 4
 Rules.SCATTER_MAX = 6
 Rules.SCATTER_NEAR_FULL = 28.0
