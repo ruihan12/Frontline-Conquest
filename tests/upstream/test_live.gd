@@ -431,6 +431,7 @@ func _nukes_and_sam() -> void:
 	H.expect(not m.launch_nuke(P, 7, aim), "can't nuke an ally")
 	H.expect(_note("ally") or _note("Ally") or _note("alliance"), "ally-nuke message")
 	m.break_alliance(P, foe)
+	m.traitor.erase(P)  # (breaking it marked P a traitor: 15% off nukes, owner custom 2026-12-07; the prices below are a clean nation's)
 	# gold
 	var saved: float = m.nations[P].gold
 	m.nations[P].gold = 100.0

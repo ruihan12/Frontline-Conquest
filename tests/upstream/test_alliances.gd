@@ -7,7 +7,7 @@ func run(H) -> void:
 	H.expect_eq(SimRules.ALLIANCE_EXTEND_WINDOW_TICKS, 300, "renewal window opens 300 ticks before expiry")
 	H.expect_eq(SimRules.ALLY_REQUEST_TICKS, 200, "request expires in 200 ticks")
 	H.expect_eq(SimRules.ALLY_REQUEST_COOLDOWN_TICKS, 300, "request cooldown 300 ticks")
-	H.expect_eq(SimRules.TRAITOR_TICKS, 300, "traitor debuff 300 ticks (30 s)")
+	H.expect_eq(SimRules.TRAITOR_TICKS, 450, "traitor mark 450 ticks (45 s; owner custom 2026-12-07, upstream 300)")
 	H.expect_eq(SimRules.AI_MAX_ALLIES, 3, "AI_MAX_ALLIES 3")
 	H.expect_eq(SimRules.HOSTILE_TICKS, 600, "hostile / grudge-style 600 ticks")
 	var src = preload("res://tests/upstream/_harness.gd").game_src()

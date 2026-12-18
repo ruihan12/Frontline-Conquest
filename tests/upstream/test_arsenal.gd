@@ -24,7 +24,7 @@ func run(H) -> void:
 	# upstream's x2.5 (SimRules.STRIKE_BUFF); each value below is checked as upstream's number x2.5.
 	var B: float = SimRules.STRIKE_BUFF
 	H.intentional("artillery, air strike and railgun kills, damage, range and radius x%.1f (owner custom); reloads, cost, HP, build time, speed upstream's" % B, "checked below as upstream x2.5")
-	H.expect_eq(SimRules.STRIKE_DAMAGE[SimRules.N_SHELL], int(150 * B), "shell 150 damage to a city, x2.5")
+	H.expect_eq(SimRules.STRIKE_DAMAGE[SimRules.N_SHELL], int(150 * B / 5.0), "shell 150 damage to a city, x2.5 then /5 (owner 2026-12-18)")
 	H.expect_eq(SimRules.STRIKE_DAMAGE[SimRules.N_AIRSTRIKE], int(600 * B), "airstrike 600 damage, x2.5")
 	H.expect_eq(SimRules.STRIKE_DAMAGE[SimRules.N_SLUG], int(1000 * B), "slug 1000 damage, x2.5")
 
@@ -36,11 +36,12 @@ func run(H) -> void:
 	H.expect_near(r.strike_radius(SimRules.N_SLUG), 5.0 * B, 1e-9, "slug radius 5, x2.5")
 
 	# strike_kill
-	H.expect_eq(SimRules.strike_kill(SimRules.N_SHELL, 20000.0, 1.0), 1440.0 * B, "a small army loses at least 1,440 to a shell, x2.5")
-	H.expect_eq(SimRules.strike_kill(SimRules.N_SHELL, 900.0, 1.0), 900.0, "shell never more than the army")
-	H.expect_eq(SimRules.strike_kill(SimRules.N_SHELL, 5000000.0, 1.0), 19200.0 * B, "shell at most 19,200, x2.5")
+	# Owner 2026-12-18 ("artillery damage /5"): the shell's kill fraction, floor and cap are the x2.5 numbers / 5.
+	H.expect_eq(SimRules.strike_kill(SimRules.N_SHELL, 20000.0, 1.0), 1440.0 * B / 5.0, "a small army loses at least 1,440 to a shell, x2.5 /5")
+	H.expect_eq(SimRules.strike_kill(SimRules.N_SHELL, 500.0, 1.0), 500.0, "shell never more than the army")
+	H.expect_eq(SimRules.strike_kill(SimRules.N_SHELL, 5000000.0, 1.0), 19200.0 * B / 5.0, "shell at most 19,200, x2.5 /5")
 	# 2.88% x2.5 = 7.2% of 100000 = 7200 (7199 after the floor of 0.072 x 100000 in doubles)
-	H.expect_near(SimRules.strike_kill(SimRules.N_SHELL, 100000.0, 1.0), 2880.0 * B, 1.0, "shell kills 2.88% of a 100k army, x2.5")
+	H.expect_near(SimRules.strike_kill(SimRules.N_SHELL, 100000.0, 1.0), 2880.0 * B / 5.0, 1.0, "shell kills 2.88% of a 100k army, x2.5 /5")
 
 	H.expect_eq(SimRules.strike_kill(SimRules.N_AIRSTRIKE, 10000.0, 1.0), 60.0 * B, "airstrike 60 per tile, x2.5 (under the cap)")
 	H.expect_eq(SimRules.strike_kill(SimRules.N_AIRSTRIKE, 10000.0, 200.0), 600.0 * B, "airstrike at most 6% of the army, x2.5")

@@ -10,7 +10,7 @@ extends RefCounted
 
 func run(H) -> void:
 	H.section("world control / win share", "Sim.luau:_check_victory / UICtx.win_share")
-		H.expect_eq(SimRules.WIN_SHARE, 0.8, "WIN_SHARE 0.8 (upstream)")
+	H.expect_eq(SimRules.WIN_SHARE, 0.8, "WIN_SHARE 0.8 (upstream)")
 
 	# No fallout: land_share == win_share, 80 of 100 is exactly the goal.
 	H.expect_near(SimRules.land_share(80, 100), 0.8, 1e-12, "land_share 80/100 = 0.8")
