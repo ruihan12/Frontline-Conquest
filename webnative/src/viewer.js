@@ -80,7 +80,7 @@ function scaffold(d) {
 }
 function expireScaffolds(now) { if (!scaffolds || !overlay) return; if (!overlay.structs.some((st) => st._pending && now - st._pending > 1500)) return; overlay.structs = overlay.structs.filter((st) => !(st._pending && now - st._pending > 1500)); structsAt = new Map(overlay.structs.map((st) => [st.tile, st])); scaffolds = overlay.structs.filter((st) => st._pending).length; }
 function intent(d) { if (net) { net.send(C.INTENT, Object.assign({ seq: ++seq }, d)); netMeter.order(seq, d.type === "attack" || d.type === "boat", land ? land[1] || 0 : 0, performance.now()); if (d.type === "build" && !(d.amount > 1)) scaffold(d); } }
-const con = createConsole((d) => net && intent(d), () => lastTapTile, () => (hud && hud.ctx.state.nations()) || [], () => !!(net && net.local));
+const con = createConsole((d) => net && intent(d), () => lastTapTile, () => (hud ? hud.ctx.state.owners().map((o) => ({ id: o.id, name: o.name, alive: o.alive, land: o.tiles, gold: o.gold })) : []), () => !!(net && net.local));
 const nameOf = (id) => (nationsInfo[id - 1] ? nationsInfo[id - 1][0] : "Nation " + id);
 const unlocks = () => { try { return new Set(JSON.parse(localStorage.getItem("fcunlocks") || "[]")); } catch { return new Set(); } };
 
