@@ -29,6 +29,11 @@ static func apply(g, me: int, intent: Dictionary) -> void:
 						break
 		"reinforce":
 			g.try_build(13, -1, me)
+		"move_capital":
+			if g.sim_cap != null and g.sim_cap.on:
+				var why: String = g.sim_cap.move_capital(me, int(intent.get("tile", -1)))
+				if why != "":
+					g.notify_to(me, why, "info")
 		"delete":
 			g.delete_struct(me, int(intent.get("tile", -1)))
 		"retreat":

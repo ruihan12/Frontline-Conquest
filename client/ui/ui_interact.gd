@@ -1094,6 +1094,8 @@ func on_radial(id: String, tile: int) -> void:
 		_float("Alliance accepted", "alliance", Th.VIOLET, pos)
 	elif id == "ally_extend":
 		ctx.send({"type": "ally_extend", "target": own})
+	elif id == "move_capital:yes":
+		ctx.send({"type": "move_capital", "tile": tile})
 	elif id == "delete:yes":
 		ctx.send({"type": "delete", "tile": tile})
 		ctx.sfx("deny", -2.0)

@@ -337,6 +337,7 @@ export function createInteract(ctx, parts, hooks) {
     else if (id === "ally_request") { ctx.send({ type: "ally_request", target: own }); ctx.sfx("click"); fl("Alliance proposed to " + s.owner_name(own), "alliance", T.VIOLET, pos); }
     else if (id === "ally_accept") { ctx.send({ type: "ally_reply", target: own, accept: true }); fl("Alliance accepted", "alliance", T.VIOLET, pos); }
     else if (id === "ally_extend") ctx.send({ type: "ally_extend", target: own });
+    else if (id === "move_capital:yes") ctx.send({ type: "move_capital", tile });
     else if (id === "delete:yes") { ctx.send({ type: "delete", tile }); ctx.sfx("deny", -2); }
     else if (id === "ally_break:yes") { ctx.send({ type: "ally_break", target: own }); ctx.sfx("deny", -2); fl("You broke your alliance with " + s.owner_name(own), "betray", T.RED, pos); }
     else if (id === "donate") ix.donate_to(own, pos);

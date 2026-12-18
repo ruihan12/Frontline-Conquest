@@ -962,6 +962,17 @@ func radial_items(tile: int) -> Array:
 						{"id": "cancel", "label": "Keep", "icon": "alliance", "ok": true, "reason": "", "danger": false},
 					]})
 				break
+	# CUSTOM (owner 2026-12-18): move the capital onto another of your own cities for 5M gold (the host checks everything again)
+	if playing and own == mine and mine != 0 and s.has_method("is_capital_tile") and not s.is_capital_tile(tile):
+		for st in s.structures():
+			if int(st.tile) == tile and int(st.owner) == mine and int(st.raw.k) == 0:
+				var gold_ok: bool = float(s.get_owner(mine).gold) >= 5000000.0
+				items.append({"id": "move_capital", "label": "Capital", "icon": "city", "ok": gold_ok, "reason": "" if gold_ok else "Needs 5M gold", "danger": false,
+					"sub": [
+						{"id": "move_capital:yes", "label": "Move here", "icon": "city", "ok": gold_ok, "reason": "" if gold_ok else "Needs 5M gold", "danger": false, "note": "Costs 5M gold"},
+						{"id": "cancel", "label": "Keep", "icon": "alliance", "ok": true, "reason": "", "danger": false},
+					]})
+				break
 	# what can be launched at the tile: the bombs with a silo, and the Arsenal's munitions the player
 	# has unlocked (a strike with its own structure)
 	var launch_kinds: Array[String] = []

@@ -42,6 +42,44 @@ func begin() -> void:
 	_assign()
 
 
+## CUSTOM (owner 2026-12-18, "make it that you can move your capital onto another city for 5M"): move the capital to one of
+## the nation's own finished cities. Returns "" when done, else why not (nothing is paid then). The old capital stays a plain
+## city; the shield state, a spent shield included, moves with the capital, so this is no way out of a nuke.
+const MOVE_COST := 5000000.0
+const MOVE_COOLDOWN_TICKS := 600  # one minute
+
+
+func move_capital(id: int, tile: int) -> String:
+	if not on or not caps.has(id) or fallen.has(id) or not g.nations[id].alive:
+		return "You have no capital"
+	var cap: Dictionary = caps[id]
+	if protected_now():
+		return "Wait for the first minute to end"
+	if _hit.has(id) or not cap.shield or _immune(id):
+		return "Your capital's shield is spent"
+	var now: int = g.sim_atk.tick
+	if now < int(cap.get("moved_at", -MOVE_COOLDOWN_TICKS)) + MOVE_COOLDOWN_TICKS:
+		return "Wait a moment before moving the capital again"
+	var st = g.struct_at.get(tile)
+	if st == null or int(st.o) != id or int(st.k) != 0:
+		return "Pick one of your own cities"
+	if int(tile) == int(cap.tile):
+		return "That is already your capital"
+	if float(st.get("bt", 0.0)) > 0.0:
+		return "That city is still being built"
+	if float(g.nations[id].gold) < MOVE_COST:
+		return "Not enough gold"
+	g.nations[id].gold = float(g.nations[id].gold) - MOVE_COST
+	by_tile.erase(cap.tile)
+	cap.tile = tile
+	cap.st = st
+	cap.level = int(st.level)
+	cap["moved_at"] = now
+	by_tile[tile] = id
+	g.notify_to(id, "Your capital moved", "info")
+	return ""
+
+
 func has_capital(id: int) -> bool:
 	return caps.has(id)
 

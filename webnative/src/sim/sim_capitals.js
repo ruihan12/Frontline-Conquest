@@ -1,10 +1,23 @@
 // sim/capitals.gd in JS (GDScript-only rules in the original, see the header there).
 import * as RULES from "./rules.js";
 const KIND_TRIBE = RULES.KIND_TRIBE;
+const MOVE_COST = 5000000.0, MOVE_COOLDOWN_TICKS = 600;
 const PROTECT_TICKS = 600, WIN_TICKS = 6000, SAFE_RADIUS = 5, IMMUNE_TICKS = 250;
 export class SimCapitals {
   constructor(main) { this.g = main; this.on = false; this.start = 0; this.caps = new Map(); this.by_tile = new Map(); this.fallen = new Map(); this.winner = 0; this._holders = 0; this._hit = new Map(); this.in_missiles = false; this._zones = new Map(); this._absorbed = new Map(); }
   begin() { if (this.g.opts.noCapitals) return; this.on = true; this.start = this.g.sim_atk.tick; this.caps.clear(); this.by_tile.clear(); this.fallen.clear(); this._hit.clear(); this._zones.clear(); this._absorbed.clear(); this.winner = 0; this._holders = 0; this._assign(); }
+  /** CUSTOM (owner 2026-12-18; sim/capitals.gd move_capital): "" when moved, else why not (nothing paid then) */
+  move_capital(id, tile) {
+    const g = this.g; if (!this.on || !this.caps.has(id) || this.fallen.has(id) || !g.nations[id].alive) return "You have no capital";
+    const cap = this.caps.get(id); if (this.protected_now()) return "Wait for the first minute to end";
+    if (this._hit.has(id) || !cap.shield || this._immune(id)) return "Your capital's shield is spent";
+    const now = g.sim_atk.tick; if (now < (cap.moved_at ?? -MOVE_COOLDOWN_TICKS) + MOVE_COOLDOWN_TICKS) return "Wait a moment before moving the capital again";
+    const st = g.struct_at.get(tile); if (st === undefined || st.o !== id || st.k !== 0) return "Pick one of your own cities";
+    if (tile === cap.tile) return "That is already your capital"; if ((st.bt || 0) > 0) return "That city is still being built";
+    if (g.nations[id].gold < MOVE_COST) return "Not enough gold";
+    g.nations[id].gold -= MOVE_COST; this.by_tile.delete(cap.tile); cap.tile = tile; cap.st = st; cap.level = st.level | 0; cap.moved_at = now; this.by_tile.set(tile, id);
+    g.notify_to(id, "Your capital moved", "info"); return "";
+  }
   has_capital(id) { return this.caps.has(id); }
   is_capital_struct(st) { const id = this.by_tile.get(st.tile | 0) || 0; return id > 0 && this.caps.get(id).st === st; }
   _immune(id) { return this.caps.has(id) && this.g.sim_atk.tick < (this.caps.get(id).immune_until || 0); }

@@ -206,6 +206,7 @@ export class Server {
       }
       case "reinforce": g.try_build(13, -1, me); break;
       case "delete": g.delete_struct(me, tile); break;
+      case "move_capital": if (g.sim_cap && g.sim_cap.on) { const why = g.sim_cap.move_capital(me, tile); if (why) g.notify_to(me, why, "info"); } break;
       case "retreat": { const aid = d.attack_id | 0; for (const at of g.attacks) if ((at.aid | 0) === aid && aid > 0 && at.a === me) { g.retreat(at); break; } break; }
       case "ally_request": g.propose_alliance(me, d.target | 0); break;
       case "ally_break": if (g.allied(me, d.target | 0)) g.break_alliance(me, d.target | 0); break;

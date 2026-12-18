@@ -92,7 +92,7 @@ const VOTE_MIN := 2  # default; FRONTLINE_VOTE_MIN=1 (net/mp_node.gd) lets one p
 const JOIN_CLOSE_SECS := 6.0
 const SPAWN_SECS := 20.0
 
-const ALLOWED := ["spawn", "move_warship", "attack", "boat", "build", "nuke", "reinforce", "retreat", "ally_request", "ally_break", "donate", "donate_gold", "ally_reply", "ally_extend"]
+const ALLOWED := ["spawn", "move_warship", "attack", "boat", "build", "nuke", "reinforce", "retreat", "ally_request", "ally_break", "donate", "donate_gold", "ally_reply", "ally_extend", "move_capital", "delete"]
 const MAX_INTENT_BYTES := 512
 const BURST := 60.0
 const RATE := 30.0  # intents per second, refilled continuously
