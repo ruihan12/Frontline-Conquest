@@ -331,7 +331,10 @@ func _wipe(id: int, by: int) -> void:
 		for x in range(bb.position.x, bb.end.x):
 			var i := y * W + x
 			if g.owner_map[i] == id:
-				g._set_owner(i, g.NEUTRAL)
+				# a structure's tile goes to whoever took the capital, so it stays standing (a neutral tile would delete it;
+				# owner request 2026-12-18); everything else turns neutral
+				var keep: bool = by > 0 and by != id and not g.struct_at.is_empty() and g.struct_at.has(i)
+				g._set_owner(i, by if keep else g.NEUTRAL)
 				g._repaint(i)
 	n["last_by"] = by if by != id else 0
 	g.capital_knockouts[id] = true

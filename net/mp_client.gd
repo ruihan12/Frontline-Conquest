@@ -387,6 +387,7 @@ func _play_event(event: Dictionary) -> void:
 				g.fx_layer.nuke(nk, tile, clampf(float(event.get("radius", 0.0)), 0.0, 1000.0))
 			var world := Vector2(tile % int(g.W), tile / int(g.W)) * float(g.TS)
 			var my_hit := actor == 1 or target == 1
+			if nk == SimRules.N_EMP: return  # (an EMP kills nobody and has no blast: no explosion sound, owner 2026-12-18)
 			g.sfx("hydrogen_hit" if kind in [8, 11] and nk != SimRules.N_WARHEAD else "atom_hit",
 				0.0 if my_hit else -8.0, 0.04, 1 if my_hit else actor, world)
 		"sam":

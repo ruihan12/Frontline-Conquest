@@ -102,7 +102,7 @@ export class SimCapitals {
     for (const a of g.attacks.slice()) if (a.t === id && !a.dead) g.sim_atk.end_attack(a, true);
     for (const bt of g.boats.slice()) if (bt.a === id) this._erase(g.boats, bt);
     for (const ws of g.warships.slice()) if (ws.o === id) this._erase(g.warships, ws);
-    const bb = n.bb; for (let y = bb.y; y < bb.y + bb.h; y++) for (let x = bb.x; x < bb.x + bb.w; x++) { const i = y * W + x; if (g.owner_map[i] === id) g._set_owner(i, 0); }
+    const bb = n.bb; for (let y = bb.y; y < bb.y + bb.h; y++) for (let x = bb.x; x < bb.x + bb.w; x++) { const i = y * W + x; if (g.owner_map[i] === id) { const keep = by > 0 && by !== id && g.struct_at.has(i); g._set_owner(i, keep ? by : 0); } }
     n.last_by = by !== id ? by : 0; g.capital_knockouts.set(id, true); g.notify_to(id, "Your capital fell. You are out.", "bad");
     if (by > 0 && by !== id) g.notify_to(by, `You knocked out ${g._nname_to(id, by)}. Their capital fell.`, "good");
   }

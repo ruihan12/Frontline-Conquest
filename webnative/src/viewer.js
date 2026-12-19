@@ -154,7 +154,7 @@ function makeHud() {
     tileAt: (p) => uiToTile(p), worldToUi: (x, y) => { const c = terr ? tileCss(x, y) : null; return c ? cssToUi(c[0], c[1]) : null; },
     pxPerTile: () => (terr ? view().zoom / view().dpr / uiScale() : 1), labelTile: (id) => labels.get(id) ?? -1, aimSams,
     stars: () => walletStars, payAward: (n) => { if (n > 0 && net && net.local && !session.guest && session.token) acct.solo(n).then((w) => { walletStars = (w && w.stars) | 0; }).catch(() => {}); else if (n > 0) setTimeout(refreshWallet, 4000); /* (online: the match server pays; read the wallet again) */ },
-    hasUnlock: (k) => { const it = arsenalByKey(k) || ARSENAL_ITEMS.find((i) => i.local_id === k); return unlocks().has(it ? it.local_id : k); }, // (the build bar asks by key, "reinforce"; the wallet and the saved list hold the local id, "reinf") openArsenal: () => hud.toast("Open the Arsenal from the title screen", "info"),
+    hasUnlock: (k) => { const it = arsenalByKey(k) || ARSENAL_ITEMS.find((i) => i.local_id === k); return unlocks().has(it ? it.local_id : k); }, openArsenal: (key) => { if (arsenalW) arsenalW.open(key || undefined); }, // (the build bar asks by key, "reinforce"; the wallet and the saved list hold the local id, "reinf")
     toTitle: () => { if (net) net.leave(); saveSeat(curUrl, ""); location.href = location.pathname; },
     musicOn: () => !isMuted(), toggleMusic: () => setMuted(!isMuted()),
     toggleHelp: () => help.toggle(), openSettings: () => pause.open("settings"), openMenu: () => pause.open("menu"),
@@ -344,6 +344,7 @@ function onEvent(e) {
     const t = e.tile; if (t < 0 || t >= W * H) return; const mineHit = e.actor === 1 || e.target === 1;
     if (terr) terr.camera.shakeAt((t % W) + 0.5, ((t / W) | 0) + 0.5, e.nk === 1 || e.nk === 4 ? 0.9 : 0.5); // (game/nukes.gd detonate: hydrogen and Mega shake harder)
     if (overlay && overlay.fx) overlay.fx.nuke(e.nk, t, Math.max(0, Math.min(1000, e.radius || 0))); else if (units) units.boom((t % W) + .5, ((t / W) | 0) + .5, Math.min(1000, e.radius || 0), e.nk, performance.now());
+    if (e.nk === 9) return; // (an EMP has no blast: no explosion sound)
     sfx((e.kind === 8 || e.kind === 11) && e.nk !== 3 ? "hydrogen_hit" : "atom_hit", mineHit ? 0 : -8); return;
   }
   if (e.type === "sam") { sfx("sam_hit"); return; }
