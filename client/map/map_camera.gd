@@ -28,6 +28,9 @@ var target_scale := 2.0
 var screen_offset := Vector2.ZERO
 var dragging := false
 var attract := false
+## the title / waiting-room backdrop frames the map closer than the whole world (upstream: roughly a third of the width on screen)
+const ATTRACT_ZOOM := 2.4
+var _attract_framed := false
 var version := 0
 var lat := 0.0
 var lon := 0.0
@@ -348,6 +351,15 @@ func tick(dt: float) -> void:
 		_vel *= pow(INERTIA_DECAY, dt)
 		if _vel.length() * scale < 4.0:
 			_vel = Vector2.ZERO
+		changed = true
+	if not attract:
+		_attract_framed = false
+	elif not _attract_framed:
+		_attract_framed = true
+		scale = clamp_scale(min_scale() * ATTRACT_ZOOM)
+		target_scale = scale
+		cu = W * 0.5
+		cv = H * 0.5
 		changed = true
 	if attract and not dragging and not _focus_active:
 		var before := cu
