@@ -122,10 +122,14 @@ export function createPauseMenu(ctx, parent, hooks) {
     newPlayer.style.display = hooks.newPlayer && !hooks.inMatch() ? "" : "none"; // (Godot: staging and admins; here on the title, the tutorial's way in)
     nextPreview.style.display = !hooks.inMatch() && hooks.staffOrAdmin && hooks.staffOrAdmin() ? "" : "none";
     colA.append(...a); colB.append(...b2);
-    const vpw = ctx.vp.x, w = page === "settings" ? Math.max(250, Math.min(compact ? 330 : 470, Math.floor((vpw - 96) / 2))) : compact ? 290 : 336; colA.style.width = colB.style.width = w + "px"; colB.style.display = b2.length ? "flex" : "none"; main.style.gap = page === "settings" ? "22px" : "12px";
+    const vpw = ctx.vp.x, padX = compact ? 16 : 22, gapX = page === "settings" ? 22 : 12, want = page === "settings" ? Math.min(compact ? 330 : 470, Math.floor((vpw - 96) / 2)) : compact ? 290 : 336;
+    // two columns only when both fit side by side (a portrait phone is too narrow): else one column, as wide as the screen allows
+    const stacked = b2.length > 0 && (page === "settings" ? want < 250 : 2 * want + gapX + 2 * padX + 16 > vpw), w = stacked ? Math.max(200, Math.min(page === "settings" ? 360 : want, vpw - 2 * padX - 16)) : page === "settings" ? Math.max(250, want) : want;
+    main.style.flexDirection = stacked ? "column" : "row"; main.style.alignItems = stacked ? "stretch" : "flex-start";
+    colA.style.width = colB.style.width = w + "px"; colB.style.display = b2.length ? "flex" : "none"; main.style.gap = stacked ? "8px" : gapX + "px";
     panel.style.padding = `${slim ? 12 : compact ? 14 : 22}px ${compact ? 16 : 22}px`;
   }
-  function center() { const vp = ctx.vp; panel.style.left = Math.max(4, (vp.x - panel.offsetWidth) / 2) + "px"; panel.style.top = Math.max(4, (vp.y - panel.offsetHeight) / 2) + "px"; }
+  function center() { const vp = ctx.vp; panel.style.maxHeight = Math.max(120, vp.y - 8) + "px"; panel.style.overflowY = "auto"; panel.style.maxWidth = Math.max(160, vp.x - 8) + "px"; panel.style.left = Math.max(4, (vp.x - panel.offsetWidth) / 2) + "px"; panel.style.top = Math.max(4, (vp.y - panel.offsetHeight) / 2) + "px"; }
   function showPage(p) { page = p; const s = p === "settings"; title.textContent = s ? "SETTINGS" : "GAME MENU"; sub.textContent = s ? "Saved for next time" : hooks.inMatch() ? "Multiplayer match" : "Main menu"; confirm.style.display = "none"; main.style.display = "flex"; reflow(); center(); }
   const api = {
     is_open: false,
