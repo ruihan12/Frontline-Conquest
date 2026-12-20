@@ -109,9 +109,10 @@ export class Server {
       out.push({ o: sh.o, from: sh.from, t0: sh.t0 ?? sh.t1 - 3, t1: sh.t1, tk, tid: tg.ref.uid, tp: ws.unit_pos ? ws.unit_pos(tg) : sh.from }); }
     return out;
   }
+  // (rep.gd _samshot_records: each shot's intercept point is where the missile is met, worked out once per shot)
   samRecords() {
     const out = [], ars = this.g.sim_ars; if (!ars) return out;
-    for (const s of ars.sam_shots) { const ms = s.ms; if (s._to === undefined) s._to = !ms ? s.from : this.g._missile_world_pos(ms, Math.min(Math.max(((s.k | 0) * 0.02) / Math.max(0.001, ms.dur), 0), 1)).map((v) => v / this.g.TS); // (rep.gd _samshot_records: where the missile is met, worked out once per shot) out.push({ o: s.o, from: s.from, to: s._to, t0: s.t0, t1: s.t1, hit: !!(ms && ms.shot_down && (ms.sam_hit ?? -1) === s.t1) }); }
+    for (const s of ars.sam_shots) { const ms = s.ms; if (s._to === undefined) s._to = !ms ? s.from : this.g._missile_world_pos(ms, Math.min(Math.max(((s.k | 0) * 0.02) / Math.max(0.001, ms.dur), 0), 1)).map((v) => v / this.g.TS); out.push({ o: s.o, from: s.from, to: s._to, t0: s.t0, t1: s.t1, hit: !!(ms && ms.shot_down && (ms.sam_hit ?? -1) === s.t1) }); }
     return out;
   }
   timersPkt() {
