@@ -2,7 +2,7 @@
 export const BUILDS = [ // [tool id, label, struct kind id (counts owned), glyph column]
   ["city", "City", 0, 0], ["port", "Port", 1, 1], ["factory", "Factory", 2, 2], ["defense", "Defense post", 3, 3], ["sam", "SAM", 4, 4], ["silo", "Missile silo", 5, 5],
   ["artillery", "Artillery", 10, 6], ["airfield", "Airfield", 14, 7], ["railgun", "Railgun", 15, 8], ["bunker", "Bunker", 17, 9], ["warship", "Warship", 6, -1]];
-export const BOMBS = [["atom", "Atom bomb", 750000], ["hydrogen", "Hydrogen bomb", 5000000], ["mirv", "MIRV", 25000000], ["mega", "Mega nuke", 2500000], ["scatter", "Scattershot", 3750000], ["emp", "EMP", 1500000]];
+export const BOMBS = [["atom", "Atom bomb", 750000], ["hydrogen", "Hydrogen bomb", 5000000], ["mirv", "MIRV", 25000000], ["mega", "Mega nuke", 2500000], ["scatter", "Scattershot (MRV)", 3750000], ["emp", "EMP", 1500000]];
 export const NUKE_IDS = new Set(BOMBS.map((b) => b[0]));
 const MIRV_STEP = 15000000;
 

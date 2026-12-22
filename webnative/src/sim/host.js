@@ -14,7 +14,7 @@ const DONATE_CD = 50.0, GOLD_DONATE_MIN = 1000.0, EXTEND_RETRY = [[65, 100], [55
 const ICBM_FEE_PCT = 0.10, ICBM_EVADE_P = 0.20, NUKE_SPEED_X = 0.9, ICBM_SPEED_X = 1.2, ICBM_CD_X = 0.8;
 export const NUKES = [7, 8, 9, 11, 12, 18];
 export const BUILD_DATA = [["1", "City", 125e3], ["2", "Port", 125e3], ["3", "Factory", 125e3], ["4", "Defense Post", 50e3], ["5", "SAM Launcher", 1.5e6], ["6", "Missile Silo", 1e6], ["7", "Warship", 250e3],
-  ["8", "Atom Bomb", 750e3], ["9", "Hydrogen Bomb", 5e6], ["0", "MIRV", 25e6], ["", "Artillery", 150e3], ["", "Mega Nuke", 2.5e6], ["", "Scattershot", 3.75e6], ["", "Reinforcements", 100e3],
+  ["8", "Atom Bomb", 750e3], ["9", "Hydrogen Bomb", 5e6], ["0", "MIRV", 25e6], ["", "Artillery", 150e3], ["", "Mega Nuke", 2.5e6], ["", "Scattershot (MRV)", 3.75e6], ["", "Reinforcements", 100e3],
   ["", "Airfield", 500e3], ["", "Railgun", 2.5e6], ["I", "ICBM", 0.0], ["", "Bunker", 500e3], ["", "EMP", 1.5e6]];
 const erase = (list, x) => { const i = list.indexOf(x); if (i >= 0) list.splice(i, 1); };
 const noop = () => {};

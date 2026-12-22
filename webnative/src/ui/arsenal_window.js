@@ -12,7 +12,7 @@ const ROOT = new URLSearchParams(location.search).get("uiassets") || "../assets"
 // client/data/arsenal.gd ITEMS (key, local_id, title, kind, icon, plain, facts, stars, colour pair)
 export const ITEMS = [
   ["mega", "mega", "Mega Nuke", "nuke", "mega", "A nuke that blows up 4 times the area of an Atom Bomb. Launch it from your Missile Silos.", ["4x blast", "Launch from silos"], 20000, [0xE2483A, 0x7A1420]],
-  ["scatter", "scatter", "Scattershot", "nuke", "scatter", "One nuke that splits into 4 to 6 warheads. A single SAM can't stop them all.", ["4-6 warheads", "Beats SAMs"], 40000, [0xF08A24, 0x8A3A0C]],
+  ["scatter", "scatter", "Scattershot (MRV)", "nuke", "scatter", "One nuke that splits into 4 to 6 warheads. A single SAM can't stop them all. Not to be confused with MIRV.", ["4-6 warheads", "Beats SAMs"], 40000, [0xF08A24, 0x8A3A0C]],
   ["emp", "emp", "EMP", "nuke", "emp", "Switches off enemy buildings in a wide circle for 30 seconds. Nobody dies and no land changes hands. Launch it from your Missile Silos.", ["30 s blackout", "Launch from silos"], 30000, [0x2FB8D8, 0x0B4A63]],
   ["reinforce", "reinf", "Reinforcements", "call", "reinforce", "Pay gold to get 20% more troops at once. Ready again every 30 seconds.", ["+20% troops", "Every 30 s"], 40000, [0x35B86B, 0x0E5A34]],
   ["artillery", "art", "Artillery", "structure", "artillery", "Build cannons that fire by themselves at every enemy within 113 tiles.", ["Fires by itself", "+5,000 free Stars"], 50000, [0x4C8DF0, 0x1A3A8A]],

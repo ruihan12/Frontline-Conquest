@@ -29,11 +29,11 @@ export const ARSENAL_ITEMS = [
  {
   "key": "scatter",
   "local_id": "scatter",
-  "title": "Scattershot",
+  "title": "Scattershot (MRV)",
   "kind": "nuke",
   "icon": "scatter",
   "tagline": "A nuke that brings 4 to 6 warheads",
-  "blurb": "An Atom Bomb with 4 to 6 extra warheads that come down all around it. One SAM can't stop them all.",
+  "blurb": "An Atom Bomb with 4 to 6 extra warheads that come down all around it. One SAM can't stop them all. Not to be confused with MIRV.",
   "perks": [
    "4-6 EXTRA WARHEADS",
    "BEATS A LONE SAM"

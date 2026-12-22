@@ -14,9 +14,9 @@ const ITEMS: Array[Dictionary] = [
 		"stars": 20000, "opens": ["mega"], "color": [0xE2483A, 0x7A1420],
 	},
 	{
-		"key": "scatter", "local_id": "scatter", "title": "Scattershot", "kind": "nuke", "icon": "scatter",
+		"key": "scatter", "local_id": "scatter", "title": "Scattershot (MRV)", "kind": "nuke", "icon": "scatter",
 		"tagline": "A nuke that brings 4 to 6 warheads",
-		"blurb": "An Atom Bomb with 4 to 6 extra warheads that come down all around it. One SAM can't stop them all.",
+		"blurb": "An Atom Bomb with 4 to 6 extra warheads that come down all around it. One SAM can't stop them all. Not to be confused with MIRV.",
 		"perks": ["4-6 EXTRA WARHEADS", "BEATS A LONE SAM"],
 		"plain": "One nuke that splits into 4 to 6 warheads. A single SAM can't stop them all.",
 		"facts": ["4-6 warheads", "Beats SAMs"],

@@ -4,7 +4,7 @@
 import { T, css, h, label, icon, setIcon, glass, show } from "./theme.js";
 import { TICK_RATE } from "./ctx.js";
 
-const NUKE_TITLES = ["Atom Bomb", "Hydrogen Bomb", "MIRV", "Warhead", "Mega Nuke", "Scattershot", "Artillery Shell", "Air Strike", "Railgun Slug", "EMP"];
+const NUKE_TITLES = ["Atom Bomb", "Hydrogen Bomb", "MIRV", "Warhead", "Mega Nuke", "Scattershot (MRV)", "Artillery Shell", "Air Strike", "Railgun Slug", "EMP"];
 const keyOf = (m) => m.uid ?? `${m.o}|${m.lt}|${m.nk}|${m.to}`;
 const RED_TITLE = [1, 0.55, 0.58, 1], RED_TINT = "rgba(66,8,18,.9)";
 
