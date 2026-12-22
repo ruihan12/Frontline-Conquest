@@ -9,14 +9,12 @@ const UPSTREAM = new Set("alliance ally_request attack_launch betrayal boat_laun
 const ALIASES = { hover: "ui_hover", click: "ui_click", open: "ui_open", close: "ui_back", deny: "ui_error", toast: "ui_tab", confirm: "ui_confirm", tab: "ui_tab", locked: "ui_locked", buy: "buy_spend", attack: "attack_launch",
   boat: "boat_launch", transport: "boat_launch", explosion: "nuke_explosion", intercept: "sam_intercept", alarm: "nuke_alarm", nuke_warning: "nuke_alarm", tick: "countdown_tick", start: "game_start", spawn: "spawn_confirm",
   ship_lost: "ship_sink", warship_lost: "ship_sink", ally_suggest: "ally_request", ally_accept: "alliance", ally_broken: "betrayal", order: "order_ack", ka_ching: "buy_spend", conquered: "conquer", sam_shoot: "sam_launch",
-  sam_hit: "sam_intercept", atom_launch: "nuke_launch", hydrogen_launch: "nuke_launch", mirv_launch: "nuke_launch", icbm_launch: "nuke_launch", atom_hit: "nuke_explosion", hydrogen_hit: "nuke_explosion",
-  build_warship: "warship", ship_kill: "warship_shot", shell: "shell_fire" };
+  sam_hit: "sam_intercept", atom_launch: "nuke_launch", hydrogen_launch: "nuke_launch", mirv_launch: "nuke_launch", atom_hit: "nuke_explosion", hydrogen_hit: "nuke_explosion",
+  build_warship: "warship", ship_kill: "shell_fire", warship_shot: "shell_fire", icbm_launch: "nuke_launch", ally_decline: "ui_error", slider: "ui_tab", shell: "shell_fire" };
 const REPLACE = { attack_launch: "order_ack" }, TRIM_DB = { conquer: -6, eliminate: -3 };
 const STANDIN = { // events with no RoWorld render: the port's own files (sounds/<name>.mp3)
-  ally_decline: ["alliance-declined"], slider: ["slider"], warship_shot: ["warship-shot"], build_city: ["build-city"], build_port: ["build-port"], build_factory: ["build-factory"], build_silo: ["silo-built"], build_sam: ["sam-built"],
-  build_defense: ["build-defense-post"], build_station: ["build-train-station"], icbm_launch: ["hydrogen-launch"] };
-const LAUNCH_BY_KIND = { atom: "atom-launch", mega: "atom-launch", scatter: "atom-launch", hydrogen: "hydrogen-launch", h: "hydrogen-launch", mirv: "mirv-launch", icbm: "hydrogen-launch" };
-const IMPACT_BY_KIND = { atom: "atom-hit", mega: "atom-hit", scatter: "atom-hit", warhead: "atom-hit", hydrogen: "hydrogen-hit", h: "hydrogen-hit", mirv: "atom-hit", icbm: "hydrogen-hit" };
+  build_city: ["build-city"], build_port: ["build-port"], build_factory: ["build-factory"], build_silo: ["silo-built"], build_sam: ["sam-built"],
+  build_defense: ["build-defense-post"], build_station: ["build-train-station"] };
 const COOLDOWNS = { attack_launch: [1200, "order_ack"], boat_launch: [1500, "order_ack"], warship: [2000, "order_ack"], spawn_confirm: [700, "ui_click"], conquer: [2500, ""], eliminate: [2500, ""], betrayal: [3000, ""], alliance: [2500, ""],
   ally_request: [1500, ""], ally_decline: [1500, ""], under_attack: [4000, ""], nuke_alarm: [2500, ""], game_start: [3000, ""], victory: [10000, ""], defeat: [10000, ""] };
 const THROTTLE = { expand: 150, ui_hover: 45, ui_click: 30, ui_open: 60, ui_error: 120, countdown_tick: 250, order_ack: 80, build: 90, sam_intercept: 90, nuke_launch: 150, nuke_explosion: 180, sam_launch: 100, shell_fire: 120,
@@ -56,10 +54,6 @@ async function load(url) {
 }
 export function resolve(name) { let n = ALIASES[name] || name; return REPLACE[n] || n; }
 function filesFor(raw, n, kind) {
-  let k = (kind || "").toLowerCase();
-  if (!k && /^(atom|hydrogen|mirv|icbm)_(launch|hit)$/.test(raw)) k = raw.split("_")[0];
-  if (n === "nuke_launch" && LAUNCH_BY_KIND[k]) return [`${OLD}/${LAUNCH_BY_KIND[k]}.mp3`];
-  if (n === "nuke_explosion" && IMPACT_BY_KIND[k]) return [`${OLD}/${IMPACT_BY_KIND[k]}.mp3`];
   if (UPSTREAM.has(n)) return [`${WEB}/${n}.mp3`];
   return (STANDIN[n] || []).map((f) => `${OLD}/${f}.mp3`);
 }
@@ -114,8 +108,9 @@ let level = +(localStorage.getItem("fcmusicvol") ?? 0.5), duckDb = 0, duckTarget
 let curEl = null, outEl = null, track = "", pool_mood = "", requested = "", nextKey = "", nextMood = "", warUntil = -1e18, opened = {}; const history = []; let elA = null, elB = null;
 export const musicVolume = () => level;
 export function setMusicVolume(v) { level = Math.max(0, Math.min(1, v)); localStorage.setItem("fcmusicvol", String(level)); applyMusicVol(); }
-const levelGain = (v) => v * v;
-const gainDb = (g) => (g <= 0.0005 ? -80 : 20 * Math.log10(g) + MUSIC_DB + duckDb + 20 * Math.log10(Math.max(0.0001, levelGain(level))));
+// Godot (game/audio.gd _apply_volumes): Master 0.8, SFX bus 0.8 and Music bus = the slider (0.5), all linear gains, so sfx sit at -3.9 dB and the default music at -6 -1.9 dB below the director's own -6
+const MASTER = 0.8, SFX_BUS = 0.8, levelGain = (v) => v;
+const gainDb = (g) => (g <= 0.0005 ? -80 : 20 * Math.log10(g) + 20 * Math.log10(MASTER) + MUSIC_DB + duckDb + 20 * Math.log10(Math.max(0.0001, levelGain(level))));
 function applyMusicVol() {
   const gin = Math.sin(fadeT * Math.PI * 0.5) * masterGain, gout = Math.cos(fadeT * Math.PI * 0.5) * masterGain, v = (g) => Math.max(0, Math.min(1, db2g(gainDb(g)) * (g > 0.0005 ? 1 : 0)));
   if (curEl) curEl.volume = v(gin); if (outEl) outEl.volume = v(gout);
@@ -171,7 +166,7 @@ function tick(dt) {
 let lastTick = performance.now(); setInterval(() => { const t = performance.now(); tick(Math.min(0.25, (t - lastTick) / 1000)); lastTick = t; }, 50);
 
 export function unlock() {
-  if (!ctx) { try { ctx = new (window.AudioContext || window.webkitAudioContext)(); sfxBus = ctx.createGain(); sfxBus.gain.value = 1; sfxBus.connect(ctx.destination); } catch { ctx = null; } }
+  if (!ctx) { try { ctx = new (window.AudioContext || window.webkitAudioContext)(); sfxBus = ctx.createGain(); sfxBus.gain.value = MASTER * SFX_BUS; sfxBus.connect(ctx.destination); } catch { ctx = null; } }
   if (ctx && ctx.state === "suspended") ctx.resume();
   if (!unlocked) { unlocked = true; if (!muted) setMood(requested || "title"); else requested = requested || "title"; }
 }

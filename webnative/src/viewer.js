@@ -332,16 +332,18 @@ function overExtra() { // the results screen's web-only lines: the ranked result
   if (replayCode) { const a = document.createElement("a"); a.href = `?replay=${encodeURIComponent(replayCode)}`; a.target = "_blank"; a.textContent = "Watch the replay"; a.style.cssText = "pointer-events:auto;color:#4ec3ff;font-size:13px;font-weight:600"; nodes.push(a); }
   hud.set_over_extra(nodes);
 }
+// game/audio.gd _audio_mood: a fight is an attack of mine on another nation or one on me (neutral land is not a fight), or a bomb that involves me
+function fightingNow() { if (!hud) return false; const st = hud.ctx.state; for (const a of st.attacks() || []) if (a.t > 0) return true; for (const a of st.raw.incoming || []) if (a.a > 0) return true; return false; }
 function onEvent(e) {
   if (!e) return;
   if (e.type === "console") { if (con.owner) con.answer(e); else if (e.text) hud.toast(e.text); return; }
   if (e.type === "qchat") { const ph = PHRASES[e.id]; if (ph && e.actor > 0 && localStorage.getItem("fcqoff") !== "1") { hud.toast(nameOf(e.actor) + ": " + ph[0], "info"); if (e.tile >= 0 && e.tile < W * H && ph[2] && overlay) overlay.addFloatAt(e.tile % W, (e.tile / W) | 0, "! " + ph[0], [255, 217, 77], performance.now()); } /* (net/quick_chat.gd show: an info note, a ping a map float at the tile) */ return; }
   if (e.type === "replay") { replayCode = e.code || ""; if (ended) overExtra(); return; }
   if (e.type === "pop") { if (hud.ctx.pops_enabled()) pop(e.n, e.p || 0); return; } // (Settings: Border pop sound)
-  if (e.type === "sfx") { if (/attack|under_attack|shell|sam_|nuke|warship|boat|conquer/.test(e.key)) fightAt = performance.now(); sfx(e.key, e.vol || 0, e.pitch > 0 ? e.pitch : 1); return; }
-  if (e.type === "nuke_launch") { if (e.actor === 1) sfx(e.kind === 9 ? "mirv_launch" : (e.kind === 8 || e.kind === 11) ? "hydrogen_launch" : "atom_launch"); else if (e.target === 1) sfx("nuke_warning"); return; }
+  if (e.type === "sfx") { sfx(e.key, e.vol || 0, e.pitch > 0 ? e.pitch : 1); return; } // (the battle music follows real fights, see fightingNow: audio.gd _audio_mood)
+  if (e.type === "nuke_launch") { if (e.actor === 1 || e.target === 1) fightAt = performance.now(); if (e.actor === 1) sfx(e.kind === 9 ? "mirv_launch" : (e.kind === 8 || e.kind === 11) ? "hydrogen_launch" : "atom_launch"); else if (e.target === 1) sfx("nuke_warning"); return; }
   if (e.type === "nuke_hit") {
-    const t = e.tile; if (t < 0 || t >= W * H) return; const mineHit = e.actor === 1 || e.target === 1;
+    const t = e.tile; if (t < 0 || t >= W * H) return; const mineHit = e.actor === 1 || e.target === 1; if (mineHit) fightAt = performance.now();
     if (terr) terr.camera.shakeAt((t % W) + 0.5, ((t / W) | 0) + 0.5, e.nk === 1 || e.nk === 4 ? 0.9 : 0.5); // (game/nukes.gd detonate: hydrogen and Mega shake harder)
     if (overlay && overlay.fx) overlay.fx.nuke(e.nk, t, Math.max(0, Math.min(1000, e.radius || 0))); else if (units) units.boom((t % W) + .5, ((t / W) | 0) + .5, Math.min(1000, e.radius || 0), e.nk, performance.now());
     if (e.nk === 9) return; // (an EMP has no blast: no explosion sound)
@@ -511,7 +513,7 @@ function frame(now) {
   { const want = !!(net && net.local && ((pause && pause.is_open) || (help && help.is_open)) && !ended); if (want !== simPaused) { simPaused = want; net.pause(want); } } // the match waits behind the menu / help (offline only)
   if (now - moodAt > 500) { moodAt = now; const st = hud && hud.ctx.state.stateName, play = st === "play" || st === "pick";
     if (play && !wasPlay) beginMatch(); else if (!play && wasPlay) endMatch(); wasPlay = play;
-    updateMood({ screen: ended ? "over" : play ? "play" : "title", waiting: !!(lobby && lobby.on && lobby.waiting), me: play || ended ? 1 : 0, alive: ended ? false : true, winner: endWin, fighting: now - fightAt < 4000 }); }
+    updateMood({ screen: ended ? "over" : play ? "play" : "title", waiting: !!(lobby && lobby.on && lobby.waiting), me: play || ended ? 1 : 0, alive: ended ? false : true, winner: endWin, fighting: now - fightAt < 4000 || fightingNow() }); }
   const avg = dts.reduce((a, b) => a + b, 0) / dts.length, fps = 1000 / Math.max(avg, 1);
   netMeter.frame(now, true, fps);
   pollResume(now);
