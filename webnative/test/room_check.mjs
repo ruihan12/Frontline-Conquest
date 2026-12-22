@@ -19,7 +19,8 @@ for (const p of [0, 1, 2]) ck(h[p].nations[0][0] === ["host", "ann", "bob"][p], 
 ck(h[1].nations[N[1] - 1][0] === "host", "ann sees the host as nation 2");
 ck(got[0].some((x) => x[0] === S.NATION_INFO), "host told about late joiners");
 // each person places
-const spots = [[0.2, 0.3], [0.5, 0.38], [0.8, 0.5]].map(([x, y]) => m._find_spawn_tile((m.W * x) | 0, (m.H * y) | 0));
+// (a start within tribe_spawn_min_dist of another one is refused, owner 2026-12-22: take three legal, far apart ones)
+const spots = []; for (let i = 0; i < m.owner_map.length && spots.length < 3; i += 1009) if (m.owner_map[i] === 0 && !m._start_too_close(i, 0) && spots.every((t) => Math.abs((t % m.W) - (i % m.W)) + Math.abs(((t / m.W) | 0) - ((i / m.W) | 0)) > 100)) spots.push(i);
 spots.forEach((t, p) => send(p, C.INTENT, { type: "spawn", tile: t, seq: 1 }));
 ck(N.every((id, i) => m.owner_map[spots[i]] === id), "spawns landed on nations 1,2,3: " + N.map((id, i) => m.owner_map[spots[i]]));
 for (let i = 0; i < 80; i++) room.frame(0.1);

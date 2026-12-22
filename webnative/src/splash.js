@@ -6,7 +6,7 @@ const root = $("fc-splash");
 if (root) {
   const fill = $("fc-fill"), pct = $("fc-pct"), stageEl = $("fc-stage"), detail = $("fc-detail"), tipEl = $("fc-tip-text"), panel = $("fc-panel");
   let T0 = performance.now();
-  let STAGES = { browser: [0, 8, "Starting up"], modules: [8, 55, "Loading the game"], interface: [55, 90, "Building the interface"], world: [90, 100, "Opening the world"] };
+  let STAGES = { browser: [0, 8, "Starting up"], modules: [8, 55, "Loading the game"], interface: [55, 72, "Building the interface"], sound: [72, 96, "Loading the sound"], world: [96, 100, "Opening the world"] };
   const BOOT = STAGES, ROUND = { start: [0, 12, "Starting the match"], map: [12, 60, "Loading the map"], nations: [60, 92, "Placing the nations"], world: [92, 100, "Opening the world"] };
   const BOOT_LABELS = ["Browser", "Modules", "Interface", "World"], ROUND_LABELS = ["Match", "Map", "Nations", "World"];
   let ORDER = Object.keys(STAGES);
@@ -51,6 +51,8 @@ if (root) {
     nextTip(); clearInterval(tipTimer); tipTimer = setInterval(() => { tipEl.classList.add("out"); setTimeout(() => { nextTip(); tipEl.classList.remove("out"); }, 360); }, 6500);
     cancelAnimationFrame(raf); raf = requestAnimationFrame(paint); stage("start");
   }
-  window.fcSplash = { stage, done, fail, begin };
+  /** inside a stage: the bar to `frac` (0..1) of that stage's span */
+  function progress(frac) { if (finished || !cur) return; const [lo, hi] = STAGES[cur]; target = Math.max(target, lo + (hi - 1 - lo) * Math.max(0, Math.min(1, frac))); }
+  window.fcSplash = { stage, done, fail, begin, progress };
   detail.textContent = ""; stage("modules"); raf = requestAnimationFrame(paint);
 }

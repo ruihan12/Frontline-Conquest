@@ -28,6 +28,7 @@ var is_open := false
 var _sweep_t := -1.0
 var _kind := ""
 var _next_accum := 0.0
+var _open_ms := 0
 ## The pill names the current leader (it follows the ranking) instead of a winner.
 var _pill_live := false
 var _pill_domination := false
@@ -369,6 +370,7 @@ func open(kind: String, winner: int, killer: int, stats: Dictionary, reason: int
 	_refresh_next()
 	apply_layout()
 	if not was_shown:
+		_open_ms = Time.get_ticks_msec()
 		_dim.modulate.a = 0.0
 		UIFx.fade(_dim, 1.0, 0.6)
 	elif _dim.modulate.a < 1.0:
@@ -552,7 +554,10 @@ func _refresh_next() -> void:
 	elif stage == "lobby":
 		_next.text = "Next match in " + UITheme.fmt_time(ceil(cd))
 	else:
-		_next.text = "Stay here for the next match, or return to the title."
+		# net/mp_node.gd NEXT_MATCH_AFTER: the server holds the results 25 s, then disconnects everyone and starts a fresh match
+		# (staying on this screen does not enter it; owner 2026-12-22 "inaccurate")
+		var left := ceili(25.0 - float(Time.get_ticks_msec() - _open_ms) / 1000.0)
+		_next.text = ("The next match starts in %s  ·  return to the title to join it" % UITheme.fmt_time(left)) if left > 0 else "A new match is starting. Return to the title to join it."
 
 
 func close() -> void:

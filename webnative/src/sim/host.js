@@ -253,7 +253,7 @@ export const hostProps = {
   launch_attack(a, t, share) {
     if (this.allied(a, t)) return false; if (t === a || t < 0) return false; if (t > 0 && !this.nations[t].alive) return false; if (this.shielded(t)) return false;
     if (t > 0 && this.shielded(a) && this.kind_of(t) !== KT) this.shield_until.delete(a);
-    const n = this.nations[a], troops = n.troops * clampf(share, 0.0, 1.0); if (troops < 1.0) return false; n.troops -= troops; const ok = this.sim_atk.start(a, t, troops) !== null; if (ok) { if (a === this.PLAYER) this.sfx("attack"); else if (t === this.PLAYER) this.sfx("under_attack", -4.0); } return ok;
+    const n = this.nations[a], troops = n.troops * clampf(share, 0.0, 1.0); if (troops < 1.0) return false; n.troops -= troops; const ok = this.sim_atk.start(a, t, troops) !== null; /* (no sound for a land attack, yours or one on you: the land-gain pops are its sound, game/economy.gd launch_attack; owner 2026-12-22) */ return ok;
   },
   launch_boat(a, click, share, max_nodes = 1000000) {
     const { W, H, owner_map: om } = this; if (click < 0 || click >= W * H) return false; const o = om[click]; if (o < 0 || o === a || this.allied(a, o)) return false;

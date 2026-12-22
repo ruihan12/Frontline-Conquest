@@ -292,8 +292,10 @@ func owned(kind: String) -> int:
 	if is_nuke(kind) or kind == "reinforce":
 		return 0
 	var n := 0
+	var lv: Array = _mine(ctx.state).level
 	for sk in cost_count_kinds(kind):
-		n += struct_count(sk)
+		# the level sum, as game/economy.gd owned() prices by it: a level-100 city shows x100 and the next one costs for 100 (it counted structures)
+		n += int(lv[sk]) if (sk >= 0 and sk < lv.size()) else 0
 	return n
 
 

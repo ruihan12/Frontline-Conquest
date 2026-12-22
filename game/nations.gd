@@ -270,6 +270,16 @@ func _spawn_near(t: int) -> bool:
 				if absi(s % W - x) + absi(s / W - y) < md: return true
 	return false
 
+## CUSTOM (owner 2026-12-22): a person's start pick is refused within tribe_spawn_min_dist (Manhattan) of another nation's start.
+func _start_too_close(t: int, o: int) -> bool:
+	var md := sim_rules.tribe_spawn_min_dist
+	var x := t % W; var y := t / W
+	for id in range(1, nations.size()):
+		if id == o or not nations[id].alive: continue
+		var s: int = int(nations[id].get("spawn_tile", nations[id].get("start_tile", -1)))
+		if s >= 0 and absi(s % W - x) + absi(s / W - y) < md: return true
+	return false
+
 func _owned_near(t: int) -> bool:
 	var x := t % W
 	if x > 0 and owner_map[t - 1] > 0: return true
@@ -294,6 +304,7 @@ func _nation_spawn_land(cx: int, cy: int) -> int:
 		if x < 0 or y < 0 or x >= W or y >= H: continue
 		var c := y * W + x
 		if owner_map[c] != NEUTRAL: continue
+		if _spawn_near(c): continue  # CUSTOM (owner 2026-12-22, social distancing): not within tribe_spawn_min_dist of another start
 		if mtn[c] == 2 and rng.randi() % 2 == 0: continue
 		return c
 	return -1
@@ -331,10 +342,14 @@ func _rw_spawn_all() -> void:
 		nations[id].prot = true
 		nations[id].troops = R.start_troops(SimRules.KIND_NATION, diff_i)
 		var t := -1
+		var crowded := false
 		if int(e[2]) >= 0:
 			t = _nation_spawn_land(int(e[2]), int(e[3]))
 			if t < 0: t = _find_spawn_tile(int(e[2]), int(e[3]))
-		if t < 0: t = _random_start()
+			# CUSTOM (owner 2026-12-22, "social distancing"): a start too close to another one is not placed (the nation stays off the map, as a tribe with no room)
+			if t >= 0 and _spawn_near(t): t = -1; crowded = true
+		if t < 0 and not crowded: t = _random_start()
+		if crowded: nations[id].alive = false
 		if t >= 0:
 			_claim_disc(id, t, R.spawn_radius); _spawn_note(t); nations[id].spawn_tile = t
 			# (upstream Sim._create_nations: a nation keeps Rules.start_troops; the cap only bounds it)

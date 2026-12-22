@@ -332,7 +332,8 @@ func draw_nukes(ci: CanvasItem) -> int:
 			var hc := Vector2(roundf(head.x * ds), roundf(head.y * ds)) / ds
 			ci.draw_texture_rect_region(_one, Rect2(hc - Vector2(spx, spx) * 0.5, Vector2(spx, spx)), Rect2(col_i * CELL * 4.0, 0, CELL * 4.0, CELL * 4.0), c)
 			drawn += 1
-		if nk == SimRules.N_MIRV or (nk == SimRules.N_WARHEAD and not rings_for_warheads):
+		# CUSTOM (owner 2026-12-22): no cap on target rings, every warhead keeps its own (upstream TrailBudget.RING_MAX dropped them above 24 in flight)
+		if nk == SimRules.N_MIRV:
 			continue
 		var to: Vector2 = ms.to
 		var tgt: Vector2 = xf * to

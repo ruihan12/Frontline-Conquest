@@ -26,7 +26,7 @@ const SECTIONS := [
 	{"icon": "crown", "color": "gold", "title": "Protect your capital",
 		"text": "A gold crown means the nuke shield is up. A gray crown means it is spent. Click the threat banner to jump to your capital.\n\nThe shield absorbs one nuke and protects the capital and the land within 5 tiles. The next blast that reaches it knocks you out. One MIRV can do both. A SAM interception leaves the shield intact. Artillery, Air Strikes and Railguns spare a level 1 capital city; a higher one loses a level per hit, down to level 1."},
 	{"icon": "target", "color": "amber", "title": "Capture capitals",
-		"text": "Capitals cannot be captured in the first minute. A capture then knocks out the owner at once, even in team games. The fallen nation's remaining land goes neutral. The captor or nuker gets all of an AI nation's gold or half of a player's gold. A captured capital becomes an ordinary City."},
+		"text": "A capital that is captured knocks out the owner at once, even in team games. The fallen nation's remaining land goes neutral. The captor or nuker gets all of an AI nation's gold or half of a player's gold. A captured capital becomes an ordinary City."},
 	{"icon": "crown", "color": "gold", "title": "How to win",
 		"text": "From 10 minutes on, the last nation or team with a capital wins. If the last capitals fall together, the nation with the most land wins. Holding {win}% of the land still wins. Fallout doesn't count."},
 	{"icon": "alliance", "color": "violet", "title": "Leaving online",

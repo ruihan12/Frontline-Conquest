@@ -100,7 +100,8 @@ export function createPauseMenu(ctx, parent, hooks) {
     confirmAction = "leave"; setText(go, "Leave");
     if (!hooks.inMatch()) { api.close(); hooks.leave(); return; }
     const o = ctx.my(); const alive = o && o.alive && ctx.state.phase === PHASE_PLAYING;
-    confirmText.textContent = alive ? "Surrender and return to the title screen? A bot takes over. You cannot reclaim this seat." : "Return to the title screen?";
+    const solo = !!(hooks.canSpeed && hooks.canSpeed()); // (an offline match: nobody else is in it, so no bot takes the seat; client/ui/pause_menu.gd says "This campaign will end.")
+    confirmText.textContent = alive ? "Surrender and return to the title screen? " + (solo ? "This campaign will end." : "A bot takes over. You cannot reclaim this seat.") : "Return to the title screen?";
     main.style.display = "none"; confirm.style.display = "flex"; center();
   }
   function reflow() {
@@ -130,7 +131,7 @@ export function createPauseMenu(ctx, parent, hooks) {
     panel.style.padding = `${slim ? 12 : compact ? 14 : 22}px ${compact ? 16 : 22}px`;
   }
   function center() { const vp = ctx.vp; panel.style.maxHeight = Math.max(120, vp.y - 8) + "px"; panel.style.overflowY = "auto"; panel.style.maxWidth = Math.max(160, vp.x - 8) + "px"; panel.style.left = Math.max(4, (vp.x - panel.offsetWidth) / 2) + "px"; panel.style.top = Math.max(4, (vp.y - panel.offsetHeight) / 2) + "px"; }
-  function showPage(p) { page = p; const s = p === "settings"; title.textContent = s ? "SETTINGS" : "GAME MENU"; sub.textContent = s ? "Saved for next time" : hooks.inMatch() ? "Multiplayer match" : "Main menu"; confirm.style.display = "none"; main.style.display = "flex"; reflow(); center(); }
+  function showPage(p) { page = p; const s = p === "settings"; title.textContent = s ? "SETTINGS" : "GAME MENU"; sub.textContent = s ? "Saved for next time" : hooks.inMatch() ? (hooks.canSpeed && hooks.canSpeed() ? "Solo match · paused" : "Multiplayer match") : "Main menu"; confirm.style.display = "none"; main.style.display = "flex"; reflow(); center(); }
   const api = {
     is_open: false,
     open(p = "menu") {
@@ -159,7 +160,7 @@ const SECTIONS = [
   { icon: "city", color: "GOLD", title: "Build your economy", builds: true, wide: true, text: "Gold flows from your land, factories and trade. Structures get pricier the more you own and need room ({spacing} tiles apart); place them on your own land with the command bar (1 – 7). Land near a Defense Post costs attackers {def_mag}× the troops and {def_cost}× the time." },
   { icon: "atom", color: "RED", title: "Nukes & SAMs", text: "A Missile Silo lets you launch Atom bombs, Hydrogen bombs and MIRVs. Blasts erase troops and structures and leave fallout: land that stays poisoned until someone re-conquers it, slowly and at a high cost. SAM Launchers shoot down bombs aimed inside their range ({sam_r} tiles). They can hit MIRV warheads, but not the carrier." },
   { icon: "crown", color: "GOLD", title: "Protect your capital", text: "A gold crown means the nuke shield is up. A gray crown means it is spent. Click the threat banner to jump to your capital.\n\nThe shield absorbs one nuke and protects the capital and the land within 5 tiles. The next blast that reaches it knocks you out. One MIRV can do both. A SAM interception leaves the shield intact. Artillery, Air Strikes and Railguns spare a level 1 capital city; a higher one loses a level per hit, down to level 1." },
-  { icon: "target", color: "AMBER", title: "Capture capitals", text: "Capitals cannot be captured in the first minute. A capture then knocks out the owner at once, even in team games. The fallen nation's remaining land goes neutral. The captor or nuker gets all of an AI nation's gold or half of a player's gold. A captured capital becomes an ordinary City." },
+  { icon: "target", color: "AMBER", title: "Capture capitals", text: "A capital that is captured knocks out the owner at once, even in team games. The fallen nation's remaining land goes neutral. The captor or nuker gets all of an AI nation's gold or half of a player's gold. A captured capital becomes an ordinary City." },
   { icon: "crown", color: "GOLD", title: "How to win", text: "From 10 minutes on, the last nation or team with a capital wins. If the last capitals fall together, the nation with the most land wins. Holding {win}% of the land still wins. Fallout doesn't count." },
   { icon: "alliance", color: "VIOLET", title: "Leaving online", text: "If you disconnect during play, a bot takes over. Reconnect while your capital stands to reclaim the seat. Leaving on purpose gives up the seat for good. In Ranked, your placement can only stay the same or get worse after you leave." },
   // (help_overlay.gd CUSTOM 2026-12-14: hosting, opened by the party panel's HOW HOSTING WORKS; the browser host lives in the full game)

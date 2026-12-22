@@ -26,7 +26,7 @@ import { createPartyPanel } from "./ui/party_panel.js";
 import { createAccountWindow } from "./ui/account_window.js";
 import { createArsenalWindow } from "./ui/arsenal_window.js";
 import { createCratesWindow } from "./ui/crates_window.js";
-import { play as sfx, unlock, isMuted, setMuted, updateMood, beginMatch, endMatch, pop } from "./audio.js";
+import { play as sfx, preload as preloadAudio, unlock, isMuted, setMuted, updateMood, beginMatch, endMatch, pop } from "./audio.js";
 let simPaused = false, fightAt = -1e9, endWin = null, moodAt = 0, wasPlay = false;
 import { createHudRoot } from "./ui/hud_root.js";
 import { createPauseMenu, createHelpOverlay } from "./ui/pause_menu.js";
@@ -155,7 +155,7 @@ function makeHud() {
     pxPerTile: () => (terr ? view().zoom / view().dpr / uiScale() : 1), labelTile: (id) => labels.get(id) ?? -1, aimSams,
     stars: () => walletStars, payAward: (n) => { if (n > 0 && net && net.local && !session.guest && session.token) acct.solo(n).then((w) => { walletStars = (w && w.stars) | 0; }).catch(() => {}); else if (n > 0) setTimeout(refreshWallet, 4000); /* (online: the match server pays; read the wallet again) */ },
     hasUnlock: (k) => { const it = arsenalByKey(k) || ARSENAL_ITEMS.find((i) => i.local_id === k); return unlocks().has(it ? it.local_id : k); }, openArsenal: (key) => { if (arsenalW) arsenalW.open(key || undefined); }, // (the build bar asks by key, "reinforce"; the wallet and the saved list hold the local id, "reinf")
-    toTitle: () => { if (net) net.leave(); saveSeat(curUrl, ""); location.href = location.pathname; },
+    offline: () => !!(net && net.local), toTitle: () => { if (net) net.leave(); saveSeat(curUrl, ""); location.href = location.pathname; },
     musicOn: () => !isMuted(), toggleMusic: () => setMuted(!isMuted()),
     toggleHelp: () => help.toggle(), openSettings: () => pause.open("settings"), openMenu: () => pause.open("menu"),
     closeOverlays: () => help.close() || pause.close(), pauseOpen: () => pause.is_open,
@@ -414,6 +414,7 @@ function goJoin(mode, ranked, key = "", solo = false) {
   start();
 }
 async function refreshWallet() { if (!session.token) return; try { const w = await acct.wallet(); walletStars = (w && w.stars) | 0; if (Array.isArray(w.unlocked)) localStorage.setItem("fcunlocks", JSON.stringify(w.unlocked)); } catch { /* offline: keep the last number */ } }
+let titlePending = null;
 function startTitle() {
   if (window.fcSplash) window.fcSplash.stage("interface");
   if (!hud) makeHud();
@@ -444,14 +445,15 @@ function startTitle() {
   });
   uiRoot().prepend(title.root); // under the HUD's top bar, help and settings (client_hud.gd: the title sits under every other part)
   if (localStorage.getItem("fcpartyoff") !== "1") title.party = createPartyPanel(ctx, title.root, hubM, { notice: (t) => hud.toast(t, "info"), hostingHelp: () => help.openAt("hosting"), hostBrowser: () => hubM.request_p2p("ffa"), joinAddress: (a) => { location.href = location.pathname + "?ws=" + encodeURIComponent(a); } });
-  title.show(); if (window.fcSplash) window.fcSplash.stage("world");
+  if (window.fcSplash) window.fcSplash.stage("sound"); // (the menu opens once the sound is loaded: the sfx and the title music were fetched at their first play, seconds late)
+  titlePending = preloadAudio((f) => window.fcSplash && window.fcSplash.progress(f)).catch(() => {}).then(() => { if (window.fcSplash) window.fcSplash.stage("world"); title.show(); });
   { const lite = /Mobi|Android|iPhone|iPad/.test(navigator.userAgent) || (navigator.hardwareConcurrency || 4) < 4 || qs.get("attract") === "0" || localStorage.getItem("fcattract") === "0" || qs.get("lowmem") === "1";
     if (!lite && typeof Worker !== "undefined") { attract = createAttract(title.backdrop, MAPS); setTimeout(() => attract && attract.start(), 1200); } } // the live demo behind the title (not on phones, small CPUs, ?attract=0)
   hud.topbar.refresh(); try { const note = sessionStorage.getItem("fcnote"); if (note) { sessionStorage.removeItem("fcnote"); setTimeout(() => hud && hud.toast(note, "info"), 1200); } } catch {} setTimeout(() => { try { resumeFromTitle(); } catch (e) { /* no storage: nothing to resume */ } }, 300);
   (async () => { if (!session.token) { try { await acct.guest(); } catch { /* the account server is away: play as a bare guest */ } } refreshWallet(); adminFor = session.token; adminOk = await con.check(); })();
 }
 if (qs.get("replay")) watchReplay(qs.get("replay")); else if (qs.get("solo") && OFFLINE) { soloPlay = true; soloOpts = { mapId: qs.get("map") || "world", bots: +qs.get("bots") || 9, diff: qs.get("diff") != null ? +qs.get("diff") : 1 }; playerName = qs.get("name") || NAME; start(); } /* (?solo=1&map=&bots=&diff=: a local match without the title, for test/playthrough.mjs) */ else if (qs.get("auto") || qs.get("name")) start(); else startTitle();
-if (window.fcSplash) window.fcSplash.done(); // (the title is up; a failed start leaves the page showing its error instead)
+{ const fin = () => { if (window.fcSplash) window.fcSplash.done(); }; Promise.resolve(titlePending).then(fin, fin); } // (the title is up; a failed start leaves the page showing its error instead)
 
 let curPal = [[0, 0, 0]];
 function applyPalette() { // nation colours plus each one's worn skin (HELLO nations[i][8], NATION_INFO's skin)

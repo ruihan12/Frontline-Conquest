@@ -1,7 +1,7 @@
 # Capitals (owner rules, 2026-12-03; every match). Every person, bot player and AI nation (not tribes) gets a free
 # level 1 city, its capital, on the spot it started on.
 #  - Losing the capital tile knocks the nation out at once: its land goes neutral, its gold goes to whoever did it.
-#  - No capture for the first minute.
+#  - (No first-minute protection since 2026-12-22.)
 #  - The first nuke whose blast covers a capital is absorbed: the tile and 5 tiles around it stay as they were. The
 #    next one knocks the nation out (a MIRV's warheads count one by one). The shield taking a blast also gives 25 s in which
 #    nukes do nothing to it (IMMUNE_TICKS, owner 2026-12-08); only a blast after that knocks it out.
@@ -12,7 +12,7 @@
 # GDScript only: it runs once per tick on the finished map, so the Luau attack and strike code needs no change.
 extends RefCounted
 
-const PROTECT_TICKS := 600      # 1 minute
+const PROTECT_TICKS := 0        # CUSTOM (owner 2026-12-22, "remove the 1 min capital time"): was 600, a minute with no capture and no capital move
 const WIN_TICKS := 6000         # 10 minutes
 const SAFE_RADIUS := 5
 const IMMUNE_TICKS := 250       # owner 2026-12-08 ("Capitals should have a 25s nuke immune time"): after the shield takes a blast, 25 s in which blasts do nothing

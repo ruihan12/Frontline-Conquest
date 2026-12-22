@@ -36,6 +36,7 @@ export function createTargetCard(ctx, parent) {
   function onGo() { if (tc.kind !== "ally") tc.fire && tc.fire(); else if (!tc.confirming) tc.confirm_betray(); else tc.betray && tc.betray(true); }
   Object.assign(tc, {
     show_target(t, k, act) {
+      if (s.stateName === "over") return; // (the Victory / Defeat screen has the stage: no nation card over it)
       tc.tile = t; tc.kind = k; tc.confirming = false; tc.owner_id = s.tile_owner(t); tc.shown_at = performance.now(); age = 0;
       const mine = +(act && act.troops) || 0, troops = fmtTroops(mine), c = ctx.compact, oid = tc.owner_id;
       if (oid) {
@@ -106,6 +107,7 @@ export function createTargetCard(ctx, parent) {
     panel_rect: () => (tc.is_open ? ctx.rect_of(panel) : null),
     update(dt) {
       if (!tc.is_open) return;
+      if (s.stateName === "over") { tc.hide_card(); return; }
       if (tc.confirming) { if (!s.are_allies(ctx.me(), tc.owner_id)) tc.hide_card(); return; }
       if (!ctx.touch && panel.matches(":hover")) return;
       age += dt; if (age > LIFETIME) tc.hide_card();

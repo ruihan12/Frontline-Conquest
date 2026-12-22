@@ -108,7 +108,7 @@ export function createGameOver(ctx, parent, hooks) {
       const secs = k !== "eliminated" && st.match_s != null ? st.match_s : st.duration_s || 0;
       const cards = [statCard("globe", fmtPct(st.peak_share || 0), "Peak land", T.AMBER), statCard("troops", fmtTroops(st.max_troops || 0), "Max troops", T.CYAN), statCard("skull", String(st.kills | 0), "Nations eliminated", T.RED), statCard("clock", fmtTime(secs), "Match duration", T.VIOLET)];
       stats.append(...cards);
-      show(spec, k === "eliminated" && s.phase === PHASE_PLAYING); show(next, k !== "eliminated"); api.refresh_next();
+      show(spec, k === "eliminated" && s.phase === PHASE_PLAYING); show(next, k !== "eliminated" && !(hooks.offline && hooks.offline())); // (game_over.gd: only a multiplayer match has a next one) api.refresh_next();
       api.apply_layout();
       if (!was) { dim.style.opacity = 0; requestAnimationFrame(() => (dim.style.opacity = 1)); }
       fadeIn(kicker, 0.15); fadeIn(sub, 0.6); fadeIn(winner, 0.75); fadeIn(buttons, 1.35); fadeIn(offers, 1.6); fadeIn(next, 1.6); fadeIn(extra, 1.6);
@@ -121,7 +121,8 @@ export function createGameOver(ctx, parent, hooks) {
       if (next.style.display === "none") return; const lb = hooks.nextLobby ? hooks.nextLobby() : null;
       if (lb && lb.stage === "over") next.textContent = `Next match in ${fmtTime(Math.ceil(lb.countdown_s + 12))}  ·  results close in ${fmtTime(Math.ceil(lb.countdown_s))}`;
       else if (lb && lb.stage === "lobby") next.textContent = "Next match in " + fmtTime(Math.ceil(lb.countdown_s));
-      else next.textContent = "Stay here for the next match, or return to the title.";
+      else { const left = Math.ceil(25 - (performance.now() - enterAt) / 1000); // (net/mp_node.gd NEXT_MATCH_AFTER: the server holds the results 25 s, then drops everyone and starts a fresh match: staying here does not enter it)
+        next.textContent = left > 0 ? `The next match starts in ${fmtTime(left)}  ·  return to the title to join it` : "A new match is starting. Return to the title to join it."; }
     },
     close() { if (!api.is_open) return; api.is_open = false; root.style.transition = "opacity .25s"; root.style.opacity = 0; setTimeout(() => { if (!api.is_open) root.style.display = "none"; root.style.transition = ""; root.style.opacity = 1; }, 260); },
     apply_layout() {

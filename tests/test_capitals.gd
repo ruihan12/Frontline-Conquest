@@ -50,11 +50,7 @@ func _init() -> void:
 	hs.step(1)
 	_ok(m.struct_at.has(t) and c.is_capital_struct(m.struct_at[t]) and int(m.struct_at[t].level) == 1, "a level 1 capital is not damaged")
 
-	# first minute: cannot be taken
-	m._set_owner(t, other)
-	hs.step(1)
-	_ok(m.owner_map[t] == me and m.nations[me].alive and m.struct_at[t].o == me, "no capture in the first minute")
-
+	# (no first-minute protection since 2026-12-22: PROTECT_TICKS is 0)
 	# first nuke: absorbed, zone untouched
 	var pos := Vector2(t % m.W + 0.5, t / m.W + 0.5)
 	var zone := {}

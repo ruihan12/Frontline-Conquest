@@ -42,7 +42,7 @@ const MOODS = {
 const FALLBACK = { wait: "calm", calm: "title", war: "calm", victory: "title", defeat: "calm" }, AFTER = { victory: "title", defeat: "calm" };
 
 let ctx = null, sfxBus = null, muted = localStorage.getItem("fcmute") === "1", unlocked = false;
-const bufs = new Map(), lastStart = new Map(), lastFull = new Map(), voices = []; let matchT0 = -1, now = () => performance.now();
+const blobs = {}, bufs = new Map(), lastStart = new Map(), lastFull = new Map(), voices = []; let matchT0 = -1, now = () => performance.now();
 export const isMuted = () => muted;
 const db2g = (db) => Math.pow(10, db / 20);
 
@@ -59,7 +59,8 @@ function filesFor(raw, n, kind) {
 }
 /** sfx(key, volDb, pitchJitter, who, hitsPlayer, button, kind, pitch): the director's play_sfx; the host only sends what this player should hear. */
 export async function sfx(key, volDb = 0, pitchJitter = 0.04, pitch = -1, kind = "") {
-  if (muted || !ctx || ctx.state !== "running") return false;
+  if (muted || !ctx) return false;
+  if (ctx.state !== "running") { try { await ctx.resume(); } catch {} if (ctx.state !== "running") return false; } // (a sound asked for in the very click that unlocks audio waits for the resume instead of being dropped)
   const raw = String(key); let n = resolve(raw);
   if (n === "nuke_launch" && kind === "warhead") return false;
   if (matchT0 >= 0 && now() - matchT0 < MATCH_START_HUSH_MS && HUSH_EVENTS.has(n)) return false;
@@ -127,7 +128,7 @@ function mkEl() { const e = new Audio(); e.preload = "auto"; e.volume = 0; retur
 function crossfadeTo(key, fade) {
   if (!elA) { elA = mkEl(); elB = mkEl(); }
   const incoming = curEl === elA ? elB : elA; incoming.pause(); outEl = curEl && !curEl.paused ? curEl : null; curEl = incoming;
-  incoming.src = `${MUSIC}/${key}.ogg`; incoming.currentTime = 0; incoming.volume = 0; incoming.onerror = () => { if (curEl === incoming) { delete TRACKS[key]; startTrack(nextTrack(pool_mood), 1); } };
+  incoming.src = blobs[key] || `${MUSIC}/${key}.ogg`; incoming.currentTime = 0; incoming.volume = 0; incoming.onerror = () => { if (curEl === incoming) { delete TRACKS[key]; startTrack(nextTrack(pool_mood), 1); } };
   if (masterGain > 0 || !muted) incoming.play().catch(() => {}); fadeLen = Math.max(0.01, fade); fadeT = 0; applyMusicVol();
 }
 function startTrack(key, fade) {
@@ -165,10 +166,21 @@ function tick(dt) {
 }
 let lastTick = performance.now(); setInterval(() => { const t = performance.now(); tick(Math.min(0.25, (t - lastTick) / 1000)); lastTick = t; }, 50);
 
+function ensureCtx() { if (!ctx) { try { ctx = new (window.AudioContext || window.webkitAudioContext)(); sfxBus = ctx.createGain(); sfxBus.gain.value = MASTER * SFX_BUS; sfxBus.connect(ctx.destination); } catch { ctx = null; } } return ctx; }
+/** Loads everything the first minutes need while the loading screen is up (a suspended context decodes fine): all the sfx and the title opener,
+ *  so the menu opens with sound ready instead of fetching each file at its first play. onProgress(0..1); gives up waiting after budgetMs. */
+export async function preload(onProgress = () => {}, budgetMs = 15000) {
+  if (!ensureCtx()) return false;
+  const jobs = [...UPSTREAM].map((n) => load(`${WEB}/${n}.mp3`)), key = pool("title")[0];
+  if (key) jobs.push(fetch(`${MUSIC}/${key}.ogg`).then((r) => (r.ok ? r.blob() : null)).then((b) => { if (b) blobs[key] = URL.createObjectURL(b); }).catch(() => {}));
+  let n = 0; const all = jobs.map((j) => Promise.resolve(j).catch(() => null).then(() => { try { onProgress(++n / jobs.length); } catch {} }));
+  await Promise.race([Promise.all(all), new Promise((r) => setTimeout(r, budgetMs))]);
+  return n >= jobs.length;
+}
 export function unlock() {
-  if (!ctx) { try { ctx = new (window.AudioContext || window.webkitAudioContext)(); sfxBus = ctx.createGain(); sfxBus.gain.value = MASTER * SFX_BUS; sfxBus.connect(ctx.destination); } catch { ctx = null; } }
+  ensureCtx();
   if (ctx && ctx.state === "suspended") ctx.resume();
   if (!unlocked) { unlocked = true; if (!muted) setMood(requested || "title"); else requested = requested || "title"; }
 }
-addEventListener("pointerdown", unlock);
-addEventListener("keydown", unlock);
+// (capture phase: the title's buttons stop pointerdown from bubbling, so a bubbling listener never saw the first click on them and the whole opening was silent)
+for (const ev of ["pointerdown", "touchstart", "mousedown", "click", "keydown"]) addEventListener(ev, unlock, true);

@@ -99,6 +99,12 @@ export class Match {
     }
     return false;
   }
+  /** CUSTOM (owner 2026-12-22): a person's start pick is refused within tribe_spawn_min_dist (Manhattan) of another nation's start */
+  _start_too_close(t, o) {
+    const md = this.sim_rules.tribe_spawn_min_dist, W = this.W, x = t % W, y = (t / W) | 0;
+    for (let id = 1; id < this.nations.length; id++) { if (id === o || !this.nations[id].alive) continue; const s = this.nations[id].spawn_tile ?? this.nations[id].start_tile ?? -1; if (s >= 0 && Math.abs((s % W) - x) + Math.abs(((s / W) | 0) - y) < md) return true; }
+    return false;
+  }
   _owned_near(t) {
     const { W, H, owner_map } = this, x = t % W;
     if (x > 0 && owner_map[t - 1] > 0) return true; if (x < W - 1 && owner_map[t + 1] > 0) return true;
@@ -120,6 +126,7 @@ export class Match {
       const x = rng.randiRange(cx - d, cx + d - 1), y = rng.randiRange(cy - d, cy + d - 1);
       if (x < 0 || y < 0 || x >= W || y >= H) continue;
       const c = y * W + x; if (owner_map[c] !== NEUTRAL) continue;
+      if (this._spawn_near(c)) continue; // (CUSTOM, owner 2026-12-22, social distancing)
       if (mtn[c] === 2 && rng.randi() % 2 === 0) continue;
       return c;
     }
@@ -143,9 +150,10 @@ export class Match {
       const e = list[k]; const hex = this.data.natColors[e[1]] || "";
       const col = hex !== "" ? COL.html(hex) : COL.fromHsv((k * 0.61803398875) % 1.0, rng.randfRange(0.62, 0.86), rng.randfRange(0.82, 0.96));
       const id = this._new_nation(e[0], col, true); const n = this.nations[id]; n.prot = true; n.troops = R.start_troops(KIND_NATION, this.diff_i);
-      let t = -1;
-      if (e[2] >= 0) { t = this._nation_spawn_land(e[2], e[3]); if (t < 0) t = this._find_spawn_tile(e[2], e[3]); }
-      if (t < 0) t = this._random_start();
+      let t = -1, crowded = false;
+      if (e[2] >= 0) { t = this._nation_spawn_land(e[2], e[3]); if (t < 0) t = this._find_spawn_tile(e[2], e[3]); if (t >= 0 && this._spawn_near(t)) { t = -1; crowded = true; } } // (CUSTOM: a start too close to another one is not placed)
+      if (t < 0 && !crowded) t = this._random_start();
+      if (crowded) n.alive = false;
       if (t >= 0) { this._claim_disc(id, t, R.spawn_radius); this._spawn_note(t); n.spawn_tile = t; n.troops = Math.min(R.start_troops(KIND_NATION, this.diff_i), this._spawn_cap(id, KIND_NATION)); }
       n.authored_color = hex !== "";
     }

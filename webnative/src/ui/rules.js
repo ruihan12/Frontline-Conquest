@@ -48,7 +48,7 @@ export const R = {
 };
 export const NUKE_NAMES = ["atom", "hydrogen", "mirv", "warhead", "mega", "scatter", "shell", "airstrike", "slug", "emp"];
 // the game's build ids (RWGameState.BUILD_ID) and the server's struct kind ids
-export const BUILD_ID = { city: 0, port: 1, factory: 2, defense: 3, sam: 4, silo: 5, warship: 6, atom: 7, hydrogen: 8, mirv: 9, artillery: 10, mega: 11, scatter: 12, reinforce: 13, airfield: 14, railgun: 15, airstrike: 16, bunker: 17, emp: 18, slug: 19 };
+export const BUILD_ID = { city: 0, port: 1, factory: 2, defense: 3, sam: 4, silo: 5, warship: 6, atom: 7, hydrogen: 8, mirv: 9, artillery: 10, mega: 11, scatter: 12, reinforce: 13, airfield: 14, railgun: 15, airstrike: 14, slug: 15, bunker: 17, emp: 18 };
 export const STRUCT_KIND = { city: 0, port: 1, factory: 2, defense: 3, sam: 4, silo: 5, artillery: 6, airfield: 7, railgun: 8, bunker: 9 };
 export const UPGRADABLE = ["city", "port", "factory", "defense", "sam", "silo", "artillery", "airfield", "railgun", "bunker"];
 export const STRUCTURE_BULK_STEPS = [5, 10], NUKE_BULK_STEPS = [2, 5], MAX_BULK = 50;
@@ -125,7 +125,7 @@ export function createRules(ctx) {
       if (kind === "mirv") return s.mirvs;
       if (isNuke(kind) || kind === "reinforce") return 0;
       const kinds = kind === "port" || kind === "factory" ? [S_PORT, 2] : [STRUCT_KIND[kind]];
-      let n = 0; for (const k of kinds) n += rules.struct_count(k); return n;
+      let n = 0; for (const k of kinds) n += k >= 0 && k < 10 ? rules._mine().level[k] : 0; return n; // (the level sum: sim/host.js owned() prices by it, so a level-100 city shows x100 and the next one costs for 100; it counted structures)
     },
     cost(kind) {
       if (kind === "reinforce") return R.REINFORCE_COST;

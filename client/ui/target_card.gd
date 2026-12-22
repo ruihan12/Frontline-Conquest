@@ -152,6 +152,8 @@ func show_target(t: int, k: String, act: Dictionary) -> void:
 	var s = ctx.state
 	if s == null:
 		return
+	if s.phase == Defs.PHASE_OVER:
+		return  # (the Victory / Defeat screen has the stage: no nation card over it; owner 2026-12-22)
 	tile = t
 	kind = k
 	confirming = false
@@ -356,6 +358,9 @@ func panel_rect() -> Rect2:
 
 func _process(delta: float) -> void:
 	if not is_open:
+		return
+	if ctx.state != null and ctx.state.phase == Defs.PHASE_OVER:
+		hide_card()
 		return
 	# The betray confirm is a destructive choice: it waits for an answer (Break only / Keep ally /
 	# close) instead of closing under the pointer. Any card also holds while the mouse rests on it.

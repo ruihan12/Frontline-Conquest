@@ -28,7 +28,7 @@ func _init() -> void:
 	var t1: int = _own_tile(m, me, [t0])
 	m._struct_add(0, t1, me)
 	m.struct_at[t1].bt = 0.0
-	_ok(c.move_capital(me, t1) == "Wait for the first minute to end", "no move in the first minute")
+	# (no first-minute wait since 2026-12-22: PROTECT_TICKS is 0)
 	hs.step(620)
 	m.nations[me].gold = 1000000.0
 	_ok(c.move_capital(me, t1) == "Not enough gold" and c.caps[me].tile == t0, "5M gold needed, nothing changes without it")

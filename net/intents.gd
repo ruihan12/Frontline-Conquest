@@ -7,7 +7,10 @@ extends RefCounted
 static func apply(g, me: int, intent: Dictionary) -> void:
 	match String(intent.get("type", "")):
 		"spawn":
-			g._place_start(int(intent.get("tile", -1)), me)
+			if g._start_too_close(int(intent.get("tile", -1)), me):
+				g.notify_to(me, "Too close to another nation's start", "info")  # (social distancing, owner 2026-12-22)
+			else:
+				g._place_start(int(intent.get("tile", -1)), me)
 		"move_warship":
 			move_warship(g, me, int(intent.get("uid", 0)), int(intent.get("tile", -1)))
 		"attack":

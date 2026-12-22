@@ -5,7 +5,7 @@ let bad = 0; const ok = (c, w) => { if (!c) bad++; console.log(c ? "  ok  " : " 
 const c = m.sim_cap, me = 1, t0 = c.caps.get(me).tile, om = m.owner_map, N = om.length;
 const own = (avoid) => { for (let t = 0; t < N; t++) if (om[t] === me && !m.struct_at.has(t) && !avoid.includes(t)) return t; return -1; };
 const t1 = own([t0]); m._struct_add(0, t1, me); m.struct_at.get(t1).bt = 0.0;
-ok(c.move_capital(me, t1) === "Wait for the first minute to end", "no move in the first minute");
+// (no first-minute wait since 2026-12-22: PROTECT_TICKS is 0)
 for (let i = 0; i < 620; i++) m._sim_tick_whole();
 m.nations[me].gold = 1e6; ok(c.move_capital(me, t1) === "Not enough gold" && c.caps.get(me).tile === t0, "5M gold needed");
 m.nations[me].gold = 6e6; ok(c.move_capital(me, t0) === "That is already your capital", "not onto itself");

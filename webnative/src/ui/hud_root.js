@@ -78,7 +78,7 @@ export function createHudRoot(hooks) {
   ctx.on("ratio", () => { if (state.stateName === "play") coach.complete("ratio"); });
   ctx.on("select", () => coach.offer("select"));
   const quickChat = createQuickChat(ctx, layers.top, (id) => hooks.qchat && hooks.qchat(id, interact.hover_tile >= 0 ? interact.hover_tile : interact.last_pick));
-  const over = createGameOver(ctx, layers.top, { toTitle: () => hooks.toTitle && hooks.toTitle(), spectate: () => (spectating = true), openArsenal: (k, f) => hooks.openArsenal && hooks.openArsenal(k, f), hasUnlock: (k) => (hooks.hasUnlock ? hooks.hasUnlock(k) : false), nextLobby: () => null });
+  const over = createGameOver(ctx, layers.top, { toTitle: () => hooks.toTitle && hooks.toTitle(), spectate: () => (spectating = true), openArsenal: (k, f) => hooks.openArsenal && hooks.openArsenal(k, f), hasUnlock: (k) => (hooks.hasUnlock ? hooks.hasUnlock(k) : false), nextLobby: () => (ctx.state.raw && ctx.state.raw.lobby) || null, offline: () => !!(hooks.offline && hooks.offline()) });
   // client_hud.gd _toast_now / _naval_kind: a bad line about a nuke, bomb, incoming or attack is an alert, an alliance line wears the alliance colour,
   // naval news the warship glyph, a betrayal the betray glyph, a formed or ended alliance the alliance glyph
   const KIND_CAT = { good: MSG.GOOD, bad: MSG.BAD, warn: MSG.BAD, info: MSG.INFO, alert: MSG.ALERT, ally: MSG.ALLIANCE };
