@@ -127,11 +127,13 @@ export async function createOverlay(canvas, terr, assetBase) {
       {
         const dpr = v.dpr, k = api.k || 1, cssPpt = v.zoom / dpr, zoomD = (cssPpt / k) * DEVICE_RATIO, base = ICON_SIZE * iconScale(zoomD), dots = zoomD <= DOTS_ZOOM;
         const ppt = cssPpt / k, tick = api.units ? api.units.tick || 0 : 0, me = 1;
-        for (const st of api.structs) {
+        const sa = api.structs, ra = api.ruins && api.ruins.length ? api.ruins : null, total = sa.length + (ra ? ra.length : 0); // (ruins: a fallen nation's structures, drawn after them as the grey construction plate, no bar; CUSTOM, owner 2026-12-22)
+        for (let si = 0; si < total; si++) {
+          const ruin = si >= sa.length, st = ruin ? ra[si - sa.length] : sa[si]; if (ruin && api.structAt && api.structAt(st.tile)) continue; // (claimed: a structure stands there again)
           const col = S_OF[st.k]; if (col === undefined) continue;
           const size = base * SHAPE_SCALE[col] * dpr, x0 = sx(st.tile % W + .5), y0 = sy(((st.tile / W) | 0) + .5);
           if (x0 < -size || y0 < -size || x0 > cw + size || y0 > ch + size) continue;
-          const px = Math.round(size), x = Math.round(x0), y = Math.round(y0), building = (st.bt || 0) > 0;
+          const px = Math.round(size), x = Math.round(x0), y = Math.round(y0), building = ruin || (st.bt || 0) > 0;
           const rgb = api.colors[st.o] || [200, 200, 200];
           ctx.drawImage(plateFor(col, rgb, building, st.o === me), x - px / 2, y - px / 2, px, px);
           if (!dots) {

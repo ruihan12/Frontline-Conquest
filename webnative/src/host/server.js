@@ -11,7 +11,7 @@ const NUKES = [7, 8, 9, 11, 12, 18], NUKE_GAP_TICKS = 2;
 const LISTS = {
   structs: { own: ["o"] }, boats: { own: ["a"] }, traders: { own: ["o"] }, warships: { own: ["o"] }, missiles: { own: ["o", "tgt_o"] }, planes: { own: ["o"] },
   attacks: { keep: ["a", "t", "troops", "aid", "started", "sent", "last", "retreat_at", "tgt"] },
-  munitions: { keep: ["uid", "nk", "o", "from", "to", "tile", "t0", "t1", "victim"] }, wshells: {}, samshots: {},
+  munitions: { keep: ["uid", "nk", "o", "from", "to", "tile", "t0", "t1", "victim"] }, wshells: {}, samshots: {}, ruinlist: {} /* CUSTOM (owner 2026-12-22): net/rep.gd "ruinlist" */,
 };
 const OWN = { structs: ["o"], boats: ["a"], traders: ["o"], warships: ["o"], missiles: ["o", "tgt_o"], planes: ["o"], attacks: ["a", "t"], munitions: ["o", "victim"], wshells: ["o"], samshots: ["o"] }; // (net/rep.gd LISTS own)
 const ROUTED = ["boats", "traders"], ROUTE_LITE = ["uid", "d", "a", "o", "troops"], ROUTE_NEVER = ["src", "dst"];
@@ -74,7 +74,7 @@ export class Server {
   listsPkt(names, mine = -1) {
     const g = this.g, out = {};
     for (const name of Object.keys(LISTS)) {
-      if (names.length && !names.includes(name)) continue; const spec = LISTS[name], routed = ROUTED.includes(name), had = routed ? this.sent[name] || {} : {}, now = {}, arr = [];
+      if (names.length && !names.includes(name)) continue; if (name === "ruinlist" && !g.ruins.size) continue; /* (never sent empty: rep.gd) */ const spec = LISTS[name], routed = ROUTED.includes(name), had = routed ? this.sent[name] || {} : {}, now = {}, arr = [];
       for (const e of this.list_of(name)) {
         if (mine >= 0 && name === "attacks" && e.a !== mine && e.t !== mine) continue; let d;
         if (routed) {
@@ -100,6 +100,7 @@ export class Server {
       case "wshells": return this.wshellRecords();
       case "samshots": return this.samRecords();
       case "planes": return g.planes || [];
+      case "ruinlist": return [...g.ruins].map(([tile, r]) => ({ tile, k: r[0], level: r[1] }));
     }
     return g[name] || [];
   }
@@ -242,7 +243,7 @@ export class Server {
       if (this.joined && g.state === "play") { let mine = 0; const om = g.owner_map; for (const t of tiles) if (om[t] === this.my) mine++; if (mine > 0) this.send(pack(S.EVENT, { type: "pop", n: mine, p: Math.min(1, (g.nations[this.my].land || 0) / (g.W * g.H * 0.2)) })); } }
     if (g.state !== "pick") this.send(raw(S.MINE, encode([this.nationsPkt(this.my), this.listsPkt(["attacks"], this.my), this.ack])));
     if (this.ntick % 3 === 0) this.send(raw(S.NATIONS, this.nationsPkt()));
-    const names = ["boats", "traders", "warships", "missiles", "planes", "munitions", "wshells", "samshots"]; if (this.ntick % 5 === 0) names.push("attacks"); if (svc) names.push("structs");
+    const names = ["boats", "traders", "warships", "missiles", "planes", "munitions", "wshells", "samshots"]; if (this.ntick % 5 === 0) names.push("attacks"); if (svc) names.push("structs", "ruinlist");
     this.send(raw(S.LISTS, this.listsPkt(names)));
     if (tp) this.send(raw(S.STIMERS, tp)); if (this.ntick % 5 === 0) this.send(pack(S.STATE, this.state()));
     const mark = new Uint8Array(5); mark[0] = S.TICK; new DataView(mark.buffer).setUint32(1, this.ntick, true); this.send(mark);

@@ -53,6 +53,16 @@ func _init() -> void:
 	_ok(cm.boats.size() == hm.boats.size() and cm.warships.size() == hm.warships.size() and cm.missiles.size() == hm.missiles.size(), "boats/warships/missiles counts match")
 	NetRep.apply_lists(cm, NetRep.encode_lists(hm, 3))
 	_ok(int(cm.struct_at[7 * cm.W + 7].o) == 2, "id 2 unchanged by swap(1,3)")
+	# ruins (a fallen nation's structures, owner 2026-12-22): never on the wire while there are none, then {tile, k, level} per ruin
+	_ok(not NetRep.decode_lists_has(NetRep.encode_lists(hm, 1), "ruinlist"), "no ruins: no ruinlist in the full picture")
+	hm.ruins[9 * hm.W + 9] = [0, 3]
+	var rem0: bool = cm.net_remote
+	cm.net_remote = true  # (a viewer keeps the list in ruin_list)
+	NetRep.apply_lists(cm, NetRep.encode_lists(hm, 1))
+	cm.net_remote = rem0
+	_ok(cm.ruin_list.size() == 1 and int(cm.ruin_list[0].tile) == 9 * hm.W + 9 and int(cm.ruin_list[0].k) == 0 and int(cm.ruin_list[0].level) == 3, "ruin travels as tile, kind, level")
+	hm.ruins.clear()
+	cm.ruin_list.clear()
 	# a viewer that takes a structure shows a "Captured" float, and its frame loop fades it out (it never runs
 	# _tick_fx: those floats stayed on the map for the whole match, owner report 2026-12-02)
 	var ct: int = 7 * hm.W + 7

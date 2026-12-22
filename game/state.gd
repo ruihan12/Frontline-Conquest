@@ -880,6 +880,7 @@ var bot_players := 0     # menu setting: how many bot players join the next matc
 var shield_until := {}   # owner id -> sim tick its spawn shield ends
 var remote_capitals := {}
 var capital_knockouts := {}  # result copy only
+var ruin_list := []  # CUSTOM (owner 2026-12-22): a viewer's copy of the host's ruins as [{tile, k, level}] (net/rep.gd "ruinlist"); the host reads `ruins`
 var ruins := {}  # CUSTOM (owner 2026-12-22): tile -> [kind, level] of the structures a fallen nation left; whoever takes that land gets them (game/map.gd _set_owner)
 var sim_cap = null       # sim/capitals.gd, made at the start of play
 

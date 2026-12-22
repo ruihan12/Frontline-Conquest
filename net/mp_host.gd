@@ -765,6 +765,7 @@ func on_tick() -> void:
 			names.append("attacks")  # 400+ light entries (~14 KB): twice a second is enough for the attack rows
 		if catch_up or sv_changed:
 			names.append("structs")
+			names.append("ruinlist")
 		_send_lists_changed(peer, my, names)
 		if peer_caps.has(peer) and peer_caps[peer].has("trainpos"):
 			_send_trainpos(peer, my)

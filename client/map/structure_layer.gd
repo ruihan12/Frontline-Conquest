@@ -167,6 +167,21 @@ func draw_ghost(ci: CanvasItem, k: int, sp: Vector2, ok: bool) -> bool:
 	return true
 
 
+## The ruins as plain structure dicts ({k, tile, level, ruin}): the host's g.ruins, a viewer's g.ruin_list; one whose land
+## has a structure on it again (claimed) is left out.
+func _ruin_dicts() -> Array:
+	var out := []
+	if g.net_remote:
+		for r in g.ruin_list:
+			if not g.struct_at.has(int(r.tile)):
+				out.append({"k": int(r.k), "tile": int(r.tile), "level": int(r.level), "o": 0, "ruin": true})
+	else:
+		for t in g.ruins:
+			if not g.struct_at.has(int(t)):
+				out.append({"k": int(g.ruins[t][0]), "tile": int(t), "level": int(g.ruins[t][1]), "o": 0, "ruin": true})
+	return out
+
+
 func draw(ci: CanvasItem) -> void:
 	if _plates == null or _glyphs == null:
 		return
@@ -186,7 +201,9 @@ func _draw_inner(ci: CanvasItem) -> void:
 	var W: int = g.W
 	var me: int = g.PLAYER
 	var tick: int = int(g.sim_atk.tick) if g.sim_atk != null else 0
-	for st: Dictionary in g.structs:
+	# CUSTOM (owner 2026-12-22): a fallen nation's ruins are drawn after the structures as the grey construction plate, with no bar
+	var drawn: Array = g.structs if g.ruins.is_empty() and g.ruin_list.is_empty() else g.structs + _ruin_dicts()
+	for st: Dictionary in drawn:
 		var col: int = g.ST_COL.get(int(st.k), -1)
 		if col < 0:
 			continue
@@ -198,7 +215,7 @@ func _draw_inner(ci: CanvasItem) -> void:
 			continue
 		var px := roundf(size)
 		var c := Vector2(roundf(sp.x), roundf(sp.y))
-		var building := float(st.get("bt", 0.0)) > 0.0
+		var building := float(st.get("bt", 0.0)) > 0.0 or st.has("ruin")
 		var fill_col: Color
 		var rim_col: Color
 		if building:

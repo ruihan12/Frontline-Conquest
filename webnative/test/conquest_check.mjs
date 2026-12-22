@@ -2,6 +2,9 @@
 // can claim by taking the tile (same level, finished), and the attackers' troops go on into the neutral land instead of home. Mirrors sim/capitals.gd _wipe.
 import { Match } from "../src/sim/match.js";
 import { loadMap } from "./sim_data.mjs";
+import { Server } from "../src/host/server.js";
+import { decode } from "../src/variant.js";
+import { inflateSync } from "../src/inflate.js";
 const m = new Match(loadMap("world"), { seed: 5516 }); m.sim_start(); m.peace = 0.0; for (let i = 0; i < 700; i++) m._sim_tick_whole();
 let fails = 0; const ok = (c, s) => { console.log(c ? "  ok  " : "  FAIL", s); if (!c) fails++; };
 const W = m.W, om = m.owner_map, c = m.sim_cap;
@@ -23,6 +26,10 @@ ok(m.ruins.size >= 1 && m.ruins.has(vt), `ruins recorded (${m.ruins.size}) inclu
 const carried = m.sim_atk.attack_between(a, 0);
 ok(!!carried && carried.troops > 0, "the attack goes on, now at neutral land, troops " + (carried ? Math.round(carried.troops) : 0) + " of " + Math.round(sent));
 ok(!m.sim_atk.attack_between(a, v), "no attack on the fallen nation is left");
+// the viewer is told: the lists packet carries the ruins (tile, kind, level) so they draw as grey plates
+{ const srv = new Server(m, () => {}, 0); const pkt = srv.listsPkt(["structs", "ruinlist"]); const L = decode(inflateSync(pkt));
+  const rl = L.ruinlist || []; const r0 = rl.find((r) => r.tile === vt);
+  ok(rl.length === m.ruins.size && !!r0, `ruinlist on the wire: ${rl.length} of ${m.ruins.size}, tile ${vt} ${r0 ? "kind " + r0.k + " level " + r0.level : "missing"}`); }
 // anyone takes the tile: the structure comes back for them, same level, finished
 const [t0, k0, l0] = vStructs.find((s) => s[0] === vt); m._set_owner(vt, a);
 const cs = m.struct_at.get(vt); ok(!!cs && cs.o === a && cs.k === k0 && (cs.level ?? 1) === l0 && cs.bt === 0, `claimed by the taker: kind ${cs && cs.k}/${k0}, level ${cs && cs.level}/${l0}, finished ${cs && cs.bt === 0}`);

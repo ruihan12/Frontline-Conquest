@@ -181,6 +181,8 @@ const LISTS := {
 	# made by _samshot_records from the host's sim_ars.sam_shots; a viewer keeps them in main.samshots, draws each
 	# from the SAM to the intercept point and plays the burst where "hit" first shows (upstream BOOM radius 0)
 	"samshots": {"own": ["o"]},
+	# CUSTOM (owner 2026-12-22): the ruins a fallen nation left, [{tile, k, level}], drawn as grey plates; sent with "structs" (when _sv changes)
+	"ruinlist": {"own": []},
 }
 
 
@@ -197,6 +199,13 @@ static func list_of(main, name: String) -> Array:
 			if main.net_remote or main.sim_ars == null:
 				return main.samshots
 			return _samshot_records(main)
+		"ruinlist":
+			if main.net_remote:
+				return main.ruin_list
+			var rr := []
+			for t in main.ruins:
+				rr.append({"tile": int(t), "k": int(main.ruins[t][0]), "level": int(main.ruins[t][1])})
+			return rr
 	return main.get(name)
 
 
@@ -250,6 +259,8 @@ static func encode_lists(main, my := 1, names := [], sent := {}, mine := -1) -> 
 	for name in LISTS:
 		if not names.is_empty() and not names.has(name):
 			continue
+		if name == "ruinlist" and main.ruins.is_empty():
+			continue  # (never sent empty: an older viewer errors on a list it does not know; a ruin whose land was taken is hidden by the structure standing on it)
 		var own: Array = LISTS[name].own
 		var arr := []
 		var routed: bool = ROUTED.has(name)
@@ -291,6 +302,12 @@ static func encode_lists(main, my := 1, names := [], sent := {}, mine := -1) -> 
 		if routed:
 			sent[name] = now_has
 	return var_to_bytes(out).compress(FileAccess.COMPRESSION_DEFLATE)
+
+
+## Test helper: does this lists packet carry the named list?
+static func decode_lists_has(packet: PackedByteArray, name: String) -> bool:
+	var got: Dictionary = bytes_to_var(packet.decompress_dynamic(64 * 1024 * 1024, FileAccess.COMPRESSION_DEFLATE))
+	return got.has(name)
 
 
 static func apply_lists(main, packet: PackedByteArray, draw_sample := Callable(), partial := false) -> void:

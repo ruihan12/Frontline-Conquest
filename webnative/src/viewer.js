@@ -274,7 +274,7 @@ async function onPacketIn(type, pay) {
       overlay.ranges = ranges = createRanges({ me: () => 1, allies: (a, b) => !!(hud && hud.ctx.state.are_allies(a, b)), ownerAt: (t) => terr.owner[t], isWater: (t) => mapCodes[t] === 0, color: (o) => overlay.colors[o] || [136, 136, 136], k: () => mapK }); }
     if (!hud) makeHud();
     hud.hello(hl, { codes: m.codes, w: W, h: H, name: m.name, meta: m.meta }); hud.owner_array(terr.owner, terr.fall); hud.units(units.lists);
-    overlay.colors = curPal; overlay.units = units; units.H = H; overlay.structs = []; mark("sprites + gl ready"); status = "joined"; splash("done");
+    overlay.colors = curPal; overlay.units = units; units.H = H; overlay.structs = []; overlay.ruins = []; overlay.structAt = (t) => structsAt.has(t); mark("sprites + gl ready"); status = "joined"; splash("done");
   } else if (!terr || !hud) {
     return; // packets before the map is ready are rare (the server waits for the client); drop them rather than guess
   } else if (type === S.SNAPSHOT) {
@@ -293,6 +293,7 @@ async function onPacketIn(type, pay) {
     const L = decode(await inflateRaw(p[1])); netMeter.mine(L.ack || 0, n.length ? n[0].land || 0 : 0, performance.now()); hud.mine(n.length ? n[0] : null, (L.attacks || []).filter((a) => a.aid > 0));
   } else if (type === S.LISTS) {
     const L = decode(await inflateRaw(pay));
+    if (L.ruinlist) overlay.ruins = L.ruinlist;
     if (L.structs) { overlay.structs = L.structs; structsAt = new Map(L.structs.map((st) => [st.tile, st])); scaffolds = 0; }
     if (L.rails && overlay.roads) overlay.roads.set(L.rails, W);
     if (units) units.ingest(L);
