@@ -318,9 +318,16 @@ func _wipe(id: int, by: int) -> void:
 	n.troops = 0.0
 	# attacks aimed at it end too, their troops go home: their target is gone, and they went on 'attacking' it (owner report
 	# 2026-12-08, "After the capital gets taken the attackers keep attacking")
+	# CUSTOM (owner 2026-12-22, "after you conquer a country the attack should keep going until neutral land is conquered"): the
+	# attacker's troops in flight are not sent home but go on into the neutral land the fallen nation leaves (started below, once its tiles are neutral)
+	var carry: Array = []
 	for a in g.attacks.duplicate():
 		if int(a.t) == id and not a.get("dead", false):
-			g.sim_atk.end_attack(a, true)
+			var at: int = int(a.a)
+			var tr: float = maxf(float(a.troops), 0.0) + maxf(float(a.get("pend", 0.0)), 0.0)
+			a.pend = 0.0
+			g.sim_atk.end_attack(a, false)
+			if g.nations[at].alive and at != id: carry.append([at, tr])
 	for bt in g.boats.duplicate():
 		if bt.a == id: SimWarships.erase_ref(g.boats, bt)
 	for ws in g.warships.duplicate():
@@ -331,11 +338,16 @@ func _wipe(id: int, by: int) -> void:
 		for x in range(bb.position.x, bb.end.x):
 			var i := y * W + x
 			if g.owner_map[i] == id:
-				# a structure's tile goes to whoever took the capital, so it stays standing (a neutral tile would delete it;
-				# owner request 2026-12-18); everything else turns neutral
-				var keep: bool = by > 0 and by != id and not g.struct_at.is_empty() and g.struct_at.has(i)
-				g._set_owner(i, by if keep else g.NEUTRAL)
+				# CUSTOM (owner 2026-12-22, "the structures shouldn't automatically be yours, they can be claimed by anyone"; it was
+				# 2026-12-18: they went to the conqueror): the land turns neutral and its structures are left as ruins, which whoever
+				# takes the tile gets back as a finished structure of the same level (game/map.gd _set_owner)
+				if not g.struct_at.is_empty() and g.struct_at.has(i):
+					var rs = g.struct_at[i]
+					if not is_capital_struct(rs): g.ruins[i] = [int(rs.k), int(rs.get("level", 1))]
+				g._set_owner(i, g.NEUTRAL)
 				g._repaint(i)
+	for c in carry:
+		g.sim_atk.start(int(c[0]), 0, float(c[1]))  # (troops already off the attacker's books: end_attack(a, false) kept them; it takes them back when no front exists)
 	n["last_by"] = by if by != id else 0
 	g.capital_knockouts[id] = true
 	g.notify_to(id, "Your capital fell. You are out.", "bad")

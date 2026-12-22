@@ -922,6 +922,23 @@ func _struct_add(k: int, tile: int, o: int) -> void:
 	structs.append(st); struct_at[tile] = st; _sv += 1; _own_sv[o] = _own_sv.get(o, 0) + 1
 	if k in RAIL_KINDS: _rail_sv += 1
 
+## CUSTOM (owner 2026-12-22): a structure a fallen nation left (sim/capitals.gd _wipe), given back as a finished one of the same level to whoever took its tile.
+func _claim_ruin(i: int, o: int) -> void:
+	var ru: Array = ruins[i]
+	ruins.erase(i)
+	if struct_at.has(i): return
+	_struct_add(int(ru[0]), i, o)
+	var cs = struct_at[i]
+	cs.bt = 0.0
+	cs.level = int(ru[1])
+	cs.hp = sim_ars.struct_hp_full(cs) if sim_ars else 1000
+	var cnm: String = build_data[cs.k][1] + ((" Lv%d" % cs.level) if cs.level > 1 else "")
+	if o == PLAYER:
+		if not net_remote: notify("Claimed a %s!" % cnm, "good")
+		add_float(Vector2(i % W + 0.5, i / W + 0.5) * TS, "Captured", GREEN)
+	elif not net_remote:
+		notify_to(o, "Claimed a %s!" % cnm, "good")
+
 func _upgrade_struct(st) -> void:
 	if int(st.get("level", 1)) >= SimRules.LEVEL_CAP: return
 	st.level = int(st.get("level", 1)) + 1; _sv += 1

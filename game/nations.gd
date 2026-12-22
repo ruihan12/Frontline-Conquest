@@ -59,7 +59,7 @@ var nuke_queue: Array = []  # [due_tick, kind, tile, owner]: bulk nukes waiting 
 func _clear_round_state() -> void:
 	sim_cap = null
 	remote_capitals.clear()
-	capital_knockouts.clear()
+	capital_knockouts.clear(); ruins.clear()
 	nuke_queue.clear()
 	nations.clear(); nations.append({})
 	bonus_acc.clear(); bonus_rate.clear()
@@ -173,7 +173,7 @@ func _start_game() -> void:
 	# the next start of play (its crowns showed on the "choose your start" screen)
 	sim_cap = null
 	remote_capitals.clear()
-	capital_knockouts.clear()
+	capital_knockouts.clear(); ruins.clear()
 	ally_requests.clear(); ally_req_last.clear(); ally_replies.clear()
 	if not _skip_gen: gen_map()
 	_load_tile_pop()

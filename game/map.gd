@@ -971,6 +971,8 @@ func _set_owner(i: int, o: int) -> void:
 				notify_to(old, "%s captured your %s!" % [_nname_to(o, old), nm], "bad")
 		elif o <= 0:
 			_struct_remove(st)
+	if o > 0 and old <= 0 and not ruins.is_empty() and ruins.has(i):
+		call("_claim_ruin", i, o)  # CUSTOM (owner 2026-12-22): a fallen nation's structure, claimed by whoever took its tile (economy.gd; map.gd sits above it in the class chain)
 	if o > 0 and fallout.size() > i and fallout[i] == 1:
 		fallout[i] = 0; fallout_list.erase(i)
 		if luau_frec: luau_fdirty.append(i); luau_fdirty.append(0)

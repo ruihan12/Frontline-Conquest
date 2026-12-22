@@ -1,4 +1,4 @@
-// node test/sim_run.mjs [ticks] : runs the JS sim and prints the owner hash and state every 500 ticks (target: seed 5516, 6000 ticks, owner 1645364235; was 2865149703 before a fallen capital's structures went to the conqueror)
+// node test/sim_run.mjs [ticks] : runs the JS sim and prints the owner hash and state every 500 ticks (target: seed 5516, 6000 ticks, owner 3751358176; was 2865149703 before a fallen capital's structures went to the conqueror)
 import { Match } from "../src/sim/match.js";
 import { loadMap } from "./sim_data.mjs";
 const want = Number(process.argv[2] || 6000), m = new Match(loadMap("world"), { seed: 5516 });

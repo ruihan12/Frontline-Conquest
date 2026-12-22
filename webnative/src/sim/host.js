@@ -27,7 +27,7 @@ export const hostProps = {
       allies: new Map(), ally_ext: new Map(), ally_extensions: [], traitor: new Map(), embargoes: new Map(), trade_war: new Map(), ally_requests: new Map(), ally_req_last: new Map(), ally_replies: [],
       bonus_acc: new Map(), bonus_rate: new Map(), def_posts: new Map(), def_r2: new Map(), def_lv: new Map(), missiles: [], warships: [], traders: [], trains: [], shells: [],
       path_cache: new Map(), path_fail: new Map(), _sv: 0, _oc_ver: -1, _oc_lvl: new Map(), _oc_cnt: new Map(), _own_sv: new Map(), _rail_sv: 0, rail_cache: new Map(), _rail_nb_cache: new Map(),
-      _rail_calc_left: 40, _rail_bfs_left: 40, _rail_frame: 0, _rail_pending: false, fallout_count: 0, fallout_t: new Float32Array(0), fallout_hot: new Map(), capital_knockouts: new Map(), nuke_queue: [],
+      _rail_calc_left: 40, _rail_bfs_left: 40, _rail_frame: 0, _rail_pending: false, fallout_count: 0, fallout_t: new Float32Array(0), fallout_hot: new Map(), capital_knockouts: new Map(), ruins: new Map(), /* CUSTOM (owner 2026-12-22): tile -> [kind, level] a fallen nation left; whoever takes the tile gets the structure */ nuke_queue: [],
       _ai_place_budget: 0, RAIL_KINDS: [0, 1, 2], NUKE_R: {}, _nuke_r_k: -1.0, stats: { peak: 0.0, maxtroops: 0.0, elims: 0, conq: 0, peak_tiles: 0 }, _kind_cache: new Int32Array(0), nations_ver: 0,
       sim_cap: null, tile_pop: [], tile_pop_avg: 1.0, supply_on: false, _fp: {}, ally_card_vis: false,
     });
@@ -123,6 +123,12 @@ export const hostProps = {
   },
   _struct_remove(st) {
     erase(this.structs, st); this.struct_at.delete(st.tile); this._sv++; this._own_sv.set(st.o, (this._own_sv.get(st.o) ?? 0) + 1); if (this.RAIL_KINDS.includes(st.k)) this._rail_sv++;
+  },
+  /** CUSTOM (owner 2026-12-22): a fallen nation's structure, claimed by whoever took its tile (sim_capitals.js _wipe) */
+  _claim_ruin(i, o) {
+    const ru = this.ruins.get(i); this.ruins.delete(i); if (this.struct_at.has(i)) return;
+    this._struct_add(ru[0], i, o); const cs = this.struct_at.get(i); cs.bt = 0.0; cs.level = ru[1]; cs.hp = this.sim_ars ? this.sim_ars.struct_hp_full(cs) : 1000;
+    const nm = BUILD_DATA[cs.k][1] + (cs.level > 1 ? ` Lv${cs.level}` : ""); this.notify_to(o, `Claimed a ${nm}!`, "good"); if (o === 1) this.add_float && this.add_float(i, "Captured");
   },
   _struct_owner(i, old, o) {
     const st = this.struct_at.get(i);

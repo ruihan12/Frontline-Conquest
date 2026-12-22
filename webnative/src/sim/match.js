@@ -235,6 +235,7 @@ export class Match {
     if (this.luau_rec) { this.luau_dirty.push(i, o); }
     if (old > 0 && o > 0) nats[old].last_by = o;
     if (this.struct_at.size && this.struct_at.has(i)) this._struct_owner(i, old, o);
+    if (o > 0 && old <= 0 && this.ruins.size && this.ruins.has(i)) this._claim_ruin(i, o); // (CUSTOM, owner 2026-12-22; game/map.gd _set_owner)
     if (o > 0 && this.fallout.length > i && this.fallout[i] === 1) {
       this.fallout[i] = 0; this.fallout_list.delete(i);
       if (this.luau_frec) this.luau_fdirty.push(i, 0);

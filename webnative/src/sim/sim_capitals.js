@@ -99,10 +99,13 @@ export class SimCapitals {
   }
   _wipe(id, by) {
     const g = this.g, n = g.nations[id], W = g.W; g.sim_atk.scale_owner(id, 0.0); n.troops = 0.0;
-    for (const a of g.attacks.slice()) if (a.t === id && !a.dead) g.sim_atk.end_attack(a, true);
+    // CUSTOM (owner 2026-12-22): the attackers' troops go on into the neutral land the fallen nation leaves (started below); sim/capitals.gd _wipe
+    const carry = [];
+    for (const a of g.attacks.slice()) if (a.t === id && !a.dead) { const at = a.a, tr = Math.max(a.troops, 0) + Math.max(a.pend || 0, 0); a.pend = 0; g.sim_atk.end_attack(a, false); if (g.nations[at].alive && at !== id) carry.push([at, tr]); }
     for (const bt of g.boats.slice()) if (bt.a === id) this._erase(g.boats, bt);
     for (const ws of g.warships.slice()) if (ws.o === id) this._erase(g.warships, ws);
-    const bb = n.bb; for (let y = bb.y; y < bb.y + bb.h; y++) for (let x = bb.x; x < bb.x + bb.w; x++) { const i = y * W + x; if (g.owner_map[i] === id) { const keep = by > 0 && by !== id && g.struct_at.has(i); g._set_owner(i, keep ? by : 0); } }
+    const bb = n.bb; for (let y = bb.y; y < bb.y + bb.h; y++) for (let x = bb.x; x < bb.x + bb.w; x++) { const i = y * W + x; if (g.owner_map[i] === id) { if (g.struct_at.size && g.struct_at.has(i)) { const rs = g.struct_at.get(i); if (!this.is_capital_struct(rs)) g.ruins.set(i, [rs.k, rs.level ?? 1]); } g._set_owner(i, 0); } }
+    for (const c of carry) g.sim_atk.start(c[0], 0, c[1]);
     n.last_by = by !== id ? by : 0; g.capital_knockouts.set(id, true); g.notify_to(id, "Your capital fell. You are out.", "bad");
     if (by > 0 && by !== id) g.notify_to(by, `You knocked out ${g._nname_to(id, by)}. Their capital fell.`, "good");
   }

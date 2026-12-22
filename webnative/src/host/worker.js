@@ -29,7 +29,7 @@ async function init(m) {
   if (m.multi) srv = new Room(match, (peer, u8) => (peer ? toFriend(peer, u8) : postMessage({ t: "pkt", peer, u8 }, [u8.buffer])), { maxHumans: m.maxHumans, mapIndex: m.mapIndex | 0 }); // (a match for friends: peer 0 is this page's own player)
   else { match.peace = 0.0; srv = new Server(match, (u8) => postMessage({ t: "pkt", u8 }, [u8.buffer]), m.mapIndex | 0, { attract: !!m.attract }); }
   multi = !!m.multi;
-  last = performance.now(); timer = setInterval(() => { const now = performance.now(), dt = Math.min(0.25, (now - last) / 1000); last = now; try { srv.frame(dt); } catch (e) { clearInterval(timer); postMessage({ t: "err", msg: String(e && e.stack || e) }); } }, 16);
+  last = performance.now(); timer = setInterval(() => { const now = performance.now(), dt = Math.min(0.25, (now - last) / 1000); last = now; const f0 = performance.now(); try { srv.frame(dt); const ms = performance.now() - f0; if (ms > 250) { const g = srv.g; postMessage({ t: "slow", ms: Math.round(ms), tick: g.ticks_done, missiles: g.missiles.length, traders: g.traders.length, boats: g.boats ? g.boats.length : 0 }); } } catch (e) { clearInterval(timer); postMessage({ t: "err", msg: String(e && e.stack || e) }); } }, 16);
   postMessage({ t: "ready" });
 }
 self.onmessage = (e) => {
