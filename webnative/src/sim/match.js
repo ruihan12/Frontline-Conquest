@@ -102,7 +102,7 @@ export class Match {
   /** CUSTOM (owner 2026-12-22): a person's start pick is refused within tribe_spawn_min_dist (Manhattan) of another nation's start */
   _start_too_close(t, o) {
     const md = this.sim_rules.tribe_spawn_min_dist, W = this.W, x = t % W, y = (t / W) | 0;
-    for (let id = 1; id < this.nations.length; id++) { if (id === o || !this.nations[id].alive) continue; const s = this.nations[id].spawn_tile ?? this.nations[id].start_tile ?? -1; if (s >= 0 && Math.abs((s % W) - x) + Math.abs(((s / W) | 0) - y) < md) return true; }
+    for (let id = 1; id < this.nations.length; id++) { if (id === o || !this.nations[id].alive || this.nations[id].tribe) continue; const s = this.nations[id].spawn_tile ?? this.nations[id].start_tile ?? -1; if (s >= 0 && Math.abs((s % W) - x) + Math.abs(((s / W) | 0) - y) < md) return true; }
     return false;
   }
   _owned_near(t) {
@@ -165,7 +165,7 @@ export class Match {
     for (let k = 0; k < nt; k++) {
       rng.randf(); rng.randf();
       let nm = ""; if (nn > 0) { nm = names[order[k % nn]]; if (k >= nn) nm += " " + (((k / nn) | 0) + 1); } else nm = "Tribe " + (k + 1);
-      const id = this._new_nation(nm, COL.html(TRIBE_COLOR), true); const n = this.nations[id]; n.troops = R.start_troops(KIND_TRIBE, this.diff_i);
+      const id = this._new_nation(nm, COL.html(TRIBE_COLOR), true); const n = this.nations[id]; n.tribe = true; /* CUSTOM (owner 2026-12-23): the start-spacing refusal counts nations only */ n.troops = R.start_troops(KIND_TRIBE, this.diff_i);
       const t = this._random_start();
       if (t >= 0) { this._claim_disc(id, t, R.spawn_radius); this._spawn_note(t); n.spawn_tile = t; n.troops = Math.min(R.start_troops(KIND_TRIBE, this.diff_i), this._spawn_cap(id, KIND_TRIBE)); }
       else n.alive = false;

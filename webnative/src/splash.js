@@ -53,6 +53,8 @@ if (root) {
   }
   /** inside a stage: the bar to `frac` (0..1) of that stage's span */
   function progress(frac) { if (finished || !cur) return; const [lo, hi] = STAGES[cur]; target = Math.max(target, lo + (hi - 1 - lo) * Math.max(0, Math.min(1, frac))); }
-  window.fcSplash = { stage, done, fail, begin, progress };
+  /** a line in place of the stage name (e.g. the click that lets the sound start) */
+  function prompt(text) { if (!finished) { stageEl.textContent = text; detail.textContent = ""; } }
+  window.fcSplash = { stage, done, fail, begin, progress, prompt };
   detail.textContent = ""; stage("modules"); raf = requestAnimationFrame(paint);
 }

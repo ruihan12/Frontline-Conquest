@@ -26,7 +26,7 @@ import { createPartyPanel } from "./ui/party_panel.js";
 import { createAccountWindow } from "./ui/account_window.js";
 import { createArsenalWindow } from "./ui/arsenal_window.js";
 import { createCratesWindow } from "./ui/crates_window.js";
-import { play as sfx, preload as preloadAudio, unlock, isMuted, setMuted, updateMood, beginMatch, endMatch, pop } from "./audio.js";
+import { play as sfx, preload as preloadAudio, whenSoundAllowed, unlock, isMuted, setMuted, updateMood, beginMatch, endMatch, pop } from "./audio.js";
 let simPaused = false, fightAt = -1e9, endWin = null, moodAt = 0, wasPlay = false;
 import { createHudRoot } from "./ui/hud_root.js";
 import { createPauseMenu, createHelpOverlay } from "./ui/pause_menu.js";
@@ -447,7 +447,7 @@ function startTitle() {
   uiRoot().prepend(title.root); // under the HUD's top bar, help and settings (client_hud.gd: the title sits under every other part)
   if (localStorage.getItem("fcpartyoff") !== "1") title.party = createPartyPanel(ctx, title.root, hubM, { notice: (t) => hud.toast(t, "info"), hostingHelp: () => help.openAt("hosting"), hostBrowser: () => hubM.request_p2p("ffa"), joinAddress: (a) => { location.href = location.pathname + "?ws=" + encodeURIComponent(a); } });
   if (window.fcSplash) window.fcSplash.stage("sound"); // (the menu opens once the sound is loaded: the sfx and the title music were fetched at their first play, seconds late)
-  titlePending = preloadAudio((f) => window.fcSplash && window.fcSplash.progress(f)).catch(() => {}).then(() => { if (window.fcSplash) window.fcSplash.stage("world"); title.show(); });
+  titlePending = preloadAudio((f) => window.fcSplash && window.fcSplash.progress(f)).catch(() => {}).then(async () => { if (window.fcSplash && !qs.get("auto")) { const touchy = (navigator.maxTouchPoints || 0) > 0 && matchMedia("(pointer: coarse)").matches; const p = whenSoundAllowed(); const t = setTimeout(() => window.fcSplash.prompt(touchy ? "Tap to start" : "Click anywhere to start"), 50); await p; clearTimeout(t); } /* (browsers keep sound off until a click: the menu waits for it, so the music starts with the menu) */ if (window.fcSplash) window.fcSplash.stage("world"); title.show(); });
   { const lite = /Mobi|Android|iPhone|iPad/.test(navigator.userAgent) || (navigator.hardwareConcurrency || 4) < 4 || qs.get("attract") === "0" || localStorage.getItem("fcattract") === "0" || qs.get("lowmem") === "1";
     if (!lite && typeof Worker !== "undefined") { attract = createAttract(title.backdrop, MAPS); setTimeout(() => attract && attract.start(), 1200); } } // the live demo behind the title (not on phones, small CPUs, ?attract=0)
   hud.topbar.refresh(); try { const note = sessionStorage.getItem("fcnote"); if (note) { sessionStorage.removeItem("fcnote"); setTimeout(() => hud && hud.toast(note, "info"), 1200); } } catch {} setTimeout(() => { try { resumeFromTitle(); } catch (e) { /* no storage: nothing to resume */ } }, 300);

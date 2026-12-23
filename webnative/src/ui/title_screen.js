@@ -6,7 +6,7 @@
 import { T, css, h, label, caption, icon, iconUrl, glass, button, setText, uiRoot, onLayout, viewport, ASSET_ROOT, commas } from "./theme.js";
 import { createChest } from "./chest_view.js";
 
-export const VERSION = "v1.2.3.6-web";
+export const VERSION = "v1.2.3.7-web";
 const NAME = "FRONTLINE CONQUEST", TAG = "CONQUER THE WORLD", WORD_MAX_W = 0.62, JOIN_CLOSE_S = 5;
 const CREDITS = "A port of RoWorld  ·  © OpenFront and Contributors  ·  Music by Rodrigo Flores  ·  GNU AGPL v3, no warranty: See Help & Credits";
 const CREDITS_PORTRAIT = "© OpenFront and Contributors  ·  AGPL v3";

@@ -106,7 +106,7 @@ export function pop(tiles, progress = 0) {
 
 // ---- music -----------------------------------------------------------------------------------------------------------------------------
 let level = +(localStorage.getItem("fcmusicvol") ?? 0.5), duckDb = 0, duckTarget = 0, duckHold = 0, masterGain = muted ? 0 : 1, fadeT = 1, fadeLen = CROSSFADE;
-let curEl = null, outEl = null, track = "", pool_mood = "", requested = "", nextKey = "", nextMood = "", warUntil = -1e18, opened = {}; const history = []; let elA = null, elB = null;
+let curEl = null, outEl = null, track = "", pool_mood = "", requested = "", nextKey = "", nextMood = "", warUntil = -1e18, opened = {}; const history = []; let elA = null, elB = null, elC = null, trackAt = -1e18, want = "";
 export const musicVolume = () => level;
 export function setMusicVolume(v) { level = Math.max(0, Math.min(1, v)); localStorage.setItem("fcmusicvol", String(level)); applyMusicVol(); }
 // Godot (game/audio.gd _apply_volumes): Master 0.8, SFX bus 0.8 and Music bus = the slider (0.5), all linear gains, so sfx sit at -3.9 dB and the default music at -6 -1.9 dB below the director's own -6
@@ -126,8 +126,9 @@ function nextTrack(mood) {
 }
 function mkEl() { const e = new Audio(); e.preload = "auto"; e.volume = 0; return e; }
 function crossfadeTo(key, fade) {
-  if (!elA) { elA = mkEl(); elB = mkEl(); }
-  const incoming = curEl === elA ? elB : elA; incoming.pause(); outEl = curEl && !curEl.paused ? curEl : null; curEl = incoming;
+  if (!elA) { elA = mkEl(); elB = mkEl(); elC = mkEl(); }
+  const prev = curEl, incoming = [elA, elB, elC].find((e) => e !== curEl && e !== outEl); // (three elements: a fade still running is never cut by the next track, which used to reuse it)
+  incoming.pause(); outEl = curEl && !curEl.paused ? curEl : null; curEl = incoming; trackAt = now() / 1000; void prev;
   incoming.src = blobs[key] || `${MUSIC}/${key}.ogg`; incoming.currentTime = 0; incoming.volume = 0; incoming.onerror = () => { if (curEl === incoming) { delete TRACKS[key]; startTrack(nextTrack(pool_mood), 1); } };
   if (masterGain > 0 || !muted) incoming.play().catch(() => {}); fadeLen = Math.max(0.01, fade); fadeT = 0; applyMusicVol();
 }
@@ -136,7 +137,13 @@ function startTrack(key, fade) {
   const m = AFTER[pool_mood] || pool_mood, nk = nextTrack(m); nextMood = m; nextKey = nk; // (the next one is chosen now so the end of this one can overlap into it)
 }
 function advance() { pool_mood = AFTER[pool_mood] || pool_mood; const key = nextKey && nextMood === pool_mood ? nextKey : nextTrack(pool_mood); nextKey = ""; if (key) startTrack(key, OVERLAP); else track = ""; }
+const MIN_DWELL = 30; // seconds a track plays before a calm / title / waiting-room mood change may replace it (clicking through the menus changed the music every few seconds)
 export function setMood(mood) {
+  want = mood; if (mood === requested || !unlocked) return;
+  if (track && curEl && !curEl.paused && !(mood === "war" || mood === "victory" || mood === "defeat") && now() / 1000 - trackAt < MIN_DWELL) return; // (tick() applies it once the track has had its time)
+  applyMood(mood);
+}
+function applyMood(mood) {
   if (mood === requested || !unlocked) return; const old = requested; requested = mood; if (!pool(mood).length) return;
   pool_mood = mood; nextKey = ""; if (old === "war" && mood === "calm" && track) return; // the battle track plays out; the next one is calm
   const key = nextTrack(mood); if (key) startTrack(key, mood === "war" ? WAR_FADE : MOOD_FADE);
@@ -161,6 +168,7 @@ function tick(dt) {
   if (duckHold > 0) { duckHold -= dt; duckDb = Math.max(duckTarget, duckDb - 60 * dt); } else { duckTarget = 0; duckDb = Math.min(0, duckDb + 6 * dt); }
   const target = muted ? 0 : 1; masterGain += Math.sign(target - masterGain) * Math.min(Math.abs(target - masterGain), dt / TOGGLE_FADE);
   applyMusicVol();
+  if (want && want !== requested && unlocked && now() / 1000 - trackAt >= MIN_DWELL) applyMood(want);
   if (curEl) { if (masterGain <= 0 && !curEl.paused) curEl.pause(); else if (masterGain > 0 && curEl.paused && curEl.src && fadeT <= 1 && unlocked) curEl.play().catch(() => {}); }
   if (track && curEl && !curEl.paused) { const len = curEl.duration > 0 ? curEl.duration : TRACKS[track]; if (len > OVERLAP && curEl.currentTime >= len - OVERLAP) advance(); else if (curEl.ended) advance(); }
 }
@@ -177,10 +185,16 @@ export async function preload(onProgress = () => {}, budgetMs = 15000) {
   await Promise.race([Promise.all(all), new Promise((r) => setTimeout(r, budgetMs))]);
   return n >= jobs.length;
 }
+/** Resolves once the browser lets sound start (a click, tap or key; at once where autoplay is allowed). The loading page waits on it so the menu opens with music. */
+export function whenSoundAllowed() {
+  if (unlocked || (ctx && ctx.state === "running")) { unlock(); return Promise.resolve(false); }
+  return new Promise((res) => { const go = () => { for (const ev of EVS) removeEventListener(ev, go, true); res(true); }; for (const ev of EVS) addEventListener(ev, go, true); });
+}
+const EVS = ["pointerdown", "touchstart", "mousedown", "click", "keydown"];
 export function unlock() {
   ensureCtx();
   if (ctx && ctx.state === "suspended") ctx.resume();
   if (!unlocked) { unlocked = true; if (!muted) setMood(requested || "title"); else requested = requested || "title"; }
 }
 // (capture phase: the title's buttons stop pointerdown from bubbling, so a bubbling listener never saw the first click on them and the whole opening was silent)
-for (const ev of ["pointerdown", "touchstart", "mousedown", "click", "keydown"]) addEventListener(ev, unlock, true);
+for (const ev of EVS) addEventListener(ev, unlock, true);

@@ -270,12 +270,12 @@ func _spawn_near(t: int) -> bool:
 				if absi(s % W - x) + absi(s / W - y) < md: return true
 	return false
 
-## CUSTOM (owner 2026-12-22): a person's start pick is refused within tribe_spawn_min_dist (Manhattan) of another nation's start.
+## CUSTOM (owner 2026-12-22): a person's start pick is refused within tribe_spawn_min_dist (Manhattan) of another nation's start (a tribe's does not count, owner 2026-12-23).
 func _start_too_close(t: int, o: int) -> bool:
 	var md := sim_rules.tribe_spawn_min_dist
 	var x := t % W; var y := t / W
 	for id in range(1, nations.size()):
-		if id == o or not nations[id].alive: continue
+		if id == o or not nations[id].alive or nations[id].get("tribe", false): continue  # (tribes never block a pick)
 		var s: int = int(nations[id].get("spawn_tile", nations[id].get("start_tile", -1)))
 		if s >= 0 and absi(s % W - x) + absi(s / W - y) < md: return true
 	return false
@@ -377,6 +377,7 @@ func _rw_spawn_all() -> void:
 		else:
 			tribe_name = "Tribe " + str(k + 1)
 		var id := _new_nation(tribe_name, TRIBE_COLOR, true)
+		nations[id]["tribe"] = true  # CUSTOM (owner 2026-12-23): the start-spacing refusal counts nations only, never tribes
 		nations[id].troops = R.start_troops(SimRules.KIND_TRIBE, diff_i)
 		var t := _random_start()
 		if t >= 0:
