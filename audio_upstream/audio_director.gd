@@ -57,6 +57,9 @@ const SOUNDTRACK_MOODS := {
 const SFX_ROOT := "res://sounds/play/"
 ## Real upstream renders (sounds/upstream/<event>.wav) win over stand-ins when present.
 var upstream_root: String = "res://sounds/upstream/"
+## CUSTOM (owner 2026-12-23, "most are wrong", "just use the godot sfx"): play the port's own sounds (EVENT_FILES, sounds/play/)
+## instead of the RoWorld renders in sounds/upstream/. The soundtrack still comes from sounds/upstream/music.
+const USE_UPSTREAM_SFX := false
 var upstream_events: Array = []
 
 # ---------------------------------------------------------------------------------------------
@@ -1334,7 +1337,7 @@ func _load_streams() -> void:
 	for name in EVENT_FILES.keys():
 		var up_path := upstream_root + str(name) + ".wav"
 		var up: AudioStream = null
-		if _asset_exists(up_path):
+		if USE_UPSTREAM_SFX and _asset_exists(up_path):
 			up = _load_audio(up_path)
 		if up != null:
 			up.set_meta("sfx_file", "upstream/" + str(name) + ".wav")
