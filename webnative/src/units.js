@@ -95,6 +95,16 @@ export async function createUnits(assetBase) {
         if (name === "samshots" && api.onSamHit) { // rep.gd _new_sam_bursts: once per shot, the first packet where its "hit" shows
           const key = (s) => [s.o, s.from && s.from.join(","), s.t0, s.t1].join("|"), seen = new Set(api.lists.samshots.filter((s) => s.hit).map(key));
           for (const s of arr) if (s && s.hit && s.to && !seen.has(key(s))) api.onSamHit(s.to[0], s.to[1]); }
+        if (api.onShipLost && (name === "warships" || name === "boats")) { // MapView._on_unit_removed (DEL_DESTROYED): a destroyed ship pops where it was; a transport that vanished near the end of its route landed instead
+          const still = new Set(arr.map((e) => e && e.uid));
+          for (const o of api.lists[name]) {
+            if (!o || still.has(o.uid)) continue;
+            if (name === "warships") { if (o.pos) api.onShipLost(o.pos[0], o.pos[1]); continue; }
+            const { pts, cum } = o; if (!pts || !cum || !(o.d < cum[cum.length - 1] - Math.max(8 * TS, 3 * (o.v || 0)))) continue;
+            let m = 1; const last = cum.length - 1; while (m < last && cum[m] < o.d) m++; const seg = Math.max(.001, cum[m] - cum[m - 1]), f = Math.min(1, Math.max(0, (o.d - cum[m - 1]) / seg));
+            api.onShipLost((pts[2 * (m - 1)] + (pts[2 * m] - pts[2 * (m - 1)]) * f) / TS, (pts[2 * (m - 1) + 1] + (pts[2 * m + 1] - pts[2 * (m - 1) + 1]) * f) / TS);
+          }
+        }
         api.lists[name] = arr;
       }
     },

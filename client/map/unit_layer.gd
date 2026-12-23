@@ -188,8 +188,37 @@ func _draw_boat_pos(boat: Dictionary) -> Array:
 	return g._boat_pos(visual)
 
 
+## CUSTOM (owner 2026-12-23, "do warships have a kill effect in upstream"): MapView._on_unit_removed pops the map effect
+## where a destroyed unit was (Defs.DEL_DESTROYED). Seen from the drawing side, so it also works for a viewer and for the
+## Luau sim: a warship that is gone is destroyed; a transport that is gone well short of the end of its route was sunk
+## (one that vanished at the end of its route landed).
+var _seen_ships := {}  # uid (transports negative) -> [where it was last frame, in map tiles, whether it was far from its end]
+
+
+func _pop_lost_ships() -> void:
+	var now := {}
+	for ws in g.warships:
+		var u := int(ws.get("uid", 0))
+		if u > 0:
+			now[u] = [ws.pos, true]
+	for bt in g.boats:
+		var u := int(bt.get("uid", 0))
+		if u > 0 and bt.has("cum") and not bt.get("air", false):
+			var cum: PackedFloat32Array = bt.cum
+			var far: bool = cum.size() > 0 and float(bt.d) < cum[cum.size() - 1] - maxf(8.0 * g.TS, 3.0 * g.sim_rules.ship_tiles_per_s() * 0.1 * g.boat_speed * g.TS)
+			var bp: Array = g._boat_pos(bt)
+			now[-u] = [bp[0] / float(g.TS), far]
+	if g.fx_layer != null and g.state == "play":
+		for u in _seen_ships:
+			if not now.has(u) and bool(_seen_ships[u][1]):
+				var at: Vector2 = _seen_ships[u][0]
+				g.fx_layer.pop(int(floor(at.y)) * g.W + int(floor(at.x)))
+	_seen_ships = now
+
+
 ## Returns the number of transport wakes it laid out (tests/test_boat_wakes.gd).
 func draw(ci: CanvasItem) -> int:
+	_pop_lost_ships()
 	var vp: Vector2 = g.get_viewport_rect().size
 	var px: float = sprite_px()
 	var k: float = maxf(0.01, float(g.sim_rules.k_lin))
