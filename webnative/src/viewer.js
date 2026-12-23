@@ -62,7 +62,7 @@ if (!qs.get("debug") && localStorage.getItem("fcdebug") !== "1") dev.style.displ
 
 const T0 = performance.now(); const marks = {}; const mark = (k) => { if (!(k in marks)) marks[k] = Math.round(performance.now() - T0); };
 let units = null, overlay = null, hud = null, terr = null, W = 0, H = 0, mapName = "", nationsInfo = [], lobby = null, state = null, nations = [];
-let desyncs = 0, resyncAt = -1e9, ticks = 0, deltaTiles = 0, lastTick = 0, status = "connecting", ended = false;
+let desyncs = 0, resyncAt = -1e9, ticks = 0, deltaTiles = 0, lastTick = 0, simOff = 0, status = "connecting", ended = false;
 const dts = []; let last = performance.now(), upMs = 0, structsAt = new Map(), seq = 0;
 let land = null, landAt = 0, labels = new Map(), voted = false;
 let ids = null, lastTapTile = -1, replayCode = "", lastResult = null;
@@ -301,7 +301,8 @@ async function onPacketIn(type, pay) {
   } else if (type === S.STIMERS) {
     for (const t of structTimers(await inflateRaw(pay))) { const st = structsAt.get(t.tile); if (st) { st.bt = t.bt; if (t.hp >= 0) st.hp = t.hp; st.shots = t.shots; } }
   } else if (type === S.STATE) {
-    state = decode(pay); hud.state(state);
+    state = decode(pay); if (typeof state.tick === "number" && lastTick >= 0) simOff = state.tick - (lastTick + 1); // CUSTOM: S_TICK counts the host's packets (_ntick), not the sim's ticks (reload stamps, alliance ends and munition starts are sim ticks), so keep the difference S_STATE shows
+    hud.state(state);
   } else if (type === S.LOBBY) {
     lobby = decode(pay); hud.lobby(lobby);
     if (soloPlay && lobby.on && !lobby.waiting && !voted && !lobby.voted && !lobby.vote_started && (lobby.humans ?? lobby.players) >= (lobby.vote_min ?? 2)) { voted = true; net.send(C.VOTE, { vote: true }); } // Play solo: vote as soon as the server allows it
@@ -322,7 +323,7 @@ async function onPacketIn(type, pay) {
     const line = quick && quick.refused(String(r.reason || "")); if (net) { try { net.close(); } catch {} net = null; } if (title) title.show();
     if (quiet) { /* a saved seat that is gone: nothing to say */ } else if (line) hud.toast("That match just started or filled up: you're in line for the next one.", "info"); else hud.toast(r.reason === "resume_expired" ? "Your seat is gone: the match moved on without you." : "The server refused the join: " + (r.reason || "?"), "bad");
   } else if (type === S.TICK) {
-    lastTick = new DataView(pay.buffer, pay.byteOffset, pay.byteLength).getUint32(0, true); ticks++; netMeter.tick(lastTick, performance.now()); if (units) units.setTick(lastTick, performance.now()); hud.tick(lastTick); net.ack(lastTick);
+    lastTick = new DataView(pay.buffer, pay.byteOffset, pay.byteLength).getUint32(0, true); ticks++; netMeter.tick(lastTick, performance.now()); if (units) units.setTick(lastTick + simOff, performance.now()); hud.tick(lastTick + simOff); net.ack(lastTick);
     // CUSTOM desync check (mp_client.gd S_TICK): the host's sampled ownership hash for this tick; another value = a missed or wrong packet, so ask for a snapshot (at most every 5 s)
     if (pay.length >= 8 && terr && terr.owner) { const want = new DataView(pay.buffer, pay.byteOffset, pay.byteLength).getUint32(4, true), mine = sampleHash(terr.owner, lastTick, mapCodes); if (mine !== want) { desyncs++; if (net.resync && performance.now() - resyncAt >= 5000) { resyncAt = performance.now(); net.resync(); } } }
   }
