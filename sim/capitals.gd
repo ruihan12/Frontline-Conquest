@@ -210,7 +210,7 @@ func flush() -> void:
 			if e[2] == 0 and g.fallout[t] == 1:
 				g.fallout[t] = 0
 				g.fallout_list.erase(t)
-				g.fallout_t.erase(t)
+				g.fallout_t[t] = 0.0  # (FIX 2026-12-23: PackedFloat32Array.erase(t) removed the first heat value equal to the tile number, shifting the glow array)
 				g.fallout_hot.erase(t)
 				if g.net_rec: g.net_fdirty.append(t)
 				if g.luau_frec: g.luau_fdirty.append(t); g.luau_fdirty.append(0)

@@ -147,10 +147,14 @@ export const hostProps = {
   form_alliance(a, b) {
     if (this.allied(a, b)) return; this.sfx_to(a, "ally_accept"); this.sfx_to(b, "ally_accept"); const k = this._akey(a, b); this.allies.set(k, this.sim_atk.tick + RULES.ALLIANCE_TICKS); this.ally_ext.set(k, 0); this._close_request(a, b); this._close_request(b, a);
     for (const at of this.attacks.slice()) if ((at.a === a && at.t === b) || (at.a === b && at.t === a)) this.sim_atk.end_attack(at, true);
+    this.notify_to(a, `You are now allied with ${this._nname_to(b, a)}`, "good"); this.notify_to(b, `You are now allied with ${this._nname_to(a, b)}`, "good"); // (game/diplomacy.gd form_alliance; SimState.form_alliance msg)
   },
   end_alliance(a, b, traitor_id, expired = false) {
     const k = this._akey(a, b); if (!this.allies.has(k)) return; this.allies.delete(k); this.ally_ext.delete(k);
-    if (traitor_id > 0) { this.sfx_to(a, "ally_broken"); this.sfx_to(b, "ally_broken"); const victim = traitor_id === a ? b : a; this.traitor.set(traitor_id, this.sim_atk.tick + RULES.TRAITOR_TICKS); const gk = "grudge_" + traitor_id; this.nations[victim][gk] = Math.max(this.nations[victim][gk] | 0, this.sim_atk.tick + RULES.HOSTILE_TICKS * 3); }
+    if (expired) { this.notify_to(a, `Your alliance with ${this._nname_to(b, a)} has expired`, "info"); this.notify_to(b, `Your alliance with ${this._nname_to(a, b)} has expired`, "info"); }
+    if (traitor_id > 0) { this.sfx_to(a, "ally_broken"); this.sfx_to(b, "ally_broken"); const victim = traitor_id === a ? b : a; this.traitor.set(traitor_id, this.sim_atk.tick + RULES.TRAITOR_TICKS); const gk = "grudge_" + traitor_id; this.nations[victim][gk] = Math.max(this.nations[victim][gk] | 0, this.sim_atk.tick + RULES.HOSTILE_TICKS * 3);
+      const secs = Math.floor(RULES.TRAITOR_TICKS / RULES.TICK_RATE), cut = Math.round((1.0 - RULES.TRAITOR_ATTACK_MULT) * 100.0);
+      this.notify_to(traitor_id, `You broke the alliance with ${this._nname_to(victim, traitor_id)} — you are a traitor for ${secs} s: your attacks are ${cut}% weaker`, "bad"); this.notify_to(victim, `${this._nname_to(traitor_id, victim)} betrayed you! Attacks on them cost half for ${secs} s`, "bad"); }
   },
   break_alliance(breaker, other) { this.end_alliance(breaker, other, breaker); },
   in_extension_window(a, b) { const k = this._akey(a, b); return this.allies.has(k) && this.allies.get(k) <= this.sim_atk.tick + RULES.ALLIANCE_EXTEND_WINDOW_TICKS; },
@@ -158,8 +162,8 @@ export const hostProps = {
   extend_alliance(id, other) {
     if (id <= 0 || other <= 0 || id === other || !this.allied(id, other)) return ""; if (!this.nations[id].alive || !this.nations[other].alive) return "";
     if (!this.in_extension_window(id, other) || this.asked_to_extend(id, other)) return ""; const k = this._akey(id, other), bits = (this.ally_ext.get(k) ?? 0) | (id < other ? 1 : 2);
-    if (bits === 3) { this.ally_ext.set(k, 0); this.allies.set(k, this.sim_atk.tick + RULES.ALLIANCE_TICKS); return "renewed"; }
-    this.ally_ext.set(k, bits); return "asked";
+    if (bits === 3) { this.ally_ext.set(k, 0); this.allies.set(k, this.sim_atk.tick + RULES.ALLIANCE_TICKS); this.notify_to(id, `Your alliance with ${this._nname_to(other, id)} was renewed`, "good"); this.notify_to(other, `Your alliance with ${this._nname_to(id, other)} was renewed`, "good"); return "renewed"; }
+    this.ally_ext.set(k, bits); this.notify_to(other, `${this._nname_to(id, other)} wants to renew your alliance`, "info"); return "asked";
   },
   ally_extend(id, target) {
     if (target <= 0 || target >= this.nations.length) return false; const r = this.extend_alliance(id, target);
@@ -185,12 +189,12 @@ export const hostProps = {
   propose_alliance(a, b) {
     if (b <= 0 || b >= this.nations.length || a === b || !this.nations[b].alive) return false; if (this.allied(a, b) || this.has_request(a, b)) return false;
     if (this.has_request(b, a)) { this._close_request(b, a); this.form_alliance(b, a); return true; }
-    if (this.request_cooldown_left(a, b) > 0) return false; this.ally_requests.set(a * 1024 + b, this.sim_atk.tick); this.sfx_to(b, "ally_suggest");
-    if (b !== this.PLAYER) { const due = this.sim_atk.tick + (this.kind_of(b) === KT ? 1 : this.rng.randiRange(20, 45)); this.ally_replies.push([due, a, b]); }
+    const wait = this.request_cooldown_left(a, b); if (wait > 0) { this.notify_to(a, `You can ask ${this._nname_to(b, a)} again in ${Math.ceil(wait / 10)} s`, "info"); return false; } this.ally_requests.set(a * 1024 + b, this.sim_atk.tick); this.sfx_to(b, "ally_suggest");
+    if (b !== this.PLAYER) { const due = this.sim_atk.tick + (this.kind_of(b) === KT ? 1 : this.rng.randiRange(20, 45)); this.ally_replies.push([due, a, b]); this.notify_to(a, `Alliance request sent to ${this._nname_to(b, a)}`, "info"); }
     return true;
   },
   _ally_card_up() { return false; },
-  ally_reply(id, target, accept) { if (!this.has_request(target, id)) return false; this._close_request(target, id); if (accept && this.nations[target].alive) this.form_alliance(target, id); return true; },
+  ally_reply(id, target, accept) { if (!this.has_request(target, id)) return false; this._close_request(target, id); if (accept && this.nations[target].alive) this.form_alliance(target, id); else { this.sfx_to(target, "ally_decline"); this.notify_to(target, `${this._nname_to(id, target)} declined your alliance`, "info"); } return true; },
   _ally_count(id) { let c = 0; for (const key of this.allies.keys()) if (((key / 4096) | 0) === id || key % 4096 === id) c++; return c; },
   _shared_enemy(a, b) { for (let id = 1; id < this.nations.length; id++) if (id !== a && id !== b && this._grudge_of(a, id) && this._grudge_of(b, id)) return true; return false; },
   _accept_p(me, other) {
@@ -217,7 +221,7 @@ export const hostProps = {
     }
     if (this.ally_extensions.length) this._process_extensions();
     if (this.allies.size) for (const key of [...this.allies.keys()]) { const a = (key / 4096) | 0, b = key % 4096; if (!this.nations[a].alive || !this.nations[b].alive) this.end_alliance(a, b, 0); else if (this.allies.get(key) <= t) this.end_alliance(a, b, 0, true); }
-    if (this.ally_requests.size) { const limit = t - RULES.ALLY_REQUEST_TICKS; for (const k of [...this.ally_requests.keys()]) if (this.ally_requests.get(k) < limit) { this._close_request((k / 1024) | 0, k % 1024); } }
+    if (this.ally_requests.size) { const limit = t - RULES.ALLY_REQUEST_TICKS; for (const k of [...this.ally_requests.keys()]) if (this.ally_requests.get(k) < limit) { const from = (k / 1024) | 0, to = k % 1024; this._close_request(from, to); this.notify_to(from, `${this._nname_to(to, from)} did not answer your alliance request`, "info"); } }
   },
   is_embargoed() { return false; },
   note_trade_war(a, b) { if (a <= 0 || b <= 0 || a === b || a >= this.nations.length || b >= this.nations.length) return; if (this.kind_of(a) === KT || this.kind_of(b) === KT) return; this.trade_war.set(this._akey(a, b), true); },

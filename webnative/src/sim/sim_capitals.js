@@ -64,7 +64,7 @@ export class SimCapitals {
     const g = this.g;
     for (const id of this._absorbed.keys()) for (const e of this._zones.get(id) || []) {
       const t = e[0]; if (g.owner_map[t] !== e[1]) g._set_owner(t, e[1]);
-      if (e[2] === 0 && g.fallout[t] === 1) { g.fallout[t] = 0; g.fallout_list.delete(t); g.fallout_t.delete(t); g.fallout_hot.delete(t); if (g.net_rec) g.net_fdirty.push(t); if (g.luau_frec) g.luau_fdirty.push(t, 0); }
+      if (e[2] === 0 && g.fallout[t] === 1) { g.fallout[t] = 0; g.fallout_list.delete(t); g.fallout_t[t] = 0.0; /* (a Float32Array: .delete threw and stopped the offline sim; FIX 2026-12-23) */ g.fallout_hot.delete(t); if (g.net_rec) g.net_fdirty.push(t); if (g.luau_frec) g.luau_fdirty.push(t, 0); }
       if (e[3] !== null && !g.struct_at.has(t)) this._put_back(e[3]);
     }
     this._absorbed.clear(); this._zones.clear();

@@ -15,7 +15,7 @@ export function connectLocal(opts, onPacket, onState, onPeer) {
   w.onmessage = (e) => {
     const m = e.data;
     if (m.t === "ready") { open = true; onState && onState("open"); }
-    else if (m.t === "err") { console.error("offline sim", m.msg); onState && onState("error", m.msg); }
+    else if (m.t === "err") { console.error("offline sim", m.msg); try { fcFreeze("sim_error", { msg: String(m.msg).slice(0, 600) }); } catch {} onState && onState("error", m.msg); }
     else if (m.t === "pkt" && m.peer) { onPeer && onPeer(m.peer, m.u8); }
     else if (m.t === "slow") fcFreeze("worker-frame", { ms: m.ms, tick: m.tick, missiles: m.missiles, traders: m.traders, boats: m.boats, backlog: pending });
     else if (m.t === "pkt") { const u8 = m.u8; pending++; const at = performance.now();
