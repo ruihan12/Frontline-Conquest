@@ -423,6 +423,7 @@ func _nudge_nation_colors() -> void:
 
 func _place_start(t: int, o := PLAYER) -> void:
 	if t < 0 or (owner_map[t] != NEUTRAL and owner_map[t] != o):
+		if t >= 0: notify_to(o, "That land was just taken — pick another spot", "info")  # (upstream Sim: a pick that is gone)
 		return
 	_clear_nation(o)
 	_claim_disc(o, t, sim_rules.spawn_radius)

@@ -3,7 +3,7 @@
 // upstream's art (assets/rw/arsenal/fx and the item renders). Everything is a function of the time into the loop (no state carried between frames).
 // "Parts" are plain objects (visible, position, size, transparency a, rotation, colour, z) that the scripts move; draw() paints them in z order on one canvas.
 //   createArsenalDemo(key, W, H, root, u = 1, phase = 0) -> { canvas, has_map, destroy() } or null when the item has no demo. `root` is the assets folder (../assets).
-export const DEMO_KEYS = ["mega", "scatter", "reinforce", "artillery", "airfield", "railgun", "stars2x", "reload2x", "emp"];
+export const DEMO_KEYS = ["mega", "mrv", "reinforce", "artillery", "airfield", "railgun", "stars2x", "reload2x", "emp"];
 
 const LOOP_S = 4.2, LOOPS = { reload2x: 5.6, emp: 5.0 }, ENEMY = "NORTHMARK", ENEMY_TROOPS = 48000, MY_TROOPS = 18000;
 const WHITE = [255, 255, 255], INK = [14, 20, 38], MINE = [196, 160, 226], THEIRS = [128, 204, 132], THEIRS_ALT = [232, 150, 140], SCORCH = [46, 34, 30], NIGHT_GROUND = [30, 38, 58];
@@ -13,7 +13,7 @@ const FX_FLIP = { explosion: [128, 8, 8], mushroom: [256, 8, 4] }; // cell, fram
 const MAPS_CELL = [192, 88];
 const MAPS = {
   mega: { frames: [[2, 2]], split: 0.4, enemy: [220, 68, 60], advance: 0 },
-  scatter: { frames: [[198, 2]], split: 0.38, enemy: [238, 132, 44], advance: 0 },
+  mrv: { frames: [[198, 2]], split: 0.38, enemy: [238, 132, 44], advance: 0 },
   reinforce: { frames: [[394, 2], [590, 2], [786, 2], [2, 94], [198, 94], [394, 94], [590, 94], [786, 94], [2, 186]], split: 0.44, enemy: [220, 68, 60], advance: 22 },
   artillery: { frames: [[198, 186]], split: 0.44, enemy: [238, 132, 44], advance: 0 },
   airfield: { frames: [[394, 186]], split: 0.4, enemy: [220, 68, 60], advance: 0 },
@@ -149,30 +149,30 @@ export function createArsenalDemo(key, W, H, root, u = 1, phase = 0) {
     },
   };
 
-  const SCATTER = [V(-0.14, -0.2), V(0.12, -0.22), V(-0.18, 0.12), V(0.16, 0.14), V(0, 0)], SCAT_FLY = 0.3, SCAT_SPLIT = 1.15;
-  S.scatter = {
+  const MRV_AT = [V(-0.07, -0.1), V(0.06, -0.11), V(-0.09, 0.06), V(0.08, 0.07), V(0, 0)], MRV_FLY = 0.3, MRV_SPLIT = 1.15;
+  S.mrv = {
     build() {
       land(0.38, THEIRS); nation(0.7, 0.7, 0.62); p.silo = plate("Silo", SILO_COL, false, dark(MINE, 0.3), plateD()); at(p.silo, 0.14, 0.7);
-      p.launch = fx("Launch", "smoke", 8); p.trail = trail("Trail", 8); p.missile = renderPart("Missile", "scatter", H * 0.34, 13); p.pop_flash = fx("Split", "glow", 14, [255, 236, 180]);
+      p.launch = fx("Launch", "smoke", 8); p.trail = trail("Trail", 8); p.missile = renderPart("Missile", "mrv", H * 0.34, 13); p.pop_flash = fx("Split", "glow", 14, [255, 236, 180]);
       p.heads = []; p.booms = []; p.htrails = [];
-      for (let i = 1; i <= SCATTER.length; i++) { p.heads.push(fx("Warhead" + i, "warhead", 13)); p.htrails.push(trail("HTrail" + i, 3)); p.booms.push(boom("Blast" + i)); }
+      for (let i = 1; i <= MRV_AT.length; i++) { p.heads.push(fx("Warhead" + i, "warhead", 13)); p.htrails.push(trail("HTrail" + i, 3)); p.booms.push(boom("Blast" + i)); }
     },
     step(t) {
       const a = V(0.14, 0.62), atp = V(0.52, 0.24), lift = 0.24;
-      puffAt(p.launch, 0.14, 0.7, H * 0.26, t - SCAT_FLY, 0.9);
-      const s = (t - SCAT_FLY) / (SCAT_SPLIT - SCAT_FLY);
-      if (s > 0 && s < 1) { const xyh = arc(a, atp, lift, s), mh = H * 0.34 * (1 + 0.2 * Math.sin(Math.PI * s)); show(p.missile, xyh[0], xyh[1], mh * renderAspect("scatter", 0.45), mh); p.missile.rot = xyh[2] + 90 - RENDER_TILT; } else p.missile.vis = false;
-      trailAt(p.trail, (q) => arc(a, atp, lift, q), SCAT_FLY, SCAT_SPLIT, t, H * 0.18, 1);
-      const sk = (t - SCAT_SPLIT) / 0.3; if (sk >= 0 && sk < 1) show(p.pop_flash, atp.x, atp.y, H * (0.4 + 0.4 * sk), H * (0.4 + 0.4 * sk), sk); else p.pop_flash.vis = false;
+      puffAt(p.launch, 0.14, 0.7, H * 0.26, t - MRV_FLY, 0.9);
+      const s = (t - MRV_FLY) / (MRV_SPLIT - MRV_FLY);
+      if (s > 0 && s < 1) { const xyh = arc(a, atp, lift, s), mh = H * 0.34 * (1 + 0.2 * Math.sin(Math.PI * s)); show(p.missile, xyh[0], xyh[1], mh * renderAspect("mrv", 0.45), mh); p.missile.rot = xyh[2] + 90 - RENDER_TILT; } else p.missile.vis = false;
+      trailAt(p.trail, (q) => arc(a, atp, lift, q), MRV_FLY, MRV_SPLIT, t, H * 0.18, 1);
+      const sk = (t - MRV_SPLIT) / 0.3; if (sk >= 0 && sk < 1) show(p.pop_flash, atp.x, atp.y, H * (0.4 + 0.4 * sk), H * (0.4 + 0.4 * sk), sk); else p.pop_flash.vis = false;
       const c = p.city_at; let left = ENEMY_TROOPS, lastHit = -1, lastLoss = 0;
-      for (let j = 0; j < SCATTER.length; j++) {
-        const i = j + 1, off_ = SCATTER[j], tgt = V(c.x + ((off_.x * H) / W) * 1.6, c.y + off_.y), hit = SCAT_SPLIT + 0.32 + i * 0.07, hs = (t - SCAT_SPLIT) / (hit - SCAT_SPLIT), head = p.heads[j];
+      for (let j = 0; j < MRV_AT.length; j++) {
+        const i = j + 1, off_ = MRV_AT[j], tgt = V(c.x + ((off_.x * H) / W) * 1.6, c.y + off_.y), hit = MRV_SPLIT + 0.32 + i * 0.07, hs = (t - MRV_SPLIT) / (hit - MRV_SPLIT), head = p.heads[j];
         if (hs > 0 && hs < 1) { const xyh = arc(atp, tgt, 0.05, hs); show(head, xyh[0], xyh[1], H * 0.2, H * 0.2); head.rot = xyh[2]; } else head.vis = false;
-        trailAt(p.htrails[j], (q) => arc(atp, tgt, 0.05, q), SCAT_SPLIT, hit, t, H * 0.1, 0.6);
+        trailAt(p.htrails[j], (q) => arc(atp, tgt, 0.05, q), MRV_SPLIT, hit, t, H * 0.1, 0.6);
         boomAt(p.booms[j], tgt.x, tgt.y, H * 0.2, t - hit, 0.85, t); kick(t, hit, 3, 0.35);
         if (t >= hit) { left -= 3500; lastHit = hit; lastLoss = 3500; }
       }
-      troops(left, lastLoss, t, lastHit, c.x, 0.4); p.city.vis = t < SCAT_SPLIT + 0.32 + 5 * 0.07 + 0.08;
+      troops(left, lastLoss, t, lastHit, c.x, 0.4); p.city.vis = t < MRV_SPLIT + 0.32 + 5 * 0.07 + 0.08;
     },
   };
 

@@ -9,7 +9,7 @@ const say = (s) => { const l = `[${((Date.now() - T0) / 1000).toFixed(0)}s] ${s}
 const T = (x) => b.eval(`window.__fcPlay ? JSON.stringify((${x})) : null`).then((v) => (v == null ? null : JSON.parse(v)));
 async function shot(label) { const f = `${out}/${String(n++).padStart(3, "0")}_${label}.jpg`; await b.shot(f); const me = await T("__fcPlay.me()"), ph = await T("__fcPlay.phase()"); say(`${label}: phase=${ph} me=${JSON.stringify(me)}`); }
 try {
-  await b.send("Page.addScriptToEvaluateOnNewDocument", { source: `localStorage.setItem("fcunlocks", JSON.stringify(["mega","reinf","art","air","rail","scatter","emp"])); localStorage.setItem("fctut","1");` });
+  await b.send("Page.addScriptToEvaluateOnNewDocument", { source: `localStorage.setItem("fcunlocks", JSON.stringify(["mega","reinf","art","air","rail","mrv","emp"])); localStorage.setItem("fctut","1");` });
   const url = MODE === "solo" ? `${BASE}?solo=1&map=${process.env.PT_MAP || "world"}&bots=${process.env.PT_BOTS || 9}&attract=0&debug=1&name=Tester` : `${BASE}?ws=${WS}&auto=1&name=Tester&attract=0&debug=1`;
   await b.goto(url); await sleep(6000); await shot("start");
   if (MODE !== "solo") { for (let i = 0; i < 8; i++) { if (await b.clickText(/Vote to start/i)) { say("voted"); break; } await sleep(2000); } await shot("voted"); }

@@ -236,7 +236,7 @@ func _calls() -> Array:
 		c.append(["nuke_flight_ticks", _f(0.0, 2000.0), _i(-2, 11)])
 		c.append(["nuke_flight_ticks", _f(0.0, 2000.0)])
 	for f in ["place_search_r", "port_spawn_manhattan", "ship_tiles_per_s", "alt_landing_r", "artillery_range",
-			"airfield_range", "scatter_near", "scatter_far", "warship_range", "warship_patrol", "train_tiles_per_tick",
+			"airfield_range", "mrv_near", "mrv_far", "warship_range", "warship_patrol", "train_tiles_per_tick",
 			"road_min_tiles", "road_max_tiles", "rail_max_path", "mirv_spread", "is_1to1", "city_troops_shown"]:
 		c.append([f])
 	# arcs: H, sp, dp (tile centres), kind; the same point twice; points off the map top

@@ -214,7 +214,7 @@ func _run() -> void:
 	_done()
 
 
-# CUSTOM: ICBM speed (x1.2 on top of the 0.9x nuke speed), the evade roll shared by MIRV warheads and Scattershot
+# CUSTOM: ICBM speed (x1.2 on top of the 0.9x nuke speed), the evade roll shared by MIRV and MRV warheads
 # warheads, and the 0.9x speed of every other launch, through the Luau launch
 func _icbm_customs(luau: bool) -> Dictionary:
 	if luau: OS.unset_environment("NO_LUAU_SIM")
@@ -255,7 +255,7 @@ func _icbm_customs(luau: bool) -> Dictionary:
 				if bool(w.evade) != bool(ms.evade) or bool(w.icbm) != ic: share_ok = false
 	var tag := " (%s)" % ("Luau" if luau else "GDScript")
 	_check(speed_ok and n_icbm >= 3 and n_plain >= 3, tag + " flight ticks = ceil(ft / (0.9 x 1.2 with ICBM)) on %d plain and %d ICBM launches" % [n_plain, n_icbm])
-	_check(share_ok, tag + " Scattershot warheads share the core's evade roll and ICBM flag")
+	_check(share_ok, tag + " every warhead launched with a bomb shares its evade roll and ICBM flag")
 	# a MIRV bus splits; its warheads carry the bus's roll and speed
 	var bus = null
 	for ms in m.missiles:
@@ -280,6 +280,24 @@ func _icbm_customs(luau: bool) -> Dictionary:
 		_check(split_ok, tag + " an ICBM MIRV splits two-thirds into its flight (tick %d) into %d warheads from %s with its roll and ICBM speed (+0..15 ticks)" % [land, whs, str(sp)])
 	else:
 		_check(false, tag + " an ICBM MIRV was launched")
+	# CUSTOM (owner 2026-12-23): an ICBM MRV bus splits the same way into 4..6 warheads, the first on the aim
+	var bus2 = null
+	for ms in m.missiles:
+		if int(ms.nk) == SimRules.N_MRV and bool(ms.icbm): bus2 = ms
+	if bus2 != null:
+		var land2 := int(bus2.lt) + SimRules.mirv_split_k(int(bus2.ft))
+		var sp2: Vector2 = m.mirv_split_point(m._missile_arc(bus2), int(bus2.ft), m.W, m.H)
+		while m.sim_atk.tick <= land2: m._sim_tick_whole()
+		var ok2: bool = not m.missiles.has(bus2)
+		var wh2 := 0
+		for w in m.missiles:
+			if bool(w.get("mirv", false)) and int(w.nk) == SimRules.N_WARHEAD and int(w.lt) == land2 and bool(w.icbm) and absf(float(w.r) - m.sim_rules.mrv_warhead()) < 1e-4:
+				wh2 += 1
+				sig.append([w.from, w.to, w.ft, w.evade, w.icbm, int(w.lt), w.r])
+				if bool(w.evade) != bool(bus2.evade) or (w.from as Vector2) != sp2: ok2 = false
+		_check(ok2 and wh2 >= 1 and wh2 <= SimRules.MRV_MAX, tag + " an ICBM MRV splits two-thirds into its flight into %d warheads from %s with its roll" % [wh2, str(sp2)])
+	else:
+		_check(false, tag + " an ICBM MRV was launched")
 	# 60 more atom bombs with the toggle on: the evade rolls
 	m.icbm_mode = true
 	var evades := []

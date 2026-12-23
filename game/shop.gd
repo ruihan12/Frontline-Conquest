@@ -356,9 +356,9 @@ const CONSOLE_GROUPS := ["*", "@others", "@humans", "@bots", "@ai", "@tribes", "
 const CONSOLE_HEAVY_MAX := 100  # the most nations one claim / spawn / nuke command touches
 const CONS_GREEN := Color(0.18, 0.85, 0.55)
 const ConsolePlayersC := preload("res://client/ui/console_players.gd")
-## Console bombs: build id by name (`nuke <kind> [tile]`). The MIRV splits in flight, so it isn't one of them.
+## Console bombs: build id by name (`nuke <kind> [tile]`). The MIRV splits in flight, so it isn't one of them (the MRV does too, but a console bomb detonates at once, so it lands as one MRV warhead blast).
 const CONSOLE_NUKES := {"7": 7, "atom": 7, "a": 7, "8": 8, "hydrogen": 8, "h": 8, "hbomb": 8, "11": 11, "mega": 11,
-	"12": 12, "scatter": 12, "scattershot": 12}
+	"12": 12, "mrv": 12}
 
 ## The middle of nation `o`'s land (the aim when there is no cursor), or -1.
 func _cons_center(o: int) -> int:
@@ -595,11 +595,11 @@ func _console_trade(o: int, t: int) -> String:
 		return "No water route between your port and %s's port." % nations[b.o].name
 	return "Spawned a trade ship to %s's port." % nations[b.o].name
 
-## `nuke <atom|hydrogen|mega|scatter> [tile]`: the bomb's blast at once at the aim (no silo, no flight, no SAMs).
+## `nuke <atom|hydrogen|mega|mrv> [tile]`: the bomb's blast at once at the aim (no silo, no flight, no SAMs).
 func _console_nuke(o: int, parts: PackedStringArray, t: int) -> String:
 	var q := parts[1].to_lower() if parts.size() >= 2 else ""
 	if not CONSOLE_NUKES.has(q):
-		return "Usage: nuke <atom|hydrogen|mega|scatter> [tile]"
+		return "Usage: nuke <atom|hydrogen|mega|mrv> [tile]"
 	if parts.size() >= 3 and parts[2].is_valid_int():
 		t = int(parts[2])
 	if t < 0 or t >= W * H:
@@ -607,6 +607,9 @@ func _console_nuke(o: int, parts: PackedStringArray, t: int) -> String:
 	var k: int = CONSOLE_NUKES[q]
 	var nk: int = SimRules.NUKE_KIND_OF[k]
 	var r := nuke_outer(k, nk)
+	if nk == SimRules.N_MRV:  # the MRV is a bus: a console one lands as a single warhead's blast
+		nk = SimRules.N_WARHEAD
+		r = sim_rules.mrv_warhead()
 	var victim: int = owner_map[t]
 	detonate(o, Vector2(t % W + 0.5, t / W + 0.5), r, 1.0, nk)
 	_viewer_event({"type": "nuke_hit", "actor": o, "target": victim, "kind": k, "nk": nk, "tile": t, "radius": r})
@@ -747,7 +750,7 @@ func run_console_cmd(raw: String) -> void:
 	if head in ["help", "?"]:
 		_clog("[b]Commands (no leading slash needed):[/b]")
 		_clog("  [b]gold <val|+val>[/b] · [b]troops <val|+val>[/b] · [b]god[/b] · [b]inf_gold[/b] · [b]no_cd[/b] · [b]mirv[/b] · [b]peace <sec>[/b]")
-		_clog("  [b]claim <radius>[/b] · [b]spawn <building|warship|boat|trade> [level][/b] (buildings snap to owned land near the cursor, ships to water) · [b]nuke <atom|hydrogen|mega|scatter> [tile][/b]")
+		_clog("  [b]claim <radius>[/b] · [b]spawn <building|warship|boat|trade> [level][/b] (buildings snap to owned land near the cursor, ships to water) · [b]nuke <atom|hydrogen|mega|mrv> [tile][/b]")
 		_clog("  [b]nation <id_or_name> <gold|troops|alive|prot> <val>[/b] · [b]stars <val|+val>[/b] · [b]unlock all[/b] | [b]lock all[/b] | [b]unlock <id>[/b]")
 		_clog("  [b]kill <target>[/b] · targets: [b]*[/b] everyone, [b]@others @humans @bots @ai @tribes @team[/b], [b]#id[/b] · e.g. [b]gold +5000 @bots[/b]")
 		_clog("  Saved accounts: [b]stars <v|+v> *[/b] · [b]unlock all *[/b] · [b]lock all @others[/b] · then [b]yes[/b] · [b]undo accounts[/b]")

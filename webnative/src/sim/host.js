@@ -14,7 +14,7 @@ const DONATE_CD = 50.0, GOLD_DONATE_MIN = 1000.0, EXTEND_RETRY = [[65, 100], [55
 const ICBM_FEE_PCT = 0.10, ICBM_EVADE_P = 0.20, NUKE_SPEED_X = 0.9, ICBM_SPEED_X = 1.2, ICBM_CD_X = 0.8;
 export const NUKES = [7, 8, 9, 11, 12, 18];
 export const BUILD_DATA = [["1", "City", 125e3], ["2", "Port", 125e3], ["3", "Factory", 125e3], ["4", "Defense Post", 50e3], ["5", "SAM Launcher", 1.5e6], ["6", "Missile Silo", 1e6], ["7", "Warship", 250e3],
-  ["8", "Atom Bomb", 750e3], ["9", "Hydrogen Bomb", 5e6], ["0", "MIRV", 25e6], ["", "Artillery", 150e3], ["", "Mega Nuke", 2.5e6], ["", "Scattershot (MRV)", 3.75e6], ["", "Reinforcements", 100e3],
+  ["8", "Atom Bomb", 750e3], ["9", "Hydrogen Bomb", 5e6], ["0", "MIRV", 25e6], ["", "Artillery", 150e3], ["", "Mega Nuke", 2.5e6], ["", "MRV", 3.75e6], ["", "Reinforcements", 100e3],
   ["", "Airfield", 500e3], ["", "Railgun", 2.5e6], ["I", "ICBM", 0.0], ["", "Bunker", 500e3], ["", "EMP", 1.5e6]];
 const erase = (list, x) => { const i = list.indexOf(x); if (i >= 0) list.splice(i, 1); };
 const noop = () => {};
@@ -38,7 +38,11 @@ export const hostProps = {
   sfx_to(to, key, vol = 0.0, pitch = -1.0) { if (this.net_humans.has(to)) this.emit("sfx", key, vol, pitch, to); },
   notify(text, kind = "info") { this.emit("note", text, kind); },
   notify_to(to, text, kind = "info") { if (this.net_humans.has(to)) this.emit("note", text, kind, to); },
-  notify_each: noop, add_float: noop, _viewer_event(e, to) { this.emit("viewer", e, to); }, _on_conquest: noop, _repaint: noop, _fx_shake_at: noop,
+  notify_each(fn, kind = "info", except = []) { for (const h of this.net_humans) if (!except.includes(h)) this.notify_to(h, fn(h), kind); }, // (game/state.gd: everybody but those named)
+  add_float: noop, _viewer_event(e, to) { this.emit("viewer", e, to); }, _repaint: noop, _fx_shake_at: noop,
+  // (game/economy.gd _on_conquest; upstream SimAttacks._annex: a person told when land is left after the fall)
+  _on_conquest(victim, by) { if (this.nations[victim].land > 0 && (victim === this.PLAYER || this.is_net_human(victim))) this.notify_to(victim, `${this._nname_to(by, victim)} has conquered your nation`, "bad"); },
+  shield_text(id, to = 1) { const s = Math.max(1, Math.ceil(((this.shield_until.get(id) | 0) - this.sim_atk.tick) / 10.0)); return `${this._nname_to(id, to)} has a spawn shield for ${s} s`; },
   listeners() { const o = [this.PLAYER]; for (const id of this.net_humans) if (id !== this.PLAYER) o.push(id); return o; }, // (net/mp_host: every person in a hosted match, the host's own nation first)
   _nname_to(id, to) { if (id === to) return "You"; if (id <= 0) return "the wilds"; return String(this.nations[id].name); },
   _nname(id) { return this._nname_to(id, this.PLAYER); },
@@ -132,7 +136,9 @@ export const hostProps = {
   },
   _struct_owner(i, old, o) {
     const st = this.struct_at.get(i);
-    if (o === 1 && old > 1) this.sfx("ka_ching"); if (o > 0 && o !== old) { this._own_sv.set(st.o, (this._own_sv.get(st.o) ?? 0) + 1); st.o = o; this._sv++; this._own_sv.set(o, (this._own_sv.get(o) ?? 0) + 1); st.hits = 0; }
+    if (o === 1 && old > 1) this.sfx("ka_ching");
+    if (o > 0 && o !== old) { const nm = BUILD_DATA[st.k][1] + ((st.level ?? 1) > 1 ? ` Lv${st.level}` : ""); this.notify_to(o, `Captured ${nm} from ${this._nname_to(old, o)}!`, "good"); if (old > 0) this.notify_to(old, `${this._nname_to(o, old)} captured your ${nm}!`, "bad"); }
+    if (o > 0 && o !== old) { this._own_sv.set(st.o, (this._own_sv.get(st.o) ?? 0) + 1); st.o = o; this._sv++; this._own_sv.set(o, (this._own_sv.get(o) ?? 0) + 1); st.hits = 0; }
     else if (o <= 0) this._struct_remove(st);
   },
   // ---- tile queries
@@ -147,7 +153,7 @@ export const hostProps = {
   form_alliance(a, b) {
     if (this.allied(a, b)) return; this.sfx_to(a, "ally_accept"); this.sfx_to(b, "ally_accept"); const k = this._akey(a, b); this.allies.set(k, this.sim_atk.tick + RULES.ALLIANCE_TICKS); this.ally_ext.set(k, 0); this._close_request(a, b); this._close_request(b, a);
     for (const at of this.attacks.slice()) if ((at.a === a && at.t === b) || (at.a === b && at.t === a)) this.sim_atk.end_attack(at, true);
-    this.notify_to(a, `You are now allied with ${this._nname_to(b, a)}`, "good"); this.notify_to(b, `You are now allied with ${this._nname_to(a, b)}`, "good"); // (game/diplomacy.gd form_alliance; SimState.form_alliance msg)
+    this.notify_to(a, `Alliance formed with ${this._nname_to(b, a)}`, "good"); this.notify_to(b, `Alliance formed with ${this._nname_to(a, b)}`, "good"); // (game/diplomacy.gd form_alliance; SimState.form_alliance msg)
   },
   end_alliance(a, b, traitor_id, expired = false) {
     const k = this._akey(a, b); if (!this.allies.has(k)) return; this.allies.delete(k); this.ally_ext.delete(k);
@@ -240,7 +246,10 @@ export const hostProps = {
         n.alive = false; const kb = n.last_by | 0; this.sfx_to(kb, "eliminate");
         if (kb > 0 && kb < this.nations.length) { payouts.push([id, kb, this.sim_rules.conquer_gold(this.kind_of(id), n.gold)]); n.gold = 0.0; }
         if (id !== this.PLAYER && n.last_by === this.PLAYER) { this.stats.elims++; if (this.kind_of(id) !== KT) this.stats.conq = (this.stats.conq | 0) + 1; }
-        if (id !== this.PLAYER && (this.is_prot(id) || this.rng.randf() < 0.15)) noop();
+        if (kb > 0 && kb !== id) this.notify_to(kb, `You eliminated ${this._nname_to(id, kb)}`, "good"); // (upstream Sim._eliminate)
+        if (id === this.PLAYER || this.is_net_human(id)) this.notify_to(id, kb > 0 && kb !== id ? `${this._nname_to(kb, id)} conquered your nation` : "Your nation has fallen", "bad");
+        if (id !== this.PLAYER && (this.is_prot(id) || this.rng.randf() < 0.15)) this.notify_each(() => `${n.name} has been eliminated`, "info", [id]);
+        else if (id === this.PLAYER) this.notify_each(() => `${n.name} has been eliminated`, "info", [id]);
         continue;
       }
       if (Number.isNaN(n.troops) || !Number.isFinite(n.troops)) n.troops = Number.isNaN(n.troops) ? 0.0 : 1.0e300; if (Number.isNaN(n.gold) || !Number.isFinite(n.gold)) n.gold = Number.isNaN(n.gold) ? 0.0 : 1.0e300;
@@ -258,25 +267,29 @@ export const hostProps = {
   // ---- attacks and boats
   intent_attack(id, tile, ratio) {
     if (tile < 0 || tile >= this.W * this.H) return false; if (Number.isNaN(ratio) || !Number.isFinite(ratio)) return false; const o = this.owner_map[tile]; if (o < 0 || o === id) return false;
-    if (id <= 0 || id >= this.nations.length || !this.nations[id].alive) return false; return this.launch_attack(id, o, clampf(ratio, 0.01, 1.0));
+    if (id <= 0 || id >= this.nations.length || !this.nations[id].alive) return false;
+    const home = this.nations[id].troops, blocked = (o > 0 && (this.allied(id, o) || !this.nations[o].alive)) || this.shielded(o);
+    const ok = this.launch_attack(id, o, clampf(ratio, 0.01, 1.0));
+    if (!ok && !blocked && this.net_humans.has(id) && this.nations[id].troops >= home - 0.5 && home * clampf(ratio, 0.01, 1.0) >= 1.0) this.notify_to(id, o > 0 ? `You don't border ${this._nname_to(o, id)} — send a boat` : "That land isn't next to yours — send a boat", "info");
+    return ok;
   },
   launch_attack(a, t, share) {
-    if (this.allied(a, t)) return false; if (t === a || t < 0) return false; if (t > 0 && !this.nations[t].alive) return false; if (this.shielded(t)) return false;
-    if (t > 0 && this.shielded(a) && this.kind_of(t) !== KT) this.shield_until.delete(a);
+    if (this.allied(a, t)) { this.notify_to(a, `You can't attack your ally ${this._nname_to(t, a)}`, "info"); return false; } if (t === a || t < 0) return false; if (t > 0 && !this.nations[t].alive) return false; if (this.shielded(t)) { this.notify_to(a, this.shield_text(t, a), "info"); return false; }
+    if (t > 0 && this.shielded(a) && this.kind_of(t) !== KT) { this.shield_until.delete(a); this.notify_to(a, `You attacked ${this._nname_to(t, a)}, so your spawn shield is down`, "info"); }
     const n = this.nations[a], troops = n.troops * clampf(share, 0.0, 1.0); if (troops < 1.0) return false; n.troops -= troops; const ok = this.sim_atk.start(a, t, troops) !== null; /* (no sound for a land attack, yours or one on you: the land-gain pops are its sound, game/economy.gd launch_attack; owner 2026-12-22) */ return ok;
   },
   launch_boat(a, click, share, max_nodes = 1000000) {
-    const { W, H, owner_map: om } = this; if (click < 0 || click >= W * H) return false; const o = om[click]; if (o < 0 || o === a || this.allied(a, o)) return false;
+    const { W, H, owner_map: om } = this; if (click < 0 || click >= W * H) return false; const o = om[click]; if (o < 0 || o === a) return false; if (this.allied(a, o)) { this.notify_to(a, `${this._nname_to(o, a)} is your ally`, "info"); return false; } if (this.shielded(o)) { this.notify_to(a, this.shield_text(o, a), "info"); return false; }
     let dest = -1, best = 1e9; const cx = click % W, cy = (click / W) | 0;
     for (let y = Math.max(0, cy - 24); y < Math.min(H, cy + 25); y++) for (let x = Math.max(0, cx - 24); x < Math.min(W, cx + 25); x++) { const i = y * W + x; if (om[i] === o && this._coastal(i)) { const dd = (x - cx) * (x - cx) + (y - cy) * (y - cy); if (dd < best) { best = dd; dest = i; } } }
     if (dest < 0 && o > 0 && o < this.nations.length) { const bb = this.nations[o].bb, x0 = Math.max(bb.x, 0), y0 = Math.max(bb.y, 0), x1 = Math.min(bb.x + bb.w, W), y1 = Math.min(bb.y + bb.h, H); for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const i = y * W + x; if (om[i] === o && this._coastal(i)) { const dd = (x - cx) * (x - cx) + (y - cy) * (y - cy); if (dd < best) { best = dd; dest = i; } } } }
-    if (dest < 0) return false; if (this.sim_naval.boats_of(a) >= this.sim_naval.max_boats(a)) return false;
-    const troops = Math.floor(this.nations[a].troops * clampf(share, 0.01, 1.0)); if (troops < 1.0) return false; if (!this.sim_naval.take_token(a)) return false;
+    if (dest < 0) { this.notify_to(a, "Boats can only land on a coast", "info"); return false; } if (this.sim_naval.boats_of(a) >= this.sim_naval.max_boats(a)) { this.notify_to(a, "Too many transports at sea", "info"); return false; }
+    const troops = Math.floor(this.nations[a].troops * clampf(share, 0.01, 1.0)); if (troops < 1.0) return false; if (!this.sim_naval.take_token(a)) { this.notify_to(a, "Too many boat orders at once — wait a moment", "info"); return false; }
     const key = a + ":" + dest, pc = this.path_cache.get(key);
     if (pc && this.elapsed - pc[1] < 30.0) { const cp = pc[0], st0 = [itrunc(cp[0][0] / this.TS), itrunc(cp[0][1] / this.TS)]; if (this._adj_to(st0[1] * W + st0[0], a)) { this._spawn_boat(a, cp, dest, troops); return true; } }
     if (this.path_fail.has(key) && this.elapsed - this.path_fail.get(key) < 10.0) return false;
     const nr = this.sim_nav.boat_route(om, a, dest, max_nodes);
-    if (nr.length === 0) { if (this.path_fail.size > 2000) this.path_fail.clear(); this.path_fail.set(key, this.elapsed); return false; }
+    if (nr.length === 0) { if (this.path_fail.size > 2000) this.path_fail.clear(); this.path_fail.set(key, this.elapsed); this.notify_to(a, "No sea route to that coast", "info"); return false; }
     const npts = this.sim_nav.to_points(nr, dest, this.TS); this.path_cache.set(key, [npts, this.elapsed]); if (this.path_cache.size > 400) this.path_cache.clear();
     this._spawn_boat(a, npts, dest, troops); return true;
   },
@@ -284,6 +297,7 @@ export const hostProps = {
   _spawn_boat(a, pts, dest, troops) {
     const cum = this._cum_of(pts); this.nations[a].troops -= troops; this.boat_uid++; this.sfx_to(a, "transport");
     this.boats.push({ a, troops, pts, cum, d: 0.0, dest, sid: this.rng.randi() % 10, uid: this.boat_uid });
+    const tg = dest >= 0 ? this.owner_map[dest] : 0; if (tg > 0 && tg !== a) this.notify_to(tg, `${this._nname_to(a, tg)} sent a transport toward your coast`, "bad");
   },
   _boat_pos(bt) {
     const cum = bt.cum, pts = bt.pts, d = bt.d; let m = 1; while (m < cum.length - 1 && cum[m] < d) m++;
@@ -296,11 +310,12 @@ export const hostProps = {
       bt.d = bt.d + dt * this.sim_rules.ship_tiles_per_s() * this.boat_speed * this.TS; const cum = bt.cum;
       if (bt.d >= cum[cum.length - 1]) {
         erase(this.boats, bt); let dest = bt.dest, o = this.owner_map[dest]; const a = bt.a; if (!this.nations[a].alive) continue;
-        if (o === a) { this.nations[a].troops += Math.floor(bt.troops * RULES.RETREAT_KEEP); continue; }
-        if (!this.sim_naval.landable(a, dest)) { const alt = this.sim_naval.alt_landing(a, dest, this.sim_naval.coast_body(dest)); if (alt < 0) { this.nations[a].troops += Math.floor(bt.troops * 0.5); continue; } dest = alt; o = this.owner_map[dest]; }
+        if (o === a) { this.nations[a].troops += Math.floor(bt.troops * RULES.RETREAT_KEEP); this.notify_to(a, "Your transport returned its troops home", "info"); continue; }
+        if (!this.sim_naval.landable(a, dest)) { const alt = this.sim_naval.alt_landing(a, dest, this.sim_naval.coast_body(dest)); if (alt < 0) { this.nations[a].troops += Math.floor(bt.troops * 0.5); this.notify_to(a, "Your transport could not land", "bad"); continue; } dest = alt; o = this.owner_map[dest]; }
         if (this.allied(a, o)) { this.nations[a].troops += bt.troops; continue; }
-        if (this.shielded(o)) { this.nations[a].troops += Math.floor(bt.troops * RULES.RETREAT_KEEP); continue; }
-        this._set_owner(dest, a); this.sim_atk.start(a, o, bt.troops, dest);
+        if (this.shielded(o)) { this.nations[a].troops += Math.floor(bt.troops * RULES.RETREAT_KEEP); this.notify_to(a, `Your transport turned back: ${this._nname_to(o, a)} just spawned`, "info"); continue; }
+        this._set_owner(dest, a); if (o > 0) { this.notify_to(a, `Your transport landed in ${this._nname_to(o, a)}`, "good"); this.notify_to(o, `${this._nname_to(a, o)} landed troops on your coast!`, "bad"); } else this.notify_to(a, "Your transport landed", "good");
+        this.sim_atk.start(a, o, bt.troops, dest);
       }
     }
   },
@@ -355,7 +370,7 @@ export const hostProps = {
   // ---- nukes
   _refresh_nuke_r() {
     const kl = this.sim_rules.k_lin; if (Math.abs(kl - this._nuke_r_k) <= 1e-5 * Math.max(1, Math.abs(kl))) return; this._nuke_r_k = kl; const o = RULES.NUKE_OUTER_FULL;
-    this.NUKE_R = { 7: o[RULES.N_ATOM] / kl, 8: o[RULES.N_HYDROGEN] / kl, 9: o[RULES.N_WARHEAD] / kl, 11: o[RULES.N_MEGA] / kl, 12: o[RULES.N_SCATTER] / kl, 18: o[RULES.N_EMP] / kl };
+    this.NUKE_R = { 7: o[RULES.N_ATOM] / kl, 8: o[RULES.N_HYDROGEN] / kl, 9: o[RULES.N_WARHEAD] / kl, 11: o[RULES.N_MEGA] / kl, 12: o[RULES.N_MRV] / kl, 18: o[RULES.N_EMP] / kl };
   },
   nuke_outer(k, nk) { this._refresh_nuke_r(); if (nk === RULES.N_WARHEAD) return this.NUKE_R[9]; return this.NUKE_R[k]; },
   icbm_on(o) { return this.icbm_mode && (o < 0 || o === this.PLAYER); },
@@ -370,7 +385,7 @@ export const hostProps = {
   },
   _use_slot(st, cd_sec) { if (cd_sec <= 0.0) return true; if (this.sim_ars.ready_missiles(st) <= 0) return false; this.sim_ars.fire_shot(st); return true; },
   flight_ticks(ft, icbm) { return Math.max(1, Math.ceil(ft / (NUKE_SPEED_X * (icbm ? ICBM_SPEED_X : 1.0)))); },
-  due_k(ms) { return (ms.nk | 0) === RULES.N_MIRV ? RULES.mirv_split_k(ms.ft | 0) : ms.ft | 0; },
+  due_k(ms) { return ms.mirv_bus ? RULES.mirv_split_k(ms.ft | 0) : ms.ft | 0; },
   _missile_arc(ms) { let arc = ms.arc; if (arc === undefined) { arc = this.sim_rules.munition_arc(this.H, ms.from, ms.to, ms.nk ?? RULES.N_ATOM); ms.arc = arc; } return arc; },
   _missile_world_pos(ms, s) { return V.mul(RULES.nuke_arc_at(this._missile_arc(ms), s), this.TS); },
   launch_nuke(o, k, tile) {
@@ -409,12 +424,13 @@ export const hostProps = {
     }
     return "";
   },
+  _a_an(title) { return (/^[aeiou]/i.test(title) ? "an " : "a ") + title; }, // (upstream SimStructures a_an)
   try_build(k, tile, o = 1) {
     if (!this.can_build(o)) return false;
     if (o !== 1 && !NUKES.includes(k)) { if (this._ai_place_budget <= 0) return false; this._ai_place_budget--; }
     const n = this.nations[o]; if (this._is_strike_click(k, tile, o)) return this.sim_ars.launch_strike(o, k === 14 ? RULES.N_AIRSTRIKE : RULES.N_SLUG, tile);
     const cost = this.build_cost(o, k), req = this.build_req(k, tile, o);
-    if (req !== "" || n.gold < cost) { if (o === 1 && k === 6) this.notify(req !== "" ? req : "Need " + Math.round(cost) + " gold for Warship", "bad"); return false; }
+    if (req !== "" || n.gold < cost) { if (o === 1 && k === 6) this.notify(req !== "" ? req : "Not enough gold for a Warship", "bad"); else if (k === 13 && req === "") this.notify_to(o, "Not enough gold for Reinforcements", "info"); else if (req === "" && !NUKES.includes(k)) this.notify_to(o, `Not enough gold for ${this._a_an(BUILD_DATA[k][1])}`, "info"); return false; }
     if (NUKES.includes(k)) { if (tile < 0 || tile >= this.W * this.H) return false; return this.launch_nuke(o, k, tile); }
     n.gold -= cost;
     if (k === 13) {
@@ -426,7 +442,7 @@ export const hostProps = {
       if (!this.spawn_warship(o, tile)) { n.gold += cost; this.notify_to(o, "No coastal water found near your Port", "bad"); return false; }
       if (o === 1) { this.sfx("build_warship"); this.notify("Warship deployed!", "good"); } return true;
     }
-    const site = this.sim_struct.place_site(o, k, tile); if (site.reason !== "") { n.gold += cost; return false; }
+    const site = this.sim_struct.place_site(o, k, tile); if (site.reason !== "") { n.gold += cost; this.notify_to(o, site.reason === "no_coast" ? "Ports must be built on your coast" : site.reason === "not_own" ? "You can only build on your own land" : `No room for ${this._a_an(BUILD_DATA[k][1])} there`, "info"); return false; }
     if (site.upgrade !== null) { this._upgrade_struct(site.upgrade); if (o === 1) this.sfx("build"); return true; }
     this._struct_add(k, site.tile, o); if (o === 1) this.sfx("build"); return true;
   },

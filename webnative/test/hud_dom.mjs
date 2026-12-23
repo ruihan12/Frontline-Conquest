@@ -38,7 +38,7 @@ globalThis.fetch = async (u, opt = {}) => {
     if (r === "/login" || r === "/register") return J({ token: "t1", username: body.username });
     if (r === "/me") return J({ data: { username: "henry", elo: 512, matches: 7, mc_linked: false } });
     if (r === "/wallet" && !body) return J(wallet);
-    if (r === "/wallet" && body.op === "buy") { const price = { scatter: 40000, mega: 20000, reinf: 40000, emp: 30000 }[body.id] || 1e9; if (wallet.stars >= price) { wallet.stars -= price; wallet.unlocked.push(body.id); } return J({ wallet }); }
+    if (r === "/wallet" && body.op === "buy") { const price = { mrv: 40000, mega: 20000, reinf: 40000, emp: 30000 }[body.id] || 1e9; if (wallet.stars >= price) { wallet.stars -= price; wallet.unlocked.push(body.id); } return J({ wallet }); }
     if (r === "/wallet" && body.op === "crates") { const c = body.count === 10 ? 27500 : 3000 * body.count; if (wallet.stars < c) return J({ result: { ok: false } }); wallet.stars -= c; return J({ wallet }); }
     if (r === "/progress" && (opt.method || "GET") === "GET") return J({ data: prog });
     if (r === "/progress") { prog = body.data; return J({ ok: true }); }

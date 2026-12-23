@@ -36,7 +36,7 @@ func form_alliance(a: int, b: int) -> void:
 	for at in attacks.duplicate():
 		if (at.a == a and at.t == b) or (at.a == b and at.t == a): sim_atk.end_attack(at, true)
 	sfx_to(a, "ally_accept"); sfx_to(b, "ally_accept")
-	notify_to(a, "You are now allied with %s" % _nname_to(b, a), "good"); notify_to(b, "You are now allied with %s" % _nname_to(a, b), "good")
+	notify_to(a, "Alliance formed with %s" % _nname_to(b, a), "good"); notify_to(b, "Alliance formed with %s" % _nname_to(a, b), "good")
 
 # SimState.end_alliance: broken by `traitor_id` (> 0), ended by an elimination (0) or `expired`
 func end_alliance(a: int, b: int, traitor_id: int, expired := false) -> void:

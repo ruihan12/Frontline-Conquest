@@ -41,7 +41,7 @@ export class SimCapitals {
   }
   before_missiles() {
     this.in_missiles = true; if (!this.on) return; const g = this.g, t = g.sim_atk.tick;
-    for (const ms of g.missiles) if (ms.lt !== undefined && ms.nk !== RULES.N_MIRV && t >= ms.lt + g.due_k(ms)) this.before_blast(ms.to, ms.r);
+    for (const ms of g.missiles) if (ms.lt !== undefined && !ms.mirv_bus && t >= ms.lt + g.due_k(ms)) this.before_blast(ms.to, ms.r);
   }
   after_missiles() { this.in_missiles = false; this.flush(); }
   before_blast(c, r) {

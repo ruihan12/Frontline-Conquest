@@ -202,7 +202,7 @@ export class Match {
   }
   _clear_nation(id) { const { owner_map } = this; for (let i = 0; i < owner_map.length; i++) if (owner_map[i] === id) this._set_owner(i, NEUTRAL); }
   _place_start(t, o = PLAYER) {
-    const { owner_map } = this; if (t < 0 || (owner_map[t] !== NEUTRAL && owner_map[t] !== o)) return;
+    const { owner_map } = this; if (t < 0 || (owner_map[t] !== NEUTRAL && owner_map[t] !== o)) { if (t >= 0) this.notify_to(o, "That land was just taken — pick another spot", "info"); return; } // (upstream Sim: a pick that is gone)
     this._clear_nation(o); this._claim_disc(o, t, this.sim_rules.spawn_radius);
     this.nations[o].troops = Math.min(this.start_troops_of(o), this._spawn_cap(o, KIND_HUMAN));
     if (o === PLAYER) this.start_tile = t; this.nations[o].start_tile = t;

@@ -475,17 +475,17 @@ func break_nuked_alliances(o: int, c: Vector2, r: float, nk: int) -> Array:
 			g.break_alliance(o, ow); broke.append(ow)
 	return broke
 
-# SimArsenal._scatter_warheads: 4..6 warheads evenly around the aim (random turn, +-0.3 rad jitter),
-# 28..46 full-size tiles out, never onto the launcher's or an ally's land; each lands 2 ticks after the last.
-func scatter_targets(o: int, aim: Vector2) -> Array:
+# CUSTOM (owner 2026-12-23): an MRV's warhead targets: the first on the aim, the other 3..5 evenly round it (random turn,
+# +-0.3 rad jitter) MRV_NEAR..MRV_FAR full-size tiles out, never onto the launcher's or an ally's land.
+func mrv_targets(o: int, aim: Vector2) -> Array:
 	var W: int = g.W; var H: int = g.H
-	var count: int = g.rng.randi_range(SimRules.SCATTER_MIN, SimRules.SCATTER_MAX)
+	var count: int = g.rng.randi_range(SimRules.MRV_MIN, SimRules.MRV_MAX)
 	var base: float = g.rng.randf() * TAU
-	var near := R.scatter_near(); var far := R.scatter_far()
-	var out := []
-	for i in count:
+	var near := R.mrv_near(); var far := R.mrv_far()
+	var out := [Vector2(floorf(aim.x) + 0.5, floorf(aim.y) + 0.5)]
+	for i in count - 1:
 		for _try in 6:
-			var ang: float = base + i * TAU / count + g.rng.randf_range(-0.3, 0.3)
+			var ang: float = base + i * TAU / (count - 1) + g.rng.randf_range(-0.3, 0.3)
 			var rad: float = g.rng.randf_range(near, far)
 			var x := int(floor(aim.x + cos(ang) * rad + 0.5)); var y := int(floor(aim.y + sin(ang) * rad + 0.5))
 			if x < 0 or y < 0 or x >= W or y >= H: continue
@@ -1146,7 +1146,7 @@ func luau_missiles() -> bool:
 	if not due: return true
 	return _lrun(lu, "missiles", [], true, wh) != null
 
-## game/nukes.gd launch_nuke's missile (and a Scattershot's warheads, the ICBM roll) through Luau; {} when off
+## game/nukes.gd launch_nuke's missile (and the ICBM roll) through Luau; {} when off
 func luau_launch(o: int, k: int, nk: int, silo_tile: int, tile: int, r: float, icbm: bool, victim: int) -> Dictionary:
 	var lu := lu_on()
 	if lu == null: return {}

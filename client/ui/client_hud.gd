@@ -907,7 +907,7 @@ func toast(text: String, kind: String = "info") -> void:
 func _toast_now(text: String, kind: String) -> void:
 	var t := text.to_lower()
 	var k := kind
-	if kind == "bad" and (t.contains("nuke") or t.contains("bomb") or t.contains("incoming") or t.contains("attack")):
+	if kind == "bad" and (t.contains("nuke") or t.contains("bomb") or t.contains("incoming") or t.contains("attack") or t.contains("your coast")):
 		k = "alert"
 	elif t.contains("alliance") or t.contains("allied") or t.contains("ally"):
 		k = "ally"

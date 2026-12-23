@@ -63,8 +63,26 @@ func _body_at(p: Vector2) -> int:
 	return b[t] if t < b.size() else 0
 
 func tick() -> void:
-	if _luau_tick(): return  # Step 5d3: luau/sim/Core/SimWarships.luau
+	if _luau_tick():  # Step 5d3: luau/sim/Core/SimWarships.luau
+		_note_retreats()
+		return
 	_tick_gd()
+	_note_retreats()
+
+# Upstream UIAdvisor (UnitChanged): a warship that starts its run to port tells its owner, at most once per 8 s each
+var _ret_prev := {}
+var _ret_last := {}
+func _note_retreats() -> void:
+	var t := now()
+	if _ret_prev.size() > 4000: _ret_prev.clear()
+	for ws in g.warships:
+		var uid := int(ws.get("uid", -1))
+		var st := int(ws.get("state", 0))
+		var was := int(_ret_prev.get(uid, 0))
+		_ret_prev[uid] = st
+		if st == 1 and was != 1 and t - int(_ret_last.get(int(ws.o), -100000)) >= 80:
+			_ret_last[int(ws.o)] = t
+			g.notify_to(int(ws.o), "Your warship is returning to port for repairs", "info")
 
 func _tick_gd() -> void:
 	var t := now()

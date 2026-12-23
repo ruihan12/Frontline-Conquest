@@ -161,7 +161,7 @@ Rules.N_HYDROGEN = 1
 Rules.N_MIRV = 2
 Rules.N_WARHEAD = 3
 Rules.N_MEGA = 4
-Rules.N_SCATTER = 5
+Rules.N_MRV = 5
 Rules.N_SHELL = 6
 Rules.N_AIRSTRIKE = 7
 Rules.N_SLUG = 8
@@ -170,10 +170,10 @@ Rules.N_EMP = 9
 Rules.NUKE_KIND_OF = { [7] = 0, [8] = 1, [9] = 2, [11] = 4, [12] = 5, [18] = 9 }
 Rules.NUKE_COST = { [0] = 750000.0, 5000000.0, 25000000.0, 0.0, 2500000.0, 3750000.0, 0.0, 0.0, 0.0, 1500000.0 }
 Rules.MIRV_COST_STEP = 15000000.0
-Rules.NUKE_INNER_FULL = { [0] = 12.0, 80.0, 0.0, 12.0, 24.0, 12.0, 0.0, 0.0, 0.0, 0.0 }
+Rules.NUKE_INNER_FULL = { [0] = 12.0, 80.0, 0.0, 12.0, 24.0, 0.0, 0.0, 0.0, 0.0, 0.0 }
 -- shell / air strike / slug radii x2.5 (owner custom 2026-11-28, STRIKE_BUFF); upstream 1.5, 15, 5
-Rules.NUKE_OUTER_FULL = { [0] = 30.0, 100.0, 0.0, 18.0, 60.0, 30.0, 3.75, 37.5, 12.5, 60.0 }
-Rules.NUKE_INTERCEPT_P = { [0] = 1.0, 1.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0 }
+Rules.NUKE_OUTER_FULL = { [0] = 30.0, 100.0, 0.0, 18.0, 60.0, 42.0, 3.75, 37.5, 12.5, 60.0 }
+Rules.NUKE_INTERCEPT_P = { [0] = 1.0, 1.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0 }
 Rules.NUKE_SPEED_FULL = { [0] = 10.0, 10.0, 15.0, 22.0, 10.0, 10.0, 6.0, 8.0, 80.0, 10.0 }
 Rules.NUKE_FLAT = { [0] = false, false, false, false, false, false, true, true, true, false }
 Rules.NUKE_KINDS = 10 -- size of the N_* tables
@@ -221,10 +221,14 @@ Rules.AIRSTRIKE_KILL_FRAC = 0.15 -- owner custom 2026-11-28: x2.5 (STRIKE_BUFF),
 Rules.SLUG_KILL_PER_TILE = 375.0 -- owner custom 2026-11-28: x2.5 (STRIKE_BUFF), upstream 150
 Rules.SLUG_KILL_FRAC = 0.1 -- owner custom 2026-11-28: x2.5 (STRIKE_BUFF), upstream 0.04
 Rules.STRIKE_DAMAGE = { [0] = 0, 0, 0, 0, 0, 0, 75, 1500, 2500 } -- owner custom 2026-11-28: x2.5 (STRIKE_BUFF), upstream 150, 600, 1000; artillery (col 6) /5 on 2026-12-18 (was 375)
-Rules.SCATTER_MIN = 4
-Rules.SCATTER_MAX = 6
-Rules.SCATTER_NEAR_FULL = 28.0
-Rules.SCATTER_FAR_FULL = 46.0
+-- CUSTOM (owner 2026-12-23, "a MIRV bus but it is a MRV"): an MRV is a bus that splits two-thirds of the way (like a MIRV) into
+-- MRV_MIN..MRV_MAX warheads that all come down on the one aim point: one at the aim, the rest on a ring MRV_NEAR..MRV_FAR
+-- full-size tiles around it, each blasting MRV_WARHEAD_FULL (the bus is unstoppable, SAMs engage the warheads)
+Rules.MRV_MIN = 4
+Rules.MRV_MAX = 6
+Rules.MRV_NEAR_FULL = 12.0
+Rules.MRV_FAR_FULL = 20.0
+Rules.MRV_WARHEAD_FULL = 22.0
 Rules.REINFORCE_COST = 100000.0
 Rules.REINFORCE_FRACTION = 0.20
 Rules.REINFORCE_COOLDOWN_TICKS = 300
@@ -268,7 +272,7 @@ Rules.AI_MAX_ALLIES = 3
 
 Rules.RAIL_LINK_HOPS = 4
 Rules.DEFAULT_ATTACK_RATIO = 0.2
-Rules.NUKE_NAMES = { [0] = "atom", "hydrogen", "mirv", "warhead", "mega", "scatter", "shell", "airstrike", "slug", "emp" }
+Rules.NUKE_NAMES = { [0] = "atom", "hydrogen", "mirv", "warhead", "mega", "mrv", "shell", "airstrike", "slug", "emp" }
 Rules.NUKE_ARC_MIN_HEIGHT_FULL = 50.0
 Rules.NUKE_ARC_SAMPLES = 96
 
@@ -552,11 +556,14 @@ end
 function Rules.strike_radius(self: any, kind: number): number
 	return Rules.NUKE_OUTER_FULL[kind] / self.k_lin
 end
-function Rules.scatter_near(self: any): number
-	return Rules.SCATTER_NEAR_FULL / self.k_lin
+function Rules.mrv_near(self: any): number
+	return Rules.MRV_NEAR_FULL / self.k_lin
 end
-function Rules.scatter_far(self: any): number
-	return Rules.SCATTER_FAR_FULL / self.k_lin
+function Rules.mrv_far(self: any): number
+	return Rules.MRV_FAR_FULL / self.k_lin
+end
+function Rules.mrv_warhead(self: any): number
+	return Rules.MRV_WARHEAD_FULL / self.k_lin
 end
 
 -- troops a shell / air strike / slug kills of an army with src_full_tiles under it (s: the 1:1 troop scale)

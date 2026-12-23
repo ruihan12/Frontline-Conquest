@@ -8,7 +8,7 @@
 #    the drawn flight fraction, and that fraction stays inside the current sim tick.
 # 3. Flight ticks of every kind match upstream's formula; the MIRV bus splits two-thirds into its flight (owner
 #    custom 2026-11-29; upstream: on arrival) into warheads that follow SimNukes._split_mirv's targets and draws,
-#    flown from the split point; Scattershot warheads follow SimArsenal._scatter_warheads.
+#    flown from the split point; the MRV bus splits like a MIRV (SimArsenal split_mrv).
 # 4. SAMs of the MIRV's target engage its warheads in flight (the bus itself can't be intercepted).
 extends SceneTree
 
@@ -155,8 +155,8 @@ func _run() -> void:
 		print("  sample  k=%d %s / %s / %s" % [want_ft / 2, str(logs[0].get(want_ft / 2)), str(logs[1].get(want_ft / 2)), str(logs[2].get(want_ft / 2))])
 	m.sim_speed = 1.0
 
-	# ---- 3. per-kind flight ticks, MIRV split, scattershot
-	var kinds := {9: [SimRules.N_MIRV, 15.0], 7: [SimRules.N_ATOM, 10.0], 8: [SimRules.N_HYDROGEN, 10.0], 11: [SimRules.N_MEGA, 10.0], 12: [SimRules.N_SCATTER, 10.0]}
+	# ---- 3. per-kind flight ticks, MIRV split, mrv
+	var kinds := {9: [SimRules.N_MIRV, 15.0], 7: [SimRules.N_ATOM, 10.0], 8: [SimRules.N_HYDROGEN, 10.0], 11: [SimRules.N_MEGA, 10.0], 12: [SimRules.N_MRV, 10.0]}
 	# the biggest other nation (the MIRV goes first, onto live land)
 	var foe := -1
 	for id in range(2, m.nations.size()):
@@ -176,15 +176,29 @@ func _run() -> void:
 		var r_want: float = m.sim_rules.nuke_radii(SimRules.N_WARHEAD if bk == 9 else int(ms.nk)).y
 		_check(bk == 9 or absf(float(ms.r) - r_want) < 1e-4, "%s: outer radius %.2f = upstream %.2f" % [m.build_data[bk][1], float(ms.r), r_want])
 		if bk == 12:
+			# CUSTOM (owner 2026-12-23): an MRV is a bus: no warheads at launch, it splits two-thirds in
+			_check(m.missiles.size() == n0 + 1 and bool(ms.mirv_bus), "MRV: one bus in the air at launch, no warheads yet")
+			var lt12: int = ms.lt
+			var ft12: int = ms.ft
+			var sk12: int = SimRules.mirv_split_k(ft12)
+			var split_at12 := -1
+			for _i in ft12 + 2:
+				hs.step(1)
+				if not m.missiles.has(ms): split_at12 = m.sim_atk.tick; break
+			_check(split_at12 == lt12 + sk12, "MRV bus splits two-thirds into its flight (%d = %d + %d of %d)" % [split_at12, lt12, sk12, ft12])
+			var sp12: Vector2 = SimRules.nuke_arc_at(m._missile_arc(ms), float(sk12) / float(ft12))
+			var split_pt12 := Vector2(clampf(floorf(sp12.x), 0.0, m.W - 1) + 0.5, clampf(floorf(sp12.y), 0.0, m.H - 1) + 0.5)
 			var whs := []
-			for i in range(n0 + 1, m.missiles.size()): whs.append(m.missiles[i])
-			var ok_sc := whs.size() >= 1 and whs.size() <= SimRules.SCATTER_MAX
+			for w in m.missiles:
+				if int(w.nk) == SimRules.N_WARHEAD and int(w.lt) == split_at12 and w.mirv: whs.append(w)
+			var ok_sc := whs.size() >= 1 and whs.size() <= SimRules.MRV_MAX and (whs[0].to as Vector2) == aim_v
 			for i in whs.size():
 				var w = whs[i]
 				var d: float = (w.to as Vector2).distance_to(aim_v)
-				var wl: int = maxi(int(ms.ft), m.flight_ticks(m.sim_rules.nuke_arc_ticks(m.sim_rules.nuke_arc(m.H, from, w.to), SimRules.N_SCATTER), false)) + (i + 1) * 2
-				if int(w.nk) != SimRules.N_WARHEAD or int(w.ft) != wl or d < m.sim_rules.scatter_near() - 1.5 or d > m.sim_rules.scatter_far() + 1.5: ok_sc = false
-			_check(ok_sc, "scattershot: %d warheads, 28-46 full-size tiles out, each 2 ticks after the last" % whs.size())
+				var wl: int = m.flight_ticks(m.sim_rules.nuke_arc_ticks(m.sim_rules.nuke_arc(m.H, split_pt12, w.to), SimRules.N_WARHEAD), false) + i * 2
+				if (w.from as Vector2) != split_pt12 or int(w.ft) != wl or absf(float(w.r) - m.sim_rules.mrv_warhead()) > 1e-4: ok_sc = false
+				if i > 0 and (d < m.sim_rules.mrv_near() - 1.5 or d > m.sim_rules.mrv_far() + 1.5): ok_sc = false
+			_check(ok_sc, "MRV: %d warheads from the split point, the first on the aim, the rest %.0f-%.0f tiles round it, each 2 ticks after the last, %.0f tile blasts" % [whs.size(), m.sim_rules.mrv_near(), m.sim_rules.mrv_far(), m.sim_rules.mrv_warhead()])
 		if bk == 9:
 			var lt: int = ms.lt
 			var ft: int = ms.ft

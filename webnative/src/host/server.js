@@ -6,7 +6,7 @@ import { S, C } from "../rep.js";
 import * as RULES from "../sim/rules.js";
 import { BUILD_DATA } from "../sim/host.js";
 
-const BUILD_ID = { city: 0, port: 1, factory: 2, defense: 3, sam: 4, silo: 5, warship: 6, atom: 7, hydrogen: 8, mirv: 9, artillery: 10, mega: 11, scatter: 12, reinforce: 13, airfield: 14, railgun: 15, airstrike: 14, slug: 15, bunker: 17, emp: 18 };
+const BUILD_ID = { city: 0, port: 1, factory: 2, defense: 3, sam: 4, silo: 5, warship: 6, atom: 7, hydrogen: 8, mirv: 9, artillery: 10, mega: 11, mrv: 12, reinforce: 13, airfield: 14, railgun: 15, airstrike: 14, slug: 15, bunker: 17, emp: 18 };
 const NUKES = [7, 8, 9, 11, 12, 18], NUKE_GAP_TICKS = 2;
 const LISTS = {
   structs: { own: ["o"] }, boats: { own: ["a"] }, traders: { own: ["o"] }, warships: { own: ["o"] }, missiles: { own: ["o", "tgt_o"] }, planes: { own: ["o"] },

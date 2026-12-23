@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c511304i7ml72"
-path="res://.godot/imported/scatter.png-196c32f1e40e0f064091e6f5a4ec0ca8.ctex"
+uid="uid://bjoluoqx54r38"
+path="res://.godot/imported/mrv.png-bd54dfcb199cb6a12fd5476b9a482aae.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/rw/arsenal/renders/scatter.png"
-dest_files=["res://.godot/imported/scatter.png-196c32f1e40e0f064091e6f5a4ec0ca8.ctex"]
+source_file="res://assets/rw/arsenal/renders/mrv.png"
+dest_files=["res://.godot/imported/mrv.png-bd54dfcb199cb6a12fd5476b9a482aae.ctex"]
 
 [params]
 

@@ -6,7 +6,7 @@
 # the item renders).
 #   mega       the missile arcs from the silo onto the city under a reticle: a white flash, a shockwave, a
 #              mushroom cloud, the city gone, fallout
-#   scatter    the missile splits over the city into five warheads, five fireballs
+#   mrv        the bus splits over the city into five warheads, five fireballs on the one target
 #   reinforce  three paratroopers drop in (+2.0K each), then the border advances into the nation
 #   artillery  the battery fires a tracer every second or so into its range ring
 #   airfield   a bomber takes off, crosses a marked spot and drops three bombs on it
@@ -31,7 +31,7 @@ const LOOPS := {"reload2x": 5.6, "emp": 5.0}
 const ENEMY := "NORTHMARK"
 const ENEMY_TROOPS := 48000
 const MY_TROOPS := 18000
-const KEYS := ["mega", "scatter", "reinforce", "artillery", "airfield", "railgun", "stars2x", "reload2x", "emp"]
+const KEYS := ["mega", "mrv", "reinforce", "artillery", "airfield", "railgun", "stars2x", "reload2x", "emp"]
 
 const WHITE := Color(1, 1, 1)
 const INK := Color8(14, 20, 38)
@@ -59,7 +59,7 @@ const FX_FLIP := {"explosion": [128, 8, 8], "mushroom": [256, 8, 4]}
 const MAPS_CELL := Vector2(192, 88)
 const MAPS := {
 	"mega": {"frames": [Vector2(2, 2)], "split": 0.4, "enemy": Color8(220, 68, 60), "advance": 0},
-	"scatter": {"frames": [Vector2(198, 2)], "split": 0.38, "enemy": Color8(238, 132, 44), "advance": 0},
+	"mrv": {"frames": [Vector2(198, 2)], "split": 0.38, "enemy": Color8(238, 132, 44), "advance": 0},
 	"reinforce": {"frames": [Vector2(394, 2), Vector2(590, 2), Vector2(786, 2), Vector2(2, 94), Vector2(198, 94),
 		Vector2(394, 94), Vector2(590, 94), Vector2(786, 94), Vector2(2, 186)], "split": 0.44, "enemy": Color8(220, 68, 60), "advance": 22},
 	"artillery": {"frames": [Vector2(198, 186)], "split": 0.44, "enemy": Color8(238, 132, 44), "advance": 0},
@@ -696,30 +696,30 @@ func _step_mega(t: float) -> void:
 	p.city.vis = since < 0.08
 
 
-# Scattershot: the missile splits over the city into five warheads.
-const SCATTER := [Vector2(-0.14, -0.2), Vector2(0.12, -0.22), Vector2(-0.18, 0.12), Vector2(0.16, 0.14), Vector2(0.0, 0.0)]
+# MRV: the missile splits over the city into five warheads.
+const MRV_AT := [Vector2(-0.07, -0.1), Vector2(0.06, -0.11), Vector2(-0.09, 0.06), Vector2(0.08, 0.07), Vector2(0.0, 0.0)]
 const SCAT_FLY := 0.3
 const SCAT_SPLIT := 1.15
 
-func _build_scatter() -> void:
+func _build_mrv() -> void:
 	_land(0.38, THEIRS)
 	_nation(0.7, 0.7, 0.62)
 	p.silo = _plate("Silo", SILO_COL, false, dark(MINE, 0.3), _plate_d())
 	_at(p.silo, 0.14, 0.7)
 	p.launch = _fx("Launch", "smoke", 8)
 	p.trail = _trail("Trail", 8)
-	p.missile = _render("Missile", "scatter", H * 0.34, 13)
+	p.missile = _render("Missile", "mrv", H * 0.34, 13)
 	p.pop_flash = _fx("Split", "glow", 14, Color8(255, 236, 180))
 	p.heads = []
 	p.booms = []
 	p.htrails = []
-	for i in range(1, SCATTER.size() + 1):
+	for i in range(1, MRV_AT.size() + 1):
 		p.heads.append(_fx("Warhead%d" % i, "warhead", 13))
 		p.htrails.append(_trail("HTrail%d" % i, 3))
 		p.booms.append(_boom("Blast%d" % i))
 
 
-func _step_scatter(t: float) -> void:
+func _step_mrv(t: float) -> void:
 	var a := Vector2(0.14, 0.62)
 	var at := Vector2(0.52, 0.24)
 	var lift := 0.24
@@ -728,7 +728,7 @@ func _step_scatter(t: float) -> void:
 	if s > 0.0 and s < 1.0:
 		var xyh := _arc(a, at, lift, s)
 		var mh := H * 0.34 * (1.0 + 0.2 * sin(PI * s))
-		_show(p.missile, xyh[0], xyh[1], mh * _render_aspect("scatter", 0.45), mh)
+		_show(p.missile, xyh[0], xyh[1], mh * _render_aspect("mrv", 0.45), mh)
 		p.missile.rot = xyh[2] + 90.0 - RENDER_TILT
 	else:
 		p.missile.vis = false
@@ -742,9 +742,9 @@ func _step_scatter(t: float) -> void:
 	var left := float(ENEMY_TROOPS)
 	var last_hit := -1.0
 	var last_loss := 0.0
-	for j in SCATTER.size():
+	for j in MRV_AT.size():
 		var i := j + 1
-		var off: Vector2 = SCATTER[j]
+		var off: Vector2 = MRV_AT[j]
 		var tgt := Vector2(c.x + off.x * H / W * 1.6, c.y + off.y)
 		var hit := SCAT_SPLIT + 0.32 + i * 0.07
 		var hs := (t - SCAT_SPLIT) / (hit - SCAT_SPLIT)

@@ -1,7 +1,7 @@
 extends "res://game/economy.gd"
-# Nukes, MIRVs, Scattershot, fallout and SAM interception: a port of upstream RoWorld
+# Nukes, MIRVs, MRVs, fallout and SAM interception: a port of upstream RoWorld
 # src/shared/Core/SimNukes.luau (launch, flight, MIRV split, detonation), SimArsenal.luau
-# (_scatter_warheads) and Rules.luau (nuke arc, flight ticks, radii). AGPL-3.0, lukechatton/roworld.
+# (_split_mirv) and Rules.luau (nuke arc, flight ticks, radii). AGPL-3.0, lukechatton/roworld.
 #
 # Flight is on the sim clock only: a missile carries its launch tick `lt` and flight time `ft` (ticks,
 # Rules.nuke_arc_ticks), and it detonates on the sim tick lt + ft (a MIRV bus splits at lt + round(ft x 2/3):
@@ -13,7 +13,7 @@ extends "res://game/economy.gd"
 # Kept custom (user): the ICBM toggle (key I). While it is on, every bomb the player launches costs 10% more
 # and has a 20% chance (ICBM_EVADE_P), +20% speed and -20% silo cooldown to evade SAMs entirely, rolled once at launch with the sim RNG
 # (main.rng). An evading missile ("evade": true) is never a SAM candidate, never planned, never intercepted.
-# A MIRV rolls once for its bus and every warhead it splits into inherits that roll; a Scattershot's
+# A MIRV rolls once for its bus and every warhead it splits into inherits that roll; an MRV's
 # warheads likewise share the core's roll. (Upstream silos already reach the whole map, so ICBM lifts no range.)
 #
 # Missile dictionaries (main.missiles): {o, k (build id), nk (Defs.N_*), from, to (tile centres),
@@ -47,7 +47,7 @@ func _refresh_nuke_r() -> void:
 	_nuke_r_k = kl
 	NUKE_R = {7: SimRules.NUKE_OUTER_FULL[SimRules.N_ATOM] / kl, 8: SimRules.NUKE_OUTER_FULL[SimRules.N_HYDROGEN] / kl,
 		9: SimRules.NUKE_OUTER_FULL[SimRules.N_WARHEAD] / kl, 11: SimRules.NUKE_OUTER_FULL[SimRules.N_MEGA] / kl,
-		12: SimRules.NUKE_OUTER_FULL[SimRules.N_SCATTER] / kl, 18: SimRules.NUKE_OUTER_FULL[SimRules.N_EMP] / kl}
+		12: SimRules.NUKE_OUTER_FULL[SimRules.N_MRV] / kl, 18: SimRules.NUKE_OUTER_FULL[SimRules.N_EMP] / kl}
 
 func nuke_outer(k: int, nk: int) -> float:
 	_refresh_nuke_r()
@@ -133,7 +133,7 @@ func _spawn_missile(o: int, k: int, nk: int, from: Vector2, to: Vector2, ft: int
 	var ms := {"o": o, "k": k, "nk": nk, "from": from, "to": to, "lt": t0, "ft": maxi(1, ft),
 		"t": 0.0, "dur": float(maxi(1, ft)) * SimArsenal.DT_TICK, "r": nuke_outer(k, nk), "arc": arc,
 		"tgt_o": owner_map[tile] if tile >= 0 and tile < W * H else -1,
-		"mirv": nk == SimRules.N_MIRV, "mirv_bus": nk == SimRules.N_MIRV, "branched": nk == SimRules.N_WARHEAD, "evade": false}
+		"mirv": nk == SimRules.N_MIRV or nk == SimRules.N_MRV, "mirv_bus": nk == SimRules.N_MIRV or nk == SimRules.N_MRV, "branched": nk == SimRules.N_WARHEAD, "evade": false}
 	ms.merge(extra, true)
 	missiles.append(ms)
 	return ms
@@ -202,7 +202,7 @@ func launch_nuke(o: int, k: int, tile: int) -> bool:
 		if not shots.is_empty():
 			shots[shots.size() - 1] = int(shots[shots.size() - 1]) - int(floor(float(sim_ars.reload_ticks(silo)) * (1.0 - ICBM_CD_X)))
 	var from := _tc(int(silo.tile), W)
-	# Step 5c (docs/LUAU_PORT.md): the missile, the ICBM roll and a Scattershot's warheads come from Luau
+	# Step 5c (docs/LUAU_PORT.md): the missile, the ICBM roll come from Luau
 	var ms: Dictionary = sim_ars.luau_launch(o, k, nk, int(silo.tile), tile, nuke_outer(k, nk), icbm, victim)
 	if ms.is_empty():
 		var arc: Dictionary = sim_rules.munition_arc(H, from, tp, nk)
@@ -210,8 +210,6 @@ func launch_nuke(o: int, k: int, tile: int) -> bool:
 		ms.tgt_o = victim
 		# ICBM: one roll per launch (sim RNG), player only, never with the toggle off
 		ms["evade"] = icbm and rng.randf() < ICBM_EVADE_P
-		if nk == SimRules.N_SCATTER:
-			_scatter_warheads(o, k, from, tile, int(ms.ft), bool(ms.evade), icbm)
 	if nk == SimRules.N_MIRV:
 		count_mirv(o)
 	if victim > 0:
@@ -228,17 +226,6 @@ func launch_nuke(o: int, k: int, tile: int) -> bool:
 	sfx(lk, 0.0 if o == PLAYER else -8.0, 0.04, o)
 	if victim == PLAYER and o != PLAYER: sfx("nuke_warning")
 	return true
-
-# SimArsenal._scatter_warheads: SCATTER_MIN..MAX warheads evenly around the aim (a random turn, +-0.3 rad
-# jitter), SCATTER_NEAR..FAR tiles out, never onto the launcher's or an ally's land; each flies its own
-# arc from the silo and lands 2 ticks after the last (never before the core).
-func _scatter_warheads(o: int, k: int, from: Vector2, aim: int, flight: int, evade := false, icbm := false) -> void:
-	var fired := 0
-	for wp in sim_ars.scatter_targets(o, _tc(aim, W)):
-		fired += 1
-		var arc: Dictionary = sim_rules.nuke_arc(H, from, wp)
-		var ft := maxi(flight, flight_ticks(sim_rules.nuke_arc_ticks(arc, SimRules.N_SCATTER), icbm)) + fired * 2
-		_spawn_missile(o, k, SimRules.N_WARHEAD, from, wp, ft, arc, {"evade": evade, "icbm": icbm})
 
 # ---------------------------------------------------------------- per tick (SimNukes.nukes_tick)
 # Called once per sim tick, after sim_ars.tick() (SimNukes._sam_tick). `_dt` is ignored: flight is
@@ -260,13 +247,15 @@ func _fly_missiles() -> void:
 		missiles.erase(ms)
 		if int(ms.nk) == SimRules.N_MIRV:
 			_split_mirv(ms)
+		elif int(ms.nk) == SimRules.N_MRV:
+			_split_mrv(ms)
 		else:
 			_detonate_missile(ms)
 
-# Ticks into its flight at which a missile is done: a MIRV bus splits at two-thirds of it (CUSTOM, owner
+# Ticks into its flight at which a missile is done: a MIRV or MRV bus splits at two-thirds of it (CUSTOM, owner
 # 2026-11-29; upstream: at the aim), everything else lands at the end.
 static func due_k(ms) -> int:
-	return SimRules.mirv_split_k(int(ms.ft)) if int(ms.nk) == SimRules.N_MIRV else int(ms.ft)
+	return SimRules.mirv_split_k(int(ms.ft)) if bool(ms.get("mirv_bus", false)) else int(ms.ft)
 
 # CUSTOM (owner 2026-11-29): where a MIRV bus splits: its arc at the split tick (split_k / flight), floored to a
 # tile and given as that tile's centre, as the SAM trajectory (sim/arsenal.gd _traj) samples it
@@ -276,7 +265,7 @@ static func due_k(ms) -> int:
 ## warheads' targets are only drawn at the split, so until then this is the estimate; afterwards the warheads are
 ## listed with their own landing ticks. (Nothing is written to the missile: the sim hashes and mirrors it.)
 func first_impact_tick(ms) -> int:
-	if int(ms.get("nk", 0)) != SimRules.N_MIRV:
+	if not bool(ms.get("mirv_bus", false)):
 		return int(ms.lt) + int(ms.ft)
 	var f := maxi(1, int(ms.ft))
 	var from := mirv_split_point(_missile_arc(ms), f, W, H)
@@ -376,6 +365,20 @@ func _split_mirv(ms) -> void:
 		var arc: Dictionary = sim_rules.nuke_arc(H, from, dp)
 		var ft: int = flight_ticks(sim_rules.nuke_arc_ticks(arc, SimRules.N_WARHEAD), bool(ms.get("icbm", false))) + rng.randi_range(0, 15)
 		_spawn_missile(o, 9, SimRules.N_WARHEAD, from, dp, ft, arc, {"mirv": true, "tgt_o": tg, "evade": bool(ms.get("evade", false)), "icbm": bool(ms.get("icbm", false))})
+
+# CUSTOM (owner 2026-12-23): an MRV bus splits where a MIRV's does (mirv_split_point) into sim_ars.mrv_targets' warheads, all
+# on the one aim; they fly at warhead speed, land 2 ticks apart in target order, and blast MRV_WARHEAD_FULL each.
+func _split_mrv(ms) -> void:
+	var o: int = ms.o
+	var tg: int = int(ms.get("tgt_o", 0))
+	if tg > 0 and allied(o, tg): break_alliance(o, tg)
+	var from := mirv_split_point(_missile_arc(ms), int(ms.ft), W, H)
+	var fired := 0
+	for wp in sim_ars.mrv_targets(o, ms.to):
+		var arc: Dictionary = sim_rules.nuke_arc(H, from, wp)
+		var ft: int = flight_ticks(sim_rules.nuke_arc_ticks(arc, SimRules.N_WARHEAD), bool(ms.get("icbm", false))) + fired * 2
+		fired += 1
+		_spawn_missile(o, int(ms.k), SimRules.N_WARHEAD, from, wp, ft, arc, {"mirv": true, "r": sim_rules.mrv_warhead(), "evade": bool(ms.get("evade", false)), "icbm": bool(ms.get("icbm", false))})
 
 func g_randi() -> int:
 	return rng.randi()

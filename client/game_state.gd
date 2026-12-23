@@ -12,7 +12,7 @@ const TeamsC := preload("res://net/teams.gd")
 ## Build ids of the game (main.gd build_data) by upstream kind name.
 const BUILD_ID := {
 	"city": 0, "port": 1, "factory": 2, "defense": 3, "sam": 4, "silo": 5, "warship": 6,
-	"atom": 7, "hydrogen": 8, "mirv": 9, "artillery": 10, "mega": 11, "scatter": 12,
+	"atom": 7, "hydrogen": 8, "mirv": 9, "artillery": 10, "mega": 11, "mrv": 12,
 	"reinforce": 13, "airfield": 14, "railgun": 15, "airstrike": 14, "slug": 15, "bunker": 17, "emp": 18,
 }
 ## Defs.S_* by the game's structure id.

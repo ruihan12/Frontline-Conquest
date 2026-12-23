@@ -197,6 +197,10 @@ func select_build(k: int) -> void:
 	if k in NUKES and build_req(k, -1) != "": return
 	build_sel = -1 if build_sel == k else k
 
+## "a City", "an Airfield" (upstream SimStructures a_an)
+func _a_an(title: String) -> String:
+	return ("an " if title.substr(0, 1).to_lower() in ["a", "e", "i", "o", "u"] else "a ") + title
+
 func try_build(k: int, tile: int, o := PLAYER) -> bool:
 	if net_remote and o == PLAYER: return _net_try_build(k, tile)
 	if not can_build(o): return false
@@ -215,7 +219,9 @@ func try_build(k: int, tile: int, o := PLAYER) -> bool:
 	var req := build_req(k, tile, o)
 	if req != "" or n.gold < cost:
 		if o == PLAYER and k == 6:
-			notify(req if req != "" else ("Need %s gold for Warship" % _fmt(cost)), "bad")
+			notify(req if req != "" else "Not enough gold for a Warship", "bad")  # (upstream SimWarships)
+		elif k == 13 and req == "": notify_to(o, "Not enough gold for Reinforcements", "info")
+		elif req == "" and not (k in NUKES) and k != 6: notify_to(o, "Not enough gold for %s" % _a_an(build_data[k][1]), "info")  # (upstream SimStructures.intent_build)
 		return false
 	if k in NUKES:
 		if tile < 0 or tile >= W * H: return false  # open water may be bombed (upstream allows it)
@@ -248,6 +254,10 @@ func try_build(k: int, tile: int, o := PLAYER) -> bool:
 	var site := sim_struct.place_site(o, k, tile)
 	if site.reason != "":
 		n.gold += cost
+		match site.reason:  # (upstream SimStructures.intent_build)
+			"no_coast": notify_to(o, "Ports must be built on your coast", "info")
+			"not_own": notify_to(o, "You can only build on your own land", "info")
+			_: notify_to(o, "No room for %s there" % _a_an(build_data[k][1]), "info")
 		return false
 	if site.upgrade != null:
 		_upgrade_struct(site.upgrade)
@@ -270,8 +280,9 @@ func _net_try_build(k: int, tile: int) -> bool:
 	var cost := build_cost(PLAYER, k)
 	var req := build_req(k, tile, PLAYER)
 	if req != "" or nations[PLAYER].gold < cost:
-		if k == 6: notify(req if req != "" else ("Need %s gold for Warship" % _fmt(cost)), "bad")
+		if k == 6: notify(req if req != "" else "Not enough gold for a Warship", "bad")
 		elif k == 13 and req == "" : notify("Not enough gold for Reinforcements", "info")
+		elif req == "" and not (k in NUKES): notify("Not enough gold for %s" % _a_an(build_data[k][1]), "info")
 		return false
 	if k == 13:
 		if SimRules.reinforce_troops(nations[PLAYER].troops, troop_cap(PLAYER)) <= 0.0:
@@ -413,7 +424,7 @@ func _shares_land_border(a: int, b: int, click_tile: int = -1) -> bool:
 
 func launch_attack(a: int, t: int, share: float) -> bool:
 	if allied(a, t):
-		notify_to(a, "%s is your ally — right-click to manage alliance" % _nname_to(t, a), "info")
+		notify_to(a, "You can't attack your ally %s" % _nname_to(t, a), "info")
 		return false
 	if t == a or t < 0:
 		return false
@@ -494,7 +505,13 @@ func _coastal(i: int) -> bool:
 func launch_boat(a: int, click: int, share: float, max_nodes := 1000000) -> bool:
 	if click < 0 or click >= W * H: return false
 	var o := owner_map[click]
-	if o < 0 or o == a or allied(a, o): return false
+	if o < 0 or o == a: return false
+	if allied(a, o):
+		notify_to(a, "%s is your ally" % _nname_to(o, a), "info")  # (upstream SimNaval.launch_boat)
+		return false
+	if shielded(o):
+		notify_to(a, shield_text(o, a), "info")
+		return false
 	# Upstream SimNaval.launch_boat does not redirect to a land attack when a land border exists
 	# (UI already chooses attack vs boat). Vanilla: a boat order stays a boat order.
 	var dest := -1
@@ -515,7 +532,9 @@ func launch_boat(a: int, click: int, share: float, max_nodes := 1000000) -> bool
 				if owner_map[i] == o and _coastal(i):
 					var dd := Vector2(x - cx, y - cy).length_squared()
 					if dd < best: best = dd; dest = i
-	if dest < 0: return false  # no coast to land on (vanilla has no transport planes)
+	if dest < 0:  # no coast to land on (vanilla has no transport planes)
+		notify_to(a, "Boats can only land on a coast", "info")
+		return false
 	# RoWorld launch_boat limits: boats at sea (10 for you, 3 for AI), 2 boat orders per second, floored troops
 	if sim_naval.boats_of(a) >= sim_naval.max_boats(a):
 		notify_to(a, "Too many transports at sea", "info")
@@ -541,6 +560,7 @@ func launch_boat(a: int, click: int, share: float, max_nodes := 1000000) -> bool
 		if nr.is_empty():
 			if path_fail.size() > 2000: path_fail.clear()
 			path_fail[key] = elapsed
+			notify_to(a, "No sea route to that coast", "info")
 			return false  # no sea route (vanilla has no transport planes)
 		var npts: PackedVector2Array = sim_nav.to_points(nr, dest, TS)
 		path_cache[key] = [npts, elapsed]
@@ -582,6 +602,7 @@ func launch_boat(a: int, click: int, share: float, max_nodes := 1000000) -> bool
 	if found < 0:
 		if path_fail.size() > 2000: path_fail.clear()
 		path_fail[key] = elapsed
+		notify_to(a, "You have no coast on that sea", "info")
 		return false
 	var path := []
 	var k := found
@@ -601,7 +622,7 @@ func _spawn_boat(a: int, pts: PackedVector2Array, dest: int, troops: float) -> v
 	boat_uid += 1
 	boats.append({"a": a, "troops": troops, "pts": pts, "cum": cum, "d": 0.0, "dest": dest, "sid": rng.randi() % 10, "uid": boat_uid})
 	sfx_to(a, "transport")
-	if dest >= 0 and owner_map[dest] > 0 and owner_map[dest] != a: notify_to(owner_map[dest], "A transport from %s is heading to your coast" % _nname_to(a, owner_map[dest]), "bad")
+	if dest >= 0 and owner_map[dest] > 0 and owner_map[dest] != a: notify_to(owner_map[dest], "%s sent a transport toward your coast" % _nname_to(a, owner_map[dest]), "bad")
 
 func _water_los(p0: Vector2, p1: Vector2) -> bool:
 	var n := int(p0.distance_to(p1) * 2.0) + 1
@@ -683,10 +704,14 @@ func _tick_boats(dt: float) -> void:
 			if shielded(o):
 				# Sim._landing_allowed: no transport lands on a person under their spawn shield
 				nations[a].troops += floor(bt.troops * SimRules.RETREAT_KEEP)
-				notify_to(a, shield_text(o, a), "info")
+				notify_to(a, "Your transport turned back: %s just spawned" % _nname_to(o, a), "info")  # (upstream SimNaval: the same words for any shielded coast)
 				continue
 			_set_owner(dest, a)
-			notify_to(a, "Your transport landed on %s's coast" % _nname_to(o, a), "good")
+			if o > 0:
+				notify_to(a, "Your transport landed in %s" % _nname_to(o, a), "good")
+				notify_to(o, "%s landed troops on your coast!" % _nname_to(a, o), "bad")
+			else:
+				notify_to(a, "Your transport landed", "good")
 			sim_atk.start(a, o, bt.troops, dest)
 
 func retreat(at) -> void:
@@ -808,6 +833,8 @@ func _economy(dt: float) -> void:
 			elif kb != PLAYER and kb != id: sfx_to(kb, "eliminate")  # a person in a hosted match
 			if id != kb and kb > 0 and is_net_human(kb) and kind_of(id) != SimRules.KIND_TRIBE:
 				nations[kb]["conq"] = int(nations[kb].get("conq", 0)) + 1  # online Stars (game/strikes.gd online_stars)
+			if kb > 0 and kb != id: notify_to(kb, "You eliminated %s" % _nname_to(id, kb), "good")  # (upstream Sim._eliminate)
+			if id == PLAYER or is_net_human(id): notify_to(id, ("%s conquered your nation" % _nname_to(kb, id)) if kb > 0 and kb != id else "Your nation has fallen", "bad")
 			if id != PLAYER and (is_prot(id) or rng.randf() < 0.15): notify_each(func(_r: int) -> String: return "%s has been eliminated" % n.name, "info", [id])
 			elif id == PLAYER: notify_each(func(_r: int) -> String: return "%s has been eliminated" % n.name, "info", [id])  # (online: the others hear nation 1's end; no roll, as before)
 			continue
@@ -957,6 +984,8 @@ func _on_conquest(victim: int, by: int, gold: float) -> void:
 	if SimThread.off_main():
 		call_deferred("_on_conquest", victim, by, gold)
 		return
+	if nations[victim].land > 0 and (victim == PLAYER or is_net_human(victim)):  # (upstream SimAttacks._annex: pockets left after the fall)
+		notify_to(victim, "%s has conquered your nation" % _nname_to(by, victim), "bad")
 	if by != PLAYER or fx_layer == null: return
 	var loc = names.name_location(victim) if names != null else null
 	var n = nations[victim]

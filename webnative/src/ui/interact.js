@@ -93,7 +93,7 @@ export function createInteract(ctx, parts, hooks) {
     const av = rules.availability(k), pl = rules.placement(k, tile), upgrade = pl.ok && pl.upgrade && !nuke;
     if (upgrade) spec.title = `Upgrade ${title} -> Lv ${pl.level || 2}`;
     const rows = [["Cost", fmtCost(av.cost) + " gold", T.GOLD]];
-    if (nuke && ["atom", "hydrogen", "mirv", "mega", "scatter"].includes(k) && ctx.icbm) rows.push(["ICBM", "+10% cost, 20% evade", T.AMBER], ["", "+20% speed, -20% cooldown", T.AMBER]);
+    if (nuke && ["atom", "hydrogen", "mirv", "mega", "mrv"].includes(k) && ctx.icbm) rows.push(["ICBM", "+10% cost, 20% evade", T.AMBER], ["", "+20% speed, -20% cooldown", T.AMBER]);
     if (nuke) {
       rows.push(["Blast radius", rules.blast_text(k), T.TEXT]);
       if (tile >= 0 && s.tile_owner(tile)) rows.push(["Target", s.owner_name(s.tile_owner(tile)), T.TEXT]);

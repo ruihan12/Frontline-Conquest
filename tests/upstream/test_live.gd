@@ -23,7 +23,7 @@ func run(harness, tree) -> void:
 		return
 	# the live cases were written against the original ship pacing; the shipped defaults are the 0.35x tuning
 	m.boat_speed = 1.5; m.warship_speed = 1.0
-	# Fixed seed so nation spawn, scatter targets, SAM rolls, and rail paths are reproducible.
+	# Fixed seed so nation spawn, MRV targets, SAM rolls, and rail paths are reproducible.
 	# 5516 is the Tab-console password; any constant works. Seed both the sim RNG and Godot's global randi().
 	seed(5516)
 	m.rng.seed = 5516
@@ -73,7 +73,7 @@ func _absorb_tribe_enclaves(c: int, r: int) -> void:
 func _unlock() -> void:
 	if not m.save.has("unlocked"):
 		return
-	for id in ["mega", "scatter", "reinf", "art", "air", "rail"]:
+	for id in ["mega", "mrv", "reinf", "art", "air", "rail"]:
 		if not (id in m.save.unlocked):
 			m.save.unlocked.append(id)
 
@@ -566,7 +566,7 @@ func _nukes_and_sam() -> void:
 		var okm2 = m.launch_nuke(P, 9, _owned_tile(foe))
 		H.expect(okm2 and abs(g0 - m.nations[P].gold - 44000000.0) < 1.0, "live second MIRV costs 44M (+15M step, +10% ICBM)")
 		_fly()
-	# scatter 4-6 warheads (some aimed tiles may be own/ally land and are skipped)
+	# MRV: a bus that splits into 4-6 warheads on the aim (some ring tiles may be own/ally land and are skipped)
 	if foe > 0:
 		m._claim_blob(foe, _center(foe), 80)
 	_rearm()
@@ -574,11 +574,7 @@ func _nukes_and_sam() -> void:
 	var sc_t: int = _owned_tile(foe)
 	var nm0: int = m.missiles.size()
 	var sc_ok = m.launch_nuke(P, 12, sc_t)
-	var wh = 0
-	for ms in m.missiles:
-		if int(ms.get("nk", -1)) == SimRules.N_WARHEAD:
-			wh += 1
-	H.expect(sc_ok and m.missiles.size() > nm0 and wh <= 6, "scattershot launches (4-6 warheads when land around the aim is valid)", "ok=%s warheads=%d extra=%d" % [str(sc_ok), wh, m.missiles.size() - nm0])
+	H.expect(sc_ok and m.missiles.size() == nm0 + 1 and bool(m.missiles[nm0].get("mirv_bus", false)), "mrv launches one bus (it splits into its warheads in flight)", "ok=%s extra=%d" % [str(sc_ok), m.missiles.size() - nm0])
 	_fly()
 	if m.has_method("set_icbm"):
 		m.set_icbm(false)

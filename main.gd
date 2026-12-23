@@ -1510,7 +1510,7 @@ func _icon(p: Vector2, k: int, col: Color, a: float, ci: CanvasItem = null, r :=
 		11:  # mega nuke: big core, thick ring
 			ci.draw_circle(p, 4.5 * u, w)
 			ci.draw_arc(p, 8 * u, 0, TAU, 24, w, 2.5 * u)
-		12:  # scattershot: center + five satellites
+		12:  # mrv: center + five satellites
 			ci.draw_circle(p, 3 * u, w)
 			for m in 5:
 				ci.draw_circle(p + Vector2.from_angle(m * TAU / 5 - PI / 2) * 7 * u, 1.6 * u, w)
@@ -1616,7 +1616,7 @@ func _feed_ranges(mt: int, strike_aim: bool) -> void:
 	if mt >= 0 and build_sel >= 0:
 		if build_sel in NUKES:
 			kind = "nuke"
-			det = {7: "atom", 8: "hydrogen", 9: "mirv", 11: "mega", 12: "scatter"}.get(build_sel, "")
+			det = {7: "atom", 8: "hydrogen", 9: "mirv", 11: "mega", 12: "mrv"}.get(build_sel, "")
 		elif strike_aim:
 			kind = "nuke"
 			det = "airstrike" if build_sel == 14 else "slug"

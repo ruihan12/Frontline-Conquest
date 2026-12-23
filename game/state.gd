@@ -485,7 +485,7 @@ var BLAST_S: float:
 	get:
 		return float(W) / 640.0
 # Outer blast radius per bomb build id in our tiles: upstream Rules.NUKE_OUTER_FULL / k_lin (atom 30,
-# hydrogen 100, warhead 18 for the MIRV, mega 60, scatter 30). game/nukes.gd refreshes it for the map's k_lin.
+# hydrogen 100, warhead 18 for the MIRV, mega 60, MRV warhead 22). game/nukes.gd refreshes it for the map's k_lin.
 var NUKE_R := {7: 30.0, 8: 100.0, 9: 18.0, 11: 60.0, 12: 30.0}
 var mirv_enabled := true
 var god_mode := false
@@ -575,7 +575,7 @@ var _tex_cache := {}
 const ST_COL := {0: 0, 1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 10: 6, 14: 7, 15: 8, 17: 9}
 const SHAPE_SCALE := [1.0, 1.0, 1.12, 1.1, 1.15, 1.3, 1.2, 1.35, 1.25, 1.1]
 const ICON_FILL := [0.78, 0.74, 0.74, 0.74, 0.8, 0.76, 0.82, 0.8, 0.86, 0.8]
-const UI_TEX := {0: "ui/city.png", 1: "ui/port.png", 2: "ui/factory.png", 3: "ui/defense.png", 4: "ui/sam.png", 5: "ui/silo.png", 6: "ui/warship.png", 7: "ui/atom.png", 8: "ui/hydrogen.png", 9: "ui/mirv.png", 10: "ui/artillery.png", 11: "arsenal/ui/mega.png", 12: "arsenal/ui/scatter.png", 13: "arsenal/ui/reinforce.png", 14: "ui/airfield.png", 15: "ui/railgun.png", 16: "ui/icbm.png", 17: "ui/bunker.png", 18: "ui/mirv.png"}
+const UI_TEX := {0: "ui/city.png", 1: "ui/port.png", 2: "ui/factory.png", 3: "ui/defense.png", 4: "ui/sam.png", 5: "ui/silo.png", 6: "ui/warship.png", 7: "ui/atom.png", 8: "ui/hydrogen.png", 9: "ui/mirv.png", 10: "ui/artillery.png", 11: "arsenal/ui/mega.png", 12: "arsenal/ui/mrv.png", 13: "arsenal/ui/reinforce.png", 14: "ui/airfield.png", 15: "ui/railgun.png", 16: "ui/icbm.png", 17: "ui/bunker.png", 18: "ui/mirv.png"}
 
 # Ships in RoWorld's OLD look (before upstream commit 16ae383, 2026-10-25): the original unit atlas
 # (assets/units_old.png = assets/openfront/of_units.png at 16ae383^), whose ship cells are small diamond
@@ -664,7 +664,7 @@ var _r29_t := 0.0
 var _r29_kind := 0
 var _r29_shot := 0
 const R29_KINDS := [7, 8, 9, 12]
-const R29_NAMES := {7: "atom", 8: "hydrogen", 9: "mirv_fan", 12: "scattershot"}
+const R29_NAMES := {7: "atom", 8: "hydrogen", 9: "mirv_fan", 12: "mrv"}
 
 ## the ported attack-front troop labels (client/map/front_layer.gd)
 var fronts: FrontLayer
@@ -742,7 +742,7 @@ const _FMT_U := ["", "K", "M", "B", "T", "Qd"]
 # ================= v6: stars, arsenal, air strike, railgun, end screen =================
 const ARSENAL := [
 	{"id": "mega", "k": 11, "name": "Mega Nuke", "desc": "An atom bomb with double the blast.", "b": ["Twice the atom blast radius", "2.5M gold per launch"], "cost": 20000},
-	{"id": "scatter", "k": 12, "name": "Scattershot (MRV)", "desc": "A core bomb plus 4-6 scattered warheads. Not to be confused with MIRV.", "b": ["Warheads land 28-46 tiles out", "Overwhelms a single SAM"], "cost": 40000},
+	{"id": "mrv", "k": 12, "name": "MRV", "desc": "A bus that splits partway into 4-6 warheads on one target. Not to be confused with MIRV.", "b": ["Warheads land 12-20 tiles around the aim", "The bus can't be shot down", "Overwhelms a single SAM"], "cost": 40000},
 	{"id": "reinf", "k": 13, "name": "Reinforcements", "desc": "Buy fresh troops the moment you need them.", "b": ["+1/5 of your troop cap", "30 s cooldown"], "cost": 40000},
 	{"id": "art", "k": 10, "name": "Artillery", "desc": "A gun post that shells nearby enemies.", "b": ["A shell every 4-7 s", "Targets structures first"], "cost": 50000},
 	{"id": "air", "k": 14, "name": "Air Strike", "desc": "Airfields fly aimed bombing runs.", "b": ["Free strike, 30 s rearm", "Kills up to 6% of troops"], "cost": 200000},
@@ -860,7 +860,7 @@ var _dir_music := false  # the director plays the soundtrack playlist (music_pla
 # play a sound by key; vol_db lets far/AI events be quieter. Missing sounds are ignored.
 var _sfx_log := false
 const SFX_ANY_OWNER := ["atom_launch", "hydrogen_launch", "mirv_launch", "atom_hit", "hydrogen_hit"]
-const SFX_LAUNCH_KEYS := ["atom_launch", "hydrogen_launch", "mirv_launch", "icbm_launch", "mega_launch", "scatter_launch", "nuke_launch"]
+const SFX_LAUNCH_KEYS := ["atom_launch", "hydrogen_launch", "mirv_launch", "icbm_launch", "mega_launch", "mrv_launch", "nuke_launch"]
 # Only this file may play as music. sounds/rejected/ holds the old themes; they are not scanned.
 const MUSIC_FILE := "res://sounds/music/frontline_bed.wav"
 

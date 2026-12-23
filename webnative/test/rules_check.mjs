@@ -46,7 +46,7 @@ for (const k of [1.0, 0.5, 2.0, 1.3, 0.7]) {
     for (const rj of [0, 3, 80]) put(p + `tsr${rj}.${id}`, r.trade_spawn_rate(rj, id));
   }
   for (let kind = 0; kind < 10; kind++) { put(p + "strike_r" + kind, r.strike_radius(kind)); put(p + "nrf" + kind, r.nuke_radii_full_scaled(kind)); put(p + "nr" + kind, r.nuke_radii(kind)); put(p + "launch" + kind, r.launch_range(kind)); }
-  put(p + "scn", r.scatter_near()); put(p + "scf", r.scatter_far()); put(p + "wr", r.warship_range()); put(p + "wp", r.warship_patrol());
+  put(p + "scn", r.mrv_near()); put(p + "scf", r.mrv_far()); put(p + "wr", r.warship_range()); put(p + "wp", r.warship_patrol());
   put(p + "wtpt1", r.warship_tiles_per_tick(true)); put(p + "wtpt0", r.warship_tiles_per_tick(false)); put(p + "ttpt", r.train_tiles_per_tick());
   put(p + "road_min", r.road_min_tiles()); put(p + "road_max", r.road_max_tiles()); put(p + "rail_max", r.rail_max_path()); put(p + "psr", r.place_search_r());
   put(p + "psm", r.port_spawn_manhattan()); put(p + "stps", r.ship_tiles_per_s()); put(p + "alr", r.alt_landing_r()); put(p + "mspread", r.mirv_spread());

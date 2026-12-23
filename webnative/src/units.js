@@ -2,7 +2,7 @@
 // target rings, munitions (shells, slugs), SAM missiles. Positions follow client/map/unit_layer.gd + game/economy.gd _boat_pos + Rules.nuke_arc_at.
 const CELL = 13, TS = 2; // atlas cell px; map px per tile (route points are in map px)
 const COL = { TRANSPORT: 0, TRADE: 1, WARSHIP: 2, ATOM: 3, HYDROGEN: 4, MIRV: 5, SAM: 6, SHELL: 7, WARHEAD: 8, TRAIN: 9, CARRIAGE: 10, EMP: 12 };
-const N = { ATOM: 0, HYDROGEN: 1, MIRV: 2, WARHEAD: 3, MEGA: 4, SCATTER: 5, SHELL: 6, AIRSTRIKE: 7, SLUG: 8, EMP: 9 };
+const N = { ATOM: 0, HYDROGEN: 1, MIRV: 2, WARHEAD: 3, MEGA: 4, MRV: 5, SHELL: 6, AIRSTRIKE: 7, SLUG: 8, EMP: 9 };
 const FLAT = [false, false, false, false, false, false, true, true, true, false]; // Rules.NUKE_FLAT: shell, air strike and slug fly straight
 /** Rules.nuke_arc / munition_arc when a record carries no arc (k_lin taken as 1): a cubic Bezier of 96 samples bowed upward */
 function makeArc(H, from, to, nk) {
@@ -158,9 +158,9 @@ export async function createUnits(assetBase) {
       }
       api.lists.missiles.forEach((ms, idx) => {
         const h = heads[idx]; if (!h) return; const nk = ms.nk ?? 0, c = colOf(ms.o);
-        const col = nk === N.HYDROGEN ? COL.HYDROGEN : nk === N.EMP ? COL.EMP : (nk === N.MIRV || nk === N.SCATTER) ? COL.MIRV : nk === N.WARHEAD ? COL.WARHEAD : COL.ATOM;
+        const col = nk === N.HYDROGEN ? COL.HYDROGEN : nk === N.EMP ? COL.EMP : (nk === N.MIRV || nk === N.MRV) ? COL.MIRV : nk === N.WARHEAD ? COL.WARHEAD : COL.ATOM;
         put(col, ms.o, Math.round(sx(h[0])), Math.round(sy(h[1])), spr * (nk === N.ATOM ? 7 / 9 : nk === N.MEGA ? (7 / 9) * 1.5 : nk === N.EMP ? 11 / 13 : 1));
-        if (nk === N.MIRV || !ms.to) return; // (CUSTOM, owner 2026-12-22: no cap on target rings, every warhead keeps its own; upstream TrailBudget.RING_MAX dropped them above 24 in flight)
+        if (nk === N.MIRV || nk === N.MRV || !ms.to) return; // (CUSTOM, owner 2026-12-22: no cap on target rings, every warhead keeps its own; upstream TrailBudget.RING_MAX dropped them above 24 in flight)
         const rad = Math.max(4 * view.dpr, (ms.r || 3) * ppt), tx = sx(ms.to[0]), ty = sy(ms.to[1]); if (tx < -rad || ty < -rad || tx > cw + rad || ty > ch + rad) return;
         const mine = api.ownerAt && api.ownerAt(Math.floor(ms.to[0]), Math.floor(ms.to[1])) === 1, rc = mine ? [255, 41, 31] : c; // (red over your own land)
         ctx.fillStyle = `rgba(${rc[0]},${rc[1]},${rc[2]},.15)`; ctx.beginPath(); ctx.arc(tx, ty, rad, 0, 6.2832); ctx.fill(); ctx.strokeStyle = `rgba(${rc[0]},${rc[1]},${rc[2]},${1 - pulse})`; ctx.lineWidth = 2 * view.dpr; ctx.stroke();

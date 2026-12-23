@@ -14,7 +14,7 @@ const OWN_SAM_FADE = [1.9, 2.5], OWN_DEF_FADE = [1.42, 1.72];
 // the structure list's kinds (sim numbering): defense 3, SAM 4, factory 2, artillery 10, airfield 14
 const K_DEF = 3, K_SAM = 4, K_FACTORY = 2, K_ART = 10, K_AIR = 14, RINGED = [K_SAM, K_DEF, K_ART, K_AIR];
 const HOSTILE_TINT = [255, 51, 41], HOT_COLOR = [255, 67, 53], WHITE = [255, 255, 255];
-const NUKE_INTERCEPT_P = [1, 1, 0, 1, 1, 1, 0, 0, 0, 1], NUKE_NAMES = ["atom", "hydrogen", "mirv", "warhead", "mega", "scatter", "shell", "airstrike", "slug", "emp"];
+const NUKE_INTERCEPT_P = [1, 1, 0, 1, 1, 1, 0, 0, 0, 1], NUKE_NAMES = ["atom", "hydrogen", "mirv", "warhead", "mega", "mrv", "shell", "airstrike", "slug", "emp"];
 const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 const smooth01 = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const samRangeAt = (lv, since) => { const r = samRange(lv); if (lv <= 1 || since >= SAM_UPGRADE_TICKS) return r; const r0 = samRange(lv - 1); return r0 + ((r - r0) * Math.max(since, 0)) / SAM_UPGRADE_TICKS; };
@@ -47,8 +47,8 @@ export function createRanges(hooks) {
   const buildKind = () => (aimKind === "build" ? { sam: K_SAM, defense: K_DEF, factory: K_FACTORY, artillery: K_ART, airfield: K_AIR }[aimDetail] ?? -1 : -1);
   function updateHot() {
     hot = new Set(); if (aimKind !== "nuke" || aimTile < 0) return;
-    const nk = NUKE_NAMES.indexOf(aimDetail), mirv = nk === 2; if (nk >= 0 && NUKE_INTERCEPT_P[mirv ? 3 : nk] <= 0) return;
-    const tg = mirv ? hooks.ownerAt(aimTile) : 0, spread = (R.NUKE_OUTER_FULL[2] || 0) / kl();
+    const nk = NUKE_NAMES.indexOf(aimDetail), mirv = nk === 2 || nk === 5; if (nk >= 0 && NUKE_INTERCEPT_P[mirv ? 3 : nk] <= 0) return;
+    const tg = mirv ? hooks.ownerAt(aimTile) : 0, spread = (R.NUKE_OUTER_FULL[nk === 5 ? 5 : 2] || 0) / kl();
     for (const [id, s] of sites) {
       const l = lvl.get(id); if (s[0] !== K_SAM || !hostile(s[1]) || (l && l[1])) continue;
       const r = rangeOf(id, s[0]), d2 = rangeD2(s[2], aimTile, W, H);

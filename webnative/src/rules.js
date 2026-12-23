@@ -2,7 +2,7 @@
 export const BUILDS = [ // [tool id, label, struct kind id (counts owned), glyph column]
   ["city", "City", 0, 0], ["port", "Port", 1, 1], ["factory", "Factory", 2, 2], ["defense", "Defense post", 3, 3], ["sam", "SAM", 4, 4], ["silo", "Missile silo", 5, 5],
   ["artillery", "Artillery", 10, 6], ["airfield", "Airfield", 14, 7], ["railgun", "Railgun", 15, 8], ["bunker", "Bunker", 17, 9], ["warship", "Warship", 6, -1]];
-export const BOMBS = [["atom", "Atom bomb", 750000], ["hydrogen", "Hydrogen bomb", 5000000], ["mirv", "MIRV", 25000000], ["mega", "Mega nuke", 2500000], ["scatter", "Scattershot (MRV)", 3750000], ["emp", "EMP", 1500000]];
+export const BOMBS = [["atom", "Atom bomb", 750000], ["hydrogen", "Hydrogen bomb", 5000000], ["mirv", "MIRV", 25000000], ["mega", "Mega nuke", 2500000], ["mrv", "MRV", 3750000], ["emp", "EMP", 1500000]];
 export const NUKE_IDS = new Set(BOMBS.map((b) => b[0]));
 const MIRV_STEP = 15000000;
 
@@ -31,7 +31,7 @@ export function fmt(n) {
 }
 
 // outer blast radius in tiles (Rules.NUKE_OUTER_FULL with k_lin 1), for the aim ring
-export const BLAST = { atom: 30, hydrogen: 100, mirv: 0, mega: 60, scatter: 30, emp: 60 };
+export const BLAST = { atom: 30, hydrogen: 100, mirv: 0, mega: 60, mrv: 30, emp: 60 };
 
 // net/quick_chat.gd PHRASES: [text, all, ping]
 export const PHRASES = [["Help!", 0, 1], ["Attack here", 0, 1], ["Need troops", 0, 0], ["Nuke incoming!", 0, 1], ["Defend this spot", 0, 1], ["Target them", 0, 1], ["Retreat!", 0, 0], ["Hold the line", 0, 0], ["Wait for me", 0, 0],

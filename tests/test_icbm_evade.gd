@@ -1,7 +1,7 @@
 # ICBM toggle (kept custom): +10% cost and a 20% chance per launch to evade SAMs entirely.
 #   godot --headless --path . --script tests/test_icbm_evade.gd
 # Seeded sim RNG: about 20% (ICBM_EVADE_P, since dd4be81; it was 35% before) of N launches evade (3 sigma band), the roll is deterministic for a seed, only
-# the player rolls and only with ICBM on, a MIRV's warheads (and a Scattershot's) inherit the launch roll, and
+# the player rolls and only with ICBM on, a MIRV's warheads (and a MRV's) inherit the launch roll, and
 # under a ring of enemy SAMs an evading bomb is never targeted or intercepted while the others are.
 extends SceneTree
 

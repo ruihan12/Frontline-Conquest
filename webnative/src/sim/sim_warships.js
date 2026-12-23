@@ -12,7 +12,7 @@ export class SimWarships {
   constructor(main, rules) {
     this.g = main; this.R = rules; this.shells = []; this.next_uid = 1; this.tref = new Map(); this.stats = { shots: 0, sunk_transports: 0, sunk_warships: 0, captures: 0, post_shots: 0, rerouted: 0 };
     this.defense_posts_shoot = RULES.DEFENSE_POST_SHOOTS; this._post_last = new Map(); this._post_shelled = new Map(); this._capture_msg = new Map();
-    this.luau_calls = 0; this.luau_resumes = 0; this._bt_prev = []; this._bt_ids = []; this._tr_prev = []; this._tr_ids = []; this._next_id = 1; this._tr_sent = new Map();
+    this._ret_prev = new Map(); this._ret_last = new Map(); this.luau_calls = 0; this.luau_resumes = 0; this._bt_prev = []; this._bt_ids = []; this._tr_prev = []; this._tr_ids = []; this._next_id = 1; this._tr_sent = new Map();
   }
   reset() { this.shells.length = 0; this.tref.clear(); this.next_uid = 1; this._post_last.clear(); this._post_shelled.clear(); for (const k in this.stats) this.stats[k] = 0; }
   now() { return this.g.sim_atk ? this.g.sim_atk.tick : 0; }
@@ -92,6 +92,12 @@ export class SimWarships {
       }
     }
     this._bt_prev = g.boats.slice(); this._bt_ids = st.bt_ids; this._tr_prev = g.traders.slice(); this._tr_ids = st.tr_ids;
+    this._note_retreats();
+  }
+  // upstream UIAdvisor (UnitChanged): a warship that starts its run to port tells its owner, at most once per 8 s each (sim/warships.gd _note_retreats)
+  _note_retreats() {
+    const g = this.g, t = this.now(); if (this._ret_prev.size > 4000) this._ret_prev.clear();
+    for (const ws of g.warships) { const uid = ws.uid | 0, st = ws.state | 0, was = this._ret_prev.get(uid) | 0; this._ret_prev.set(uid, st); if (st === 1 && was !== 1 && t - (this._ret_last.get(ws.o) ?? -100000) >= 80) { this._ret_last.set(ws.o, t); g.notify_to(ws.o, "Your warship is returning to port for repairs", "info"); } }
   }
   _no(k) { this._why = k; return false; }
   _tr_ref(st, id) { const i = st.tr_ids.indexOf(id); if (i >= 0) return this.g.traders[i]; return st.tr_gone.get(id); }

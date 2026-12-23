@@ -9,7 +9,7 @@ func run(H) -> void:
 	H.expect_eq(SimRules.build_cost("railgun", 0), 2500000.0, "railgun first 2,500,000")
 	H.expect_eq(SimRules.build_cost("railgun", 5), 7500000.0, "railgun cap 7,500,000")
 	H.expect_eq(SimRules.NUKE_COST[SimRules.N_MEGA], 2500000.0, "mega 2,500,000 gold")
-	H.expect_eq(SimRules.NUKE_COST[SimRules.N_SCATTER], 3750000.0, "scatter 3,750,000 gold")
+	H.expect_eq(SimRules.NUKE_COST[SimRules.N_MRV], 3750000.0, "MRV 3,750,000 gold")
 	H.expect_eq(SimRules.REINFORCE_COST, 100000.0, "reinforcements 100,000 gold")
 	H.expect_eq(SimRules.REINFORCE_FRACTION, 0.20, "reinforcements a fifth of the cap")
 	H.expect_eq(SimRules.REINFORCE_COOLDOWN_TICKS, 300, "30 s between reinforcement calls")

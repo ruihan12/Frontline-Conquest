@@ -292,12 +292,12 @@ const EVENT_FILES := {
 
 ## Launch / impact file by munition kind (overrides EVENT_FILES when opts.kind or alias says so).
 const LAUNCH_BY_KIND := {
-	"atom": "atom-launch.wav", "mega": "atom-launch.wav", "scatter": "atom-launch.wav",
+	"atom": "atom-launch.wav", "mega": "atom-launch.wav", "mrv": "atom-launch.wav",
 	"hydrogen": "hydrogen-launch.wav", "h": "hydrogen-launch.wav",
 	"mirv": "mirv-launch.wav", "icbm": "hydrogen-launch.wav",
 }
 const IMPACT_BY_KIND := {
-	"atom": "atom-hit.wav", "mega": "atom-hit.wav", "scatter": "atom-hit.wav",
+	"atom": "atom-hit.wav", "mega": "atom-hit.wav", "mrv": "atom-hit.wav",
 	"warhead": "atom-hit.wav", "hydrogen": "hydrogen-hit.wav", "h": "hydrogen-hit.wav",
 	"mirv": "atom-hit.wav", "icbm": "hydrogen-hit.wav",
 }

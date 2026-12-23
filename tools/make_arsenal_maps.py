@@ -30,7 +30,7 @@ TEAL = (40, 170, 170)
 
 SCENES = {
     "mega": dict(map="world", at=(924, 176), flip=False, split=0.40, enemy=RED, far=0.84),
-    "scatter": dict(map="world", at=(1002, 162), flip=False, split=0.38, enemy=ORANGE, far=0.86, third=TEAL),
+    "mrv": dict(map="world", at=(1002, 162), flip=False, split=0.38, enemy=ORANGE, far=0.86, third=TEAL),
     "reinforce": dict(map="world", at=(1053, 252), flip=False, split=0.44, enemy=RED, advance=22, frames=9),
     "artillery": dict(map="world", at=(1191, 257), flip=False, split=0.44, enemy=ORANGE, far=0.93, third=TEAL),
     "airfield": dict(map="world", at=(1148, 100), flip=False, split=0.40, enemy=RED, far=0.94),

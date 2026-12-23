@@ -46,13 +46,13 @@ const N_HYDROGEN := 1
 const N_MIRV := 2
 const N_WARHEAD := 3
 const N_MEGA := 4
-const N_SCATTER := 5
+const N_MRV := 5
 const N_SHELL := 6
 const N_AIRSTRIKE := 7
 const N_SLUG := 8
 const N_EMP := 9
 const NUKE_KIND_COUNT := 9
-const NUKE_NAMES: Array[String] = ["atom", "hydrogen", "mirv", "warhead", "mega", "scatter", "shell", "airstrike", "slug", "emp"]
+const NUKE_NAMES: Array[String] = ["atom", "hydrogen", "mirv", "warhead", "mega", "mrv", "shell", "airstrike", "slug", "emp"]
 
 const F_FALLOUT := 1
 
@@ -86,4 +86,4 @@ static func struct_kind_from_name(kind_name: String) -> int:
 static func nuke_kind_from_name(kind_name: String) -> int:
 	return NUKE_NAMES.find(kind_name)
 
-const NUKE_TITLES: Array[String] = ["Atom Bomb", "Hydrogen Bomb", "MIRV", "Warhead", "Mega Nuke", "Scattershot (MRV)", "Artillery Shell", "Air Strike", "Railgun Slug"]
+const NUKE_TITLES: Array[String] = ["Atom Bomb", "Hydrogen Bomb", "MIRV", "Warhead", "Mega Nuke", "MRV", "Artillery Shell", "Air Strike", "Railgun Slug"]

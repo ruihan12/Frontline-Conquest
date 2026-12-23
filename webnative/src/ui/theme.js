@@ -36,7 +36,7 @@ export const msgIcon = (k) => ({ 1: "crown", 2: "attack", 3: "target", 4: "allia
 
 // ---- icons: white 128 px glyph masks, tinted by CSS (UITheme.ICON_DIRS: later folders win; arsenal only fills gaps)
 const UI_ICONS = "alliance app_icon atom attack betray boat bunker check chevron city clock close crown defense donate exit eye factory github globe gold help hud_exit hud_globe hud_help hud_leaderboard hud_music_off hud_music_on hud_settings hydrogen info layers leaderboard mirv music_off music_on play pops port retreat sam settings silo skull target troops users warship".split(" ");
-const ARS = "airfield airstrike arsenal artillery emp lock mega railgun reinforce reload scatter slug star".split(" ");
+const ARS = "airfield airstrike arsenal artillery emp lock mega railgun reinforce reload mrv slug star".split(" ");
 const SPR = "airfield artillery atom boat city defense factory hydrogen mirv port railgun sam silo warship".split(" ");
 const ICONS = {};
 for (const n of UI_ICONS) ICONS[n] = `${ASSET_ROOT}/rw/ui_icons/${n}.png`;

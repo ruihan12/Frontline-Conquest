@@ -10,7 +10,7 @@ MATCH_STARS_LIMIT = 200000      # sanity bound on one online match's payout from
 STARS_LIMIT = 10**12
 DEFAULT_UNLOCKED = ()           # owner 2026-12-06: newcomers buy Mega Nuke and Reinforcements like the rest
 LEGACY_UNLOCKED = ("mega", "reinf")  # what every account started with before 2026-12-06; accounts from then keep them
-ARSENAL = {"mega": 20000, "scatter": 40000, "reinf": 40000, "art": 50000, "air": 200000, "rail": 500000,
+ARSENAL = {"mega": 20000, "mrv": 40000, "reinf": 40000, "art": 50000, "air": 200000, "rail": 500000,
            "x2": 15000, "reload": 10000, "emp": 30000}  # emp: v1.2 (game/state.gd ARSENAL); a missing id is refused on buy and stripped from the saved list
 UNLOCK_BONUS = {"art": 5000, "air": 5000}  # upstream: Artillery and Air Strike pay +5,000 Stars with the unlock
 CRATE_COST = 3000

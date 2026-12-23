@@ -719,7 +719,7 @@ func _uishot() -> void:
 		for _f in 30: await get_tree().process_frame
 		_shot("0b_title_solo.png")
 		client.title.close_solo_menu(true)
-		client.open_arsenal("scatter")
+		client.open_arsenal("mrv")
 		for _f in 20: await get_tree().process_frame
 		_shot("0c_arsenal.png")
 		client.open_arsenal("mega")
@@ -1342,7 +1342,7 @@ func _porttest() -> void:
 	tl = 0
 	while tl < 4000 and not missiles.is_empty():
 		_pt_ticks(1); tl += 1
-	# ---- scattershot: 4..6 warheads
+	# ---- mrv: a bus
 	var nm0 := missiles.size()
 	_pt_rearm()
 	var sc_t := -1
@@ -1350,10 +1350,10 @@ func _porttest() -> void:
 	for id in range(2, nations.size()):
 		if nations[id].alive and nations[id].land > bl2 and not allied(PLAYER, id) and _tile_v(_pt_center(id)).distance_to(_tile_v(home)) > 160.0: bl2 = nations[id].land; sc_t = _pt_center(id)
 	var sc_ok := launch_nuke(PLAYER, 12, sc_t)
-	print("PORTTEST scatter target owner=%d land=%d ok=%s" % [owner_map[sc_t] if sc_t >= 0 else -9, bl2, str(sc_ok)])
-	var wh := 0
-	for ms in missiles: if ms.get("nk", -1) == SimRules.N_WARHEAD and ms.k == 12: wh += 1
-	_pt(wh >= 1 and wh <= 6 and missiles.size() - nm0 == wh + 1, "scattershot: core + %d warheads (4-6 minus own/ally land)" % wh)
+	print("PORTTEST mrv target owner=%d land=%d ok=%s" % [owner_map[sc_t] if sc_t >= 0 else -9, bl2, str(sc_ok)])
+	var bus_n := 0
+	for ms in missiles: if ms.get("nk", -1) == SimRules.N_MRV and bool(ms.get("mirv_bus", false)): bus_n += 1
+	_pt(sc_ok and bus_n == 1 and missiles.size() - nm0 == 1, "mrv: one bus at launch (it splits into 4-6 warheads in flight)")
 	tl = 0
 	while tl < 4000 and not missiles.is_empty():
 		_pt_ticks(1); tl += 1

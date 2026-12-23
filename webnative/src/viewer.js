@@ -101,7 +101,7 @@ function focusOwner(id) { const n = nameNations[id]; if (!terr || !n || !n.land)
 // for bombs, the target icon (red with a silo ready); builds the plate ghost (warship: its sprite), defense / SAM /
 // artillery / airfield rings left to the range layer; a factory shows every own factory's reach
 const PLATE_COL = { city: 0, port: 1, factory: 2, defense: 3, sam: 4, silo: 5, artillery: 6, airfield: 7, railgun: 8, bunker: 9 };
-const AIM_NUKES = new Set(["atom", "hydrogen", "mirv", "mega", "scatter", "emp"]);
+const AIM_NUKES = new Set(["atom", "hydrogen", "mirv", "mega", "mrv", "emp"]);
 function aimPreview(a) {
   if (!a || a.tile == null || a.tile < 0 || !hud) return null;
   const rules = hud.ctx.rules, kind = a.kind || "", strike = (kind === "airfield" || kind === "railgun") && terr && terr.owner[a.tile] !== 1, nuke = AIM_NUKES.has(kind);
@@ -546,6 +546,6 @@ window.__fcPlay = { hud: () => hud, send: (d) => hud && hud.ctx.send(d), owners:
   mine: () => (terr ? [...terr.mine] : []), structs: () => (overlay ? overlay.structs.filter((s) => s.o === 1).map((s) => ({ tile: s.tile, k: s.k, level: s.level, bt: s.bt, shots: s.shots, cd: s.cd, cmax: s.cmax, tick: units ? units.tick : null })) : []),
   me: () => { const o = hud && hud.ctx.my(); return o ? { gold: o.gold, troops: o.troops, max: o.max_troops, alive: o.alive, cities: o.cities } : null; },
   phase: () => (hud ? hud.ctx.state.raw.state && hud.ctx.state.raw.state.state : null),
-  unlocked: () => (hud ? ["reinforce", "artillery", "airfield", "railgun", "mega", "scatter", "emp"].map((k) => [k, hud.ctx.hooks.hasUnlock(k)]) : []),
+  unlocked: () => (hud ? ["reinforce", "artillery", "airfield", "railgun", "mega", "mrv", "emp"].map((k) => [k, hud.ctx.hooks.hasUnlock(k)]) : []),
   focus: (t) => hud && hud.ctx.hooks.focusTile && hud.ctx.hooks.focusTile(t, 4, 0),
 };

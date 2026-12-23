@@ -84,7 +84,7 @@ export function createHudRoot(hooks) {
   const KIND_CAT = { good: MSG.GOOD, bad: MSG.BAD, warn: MSG.BAD, info: MSG.INFO, alert: MSG.ALERT, ally: MSG.ALLIANCE };
   function toastNow(text, kind) {
     const t = String(text).toLowerCase(); let k = kind;
-    if ((kind === "bad" || kind === "warn") && /nuke|bomb|incoming|attack/.test(t)) k = "alert"; else if (/alliance|allied|ally/.test(t)) k = "ally";
+    if ((kind === "bad" || kind === "warn") && /nuke|bomb|incoming|attack|your coast/.test(t)) k = "alert"; else if (/alliance|allied|ally/.test(t)) k = "ally";
     const naval = t.includes("sank your") || t.includes("your transport was sunk") || t.includes("your warship was sunk") || t.includes("you sank") || t.includes("your warship sank") || t.includes("trade ship");
     const ic = naval ? "warship" : t.includes("betrayed you") ? "betray" : t.startsWith("alliance formed") || (t.startsWith("your alliance with") && t.endsWith("has ended")) ? "alliance" : "";
     feed.toast(KIND_CAT[k] ?? MSG.INFO, text, ic);

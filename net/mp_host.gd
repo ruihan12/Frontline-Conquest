@@ -1593,3 +1593,5 @@ func autoplace() -> void:
 			t = g._find_spawn_tile(g.W / 2, g.H / 2)
 		if t >= 0:
 			NetIntentsC.apply(g, nid, {"type": "spawn", "tile": t})
+			if int(g.nations[nid].land) > 0:
+				g.notify_to(nid, "You didn't pick a start, so you were placed here.", "good")  # (upstream Sim: _auto_placed)

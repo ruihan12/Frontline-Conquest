@@ -55,7 +55,7 @@ func _init() -> void:
 		for kind in 10:
 			put(p + "strike_r%d" % kind, R.strike_radius(kind)); put(p + "nrf%d" % kind, R.nuke_radii_full_scaled(kind)); put(p + "nr%d" % kind, R.nuke_radii(kind))
 			put(p + "launch%d" % kind, R.launch_range(kind))
-		put(p + "scn", R.scatter_near()); put(p + "scf", R.scatter_far()); put(p + "wr", R.warship_range()); put(p + "wp", R.warship_patrol())
+		put(p + "scn", R.mrv_near()); put(p + "scf", R.mrv_far()); put(p + "wr", R.warship_range()); put(p + "wp", R.warship_patrol())
 		put(p + "wtpt1", R.warship_tiles_per_tick(true)); put(p + "wtpt0", R.warship_tiles_per_tick(false)); put(p + "ttpt", R.train_tiles_per_tick())
 		put(p + "road_min", R.road_min_tiles()); put(p + "road_max", R.road_max_tiles()); put(p + "rail_max", R.rail_max_path()); put(p + "psr", R.place_search_r())
 		put(p + "psm", R.port_spawn_manhattan()); put(p + "stps", R.ship_tiles_per_s()); put(p + "alr", R.alt_landing_r()); put(p + "mspread", R.mirv_spread())

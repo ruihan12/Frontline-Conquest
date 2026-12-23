@@ -75,7 +75,7 @@ export class Room {
   allPlaced() { for (const s of this.seats.values()) if ((this.g.nations[s.nid].start_tile ?? -1) < 0) return false; return true; }
   start_play() {
     const g = this.g;
-    for (const s of this.seats.values()) if ((g.nations[s.nid].start_tile ?? -1) < 0) { const t = g._random_start(); if (t >= 0) g._place_start(t, s.nid); }
+    for (const s of this.seats.values()) if ((g.nations[s.nid].start_tile ?? -1) < 0) { const t = g._random_start(); if (t >= 0) { g._place_start(t, s.nid); g.notify_to(s.nid, "You didn't pick a start, so you were placed here.", "good"); } }
     g.state = "play"; g.begin_shields(); for (const s of this.seats.values()) s.view.send(pack(S.STATE, s.view.state()));
   }
   top_up() { Server.prototype.top_up.call({ g: this.g }); }

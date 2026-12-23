@@ -348,7 +348,7 @@ func draw_nukes(ci: CanvasItem) -> int:
 			SimRules.N_HYDROGEN: col_i = COL_HYDROGEN
 			SimRules.N_MEGA: col_i = COL_ATOM  # the A bomb's sprite, 1.5x (MEGA_SCALE; owner 2026-12-09)
 			SimRules.N_EMP: col_i = COL_EMP
-			SimRules.N_MIRV, SimRules.N_SCATTER: col_i = COL_MIRV
+			SimRules.N_MIRV, SimRules.N_MRV: col_i = COL_MIRV
 			SimRules.N_WARHEAD: col_i = COL_WARHEAD
 		var c: Color = cols[idx]
 		var head: Vector2 = xf * heads[idx]
@@ -362,7 +362,7 @@ func draw_nukes(ci: CanvasItem) -> int:
 			ci.draw_texture_rect_region(_one, Rect2(hc - Vector2(spx, spx) * 0.5, Vector2(spx, spx)), Rect2(col_i * CELL * 4.0, 0, CELL * 4.0, CELL * 4.0), c)
 			drawn += 1
 		# CUSTOM (owner 2026-12-22): no cap on target rings, every warhead keeps its own (upstream TrailBudget.RING_MAX dropped them above 24 in flight)
-		if nk == SimRules.N_MIRV:
+		if nk == SimRules.N_MIRV or nk == SimRules.N_MRV:
 			continue
 		var to: Vector2 = ms.to
 		var tgt: Vector2 = xf * to

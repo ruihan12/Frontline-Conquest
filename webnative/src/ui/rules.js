@@ -10,10 +10,10 @@ export const ACTIONS = ["city", "port", "factory", "defense", "sam", "silo", "wa
 export const HOTKEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"];
 export const ARSENAL_HOTKEYS = ["Z", "X", "C", "V", "B", "N", "M"];
 export const ARSENAL_BUILD = ["artillery", "airfield", "railgun", "bunker"];
-export const ARSENAL_NUKES = ["mega", "scatter", "airstrike", "slug", "emp"];
-export const ARSENAL = ["artillery", "airfield", "railgun", "bunker", "mega", "scatter", "airstrike", "slug", "emp", "reinforce"];
-export const TITLES = { city: "City", port: "Port", factory: "Factory", defense: "Defense Post", sam: "SAM Launcher", silo: "Missile Silo", warship: "Warship", atom: "Atom Bomb", hydrogen: "Hydrogen Bomb", mirv: "MIRV", artillery: "Artillery", airfield: "Airfield", railgun: "Railgun", bunker: "Bunker", emp: "EMP", mega: "Mega Nuke", scatter: "Scattershot (MRV)", airstrike: "Air Strike", slug: "Railgun Shot", reinforce: "Reinforcements" };
-export const SHORT = { city: "City", port: "Port", factory: "Factory", defense: "Defense", sam: "SAM", silo: "Silo", warship: "Warship", atom: "Atom", hydrogen: "H-Bomb", mirv: "MIRV", artillery: "Artillery", airfield: "Airfield", railgun: "Railgun", bunker: "Bunker", emp: "EMP", mega: "Mega", scatter: "Scatter", airstrike: "Strike", slug: "Slug", reinforce: "Troops" };
+export const ARSENAL_NUKES = ["mega", "mrv", "airstrike", "slug", "emp"];
+export const ARSENAL = ["artillery", "airfield", "railgun", "bunker", "mega", "mrv", "airstrike", "slug", "emp", "reinforce"];
+export const TITLES = { city: "City", port: "Port", factory: "Factory", defense: "Defense Post", sam: "SAM Launcher", silo: "Missile Silo", warship: "Warship", atom: "Atom Bomb", hydrogen: "Hydrogen Bomb", mirv: "MIRV", artillery: "Artillery", airfield: "Airfield", railgun: "Railgun", bunker: "Bunker", emp: "EMP", mega: "Mega Nuke", mrv: "MRV", airstrike: "Air Strike", slug: "Railgun Shot", reinforce: "Reinforcements" };
+export const SHORT = { city: "City", port: "Port", factory: "Factory", defense: "Defense", sam: "SAM", silo: "Silo", warship: "Warship", atom: "Atom", hydrogen: "H-Bomb", mirv: "MIRV", artillery: "Artillery", airfield: "Airfield", railgun: "Railgun", bunker: "Bunker", emp: "EMP", mega: "Mega", mrv: "MRV", airstrike: "Strike", slug: "Slug", reinforce: "Troops" };
 const BLURBS = {
   city: "Raises your troop cap by {city}. Your free capital keeps the next City at its base price.",
   port: "Coastal. Sends trade ships for gold and builds warships.",
@@ -31,7 +31,7 @@ const BLURBS = {
   bunker: "Structures within {bunker_r} tiles shrug off an EMP. It must be finished and working when the pulse lands.",
   emp: "Kills nobody and takes no land: ports, factories, SAMs, silos, airfields, railguns and batteries in {emp_r} tiles go dark for {emp_s} s. Only SAMs of level 2 or more can shoot it down, and not for 10 s after one shot down another bomb.",
   mega: "Twice an Atom Bomb's radius: four times the ground, gone.",
-  scatter: "An Atom Bomb with {scat_lo} to {scat_hi} warheads that come down around it. Not to be confused with MIRV.",
+  mrv: "A bus that splits into {mrv_lo} to {mrv_hi} warheads on one target. SAMs can shoot down the warheads, not the bus. Not to be confused with MIRV.",
   airstrike: "Hits troops and structures in a {air_blast}-tile circle. SAMs cannot intercept it. Capital cities survive.",
   slug: "Takes a level off structures it hits. Capital cities are immune.",
   reinforce: "Brings a fifth of your troop cap at once. Ready again every {rein_s} s.",
@@ -39,16 +39,16 @@ const BLURBS = {
 // sim/rules.gd constants the UI reads (native maps: k_lin 1)
 export const R = {
   CITY_TROOPS: 250000, DEFENSE_POST_MAG: 4.5, DEFENSE_POST_COST: 3, MIRV_WARHEADS: 350, ARTILLERY_RANGE_FULL: 112.5, AIRFIELD_RANGE_FULL: 390,
-  RELOAD_TICKS: [0, 0, 0, 0, 90, 90, 0, 300, 250, 0], BUNKER_RADIUS_FULL: 30, EMP_SECS: 30, SCATTER_MIN: 4, SCATTER_MAX: 6,
+  RELOAD_TICKS: [0, 0, 0, 0, 90, 90, 0, 300, 250, 0], BUNKER_RADIUS_FULL: 30, EMP_SECS: 30, MRV_MIN: 4, MRV_MAX: 6,
   REINFORCE_COST: 100000, REINFORCE_FRACTION: 0.2, REINFORCE_COOLDOWN_TICKS: 300, MAX_BOATS_PLAYER: 10, SILO_COOLDOWN_TICKS: 90,
   NUKE_COST: [750000, 5000000, 25000000, 0, 2500000, 3750000, 0, 0, 0, 1500000], MIRV_COST_STEP: 15000000,
   NUKE_INNER_FULL: [12, 80, 0, 12, 24, 12, 0, 0, 0, 0], NUKE_OUTER_FULL: [30, 100, 0, 18, 60, 30, 3.75, 37.5, 12.5, 60],
   TRAITOR_TICKS: 450, TRAITOR_ATTACK_MULT: 0.35, ALLY_REQUEST_COOLDOWN_TICKS: 300, ALLIANCE_TICKS: 3000, ALLIANCE_EXTEND_WINDOW_TICKS: 300,
   GOLD_DONATE_MIN: 1000, DEFENSE_RANGE: 30, BUILD_TICKS: [20, 50, 20, 50, 300, 100, 80, 100, 150],
 };
-export const NUKE_NAMES = ["atom", "hydrogen", "mirv", "warhead", "mega", "scatter", "shell", "airstrike", "slug", "emp"];
+export const NUKE_NAMES = ["atom", "hydrogen", "mirv", "warhead", "mega", "mrv", "shell", "airstrike", "slug", "emp"];
 // the game's build ids (RWGameState.BUILD_ID) and the server's struct kind ids
-export const BUILD_ID = { city: 0, port: 1, factory: 2, defense: 3, sam: 4, silo: 5, warship: 6, atom: 7, hydrogen: 8, mirv: 9, artillery: 10, mega: 11, scatter: 12, reinforce: 13, airfield: 14, railgun: 15, airstrike: 14, slug: 15, bunker: 17, emp: 18 };
+export const BUILD_ID = { city: 0, port: 1, factory: 2, defense: 3, sam: 4, silo: 5, warship: 6, atom: 7, hydrogen: 8, mirv: 9, artillery: 10, mega: 11, mrv: 12, reinforce: 13, airfield: 14, railgun: 15, airstrike: 14, slug: 15, bunker: 17, emp: 18 };
 export const STRUCT_KIND = { city: 0, port: 1, factory: 2, defense: 3, sam: 4, silo: 5, artillery: 6, airfield: 7, railgun: 8, bunker: 9 };
 export const UPGRADABLE = ["city", "port", "factory", "defense", "sam", "silo", "artillery", "airfield", "railgun", "bunker"];
 export const STRUCTURE_BULK_STEPS = [5, 10], NUKE_BULK_STEPS = [2, 5], MAX_BULK = 50;
@@ -72,7 +72,7 @@ export function buildCost(kind, n) {
   }
   return -1;
 }
-export const isNuke = (k) => ["atom", "hydrogen", "mirv", "mega", "scatter", "airstrike", "slug", "emp"].includes(k);
+export const isNuke = (k) => ["atom", "hydrogen", "mirv", "mega", "mrv", "airstrike", "slug", "emp"].includes(k);
 export const isStrike = (k) => k === "airstrike" || k === "slug";
 export const launcher = (k) => (k === "airstrike" ? S_AIRFIELD : k === "slug" ? S_RAILGUN : S_SILO);
 export const troopRateRising = (rate, last) => isNaN(last) || rate >= last;
@@ -96,7 +96,7 @@ export function createRules(ctx) {
   const rules = {
     TITLES, SHORT,
     blurb(kind) {
-      const v = { city: fmtTroops(R.CITY_TROOPS), def_r: String(Math.round(R.DEFENSE_RANGE)), def_mag: String(R.DEFENSE_POST_MAG).replace(/\.0$/, ""), def_cost: String(Math.round(R.DEFENSE_POST_COST)), sam_r: String(Math.round(samRange(1))), mirv_n: String(R.MIRV_WARHEADS), art_r: String(Math.round(R.ARTILLERY_RANGE_FULL)), air_r: String(Math.round(R.AIRFIELD_RANGE_FULL)), air_s: String(R.RELOAD_TICKS[S_AIRFIELD] / TICK_RATE), rail_s: String(R.RELOAD_TICKS[S_RAILGUN] / TICK_RATE), air_blast: String(Math.round(R.NUKE_OUTER_FULL[N_AIRSTRIKE])), bunker_r: String(Math.round(R.BUNKER_RADIUS_FULL)), emp_r: String(Math.round(R.NUKE_OUTER_FULL[9])), emp_s: String(Math.round(R.EMP_SECS)), scat_lo: String(R.SCATTER_MIN), scat_hi: String(R.SCATTER_MAX), rein_s: String(R.REINFORCE_COOLDOWN_TICKS / TICK_RATE) };
+      const v = { city: fmtTroops(R.CITY_TROOPS), def_r: String(Math.round(R.DEFENSE_RANGE)), def_mag: String(R.DEFENSE_POST_MAG).replace(/\.0$/, ""), def_cost: String(Math.round(R.DEFENSE_POST_COST)), sam_r: String(Math.round(samRange(1))), mirv_n: String(R.MIRV_WARHEADS), art_r: String(Math.round(R.ARTILLERY_RANGE_FULL)), air_r: String(Math.round(R.AIRFIELD_RANGE_FULL)), air_s: String(R.RELOAD_TICKS[S_AIRFIELD] / TICK_RATE), rail_s: String(R.RELOAD_TICKS[S_RAILGUN] / TICK_RATE), air_blast: String(Math.round(R.NUKE_OUTER_FULL[N_AIRSTRIKE])), bunker_r: String(Math.round(R.BUNKER_RADIUS_FULL)), emp_r: String(Math.round(R.NUKE_OUTER_FULL[9])), emp_s: String(Math.round(R.EMP_SECS)), mrv_lo: String(R.MRV_MIN), mrv_hi: String(R.MRV_MAX), rein_s: String(R.REINFORCE_COOLDOWN_TICKS / TICK_RATE) };
       return (BLURBS[kind] || "").replace(/\{(\w+)\}/g, (m, k) => (k in v ? v[k] : m));
     },
     arsenal_locked(kind) { const it = arsenalItem(kind); if (!it) return false; return !(ctx.hooks.hasUnlock ? ctx.hooks.hasUnlock(it.key) : false); },
@@ -299,7 +299,7 @@ export function createRules(ctx) {
       const launch = [];
       if (playing && own !== mine && mine) for (const k of NUKE_KINDS.concat(ARSENAL_NUKES.filter((k) => !rules.arsenal_locked(k)))) if (rules.struct_count(launcher(k)) > 0) launch.push(k);
       if (launch.length) {
-        const nsub = launch.map((k) => { const av = rules.availability(k), pl = rules.placement(k, tile), ok = av.ok && pl.ok; const it = { id: "nuke:" + k, label: SHORT[k], icon: k, ok, reason: !av.ok ? av.reason : pl.reason, danger: true, cost: av.cost }; if (ok && ["atom", "hydrogen", "mirv", "mega", "scatter", "emp"].includes(k)) { const ring = rules.bulk_ring("nuke", k); if (ring.length) it.sub = ring; } return it; });
+        const nsub = launch.map((k) => { const av = rules.availability(k), pl = rules.placement(k, tile), ok = av.ok && pl.ok; const it = { id: "nuke:" + k, label: SHORT[k], icon: k, ok, reason: !av.ok ? av.reason : pl.reason, danger: true, cost: av.cost }; if (ok && ["atom", "hydrogen", "mirv", "mega", "mrv", "emp"].includes(k)) { const ring = rules.bulk_ring("nuke", k); if (ring.length) it.sub = ring; } return it; });
         const onlyStrikes = rules.struct_count(S_SILO) === 0;
         items.push({ id: "nuke", label: onlyStrikes ? "Strike" : "Nuke", icon: onlyStrikes ? launch[0] : "atom", ok: true, reason: "", danger: true, sub: nsub });
       }

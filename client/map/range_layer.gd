@@ -211,13 +211,13 @@ func _update_hot() -> void:
 	if _aim_kind != "nuke" or _aim_tile < 0:
 		return
 	var nk := _nuke_kind()
-	var mirv := nk == Defs.N_MIRV
+	var mirv := nk == Defs.N_MIRV or nk == Defs.N_MRV
 	if nk >= 0 and ViewRules.intercept_p(Defs.N_WARHEAD if mirv else nk) <= 0.0:
 		return
 	var local_id: int = st.local_owner
 	var cur := int(st.tick)
 	var tg: int = st.tile_owner(_aim_tile) if mirv else 0
-	var spread: float = ViewRules.nuke_radii(Defs.N_MIRV).y
+	var spread: float = ViewRules.nuke_radii(Defs.N_MRV if nk == Defs.N_MRV else Defs.N_MIRV).y
 	var w: int = st.map.W
 	var h: int = st.map.H
 	for sid: int in _sites:

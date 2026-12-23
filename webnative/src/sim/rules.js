@@ -30,12 +30,12 @@ export const CAP_BASE = 5000.0, CAP_K = 6200.0, CAP_EXP = 0.41, CITY_TROOPS_NERF
 export const SAM_RADIUS_MULT = 1.0, SAM_RELOAD_MULT = 1.0;
 export const UPGRADABLE_K = [0, 1, 2, 3, 4, 5, 10, 14, 15, 17], UPGRADABLE_UPSTREAM = [0, 1, 2, 4, 5], LEVEL_CAP = 999, LEVEL_ROLLS = 1000, SLOT_KINDS = [4, 5, 14, 15];
 export const TRADE_SHORT_RANGE_FULL = 300.0, BOAT_SEARCHES_PER_S = 2;
-export const N_ATOM = 0, N_HYDROGEN = 1, N_MIRV = 2, N_WARHEAD = 3, N_MEGA = 4, N_SCATTER = 5, N_SHELL = 6, N_AIRSTRIKE = 7, N_SLUG = 8, N_EMP = 9;
-export const NUKE_KIND_OF = { 7: N_ATOM, 8: N_HYDROGEN, 9: N_MIRV, 11: N_MEGA, 12: N_SCATTER, 18: N_EMP };
+export const N_ATOM = 0, N_HYDROGEN = 1, N_MIRV = 2, N_WARHEAD = 3, N_MEGA = 4, N_MRV = 5, N_SHELL = 6, N_AIRSTRIKE = 7, N_SLUG = 8, N_EMP = 9;
+export const NUKE_KIND_OF = { 7: N_ATOM, 8: N_HYDROGEN, 9: N_MIRV, 11: N_MEGA, 12: N_MRV, 18: N_EMP };
 export const NUKE_COST = [750000.0, 5000000.0, 25000000.0, 0.0, 2500000.0, 3750000.0, 0.0, 0.0, 0.0, 1500000.0], MIRV_COST_STEP = 15000000.0;
-export const NUKE_INNER_FULL = [12.0, 80.0, 0.0, 12.0, 24.0, 12.0, 0.0, 0.0, 0.0, 0.0];
-export const NUKE_OUTER_FULL = [30.0, 100.0, 0.0, 18.0, 60.0, 30.0, 3.75, 37.5, 12.5, 60.0];
-export const NUKE_INTERCEPT_P = [1.0, 1.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0];
+export const NUKE_INNER_FULL = [12.0, 80.0, 0.0, 12.0, 24.0, 0.0, 0.0, 0.0, 0.0, 0.0];
+export const NUKE_OUTER_FULL = [30.0, 100.0, 0.0, 18.0, 60.0, 42.0, 3.75, 37.5, 12.5, 60.0];
+export const NUKE_INTERCEPT_P = [1.0, 1.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0];
 export const NUKE_SPEED_FULL = [10.0, 10.0, 15.0, 22.0, 10.0, 10.0, 6.0, 8.0, 80.0, 10.0];
 export const NUKE_FLAT = [false, false, false, false, false, false, true, true, true, false];
 export const MIRV_WARHEADS = 350, NUKE_ALLIANCE_BREAK_FULL = 100.0, NUKE_GRUDGE_TICKS = 3000;
@@ -46,10 +46,10 @@ export const RELOAD_TICKS = [0, 0, 0, 0, 90, 90, 0, 300, 250, 0], S_OF = { 0: 0,
 export const RAPID_RELOAD_MULT = 0.5, EMP_SECS = 30.0, EMP_KINDS = [1, 2, 4, 5, 10, 14, 15], BUNKER_RADIUS_FULL = 30.0, EMP_SAM_MIN_LEVEL = 2, EMP_SAM_RELOAD_X = 2.0;
 export const SAM_EMP_LOCK_TICKS = 100, RAPID_RELOAD_EMP_MULT = 0.75, TRAITOR_EMP_COST_MULT = 0.80, STRIKE_BUFF = 2.5;
 export const ARTILLERY_RANGE_FULL = 112.5, ARTILLERY_GAP_MIN = 40, ARTILLERY_GAP_MAX = 70, ARTILLERY_IDLE_TICKS = 20, ARTILLERY_SAMPLES = 24;
-export const SHELL_KILL_FRAC = 0.072, SHELL_KILL_MIN = 3600.0, SHELL_KILL_MAX = 48000.0, AIRFIELD_RANGE_FULL = 390.0;
+export const SHELL_KILL_FRAC = 0.0144, SHELL_KILL_MIN = 720.0, SHELL_KILL_MAX = 9600.0, AIRFIELD_RANGE_FULL = 390.0;
 export const AIRSTRIKE_KILL_PER_TILE = 150.0, AIRSTRIKE_KILL_FRAC = 0.15, SLUG_KILL_PER_TILE = 375.0, SLUG_KILL_FRAC = 0.1;
-export const STRIKE_DAMAGE = [0, 0, 0, 0, 0, 0, 375, 1500, 2500];
-export const SCATTER_MIN = 4, SCATTER_MAX = 6, SCATTER_NEAR_FULL = 28.0, SCATTER_FAR_FULL = 46.0;
+export const STRIKE_DAMAGE = [0, 0, 0, 0, 0, 0, 75, 1500, 2500];
+export const MRV_MIN = 4, MRV_MAX = 6, MRV_NEAR_FULL = 12.0, MRV_FAR_FULL = 20.0, MRV_WARHEAD_FULL = 22.0;
 export const REINFORCE_COST = 100000.0, REINFORCE_FRACTION = 0.20, REINFORCE_COOLDOWN_TICKS = 300;
 export const WARSHIP_HP = 1000, WARSHIP_MAX_VET = 3, WARSHIP_VET_TRANSPORTS = 10, WARSHIP_VET_TRADES = 25, WARSHIP_FIRE_TICKS = 20;
 export const WARSHIP_RANGE_FULL = 130.0, WARSHIP_PATROL_FULL = 100.0, WARSHIP_DOCK_FULL = 5.0, WARSHIP_PASSIVE_HEAL = 1, WARSHIP_PASSIVE_HEAL_FULL = 150.0;
@@ -58,7 +58,7 @@ export const TRUCKS_PER_FACTORY = 6, TRAIN_UNITS = 6, TRAIN_COOLDOWN_TICKS = 10,
 export const ALLY_REQUEST_TICKS = 200, ALLY_REQUEST_COOLDOWN_TICKS = 300, ALLIANCE_TICKS = 3000, ALLIANCE_EXTEND_WINDOW_TICKS = 300;
 export const TRAITOR_TICKS = 450, TRAITOR_ATTACK_MULT = 0.35, DEFENSE_POST_TRAITOR_X = 2.0, TRAITOR_NUKE_COST_MULT = 0.85, AI_MAX_ALLIES = 3;
 export const RAIL_LINK_HOPS = 4, DEFAULT_ATTACK_RATIO = 0.2, NUKE_ARC_MIN_HEIGHT_FULL = 50.0, NUKE_ARC_SAMPLES = 96;
-export const NUKE_NAMES = ["atom", "hydrogen", "mirv", "warhead", "mega", "scatter", "shell", "airstrike", "slug", "emp"];
+export const NUKE_NAMES = ["atom", "hydrogen", "mirv", "warhead", "mega", "mrv", "shell", "airstrike", "slug", "emp"];
 
 export const sigmoid = (v, decay, mid) => 1.0 / (1.0 + Math.exp(-decay * (v - mid)));
 export const fallout_modifier = (ratio) => 5.0 - clampf(ratio, 0.0, 1.0) * 2.0;
@@ -179,8 +179,9 @@ export class SimRules {
   artillery_range(level = 1) { return (ARTILLERY_RANGE_FULL * defense_range_mult(level)) / this.k_lin; }
   airfield_range(level = 1) { return (AIRFIELD_RANGE_FULL * defense_range_mult(level)) / this.k_lin; }
   strike_radius(kind) { return NUKE_OUTER_FULL[kind] / this.k_lin; }
-  scatter_near() { return SCATTER_NEAR_FULL / this.k_lin; }
-  scatter_far() { return SCATTER_FAR_FULL / this.k_lin; }
+  mrv_near() { return MRV_NEAR_FULL / this.k_lin; }
+  mrv_far() { return MRV_FAR_FULL / this.k_lin; }
+  mrv_warhead() { return MRV_WARHEAD_FULL / this.k_lin; }
   shell_flight_ticks(dist_tiles) { return Math.max(1, Math.ceil((dist_tiles * this.k_lin) / SHELL_SPEED_FULL)); }
   warship_range() { return WARSHIP_RANGE_FULL / this.k_lin; }
   warship_patrol() { return WARSHIP_PATROL_FULL / this.k_lin; }

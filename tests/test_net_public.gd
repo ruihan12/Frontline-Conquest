@@ -234,7 +234,7 @@ func _init() -> void:
 	var na: int = nids[0]
 	for k in events: (events[k] as Array).clear()
 	hs.m.form_alliance(nb, nc)
-	_ok(_has_note(events[2], "You are now allied with P3") and _has_note(events[3], "You are now allied with P2"), "both new allies get the alliance note with the other's name")
+	_ok(_has_note(events[2], "Alliance formed with P3") and _has_note(events[3], "Alliance formed with P2"), "both new allies get the alliance note with the other's name")
 	_ok(not _has_note(events[1], "allied"), "nation 1's person doesn't get it")
 	hs.m.end_alliance(nb, nc, nb)
 	_ok(_has_note(events[2], "You broke the alliance with P3") and _has_note(events[3], "P2 betrayed you"), "the traitor and the victim each get their own note")

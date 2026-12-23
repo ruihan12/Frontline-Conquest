@@ -320,25 +320,25 @@ func trade_spawn_rate(rejections: int, ships: int) -> int:
 # ---- Phase 1 (port1): upstream Rules.luau arsenal / nukes / warships / trains / diplomacy ----
 # Every number below is copied from src/shared/Core/Rules.luau (ae7a350). Full-size distances are
 # divided by k_lin where used; tile counts multiplied by k_area; times are sim ticks (10/s).
-# Nuke kinds (Defs.N_*): 0 atom, 1 hydrogen, 2 MIRV, 3 warhead, 4 mega, 5 scatter, 6 shell, 7 airstrike, 8 slug.
+# Nuke kinds (Defs.N_*): 0 atom, 1 hydrogen, 2 MIRV, 3 warhead, 4 mega, 5 MRV, 6 shell, 7 airstrike, 8 slug.
 const N_ATOM := 0
 const N_HYDROGEN := 1
 const N_MIRV := 2
 const N_WARHEAD := 3
 const N_MEGA := 4
-const N_SCATTER := 5
+const N_MRV := 5
 const N_SHELL := 6
 const N_AIRSTRIKE := 7
 const N_SLUG := 8
 const N_EMP := 9  # CUSTOM (owner 2026-12-07): kills nobody; shuts structures in its radius for EMP_SECS (Bunkers shield)
 # our build ids -> Defs.N_*
-const NUKE_KIND_OF := {7: N_ATOM, 8: N_HYDROGEN, 9: N_MIRV, 11: N_MEGA, 12: N_SCATTER, 18: N_EMP}
+const NUKE_KIND_OF := {7: N_ATOM, 8: N_HYDROGEN, 9: N_MIRV, 11: N_MEGA, 12: N_MRV, 18: N_EMP}
 const NUKE_COST := [750000.0, 5000000.0, 25000000.0, 0.0, 2500000.0, 3750000.0, 0.0, 0.0, 0.0, 1500000.0]
 const MIRV_COST_STEP := 15000000.0  # applied: main.nuke_cost adds it per MIRV launched this match
-const NUKE_INNER_FULL := [12.0, 80.0, 0.0, 12.0, 24.0, 12.0, 0.0, 0.0, 0.0, 0.0]
+const NUKE_INNER_FULL := [12.0, 80.0, 0.0, 12.0, 24.0, 0.0, 0.0, 0.0, 0.0, 0.0]
 # shell / air strike / slug radii x2.5 (owner custom 2026-11-28, STRIKE_BUFF); upstream 1.5, 15, 5
-const NUKE_OUTER_FULL := [30.0, 100.0, 0.0, 18.0, 60.0, 30.0, 3.75, 37.5, 12.5, 60.0]
-const NUKE_INTERCEPT_P := [1.0, 1.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0]
+const NUKE_OUTER_FULL := [30.0, 100.0, 0.0, 18.0, 60.0, 42.0, 3.75, 37.5, 12.5, 60.0]
+const NUKE_INTERCEPT_P := [1.0, 1.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0]
 const NUKE_SPEED_FULL := [10.0, 10.0, 15.0, 22.0, 10.0, 10.0, 6.0, 8.0, 80.0, 10.0]
 const NUKE_FLAT := [false, false, false, false, false, false, true, true, true, false]
 const MIRV_WARHEADS := 350
@@ -391,10 +391,14 @@ const AIRSTRIKE_KILL_FRAC := 0.15  # owner custom 2026-11-28: x2.5 (STRIKE_BUFF)
 const SLUG_KILL_PER_TILE := 375.0  # owner custom 2026-11-28: x2.5 (STRIKE_BUFF), upstream 150
 const SLUG_KILL_FRAC := 0.1  # owner custom 2026-11-28: x2.5 (STRIKE_BUFF), upstream 0.04
 const STRIKE_DAMAGE := [0, 0, 0, 0, 0, 0, 75, 1500, 2500]  # owner custom 2026-11-28: x2.5 (STRIKE_BUFF), upstream 150, 600, 1000; artillery (col 6) /5 on 2026-12-18 (was 375)
-const SCATTER_MIN := 4
-const SCATTER_MAX := 6
-const SCATTER_NEAR_FULL := 28.0
-const SCATTER_FAR_FULL := 46.0
+# CUSTOM (owner 2026-12-23, "a MIRV bus but it is a MRV"): an MRV is a bus that splits two-thirds of the way (like a MIRV) into
+# MRV_MIN..MRV_MAX warheads that all come down on the one aim point: one at the aim, the rest on a ring MRV_NEAR..MRV_FAR
+# full-size tiles around it, each blasting MRV_WARHEAD_FULL (the bus is unstoppable, SAMs engage the warheads)
+const MRV_MIN := 4
+const MRV_MAX := 6
+const MRV_NEAR_FULL := 12.0
+const MRV_FAR_FULL := 20.0
+const MRV_WARHEAD_FULL := 22.0
 const REINFORCE_COST := 100000.0
 const REINFORCE_FRACTION := 0.20
 const REINFORCE_COOLDOWN_TICKS := 300
@@ -459,8 +463,9 @@ func munition_flight_ticks(dist_tiles: float, kind: int) -> int:
 func artillery_range(level := 1) -> float: return ARTILLERY_RANGE_FULL * defense_range_mult(level) / k_lin
 func airfield_range(level := 1) -> float: return AIRFIELD_RANGE_FULL * defense_range_mult(level) / k_lin
 func strike_radius(kind: int) -> float: return NUKE_OUTER_FULL[kind] / k_lin
-func scatter_near() -> float: return SCATTER_NEAR_FULL / k_lin
-func scatter_far() -> float: return SCATTER_FAR_FULL / k_lin
+func mrv_near() -> float: return MRV_NEAR_FULL / k_lin
+func mrv_far() -> float: return MRV_FAR_FULL / k_lin
+func mrv_warhead() -> float: return MRV_WARHEAD_FULL / k_lin
 
 # Rules.strike_kill: troops a shell / air strike / slug kills of an army with src_full_tiles under it
 static func strike_kill(kind: int, troops: float, src_full_tiles: float, s := 1.0) -> float:
@@ -518,7 +523,7 @@ func rail_max_path() -> float: return 110.0 * 1.4142 / k_lin
 const DEFAULT_ATTACK_RATIO := 0.2
 
 # Defs.NUKE_NAMES / Rules.nuke_cost (Rules.luau 836) / Rules.launch_range (985)
-const NUKE_NAMES := ["atom", "hydrogen", "mirv", "warhead", "mega", "scatter", "shell", "airstrike", "slug", "emp"]
+const NUKE_NAMES := ["atom", "hydrogen", "mirv", "warhead", "mega", "mrv", "shell", "airstrike", "slug", "emp"]
 static func nuke_kind_from_name(kind_name: String) -> int:
 	return NUKE_NAMES.find(kind_name)
 

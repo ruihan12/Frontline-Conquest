@@ -1,8 +1,9 @@
 // Accounts: guest / login / register against /api/v1 (same origin as the page by default, ?api=https://host/api/v1), a session token kept in localStorage, the Star wallet and the Arsenal.
 const API = new URLSearchParams(location.search).get("api") || "/api/v1";
 const ARSENAL = [ // game/state.gd ARSENAL (the server prices every buy itself)
-  ["mega", "Mega Nuke", 20000], ["scatter", "Scattershot (MRV)", 40000], ["reinf", "Reinforcements", 40000], ["art", "Artillery", 50000], ["air", "Air Strike", 200000],
+  ["mega", "Mega Nuke", 20000], ["mrv", "MRV", 40000], ["reinf", "Reinforcements", 40000], ["art", "Artillery", 50000], ["air", "Air Strike", 200000],
   ["rail", "Railgun", 500000], ["emp", "EMP", 30000], ["x2", "2x Stars", 15000], ["reload", "Rapid Reload", 10000]];
+try { const u = localStorage.getItem("fcunlocks"); if (u && u.includes('"scatter"')) localStorage.setItem("fcunlocks", u.replace('"scatter"', '"mrv"')); } catch {} // the item was renamed MRV (2026-12-23): a browser that owned it still does
 export const session = { token: localStorage.getItem("fctoken") || "", username: localStorage.getItem("fcuser") || "", guest: localStorage.getItem("fcguest") === "1" };
 async function call(method, path, body, auth = true) {
   const h = { "content-type": "application/json" }; if (auth && session.token) h.authorization = "Bearer " + session.token;
