@@ -337,7 +337,7 @@ const NUKE_COST := [750000.0, 5000000.0, 25000000.0, 0.0, 2500000.0, 3750000.0, 
 const MIRV_COST_STEP := 15000000.0  # applied: main.nuke_cost adds it per MIRV launched this match
 const NUKE_INNER_FULL := [12.0, 80.0, 0.0, 12.0, 24.0, 0.0, 0.0, 0.0, 0.0, 0.0]
 # shell / air strike / slug radii x2.5 (owner custom 2026-11-28, STRIKE_BUFF); upstream 1.5, 15, 5
-const NUKE_OUTER_FULL := [30.0, 100.0, 0.0, 18.0, 60.0, 42.0, 3.75, 37.5, 12.5, 60.0]
+const NUKE_OUTER_FULL := [30.0, 100.0, 0.0, 18.0, 60.0, 62.0, 3.75, 37.5, 12.5, 60.0]
 const NUKE_INTERCEPT_P := [1.0, 1.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0]
 const NUKE_SPEED_FULL := [10.0, 10.0, 15.0, 22.0, 10.0, 10.0, 6.0, 8.0, 80.0, 10.0]
 const NUKE_FLAT := [false, false, false, false, false, false, true, true, true, false]
@@ -396,8 +396,8 @@ const STRIKE_DAMAGE := [0, 0, 0, 0, 0, 0, 75, 1500, 2500]  # owner custom 2026-1
 # full-size tiles around it, each blasting MRV_WARHEAD_FULL (the bus is unstoppable, SAMs engage the warheads)
 const MRV_MIN := 4
 const MRV_MAX := 6
-const MRV_NEAR_FULL := 12.0
-const MRV_FAR_FULL := 20.0
+const MRV_NEAR_FULL := 22.0
+const MRV_FAR_FULL := 40.0
 const MRV_WARHEAD_FULL := 22.0
 const REINFORCE_COST := 100000.0
 const REINFORCE_FRACTION := 0.20

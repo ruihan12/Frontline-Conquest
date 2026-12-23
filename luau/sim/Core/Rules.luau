@@ -172,7 +172,7 @@ Rules.NUKE_COST = { [0] = 750000.0, 5000000.0, 25000000.0, 0.0, 2500000.0, 37500
 Rules.MIRV_COST_STEP = 15000000.0
 Rules.NUKE_INNER_FULL = { [0] = 12.0, 80.0, 0.0, 12.0, 24.0, 0.0, 0.0, 0.0, 0.0, 0.0 }
 -- shell / air strike / slug radii x2.5 (owner custom 2026-11-28, STRIKE_BUFF); upstream 1.5, 15, 5
-Rules.NUKE_OUTER_FULL = { [0] = 30.0, 100.0, 0.0, 18.0, 60.0, 42.0, 3.75, 37.5, 12.5, 60.0 }
+Rules.NUKE_OUTER_FULL = { [0] = 30.0, 100.0, 0.0, 18.0, 60.0, 62.0, 3.75, 37.5, 12.5, 60.0 }
 Rules.NUKE_INTERCEPT_P = { [0] = 1.0, 1.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0 }
 Rules.NUKE_SPEED_FULL = { [0] = 10.0, 10.0, 15.0, 22.0, 10.0, 10.0, 6.0, 8.0, 80.0, 10.0 }
 Rules.NUKE_FLAT = { [0] = false, false, false, false, false, false, true, true, true, false }
@@ -226,8 +226,8 @@ Rules.STRIKE_DAMAGE = { [0] = 0, 0, 0, 0, 0, 0, 75, 1500, 2500 } -- owner custom
 -- full-size tiles around it, each blasting MRV_WARHEAD_FULL (the bus is unstoppable, SAMs engage the warheads)
 Rules.MRV_MIN = 4
 Rules.MRV_MAX = 6
-Rules.MRV_NEAR_FULL = 12.0
-Rules.MRV_FAR_FULL = 20.0
+Rules.MRV_NEAR_FULL = 22.0
+Rules.MRV_FAR_FULL = 40.0
 Rules.MRV_WARHEAD_FULL = 22.0
 Rules.REINFORCE_COST = 100000.0
 Rules.REINFORCE_FRACTION = 0.20
