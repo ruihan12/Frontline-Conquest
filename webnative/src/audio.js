@@ -53,40 +53,9 @@ async function load(url) {
   bufs.set(url, p); return p;
 }
 export function resolve(name) { let n = ALIASES[name] || name; return REPLACE[n] || n; }
-const EVENT_FILES = { // CUSTOM (owner 2026-12-23, "just use the godot sfx"): audio_director.gd EVENT_FILES, the port's own sounds (../sounds/<file>.mp3; order.wav), not the RoWorld renders in sounds/web
-  ui_click: ["click", "click-1", "click-2", "click-3"], ui_hover: ["slider"], ui_open: ["click-2"],
-  ui_error: ["alliance-declined"], countdown_tick: ["slider"], countdown_tick_5: ["slider"],
-  countdown_tick_4: ["slider"], countdown_tick_3: ["slider"], countdown_tick_2: ["slider"],
-  countdown_tick_1: ["click-1"], countdown_gamestart: ["game-start"], queue_start: ["game-start"],
-  spectate_switch: ["click-3"], order_ack: ["order"], crate_drop: ["build-port"],
-  crate_land: ["build-defense-post"], crate_rattle: ["slider"], crate_preview_common: ["ka-ching"],
-  crate_preview_rare: ["ka-ching"], crate_preview_epic: ["ka-ching"], crate_preview_legendary: ["ka-ching"],
-  crate_open: ["ka-ching"], crate_shimmer: ["alliance-accepted"], card_whoosh: ["slider"],
-  card_flip: ["click-2"], reveal_common: ["ka-ching"], reveal_rare: ["ka-ching"],
-  reveal_epic: ["ka-ching"], reveal_legendary: ["ka-ching"], expand: ["spawn"],
-  spawn_confirm: ["spawn"], attack_launch: ["order"], boat_launch: ["transport-ship"],
-  build: ["build-city"], warship: ["build-warship"], nuke_launch: ["atom-launch"],
-  nuke_alarm: ["nuke-warning"], nuke_explosion: ["atom-hit"], sam_launch: ["sam-shoot"],
-  sam_intercept: ["sam-hit"], shell_fire: ["warship-shot"], shell_hit: ["warship-shot"],
-  shell_splash: ["sam-hit"], ship_sink: ["warship-lost"], under_attack: ["alliance-broken"],
-  ally_request: ["alliance-suggested"], alliance: ["alliance-accepted"], betrayal: ["alliance-broken"],
-  conquer: ["conquered"], victory: ["victory"], defeat: ["defeat"],
-  game_start: ["game-start"], ui_confirm: ["click-3"], ui_back: ["click-2"],
-  ui_tab: ["click-1"], ui_locked: ["alliance-declined"], expand_pop: ["slider"],
-  eliminate: ["conquered"], star_tick: ["slider"], star_get: ["ka-ching"],
-  buy_spend: ["ka-ching"], unlock: ["alliance-accepted"], ally_decline: ["alliance-declined"],
-  slider: ["slider"], warship_shot: ["warship-shot"], build_city: ["build-city"],
-  build_port: ["build-port"], build_factory: ["build-factory"], build_silo: ["silo-built"],
-  build_sam: ["sam-built"], build_defense: ["build-defense-post"], build_station: ["build-train-station"],
-  icbm_launch: ["hydrogen-launch"] };
-const LAUNCH_BY_KIND = { atom: "atom-launch", mega: "atom-launch", mrv: "atom-launch", hydrogen: "hydrogen-launch", h: "hydrogen-launch", mirv: "mirv-launch", icbm: "hydrogen-launch" };
-const IMPACT_BY_KIND = { atom: "atom-hit", mega: "atom-hit", mrv: "atom-hit", warhead: "atom-hit", hydrogen: "hydrogen-hit", h: "hydrogen-hit", mirv: "atom-hit", icbm: "hydrogen-hit" };
-const fileUrl = (f) => `${OLD}/${f}.${f === "order" ? "wav" : "mp3"}`;
 function filesFor(raw, n, kind) {
-  let k = String(kind || "").toLowerCase(); if (k === "" && ["atom_launch", "hydrogen_launch", "mirv_launch", "icbm_launch", "atom_hit", "hydrogen_hit"].includes(raw)) k = raw.split("_")[0];
-  if (n === "nuke_launch" && LAUNCH_BY_KIND[k]) return [fileUrl(LAUNCH_BY_KIND[k])];
-  if (n === "nuke_explosion" && IMPACT_BY_KIND[k]) return [fileUrl(IMPACT_BY_KIND[k])];
-  return (EVENT_FILES[n] || STANDIN[n] || []).map(fileUrl);
+  if (UPSTREAM.has(n)) return [`${WEB}/${n}.mp3`];
+  return (STANDIN[n] || []).map((f) => `${OLD}/${f}.mp3`);
 }
 /** sfx(key, volDb, pitchJitter, who, hitsPlayer, button, kind, pitch): the director's play_sfx; the host only sends what this player should hear. */
 export async function sfx(key, volDb = 0, pitchJitter = 0.04, pitch = -1, kind = "") {
@@ -210,7 +179,7 @@ function ensureCtx() { if (!ctx) { try { ctx = new (window.AudioContext || windo
  *  so the menu opens with sound ready instead of fetching each file at its first play. onProgress(0..1); gives up waiting after budgetMs. */
 export async function preload(onProgress = () => {}, budgetMs = 15000) {
   if (!ensureCtx()) return false;
-  const jobs = [...new Set(Object.values(EVENT_FILES).flat())].map((f) => load(fileUrl(f))), key = pool("title")[0];
+  const jobs = [...UPSTREAM].map((n) => load(`${WEB}/${n}.mp3`)), key = pool("title")[0];
   if (key) jobs.push(fetch(`${MUSIC}/${key}.ogg`).then((r) => (r.ok ? r.blob() : null)).then((b) => { if (b) blobs[key] = URL.createObjectURL(b); }).catch(() => {}));
   let n = 0; const all = jobs.map((j) => Promise.resolve(j).catch(() => null).then(() => { try { onProgress(++n / jobs.length); } catch {} }));
   await Promise.race([Promise.all(all), new Promise((r) => setTimeout(r, budgetMs))]);
