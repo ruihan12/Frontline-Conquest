@@ -188,7 +188,7 @@ export function createInteract(ctx, parts, hooks) {
     const b = bar.button(kind), av = rules.availability(kind);
     if (av.arsenal != null) { ctx.sfx("locked"); hooks.openArsenal && hooks.openArsenal(av.arsenal, "locked"); return; }
     if (!av.ok) { if (b) b.deny(); ctx.sfx("deny"); fl(String(av.reason), "info", T.RED, anchorPos(b)); return; }
-    if (kind === "reinforce") { ix.cancel_aim(false); ctx.send({ type: "reinforce" }); ctx.sfx("confirm"); return; }
+    if (kind === "reinforce") { ix.cancel_aim(false); ctx.send({ type: "reinforce" }); ctx.sfx("spawn"); ctx.sfx("confirm"); return; } // CUSTOM: game/economy.gd _net_try_build plays "spawn" for the order too
     if (ix.aim_kind === kind) { ix.cancel_aim(); return; }
     ix.aim_kind = kind; confirmTile = -1; clearGhost();
     targetCard.hide_card(); bar.set_placing(kind); ctx.hide_hint(); ctx.sfx("click");
@@ -256,6 +256,7 @@ export function createInteract(ctx, parts, hooks) {
   function sendNuke(kind, tile, amount) { ctx.send({ type: "nuke", kind, tile, amount, icbm: !!ctx.icbm }); ctx.emit("order", "nuke"); }
   function sendBuild(kind, tile, pl, pos) {
     const av = rules.availability(kind); ctx.send({ type: "build", kind, tile, amount: 1 }); ctx.emit("order", "build:" + kind);
+    ctx.sfx(kind === "warship" ? "build_warship" : "build"); // CUSTOM: the host never sends "build" / "build_warship" (net/mp_host.gd SOUND_SKIP: the viewer plays them on its own order, game/economy.gd _net_try_build); this client played nothing when you built
     // the host's list brings the new level a round trip later: until then the level counts as already raised (so a second click reads Lv 3, not Lv 2 again); put back after 2 s if the host did not take it
     const up = pl.upgrade ? rules.structure_at(pl.tile != null ? pl.tile : tile, 1) : null;
     if (up && av.ok !== false) { const was = up.level || 1, now = was + 1; up.level = now; setTimeout(() => { if (up.level === now) up.level = was; }, 2000); }

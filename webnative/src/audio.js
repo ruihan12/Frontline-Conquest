@@ -10,11 +10,12 @@ const ALIASES = { hover: "ui_hover", click: "ui_click", open: "ui_open", close: 
   boat: "boat_launch", transport: "boat_launch", explosion: "nuke_explosion", intercept: "sam_intercept", alarm: "nuke_alarm", nuke_warning: "nuke_alarm", tick: "countdown_tick", start: "game_start", spawn: "spawn_confirm",
   ship_lost: "ship_sink", warship_lost: "ship_sink", ally_suggest: "ally_request", ally_accept: "alliance", ally_broken: "betrayal", order: "order_ack", ka_ching: "buy_spend", conquered: "conquer", sam_shoot: "sam_launch",
   sam_hit: "sam_intercept", atom_launch: "nuke_launch", hydrogen_launch: "nuke_launch", mirv_launch: "nuke_launch", atom_hit: "nuke_explosion", hydrogen_hit: "nuke_explosion",
-  build_warship: "warship", ship_kill: "shell_fire", warship_shot: "shell_fire", icbm_launch: "nuke_launch", ally_decline: "ui_error", slider: "ui_tab", shell: "shell_fire" };
+  build_warship: "warship", ship_kill: "warship_shot", icbm_launch: "nuke_launch", shell: "shell_fire" }; // CUSTOM: ally_decline / slider / warship_shot are first-class events with the port's own files, as audio_director.gd (they were aliased to RoWorld renders here)
 const REPLACE = { attack_launch: "order_ack" }, TRIM_DB = { conquer: -6, eliminate: -3 };
 const STANDIN = { // events with no RoWorld render: the port's own files (sounds/<name>.mp3)
   build_city: ["build-city"], build_port: ["build-port"], build_factory: ["build-factory"], build_silo: ["silo-built"], build_sam: ["sam-built"],
-  build_defense: ["build-defense-post"], build_station: ["build-train-station"] };
+  build_defense: ["build-defense-post"], build_station: ["build-train-station"],
+  warship_shot: ["warship-shot"], ally_decline: ["alliance-declined"], slider: ["slider"] };
 const COOLDOWNS = { attack_launch: [1200, "order_ack"], boat_launch: [1500, "order_ack"], warship: [2000, "order_ack"], spawn_confirm: [700, "ui_click"], conquer: [2500, ""], eliminate: [2500, ""], betrayal: [3000, ""], alliance: [2500, ""],
   ally_request: [1500, ""], ally_decline: [1500, ""], under_attack: [4000, ""], nuke_alarm: [2500, ""], game_start: [3000, ""], victory: [10000, ""], defeat: [10000, ""] };
 const THROTTLE = { expand: 150, ui_hover: 45, ui_click: 30, ui_open: 60, ui_error: 120, countdown_tick: 250, order_ack: 80, build: 90, sam_intercept: 90, nuke_launch: 150, nuke_explosion: 180, sam_launch: 100, shell_fire: 120,
@@ -29,7 +30,7 @@ const PRIORITY = { ui_hover: 0, ui_click: 0, order_ack: 0, expand: 0, expand_pop
 const AUTO_DUCK = { nuke_explosion: [8, 2.5], nuke_alarm: [4, 1.8], game_start: [5, 4], countdown_gamestart: [5, 2.5], under_attack: [3, 1], victory: [14, 9], defeat: [14, 6], betrayal: [3, 1.5], conquer: [3, 1.2],
   crate_preview_epic: [3, 1.8], crate_preview_legendary: [4, 2], crate_open: [4, 1.5], reveal_epic: [4, 2.5], reveal_legendary: [6, 4], unlock: [5, 3], atom_hit: [8, 2.5], hydrogen_hit: [8, 2.5] };
 const POP = { SLOW: 40, FAST: 600, RATE_MIN: 2, RATE_MAX: 20, CURVE: 2, SMOOTH: 0.45, PER_BATCH: 2, SECOND: 0.05, PITCH_MIN: 0.8, PITCH_MAX: 1.1, WARM: 15, COOL: 6, RUN_GAP: 0.7, JITTER: 0.012, LIFT: 0.05, DB_MIN: -9, DB_MAX: -3, BIG: 60 };
-const VOICE_COUNT = 18, MATCH_START_HUSH_MS = 3000, HUSH_EVENTS = new Set(["boat_launch", "conquer", "eliminate", "transport"]);
+const VOICE_COUNT = 18, MATCH_START_HUSH_MS = 3000, HUSH_EVENTS = new Set(); // CUSTOM: empty, audio_director.gd _in_match_hush is false (upstream has no match-start hush); the web port hushed boat / conquer / eliminate for 3 s
 const CROSSFADE = 2.0, OVERLAP = 2.0, MOOD_FADE = 3.0, WAR_FADE = 2.0, TOGGLE_FADE = 0.6, WAR_HOLD = 40, MUSIC_DB = -6;
 const TRACKS = { a_moment_of_reflection: 130.66, abandoned_fortress: 137.77, adventure_ahead: 123.73, ancient_conflict: 151.04, clashing_destiny: 128.13, corrupt_policies: 123.52, cultural_heritage: 128.71, culture_shock: 130.6, dance_of_fate: 143.4,
   defending_our_land: 130.89, diplomatic_exchange: 122.91, foreign_traditions: 114.62, forgotten_glories: 144.1, formidable_opponent: 134.7, friend_or_foe: 125.3, glorious_fortress: 120.68, glory_of_the_nation: 135.22, grandiose_court: 104.8,
