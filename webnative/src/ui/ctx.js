@@ -81,7 +81,7 @@ export function createState() {
     is_team_game() { return !!(this.raw.teams && this.raw.teams.teams); },
     team_of(id) { return this.teamOfRaw(id); },
     same_team(a, b) { if (!this.is_team_game()) return false; const x = this.team_of(a); return x !== 0 && x === this.team_of(b); },
-    team_name(t) { const tt = this.raw.teams; if (!tt) return ""; const n = tt.names && (tt.names[t] ?? tt.names[t - 1]); return n != null ? String(n) : "Team " + t; },
+    team_name(t) { const tt = this.raw.teams; if (!tt) return ""; const n = tt.names && tt.names[t - 1]; /* CUSTOM: was names[t] ?? names[t - 1], which read team 1 as the second team's name (client/game_state.gd team_name: names[team - 1]) */ return n != null ? String(n) : "Team " + t; },
     team_color(t) { const n = this.team_name(t), base = TEAM_BASE[n]; return color(base || NUMBERED_PALETTE[((t - 1) * 7) % NUMBERED_PALETTE.length]); }, // (net/teams.gd color(): the named teams' base colours, else the numbered palette; the Godot client reads the same table)
     team_ranking() { const by = new Map(); for (const o of this.owners()) { if (!o.team || !o.alive) continue; const r = by.get(o.team) || { team: o.team, tiles: 0, members: 0 }; r.tiles += o.tiles; r.members++; by.set(o.team, r); } return [...by.values()].sort((a, b) => b.tiles - a.tiles || a.team - b.team); },
     land_share(id) { const o = this.get_owner(id); return o ? o.tiles / Math.max(this.contestable, 1) : 0; },
