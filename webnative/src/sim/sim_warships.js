@@ -37,6 +37,15 @@ export class SimWarships {
   }
   _ships_buf(lports) { const q = []; for (const ws of this.g.warships) { if (ws.port != null && idx(lports, ws.port) < 0) lports.push(ws.port); this._ship_row(q, ws, lports); } return new Float64Array(q); }
   _ports_buf(lports, nfin) { const q = [], g = this.g; for (let i = 0; i < lports.length; i++) { const p = lports[i]; q.push(p.tile, p.o, p.level ?? 1, g.struct_at.get(p.tile) === p ? 1.0 : 0.0, i < nfin ? 1.0 : 0.0); } return new Float64Array(q); }
+  /** sim/warships.gd unit_pos: where a shell's target is (a dead ship keeps its last place). CUSTOM (owner 2026-12-24, "warship ammo sometimes become stationary after their target dies"):
+   *  this was missing here, so wshellRecords (host/server.js) sent the shooter's own position as the target's, and a shell whose target had died (no ship to follow) hung at its shooter. */
+  unit_pos(tg) {
+    const g = this.g; if (!tg || !tg.ref) return [0, 0];
+    if (tg.kind === "boat") { const p = g._boat_pos(tg.ref)[0]; return [f32(p[0] / g.TS), f32(p[1] / g.TS)]; }
+    if (tg.kind === "ws") return tg.ref.pos;
+    if (tg.kind === "trade") { const p = g._path_pos(tg.ref)[0]; return [f32(p[0] / g.TS), f32(p[1] / g.TS)]; }
+    return [0, 0];
+  }
   tick() {
     const g = this.g, lu = g.luau_link, nav = g.sim_nav, t = this.now();
     if (g.warships.length === 0 && this.shells.length === 0 && !(this.defense_posts_shoot && t % 10 === 0 && g.boats.length)) return;

@@ -6,7 +6,7 @@
 # the item renders).
 #   mega       the missile arcs from the silo onto the city under a reticle: a white flash, a shockwave, a
 #              mushroom cloud, the city gone, fallout
-#   mrv        the bus splits over the city into five warheads, five fireballs on the one target
+#   mrv        the missile splits over the city into five warheads, five fireballs
 #   reinforce  three paratroopers drop in (+2.0K each), then the border advances into the nation
 #   artillery  the battery fires a tracer every second or so into its range ring
 #   airfield   a bomber takes off, crosses a marked spot and drops three bombs on it
@@ -696,8 +696,8 @@ func _step_mega(t: float) -> void:
 	p.city.vis = since < 0.08
 
 
-# MRV: the missile splits over the city into five warheads.
-const MRV_AT := [Vector2(-0.07, -0.1), Vector2(0.06, -0.11), Vector2(-0.09, 0.06), Vector2(0.08, 0.07), Vector2(0.0, 0.0)]
+# MRV (upstream's Scattershot): the missile splits over the city into five warheads.
+const MRV_AT := [Vector2(-0.14, -0.2), Vector2(0.12, -0.22), Vector2(-0.18, 0.12), Vector2(0.16, 0.14), Vector2(0.0, 0.0)]
 const SCAT_FLY := 0.3
 const SCAT_SPLIT := 1.15
 

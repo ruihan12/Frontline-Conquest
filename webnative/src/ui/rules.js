@@ -31,7 +31,7 @@ const BLURBS = {
   bunker: "Structures within {bunker_r} tiles shrug off an EMP. It must be finished and working when the pulse lands.",
   emp: "Kills nobody and takes no land: ports, factories, SAMs, silos, airfields, railguns and batteries in {emp_r} tiles go dark for {emp_s} s. Only SAMs of level 2 or more can shoot it down, and not for 10 s after one shot down another bomb.",
   mega: "Twice an Atom Bomb's radius: four times the ground, gone.",
-  mrv: "A bus that splits into {mrv_lo} to {mrv_hi} warheads on one target. SAMs can shoot down the warheads, not the bus. Not to be confused with MIRV.",
+  mrv: "An Atom Bomb with {mrv_lo} to {mrv_hi} warheads that come down around it. Not to be confused with MIRV.",
   airstrike: "Hits troops and structures in a {air_blast}-tile circle. SAMs cannot intercept it. Capital cities survive.",
   slug: "Takes a level off structures it hits. Capital cities are immune.",
   reinforce: "Brings a fifth of your troop cap at once. Ready again every {rein_s} s.",

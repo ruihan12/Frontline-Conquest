@@ -335,10 +335,10 @@ const N_EMP := 9  # CUSTOM (owner 2026-12-07): kills nobody; shuts structures in
 const NUKE_KIND_OF := {7: N_ATOM, 8: N_HYDROGEN, 9: N_MIRV, 11: N_MEGA, 12: N_MRV, 18: N_EMP}
 const NUKE_COST := [750000.0, 5000000.0, 25000000.0, 0.0, 2500000.0, 3750000.0, 0.0, 0.0, 0.0, 1500000.0]
 const MIRV_COST_STEP := 15000000.0  # applied: main.nuke_cost adds it per MIRV launched this match
-const NUKE_INNER_FULL := [12.0, 80.0, 0.0, 12.0, 24.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+const NUKE_INNER_FULL := [12.0, 80.0, 0.0, 12.0, 24.0, 12.0, 0.0, 0.0, 0.0, 0.0]
 # shell / air strike / slug radii x2.5 (owner custom 2026-11-28, STRIKE_BUFF); upstream 1.5, 15, 5
-const NUKE_OUTER_FULL := [30.0, 100.0, 0.0, 18.0, 60.0, 62.0, 3.75, 37.5, 12.5, 60.0]
-const NUKE_INTERCEPT_P := [1.0, 1.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0]
+const NUKE_OUTER_FULL := [30.0, 100.0, 0.0, 18.0, 60.0, 30.0, 3.75, 37.5, 12.5, 60.0]
+const NUKE_INTERCEPT_P := [1.0, 1.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0]
 const NUKE_SPEED_FULL := [10.0, 10.0, 15.0, 22.0, 10.0, 10.0, 6.0, 8.0, 80.0, 10.0]
 const NUKE_FLAT := [false, false, false, false, false, false, true, true, true, false]
 const MIRV_WARHEADS := 350
@@ -391,14 +391,12 @@ const AIRSTRIKE_KILL_FRAC := 0.15  # owner custom 2026-11-28: x2.5 (STRIKE_BUFF)
 const SLUG_KILL_PER_TILE := 375.0  # owner custom 2026-11-28: x2.5 (STRIKE_BUFF), upstream 150
 const SLUG_KILL_FRAC := 0.1  # owner custom 2026-11-28: x2.5 (STRIKE_BUFF), upstream 0.04
 const STRIKE_DAMAGE := [0, 0, 0, 0, 0, 0, 75, 1500, 2500]  # owner custom 2026-11-28: x2.5 (STRIKE_BUFF), upstream 150, 600, 1000; artillery (col 6) /5 on 2026-12-18 (was 375)
-# CUSTOM (owner 2026-12-23, "a MIRV bus but it is a MRV"): an MRV is a bus that splits two-thirds of the way (like a MIRV) into
-# MRV_MIN..MRV_MAX warheads that all come down on the one aim point: one at the aim, the rest on a ring MRV_NEAR..MRV_FAR
-# full-size tiles around it, each blasting MRV_WARHEAD_FULL (the bus is unstoppable, SAMs engage the warheads)
+# the MRV is upstream's Scattershot (owner 2026-12-24, "restore the MRV to the upstream physics, keep the name change"): an Atom Bomb that flies
+# to the aim and detonates there, plus MRV_MIN..MRV_MAX warheads that come down MRV_NEAR..MRV_FAR full-size tiles around it
 const MRV_MIN := 4
 const MRV_MAX := 6
-const MRV_NEAR_FULL := 22.0
-const MRV_FAR_FULL := 40.0
-const MRV_WARHEAD_FULL := 22.0
+const MRV_NEAR_FULL := 28.0
+const MRV_FAR_FULL := 46.0
 const REINFORCE_COST := 100000.0
 const REINFORCE_FRACTION := 0.20
 const REINFORCE_COOLDOWN_TICKS := 300
@@ -465,7 +463,6 @@ func airfield_range(level := 1) -> float: return AIRFIELD_RANGE_FULL * defense_r
 func strike_radius(kind: int) -> float: return NUKE_OUTER_FULL[kind] / k_lin
 func mrv_near() -> float: return MRV_NEAR_FULL / k_lin
 func mrv_far() -> float: return MRV_FAR_FULL / k_lin
-func mrv_warhead() -> float: return MRV_WARHEAD_FULL / k_lin
 
 # Rules.strike_kill: troops a shell / air strike / slug kills of an army with src_full_tiles under it
 static func strike_kill(kind: int, troops: float, src_full_tiles: float, s := 1.0) -> float:

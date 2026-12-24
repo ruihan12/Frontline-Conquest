@@ -142,6 +142,7 @@ export class SimArsenal {
         for (const ws of g.warships.slice()) if (d2(ws.pos) <= r2) eraseRef(g.warships, ws);
         for (const bt of g.boats.slice()) { const p = g._boat_pos(bt)[0]; if (d2([f32(p[0] / g.TS), f32(p[1] / g.TS)]) <= r2) eraseRef(g.boats, bt); }
         for (const tr of g.traders.slice()) { const p = g._path_pos(tr)[0]; if (d2([f32(p[0] / g.TS), f32(p[1] / g.TS)]) <= r2) eraseRef(g.traders, tr); }
+        if (g.ruins.size) for (const t of [...g.ruins.keys()]) { const dx = (t % g.W) - a, dy = ((t / g.W) | 0) - b; if (dx * dx + dy * dy <= r2) { g.ruins.delete(t); g._sv++; } } // CUSTOM (owner 2026-12-24): ruins in the blast go too (game/economy.gd _blast_ruins)
         break;
       }
       case EV.BREAK: g.break_alliance(a, b); break;

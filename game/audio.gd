@@ -1342,7 +1342,7 @@ func _porttest() -> void:
 	tl = 0
 	while tl < 4000 and not missiles.is_empty():
 		_pt_ticks(1); tl += 1
-	# ---- mrv: a bus
+	# ---- mrv: the core and 4..6 warheads
 	var nm0 := missiles.size()
 	_pt_rearm()
 	var sc_t := -1
@@ -1351,9 +1351,9 @@ func _porttest() -> void:
 		if nations[id].alive and nations[id].land > bl2 and not allied(PLAYER, id) and _tile_v(_pt_center(id)).distance_to(_tile_v(home)) > 160.0: bl2 = nations[id].land; sc_t = _pt_center(id)
 	var sc_ok := launch_nuke(PLAYER, 12, sc_t)
 	print("PORTTEST mrv target owner=%d land=%d ok=%s" % [owner_map[sc_t] if sc_t >= 0 else -9, bl2, str(sc_ok)])
-	var bus_n := 0
-	for ms in missiles: if ms.get("nk", -1) == SimRules.N_MRV and bool(ms.get("mirv_bus", false)): bus_n += 1
-	_pt(sc_ok and bus_n == 1 and missiles.size() - nm0 == 1, "mrv: one bus at launch (it splits into 4-6 warheads in flight)")
+	var wh := 0
+	for ms in missiles: if ms.get("nk", -1) == SimRules.N_WARHEAD and ms.k == 12: wh += 1
+	_pt(wh >= 1 and wh <= 6 and missiles.size() - nm0 == wh + 1, "mrv: core + %d warheads (4-6 minus own/ally land)" % wh)
 	tl = 0
 	while tl < 4000 and not missiles.is_empty():
 		_pt_ticks(1); tl += 1

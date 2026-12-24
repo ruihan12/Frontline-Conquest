@@ -356,7 +356,7 @@ const CONSOLE_GROUPS := ["*", "@others", "@humans", "@bots", "@ai", "@tribes", "
 const CONSOLE_HEAVY_MAX := 100  # the most nations one claim / spawn / nuke command touches
 const CONS_GREEN := Color(0.18, 0.85, 0.55)
 const ConsolePlayersC := preload("res://client/ui/console_players.gd")
-## Console bombs: build id by name (`nuke <kind> [tile]`). The MIRV splits in flight, so it isn't one of them (the MRV does too, but a console bomb detonates at once, so it lands as one MRV warhead blast).
+## Console bombs: build id by name (`nuke <kind> [tile]`). The MIRV splits in flight, so it isn't one of them.
 const CONSOLE_NUKES := {"7": 7, "atom": 7, "a": 7, "8": 8, "hydrogen": 8, "h": 8, "hbomb": 8, "11": 11, "mega": 11,
 	"12": 12, "mrv": 12}
 
@@ -607,9 +607,6 @@ func _console_nuke(o: int, parts: PackedStringArray, t: int) -> String:
 	var k: int = CONSOLE_NUKES[q]
 	var nk: int = SimRules.NUKE_KIND_OF[k]
 	var r := nuke_outer(k, nk)
-	if nk == SimRules.N_MRV:  # the MRV is a bus: a console one lands as a single warhead's blast
-		nk = SimRules.N_WARHEAD
-		r = sim_rules.mrv_warhead()
 	var victim: int = owner_map[t]
 	detonate(o, Vector2(t % W + 0.5, t / W + 0.5), r, 1.0, nk)
 	_viewer_event({"type": "nuke_hit", "actor": o, "target": victim, "kind": k, "nk": nk, "tile": t, "radius": r})

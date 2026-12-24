@@ -34,7 +34,7 @@ func run(H) -> void:
 	var mega: Vector2 = r.nuke_radii_full_scaled(SimRules.N_MEGA)
 	H.expect(abs(mega.x - 24.0) < 1e-5 and abs(mega.y - 60.0) < 1e-5, "Rules mega = 2× atom inner / outer (24 / 60)", "inner=%s outer=%s" % [str(mega.x), str(mega.y)])
 	var sc: Vector2 = r.nuke_radii_full_scaled(SimRules.N_MRV)
-	H.expect(abs(sc.x - 0.0) < 1e-5 and abs(sc.y - 42.0) < 1e-5, "Rules MRV footprint (CUSTOM): the bus has no crater, its warheads land within 20 + 22 tiles (0 / 42)", "inner=%s outer=%s" % [str(sc.x), str(sc.y)])
+	H.expect(abs(sc.x - 12.0) < 1e-5 and abs(sc.y - 30.0) < 1e-5, "Rules MRV crater = atom (12 / 30)", "inner=%s outer=%s" % [str(sc.x), str(sc.y)])
 
 	# speeds (source table)
 	H.expect_eq(SimRules.NUKE_SPEED_FULL[SimRules.N_ATOM], 10.0, "atom speed 10 full-size tiles/tick")
@@ -42,7 +42,7 @@ func run(H) -> void:
 	H.expect_eq(SimRules.NUKE_SPEED_FULL[SimRules.N_MIRV], 15.0, "MIRV bus speed 15")
 	H.expect_eq(SimRules.NUKE_SPEED_FULL[SimRules.N_WARHEAD], 22.0, "warhead speed 22")
 	H.expect_eq(SimRules.NUKE_SPEED_FULL[SimRules.N_MEGA], 10.0, "mega speed 10")
-	H.expect_eq(SimRules.NUKE_SPEED_FULL[SimRules.N_MRV], 10.0, "MRV bus speed 10")
+	H.expect_eq(SimRules.NUKE_SPEED_FULL[SimRules.N_MRV], 10.0, "MRV speed 10")
 	H.expect_eq(SimRules.NUKE_SPEED_FULL[SimRules.N_SHELL], 6.0, "shell speed 6")
 	H.expect_eq(SimRules.NUKE_SPEED_FULL[SimRules.N_AIRSTRIKE], 8.0, "airstrike speed 8")
 	H.expect_eq(SimRules.NUKE_SPEED_FULL[SimRules.N_SLUG], 80.0, "slug speed 80")
@@ -59,8 +59,8 @@ func run(H) -> void:
 	H.expect_eq(SimRules.NUKE_GRUDGE_TICKS, 3000, "nuke grudge 3000 ticks")
 	H.expect_eq(SimRules.MRV_MIN, 4, "MRV 4–6 warheads (min)")
 	H.expect_eq(SimRules.MRV_MAX, 6, "MRV 4–6 warheads (max)")
-	H.expect_near(r.mrv_near(), 12.0, 1e-9, "MRV warheads start 12 full-size tiles out")
-	H.expect_near(r.mrv_far(), 20.0, 1e-9, "MRV warheads end 20 full-size tiles out")
+	H.expect_near(r.mrv_near(), 28.0, 1e-9, "MRV near 28 full-size tiles")
+	H.expect_near(r.mrv_far(), 46.0, 1e-9, "MRV far 46 full-size tiles")
 
 	# warhead death factor
 	H.expect_near(SimRules.warhead_death(0.0, 10000.0), 0.0, 1e-9, "warhead_death: no loss at 0 troops")

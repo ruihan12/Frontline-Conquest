@@ -625,7 +625,7 @@ let spawn_missile; spawn_missile = ((o$8, k$5, nk$5, from, to$1, ft$1, arc, r$3)
 let s$9 = R.call(st);
 let W$10 = R.idx(s$9, "W");
 let tile$1 = ((R.call(trunc, R.idx(to$1, "y")) * W$10) + R.call(trunc, R.idx(to$1, "x")));
-let ms = R.tbl([], [["mid", R.idx(S, "next_mid")], ["o", o$8], ["k", k$5], ["nk", nk$5], ["from", from], ["to", to$1], ["lt", R.call(now)], ["ft", R.math.max(1, ft$1)], ["r", r$3], ["arc", arc], ["tgt_o", (((tile$1 >= 0) && (tile$1 < (W$10 * R.idx(s$9, "H")))) ? R.call(readi32, R.idx(s$9, "owner"), (tile$1 * 4)) : (-1))], ["mirv", ((nk$5 === R.idx(Rules, "N_MIRV")) ? true : (nk$5 === R.idx(Rules, "N_MRV")))], ["mirv_bus", ((nk$5 === R.idx(Rules, "N_MIRV")) ? true : (nk$5 === R.idx(Rules, "N_MRV")))], ["branched", (nk$5 === R.idx(Rules, "N_WARHEAD"))], ["evade", false], ["icbm", false], ["sam", false], ["cand_tick", (-100000)], ["cands", R.tbl()], ["pf", R.tbl()], ["pf_keys", R.tbl()], ["pk", R.tbl()], ["pk_keys", R.tbl()], ["traj", undefined], ["traj_new", false], ["refreshed", false], ["sam_st", undefined], ["sam_hit", 0], ["sam_k", 0]]);
+let ms = R.tbl([], [["mid", R.idx(S, "next_mid")], ["o", o$8], ["k", k$5], ["nk", nk$5], ["from", from], ["to", to$1], ["lt", R.call(now)], ["ft", R.math.max(1, ft$1)], ["r", r$3], ["arc", arc], ["tgt_o", (((tile$1 >= 0) && (tile$1 < (W$10 * R.idx(s$9, "H")))) ? R.call(readi32, R.idx(s$9, "owner"), (tile$1 * 4)) : (-1))], ["mirv", (nk$5 === R.idx(Rules, "N_MIRV"))], ["mirv_bus", (nk$5 === R.idx(Rules, "N_MIRV"))], ["branched", (nk$5 === R.idx(Rules, "N_WARHEAD"))], ["evade", false], ["icbm", false], ["sam", false], ["cand_tick", (-100000)], ["cands", R.tbl()], ["pf", R.tbl()], ["pf_keys", R.tbl()], ["pk", R.tbl()], ["pk_keys", R.tbl()], ["traj", undefined], ["traj_new", false], ["refreshed", false], ["sam_st", undefined], ["sam_hit", 0], ["sam_k", 0]]);
 $t55 = S; $t56 = "next_mid"; R.set($t55, $t56, (R.idx($t55, $t56) + 1));
 R.set(R.idx(S, "missiles"), (R.len(R.idx(S, "missiles")) + 1), ms);
 R.set(R.idx(S, "by_mid"), R.idx(ms, "mid"), ms);
@@ -642,10 +642,10 @@ let count = R.callm(rng, "randi_range", R.idx(Rules, "MRV_MIN"), R.idx(Rules, "M
 let base$3 = (R.callm(rng, "randf") * TAU);
 let near = R.callm(R$, "mrv_near");
 let far = R.callm(R$, "mrv_far");
-let out$1 = R.tbl([R.call(vcreate, (R.call(floor, R.idx(aim, "x")) + 0.5), (R.call(floor, R.idx(aim, "y")) + 0.5), 0)]);
-$t57 = (count - 2); for (let i$21 = 0; i$21 <= $t57; i$21 += 1) {
+let out$1 = R.tbl();
+$t57 = (count - 1); for (let i$21 = 0; i$21 <= $t57; i$21 += 1) {
 $t58 = 6; for (let _try = 1; _try <= $t58; _try += 1) {
-let ang$1 = ((base$3 + ((i$21 * TAU) / ((count - 1)))) + R.callm(rng, "randf_range", (-0.3), 0.3));
+let ang$1 = ((base$3 + ((i$21 * TAU) / count)) + R.callm(rng, "randf_range", (-0.3), 0.3));
 let rad$1 = R.callm(rng, "randf_range", near, far);
 let x$6 = R.call(trunc, R.call(floor, ((R.idx(aim, "x") + (R.call(cos, ang$1) * rad$1)) + 0.5)));
 let y$2 = R.call(trunc, R.call(floor, ((R.idx(aim, "y") + (R.call(sin, ang$1) * rad$1)) + 0.5)));
@@ -661,16 +661,30 @@ break;
 }
 }
 return out$1;});
-let launch; launch = ((o$10, k$6, nk$6, silo_tile, tile$2, r$4, icbm$1, victim) => { let $t59;
+let mrv_warheads; mrv_warheads = ((o$10, k$6, from$1, aim$1, flight, evade, icbm$1) => {
 let s$11 = R.call(st);
-let W$12 = R.idx(s$11, "W");
-let from$1 = R.call(tc, silo_tile, W$12);
+let fired = 0;
+for (const [_$11, wp] of R.forin(R.call(mrv_targets, o$10, R.call(tc, aim$1, R.idx(s$11, "W"))))) {
+fired = (fired + 1);
+let arc$1 = R.callm(R$, "nuke_arc", R.idx(s$11, "H"), from$1, wp);
+let ft$2 = (R.math.max(flight, R.call(flight_ticks_x, R.callm(R$, "nuke_arc_ticks", arc$1, R.idx(Rules, "N_MRV")), icbm$1)) + (fired * 2));
+let w$1 = R.call(spawn_missile, o$10, k$6, R.idx(Rules, "N_WARHEAD"), from$1, wp, ft$2, arc$1, R.idx(C, "r_wh"));
+R.set(w$1, "evade", evade);
+R.set(w$1, "icbm", icbm$1);
+}});
+let launch; launch = ((o$11, k$7, nk$6, silo_tile, tile$2, r$4, icbm$2, victim) => { let $t59;
+let s$12 = R.call(st);
+let W$12 = R.idx(s$12, "W");
+let from$2 = R.call(tc, silo_tile, W$12);
 let tp = R.call(tc, tile$2, W$12);
-let arc$1 = R.callm(R$, "munition_arc", R.idx(s$11, "H"), from$1, tp, nk$6);
-let ms$2 = R.call(spawn_missile, o$10, k$6, nk$6, from$1, tp, R.call(flight_ticks_x, R.callm(R$, "nuke_arc_ticks", arc$1, nk$6), icbm$1), arc$1, r$4);
-R.set(ms$2, "icbm", icbm$1);
+let arc$2 = R.callm(R$, "munition_arc", R.idx(s$12, "H"), from$2, tp, nk$6);
+let ms$2 = R.call(spawn_missile, o$11, k$7, nk$6, from$2, tp, R.call(flight_ticks_x, R.callm(R$, "nuke_arc_ticks", arc$2, nk$6), icbm$2), arc$2, r$4);
+R.set(ms$2, "icbm", icbm$2);
 R.set(ms$2, "tgt_o", victim);
-R.set(ms$2, "evade", (T($t59 = icbm$1) ? (R.callm(rng, "randf") < R.idx(M, "ICBM_EVADE_P")) : $t59));
+R.set(ms$2, "evade", (T($t59 = icbm$2) ? (R.callm(rng, "randf") < R.idx(M, "ICBM_EVADE_P")) : $t59));
+if ((nk$6 === R.idx(Rules, "N_MRV"))) {
+R.call(mrv_warheads, o$11, k$7, from$2, tile$2, R.idx(ms$2, "ft"), R.idx(ms$2, "evade"), icbm$2);
+}
 return ms$2;});
 let interceptable; interceptable = ((ms$3) => {
 if (T(R.idx(ms$3, "mirv_bus"))) {
@@ -689,23 +703,23 @@ if (!T(R.idx(R.idx(C, "sam_dirty"), ms$6))) {
 R.set(R.idx(C, "sam_dirty"), ms$6, true);
 R.set(R.idx(C, "sam_dirty"), (R.len(R.idx(C, "sam_dirty")) + 1), ms$6);
 }});
-let traj; traj = ((ms$7, k$7) => { let $t60;
+let traj; traj = ((ms$7, k$8) => { let $t60;
 let tr$1 = R.idx(ms$7, "traj");
 if ((tr$1 === undefined)) {
-let s$12 = R.call(st);
-let ft$2 = R.call(flight_ticks, ms$7);
-let arc$2 = R.idx(ms$7, "arc");
-tr$1 = R.table.create((ft$2 + 1));
-$t60 = ft$2; for (let i$22 = 0; i$22 <= $t60; i$22 += 1) {
-let p = R.call(R.idx(Rules, "nuke_arc_at"), arc$2, (i$22 / ft$2));
-R.set(tr$1, (i$22 + 1), R.call(vcreate, (R.call(clampi, R.call(floor, R.idx(p, "x")), 0.0, (R.idx(s$12, "W") - 1)) + 0.5), (R.call(clampi, R.call(floor, R.idx(p, "y")), 0.0, (R.idx(s$12, "H") - 1)) + 0.5), 0));
+let s$13 = R.call(st);
+let ft$3 = R.call(flight_ticks, ms$7);
+let arc$3 = R.idx(ms$7, "arc");
+tr$1 = R.table.create((ft$3 + 1));
+$t60 = ft$3; for (let i$22 = 0; i$22 <= $t60; i$22 += 1) {
+let p = R.call(R.idx(Rules, "nuke_arc_at"), arc$3, (i$22 / ft$3));
+R.set(tr$1, (i$22 + 1), R.call(vcreate, (R.call(clampi, R.call(floor, R.idx(p, "x")), 0.0, (R.idx(s$13, "W") - 1)) + 0.5), (R.call(clampi, R.call(floor, R.idx(p, "y")), 0.0, (R.idx(s$13, "H") - 1)) + 0.5), 0));
 }
 R.set(ms$7, "traj", tr$1);
 R.set(ms$7, "traj_new", true);
 R.call(sam_mark, ms$7);
 }
 let tt$5 = tr$1;
-return R.idx(tt$5, (R.call(clampi, k$7, 0, (R.len(tt$5) - 1)) + 1));});
+return R.idx(tt$5, (R.call(clampi, k$8, 0, (R.len(tt$5) - 1)) + 1));});
 let sam_candidates; sam_candidates = ((ms$8, sams) => { let $t61, $t62, $t63, $t64;
 R.set(ms$8, "sam", true);
 R.set(ms$8, "refreshed", true);
@@ -720,7 +734,7 @@ let reach = (((R.idx(Rules, "SAM_MAX_RANGE_FULL") + R.idx(Rules, "NUKE_TARGETABL
 let r2$4 = (reach * reach);
 let c$2 = R.tbl();
 let W$13 = R.idx(R.call(st), "W");
-for (const [_$11, i$23] of R.forin(sams)) {
+for (const [_$12, i$23] of R.forin(sams)) {
 if ((R.idx(O, i$23) === R.idx(ms$8, "o"))) {
 continue;
 }
@@ -761,18 +775,18 @@ let lvl$1 = R.idx(L, j$5);
 let up = (T(R.call(nan, R.idx(UP, j$5))) ? (-100000) : R.idx(UP, j$5));
 let inc = 0;
 let lastd = (-1.0);
-$t65 = (last - 1); for (let k$8 = cur; k$8 <= $t65; k$8 += 1) {
-let p$2 = R.call(traj, ms$11, k$8);
+$t65 = (last - 1); for (let k$9 = cur; k$9 <= $t65; k$9 += 1) {
+let p$2 = R.call(traj, ms$11, k$9);
 let d$2 = R.call(dsq, sp, p$2);
 inc = (((lastd >= 0.0) && (d$2 > lastd)) ? (inc + 1) : 0);
 lastd = d$2;
-let nt = (k$8 - cur);
+let nt = (k$9 - cur);
 let rr = R.callm(R$, "sam_range_at", lvl$1, ((t$5 + nt) - up));
 if (((d$2 <= (rr * rr)) && T((((R.call(dsq, p$2, R.idx(ms$11, "to")) < z2) ? true : (R.call(dsq, p$2, R.idx(ms$11, "from")) < z2)))))) {
 let stk = R.callm(R$, "sam_ticks_to", R.call(man_v, sp, p$2));
 if ((nt >= stk)) {
 R.call(pf_set, ms$11, key$3, ((t$5 + nt) - stk));
-R.call(pk_set, ms$11, key$3, k$8);
+R.call(pk_set, ms$11, key$3, k$9);
 return;
 }
 }
@@ -812,12 +826,12 @@ return c$3;
 return b$11;
 }});
 let bitlog; bitlog = ((x$7) => {
-let k$9 = 0;
+let k$10 = 0;
 while ((x$7 !== 1)) {
 x$7 = Math.floor(x$7 / 2);
-k$9 = (k$9 + 1);
+k$10 = (k$10 + 1);
 }
-return k$9;});
+return k$10;});
 let push_heap; push_heap = ((first, hole, top, value) => {
 let parent = R.call(cdiv, (hole - 1), 2);
 while (T(((hole > top) ? R.call(less, R.idx(arr, (first + parent)), value) : false))) {
@@ -942,33 +956,33 @@ let sam_resolve; sam_resolve = ((ms$12) => {
 if (!T(R.idx(ms$12, "sam_st"))) {
 return false;
 }
-let s$13 = R.call(st);
+let s$14 = R.call(st);
 if (T(R.idx(ms$12, "evade"))) {
 R.set(ms$12, "sam_st", false);
-R.callm(s$13, "ev", R.idx(E, "EV_SAM_CLEAR"), R.idx(ms$12, "mid"), 0, 0, 0);
+R.callm(s$14, "ev", R.idx(E, "EV_SAM_CLEAR"), R.idx(ms$12, "mid"), 0, 0, 0);
 return false;
 }
 let j$6 = R.call(resolve, R.idx(ms$12, "sam_st"));
-if (T((((j$6 === undefined) || (R.idx(O, j$6) === R.idx(ms$12, "o"))) ? true : R.callm(s$13, "allied", R.idx(O, j$6), R.idx(ms$12, "o"))))) {
+if (T((((j$6 === undefined) || (R.idx(O, j$6) === R.idx(ms$12, "o"))) ? true : R.callm(s$14, "allied", R.idx(O, j$6), R.idx(ms$12, "o"))))) {
 R.set(ms$12, "sam_st", false);
 R.set(ms$12, "cand_tick", R.call(now));
-R.callm(s$13, "ev", R.idx(E, "EV_SAM_CLEAR"), R.idx(ms$12, "mid"), 1, 0, 0);
+R.callm(s$14, "ev", R.idx(E, "EV_SAM_CLEAR"), R.idx(ms$12, "mid"), 1, 0, 0);
 return false;
 }
 R.call(erase_missile, ms$12);
 R.call(stat, ST_SAM_HITS, 1);
-R.callm(s$13, "ev", R.idx(E, "EV_SAM_HIT"), R.idx(ms$12, "mid"), R.idx(O, j$6), 0, 0);
+R.callm(s$14, "ev", R.idx(E, "EV_SAM_HIT"), R.idx(ms$12, "mid"), R.idx(O, j$6), 0, 0);
 return true;});
 let sam_tick; sam_tick = ((t$6) => { let $t72, $t73, $t74, $t75, $t76, $t77, $t78, $t79, $t80;
 if ((R.len(R.idx(S, "missiles")) === 0)) {
 return;
 }
-let s$14 = R.call(st);
-let W$15 = R.idx(s$14, "W");
+let s$15 = R.call(st);
+let W$15 = R.idx(s$15, "W");
 let sams$1 = undefined;
 let fires = R.tbl();
 let nf = 0;
-for (const [_$12, ms$13] of R.forin(R.idx(S, "missiles"))) {
+for (const [_$13, ms$13] of R.forin(R.idx(S, "missiles"))) {
 if (T((T($t72 = R.idx(ms$13, "sam_st")) ? $t72 : !T(R.call(interceptable, ms$13))))) {
 continue;
 }
@@ -984,9 +998,9 @@ sams$1 = l;
 }
 R.call(sam_candidates, ms$13, sams$1);
 }
-for (const [_$13, c$4] of R.forin(R.idx(ms$13, "cands"))) {
+for (const [_$14, c$4] of R.forin(R.idx(ms$13, "cands"))) {
 let j$7 = R.call(resolve, c$4);
-if (T(((((j$7 === undefined) || (R.idx(B, j$7) > 0.0)) || (R.idx(O, j$7) === R.idx(ms$13, "o"))) ? true : R.callm(s$14, "allied", R.idx(O, j$7), R.idx(ms$13, "o"))))) {
+if (T(((((j$7 === undefined) || (R.idx(B, j$7) > 0.0)) || (R.idx(O, j$7) === R.idx(ms$13, "o"))) ? true : R.callm(s$15, "allied", R.idx(O, j$7), R.idx(ms$13, "o"))))) {
 continue;
 }
 if (((R.idx(ms$13, "nk") === R.idx(Rules, "N_EMP")) && (R.idx(L, j$7) < R.idx(Rules, "EMP_SAM_MIN_LEVEL")))) {
@@ -1030,28 +1044,28 @@ if (!T(is_emp)) {
 R.set(R.idx(S, "lock_ser"), R.idx(T$, j$8), R.idx(SER, j$8));
 R.set(R.idx(S, "lock_until"), R.idx(T$, j$8), (t$6 + R.idx(Rules, "SAM_EMP_LOCK_TICKS")));
 }
-let k$10 = R.idx(R.idx(ms$14, "pk"), R.idx(T$, j$8));
-let p$3 = R.call(traj, ms$14, k$10);
+let k$11 = R.idx(R.idx(ms$14, "pk"), R.idx(T$, j$8));
+let p$3 = R.call(traj, ms$14, k$11);
 let sp$1 = R.call(tpos, R.idx(T$, j$8), W$15);
 R.set(ms$14, "sam_st", R.tbl([R.idx(T$, j$8), R.idx(SER, j$8)]));
 R.set(ms$14, "sam_hit", (t$6 + R.callm(R$, "sam_ticks_to", R.call(man_v, sp$1, p$3))));
-R.set(ms$14, "sam_k", k$10);
+R.set(ms$14, "sam_k", k$11);
 R.call(stat, ST_SAM_FIRED, 1);
-R.callm(s$14, "ev", R.idx(E, "EV_SAM_FIRED"), R.idx(ms$14, "mid"), (j$8 - 1), k$10, R.idx(ms$14, "sam_hit"));
+R.callm(s$15, "ev", R.idx(E, "EV_SAM_FIRED"), R.idx(ms$14, "mid"), (j$8 - 1), k$11, R.idx(ms$14, "sam_hit"));
 }
 }
-for (const [_$14, ms$15] of R.forin(R.table.clone(R.idx(S, "missiles")))) {
+for (const [_$15, ms$15] of R.forin(R.table.clone(R.idx(S, "missiles")))) {
 if (T((T($t80 = R.idx(ms$15, "sam_st")) ? (t$6 >= R.idx(ms$15, "sam_hit")) : $t80))) {
 R.call(sam_resolve, ms$15);
 }
 }});
 let land_list; land_list = (() => { let $t81;
-let s$15 = R.call(st);
-let key$5 = R.cat(R.call(R.tostring, s$15), R.cat(":", R.idx(s$15, "land_total")));
+let s$16 = R.call(st);
+let key$5 = R.cat(R.call(R.tostring, s$16), R.cat(":", R.idx(s$16, "land_total")));
 if (((R.idx(S, "land") === undefined) || (R.idx(S, "land_key") !== key$5))) {
 let l$1 = R.tbl();
-let own$3 = R.idx(s$15, "owner");
-$t81 = (R.idx(s$15, "n") - 1); for (let i$29 = 0; i$29 <= $t81; i$29 += 1) {
+let own$3 = R.idx(s$16, "owner");
+$t81 = (R.idx(s$16, "n") - 1); for (let i$29 = 0; i$29 <= $t81; i$29 += 1) {
 if ((R.call(readi32, own$3, (i$29 * 4)) >= 0)) {
 R.set(l$1, (R.len(l$1) + 1), i$29);
 }
@@ -1060,8 +1074,8 @@ R.set(S, "land", l$1);
 R.set(S, "land_key", key$5);
 }
 return R.idx(S, "land");});
-let mirv_cell; mirv_cell = ((t$7, w$1, gap$1) => {
-return (((Math.floor((Math.floor(t$7 / w$1)) / gap$1)) * 65536) + (Math.floor((R.mod(t$7, w$1)) / gap$1)));});
+let mirv_cell; mirv_cell = ((t$7, w$2, gap$1) => {
+return (((Math.floor((Math.floor(t$7 / w$2)) / gap$1)) * 65536) + (Math.floor((R.mod(t$7, w$2)) / gap$1)));});
 let mirv_overlaps; mirv_overlaps = ((grid, t$8, gap$2, W$16) => { let $t82, $t83;
 let gx = Math.floor((R.mod(t$8, W$16)) / gap$2);
 let gy = Math.floor((Math.floor(t$8 / W$16)) / gap$2);
@@ -1074,7 +1088,7 @@ let cell = R.idx(grid, ((((gy + dy$5)) * 65536) + ((gx + dx$5))));
 if ((cell === undefined)) {
 continue;
 }
-for (const [_$15, c$5] of R.forin(cell)) {
+for (const [_$16, c$5] of R.forin(cell)) {
 if (((R.call(abs, (R.mod(c$5, W$16) - R.mod(t$8, W$16))) + R.call(abs, (Math.floor(c$5 / W$16) - Math.floor(t$8 / W$16)))) < gap$2)) {
 return true;
 }
@@ -1083,22 +1097,22 @@ return true;
 }
 return false;});
 let due_k; due_k = ((ms$16) => {
-return (T(R.idx(ms$16, "mirv_bus")) ? R.call(R.idx(Rules, "mirv_split_k"), R.idx(ms$16, "ft")) : R.idx(ms$16, "ft"));});
+return ((R.idx(ms$16, "nk") === R.idx(Rules, "N_MIRV")) ? R.call(R.idx(Rules, "mirv_split_k"), R.idx(ms$16, "ft")) : R.idx(ms$16, "ft"));});
 let mirv_split_point; mirv_split_point = ((ms$17) => {
-let s$16 = R.call(st);
+let s$17 = R.call(st);
 let f$2 = R.math.max(1, R.idx(ms$17, "ft"));
 let p$4 = R.call(R.idx(Rules, "nuke_arc_at"), R.idx(ms$17, "arc"), (R.call(R.idx(Rules, "mirv_split_k"), f$2) / f$2));
-return R.call(vcreate, (R.call(clampi, R.call(floor, R.idx(p$4, "x")), 0.0, (R.idx(s$16, "W") - 1)) + 0.5), (R.call(clampi, R.call(floor, R.idx(p$4, "y")), 0.0, (R.idx(s$16, "H") - 1)) + 0.5), 0);});
+return R.call(vcreate, (R.call(clampi, R.call(floor, R.idx(p$4, "x")), 0.0, (R.idx(s$17, "W") - 1)) + 0.5), (R.call(clampi, R.call(floor, R.idx(p$4, "y")), 0.0, (R.idx(s$17, "H") - 1)) + 0.5), 0);});
 let split_mirv; split_mirv = ((ms$18) => { let $t84;
-let s$17 = R.call(st);
-let W$17 = R.idx(s$17, "W");
-let own$4 = R.idx(s$17, "owner");
-let o$11 = R.idx(ms$18, "o");
+let s$18 = R.call(st);
+let W$17 = R.idx(s$18, "W");
+let own$4 = R.idx(s$18, "owner");
+let o$12 = R.idx(ms$18, "o");
 let to$2 = R.idx(ms$18, "to");
 let to_tile$1 = ((R.call(trunc, R.idx(to$2, "y")) * W$17) + R.call(trunc, R.idx(to$2, "x")));
 let tg = R.idx(ms$18, "tgt_o");
-if (T(((tg > 0) ? R.callm(s$17, "allied", o$11, tg) : false))) {
-R.call(break_alliance, o$11, tg);
+if (T(((tg > 0) ? R.callm(s$18, "allied", o$12, tg) : false))) {
+R.call(break_alliance, o$12, tg);
 }
 let spread = R.callm(R$, "mirv_spread");
 let spread2 = (spread * spread);
@@ -1110,7 +1124,7 @@ let land = R.call(land_list);
 let nlt = R.len(land);
 let tx = R.mod(to_tile$1, W$17);
 let ty = Math.floor(to_tile$1 / W$17);
-$t84 = 8000; for (let _$16 = 1; _$16 <= $t84; _$16 += 1) {
+$t84 = 8000; for (let _$17 = 1; _$17 <= $t84; _$17 += 1) {
 if (((R.len(targets) >= R.idx(Rules, "MIRV_WARHEADS")) || (nlt === 0))) {
 break;
 }
@@ -1135,64 +1149,42 @@ R.set(cell$1, (R.len(cell$1) + 1), c$6);
 R.set(grid$1, key$6, R.tbl([c$6]));
 }
 }
-let from$2 = R.call(mirv_split_point, ms$18);
-for (const [_$17, t$9] of R.forin(targets)) {
+let from$3 = R.call(mirv_split_point, ms$18);
+for (const [_$18, t$9] of R.forin(targets)) {
 let dp = R.call(tc, t$9, W$17);
-let arc$3 = R.callm(R$, "nuke_arc", R.idx(s$17, "H"), from$2, dp);
-let ft$3 = (R.call(flight_ticks_x, R.callm(R$, "nuke_arc_ticks", arc$3, R.idx(Rules, "N_WARHEAD")), R.idx(ms$18, "icbm")) + R.callm(rng, "randi_range", 0, 15));
-let w$2 = R.call(spawn_missile, o$11, 9, R.idx(Rules, "N_WARHEAD"), from$2, dp, ft$3, arc$3, R.idx(C, "r_wh"));
-R.set(w$2, "mirv", true);
-R.set(w$2, "tgt_o", tg);
-R.set(w$2, "evade", R.idx(ms$18, "evade"));
-R.set(w$2, "icbm", R.idx(ms$18, "icbm"));
-}});
-let split_mrv; split_mrv = ((ms$19) => {
-let s$18 = R.call(st);
-let W$18 = R.idx(s$18, "W");
-let o$12 = R.idx(ms$19, "o");
-let tg$1 = R.idx(ms$19, "tgt_o");
-if (T(((tg$1 > 0) ? R.callm(s$18, "allied", o$12, tg$1) : false))) {
-R.call(break_alliance, o$12, tg$1);
-}
-let from$3 = R.call(mirv_split_point, ms$19);
-let to$3 = R.idx(ms$19, "to");
-let fired = 0;
-for (const [_$18, wp] of R.forin(R.call(mrv_targets, o$12, to$3))) {
-let arc$4 = R.callm(R$, "nuke_arc", R.idx(s$18, "H"), from$3, wp);
-let ft$4 = (R.call(flight_ticks_x, R.callm(R$, "nuke_arc_ticks", arc$4, R.idx(Rules, "N_WARHEAD")), R.idx(ms$19, "icbm")) + (fired * 2));
-fired = (fired + 1);
-let w$3 = R.call(spawn_missile, o$12, R.idx(ms$19, "k"), R.idx(Rules, "N_WARHEAD"), from$3, wp, ft$4, arc$4, R.callm(R$, "mrv_warhead"));
+let arc$4 = R.callm(R$, "nuke_arc", R.idx(s$18, "H"), from$3, dp);
+let ft$4 = (R.call(flight_ticks_x, R.callm(R$, "nuke_arc_ticks", arc$4, R.idx(Rules, "N_WARHEAD")), R.idx(ms$18, "icbm")) + R.callm(rng, "randi_range", 0, 15));
+let w$3 = R.call(spawn_missile, o$12, 9, R.idx(Rules, "N_WARHEAD"), from$3, dp, ft$4, arc$4, R.idx(C, "r_wh"));
 R.set(w$3, "mirv", true);
-R.set(w$3, "evade", R.idx(ms$19, "evade"));
-R.set(w$3, "icbm", R.idx(ms$19, "icbm"));
+R.set(w$3, "tgt_o", tg);
+R.set(w$3, "evade", R.idx(ms$18, "evade"));
+R.set(w$3, "icbm", R.idx(ms$18, "icbm"));
 }});
-let detonate_missile; detonate_missile = ((ms$20) => {
+let detonate_missile; detonate_missile = ((ms$19) => {
 let s$19 = R.call(st);
-let W$19 = R.idx(s$19, "W");
-let to$4 = R.idx(ms$20, "to");
-let tile$3 = ((R.call(trunc, R.idx(to$4, "y")) * W$19) + R.call(trunc, R.idx(to$4, "x")));
-if (((tile$3 < 0) || (tile$3 >= (W$19 * R.idx(s$19, "H"))))) {
+let W$18 = R.idx(s$19, "W");
+let to$3 = R.idx(ms$19, "to");
+let tile$3 = ((R.call(trunc, R.idx(to$3, "y")) * W$18) + R.call(trunc, R.idx(to$3, "x")));
+if (((tile$3 < 0) || (tile$3 >= (W$18 * R.idx(s$19, "H"))))) {
 return;
 }
-if ((R.idx(ms$20, "nk") !== R.idx(Rules, "N_EMP"))) {
-R.call(nuke_blast, R.idx(ms$20, "o"), R.idx(to$4, "x"), R.idx(to$4, "y"), R.idx(ms$20, "r"), R.idx(ms$20, "nk"));
+if ((R.idx(ms$19, "nk") !== R.idx(Rules, "N_EMP"))) {
+R.call(nuke_blast, R.idx(ms$19, "o"), R.idx(to$3, "x"), R.idx(to$3, "y"), R.idx(ms$19, "r"), R.idx(ms$19, "nk"));
 }
-R.callm(s$19, "ev", R.idx(E, "EV_DETONATE"), R.idx(ms$20, "mid"), R.idx(ms$20, "tgt_o"), tile$3, 0);});
+R.callm(s$19, "ev", R.idx(E, "EV_DETONATE"), R.idx(ms$19, "mid"), R.idx(ms$19, "tgt_o"), tile$3, 0);});
 let missiles_tick; missiles_tick = ((t$10) => { let $t85, $t86;
-for (const [_$19, ms$21] of R.forin(R.table.clone(R.idx(S, "missiles")))) {
-if (T((T($t85 = (T($t86 = R.idx(ms$21, "sam_st")) ? (t$10 >= R.idx(ms$21, "sam_hit")) : $t86)) ? R.call(sam_resolve, ms$21) : $t85))) {
+for (const [_$19, ms$20] of R.forin(R.table.clone(R.idx(S, "missiles")))) {
+if (T((T($t85 = (T($t86 = R.idx(ms$20, "sam_st")) ? (t$10 >= R.idx(ms$20, "sam_hit")) : $t86)) ? R.call(sam_resolve, ms$20) : $t85))) {
 continue;
 }
-if ((t$10 < (R.idx(ms$21, "lt") + R.call(due_k, ms$21)))) {
+if ((t$10 < (R.idx(ms$20, "lt") + R.call(due_k, ms$20)))) {
 continue;
 }
-R.call(erase_missile, ms$21);
-if ((R.idx(ms$21, "nk") === R.idx(Rules, "N_MIRV"))) {
-R.call(split_mirv, ms$21);
-} else if ((R.idx(ms$21, "nk") === R.idx(Rules, "N_MRV"))) {
-R.call(split_mrv, ms$21);
+R.call(erase_missile, ms$20);
+if ((R.idx(ms$20, "nk") === R.idx(Rules, "N_MIRV"))) {
+R.call(split_mirv, ms$20);
 } else {
-R.call(detonate_missile, ms$21);
+R.call(detonate_missile, ms$20);
 }
 }});
 let ars_tick; ars_tick = ((t$11) => { let $t87;
@@ -1206,8 +1198,8 @@ R.call(activate, i$30);
 }
 continue;
 }
-let k$11 = R.idx(K, i$30);
-if (((((k$11 === 4) || (k$11 === 5)) || (k$11 === 14)) || (k$11 === 15))) {
+let k$12 = R.idx(K, i$30);
+if (((((k$12 === 4) || (k$12 === 5)) || (k$12 === 14)) || (k$12 === 15))) {
 R.call(refresh_cd, i$30);
 }
 }
@@ -1218,8 +1210,8 @@ let reconcile; reconcile = ((list_key, map_key, ids, id_field) => { let $t88;
 let map = R.idx((S), map_key);
 let keep$1 = R.tbl();
 let new_map = R.tbl();
-$t88 = (R.buffer.len(ids) - 4); for (let k$12 = 0; k$12 <= $t88; k$12 += 4) {
-let x$8 = R.idx(map, R.call(readi32, ids, k$12));
+$t88 = (R.buffer.len(ids) - 4); for (let k$13 = 0; k$13 <= $t88; k$13 += 4) {
+let x$8 = R.idx(map, R.call(readi32, ids, k$13));
 if (((x$8 !== undefined) && (R.idx(new_map, R.idx(x$8, id_field)) === undefined))) {
 R.set(keep$1, (R.len(keep$1) + 1), x$8);
 R.set(new_map, R.idx(x$8, id_field), x$8);
@@ -1249,48 +1241,48 @@ R.table.clear(R.idx(C, "new_mu"));
 R.table.clear(R.idx(C, "gone_mu"));
 R.table.clear(R.idx(C, "sam_dirty"));
 R.table.clear(R.idx(C, "ftiles"));
-$t90 = 7; for (let k$13 = 1; k$13 <= $t90; k$13 += 1) {
-R.set(R.idx(C, "stats"), k$13, 0);
+$t90 = 7; for (let k$14 = 1; k$14 <= $t90; k$14 += 1) {
+R.set(R.idx(C, "stats"), k$14, 0);
 }
 R.table.clear(R.idx(C, "tk"));
 R.table.clear(R.idx(C, "td"));
-$t91 = (R.buffer.len(tkd) - 12); for (let k$14 = 0; k$14 <= $t91; k$14 += 12) {
-let id = R.call(readi32, tkd, k$14);
-R.set(R.idx(C, "tk"), id, R.call(readi32, tkd, (k$14 + 4)));
-R.set(R.idx(C, "td"), id, R.call(readi32, tkd, (k$14 + 8)));
+$t91 = (R.buffer.len(tkd) - 12); for (let k$15 = 0; k$15 <= $t91; k$15 += 12) {
+let id = R.call(readi32, tkd, k$15);
+R.set(R.idx(C, "tk"), id, R.call(readi32, tkd, (k$15 + 4)));
+R.set(R.idx(C, "td"), id, R.call(readi32, tkd, (k$15 + 8)));
 }
 R.call(read_snap, snap$1, ext$1);
 R.call(reconcile, "missiles", "by_mid", rms, "mid");
 R.call(reconcile, "munitions", "by_uid", rmu, "uid");});
 let i32_buf; i32_buf = ((q$1) => { let $t92;
 let b$13 = R.buffer.create((R.len(q$1) * 4));
-$t92 = R.len(q$1); for (let k$15 = 1; k$15 <= $t92; k$15 += 1) {
-R.call(writei32, b$13, (((k$15 - 1)) * 4), R.idx(q$1, k$15));
+$t92 = R.len(q$1); for (let k$16 = 1; k$16 <= $t92; k$16 += 1) {
+R.call(writei32, b$13, (((k$16 - 1)) * 4), R.idx(q$1, k$16));
 }
 return b$13;});
 let finish; finish = ((ret) => { let $t93, $t94, $t95, $t96;
 let out$2 = R.tbl([], [["rhi", R.idx(rng, "shi")], ["rlo", R.idx(rng, "slo")], ["ret", ret]]);
 R.call(R.idx(SimAttacks, "collect"), out$2);
 let nms = R.buffer.create(((R.len(R.idx(C, "new_ms")) * R.idx(M, "MS_REC")) * 8));
-for (const [q$2, ms$22] of R.forin(R.idx(C, "new_ms"))) {
+for (const [q$2, ms$21] of R.forin(R.idx(C, "new_ms"))) {
 let b$14 = ((((q$2 - 1)) * R.idx(M, "MS_REC")) * 8);
-R.call(writef64, nms, b$14, R.idx(ms$22, "mid"));
-R.call(writef64, nms, R.vadd(b$14, 8), R.idx(ms$22, "o"));
-R.call(writef64, nms, R.vadd(b$14, 16), R.idx(ms$22, "k"));
-R.call(writef64, nms, R.vadd(b$14, 24), R.idx(ms$22, "nk"));
-R.call(writef64, nms, R.vadd(b$14, 32), R.idx(R.idx(ms$22, "from"), "x"));
-R.call(writef64, nms, R.vadd(b$14, 40), R.idx(R.idx(ms$22, "from"), "y"));
-R.call(writef64, nms, R.vadd(b$14, 48), R.idx(R.idx(ms$22, "to"), "x"));
-R.call(writef64, nms, R.vadd(b$14, 56), R.idx(R.idx(ms$22, "to"), "y"));
-R.call(writef64, nms, R.vadd(b$14, 64), R.idx(ms$22, "lt"));
-R.call(writef64, nms, R.vadd(b$14, 72), R.idx(ms$22, "ft"));
-R.call(writef64, nms, R.vadd(b$14, 80), R.idx(ms$22, "r"));
-R.call(writef64, nms, R.vadd(b$14, 88), R.idx(ms$22, "tgt_o"));
-R.call(writef64, nms, R.vadd(b$14, 96), (T(R.idx(ms$22, "mirv")) ? 1 : 0));
-R.call(writef64, nms, R.vadd(b$14, 104), (T(R.idx(ms$22, "mirv_bus")) ? 1 : 0));
-R.call(writef64, nms, R.vadd(b$14, 112), (T(R.idx(ms$22, "branched")) ? 1 : 0));
-R.call(writef64, nms, R.vadd(b$14, 120), (T(R.idx(ms$22, "evade")) ? 1 : 0));
-R.call(writef64, nms, R.vadd(b$14, 128), (T(R.idx(ms$22, "icbm")) ? 1 : 0));
+R.call(writef64, nms, b$14, R.idx(ms$21, "mid"));
+R.call(writef64, nms, R.vadd(b$14, 8), R.idx(ms$21, "o"));
+R.call(writef64, nms, R.vadd(b$14, 16), R.idx(ms$21, "k"));
+R.call(writef64, nms, R.vadd(b$14, 24), R.idx(ms$21, "nk"));
+R.call(writef64, nms, R.vadd(b$14, 32), R.idx(R.idx(ms$21, "from"), "x"));
+R.call(writef64, nms, R.vadd(b$14, 40), R.idx(R.idx(ms$21, "from"), "y"));
+R.call(writef64, nms, R.vadd(b$14, 48), R.idx(R.idx(ms$21, "to"), "x"));
+R.call(writef64, nms, R.vadd(b$14, 56), R.idx(R.idx(ms$21, "to"), "y"));
+R.call(writef64, nms, R.vadd(b$14, 64), R.idx(ms$21, "lt"));
+R.call(writef64, nms, R.vadd(b$14, 72), R.idx(ms$21, "ft"));
+R.call(writef64, nms, R.vadd(b$14, 80), R.idx(ms$21, "r"));
+R.call(writef64, nms, R.vadd(b$14, 88), R.idx(ms$21, "tgt_o"));
+R.call(writef64, nms, R.vadd(b$14, 96), (T(R.idx(ms$21, "mirv")) ? 1 : 0));
+R.call(writef64, nms, R.vadd(b$14, 104), (T(R.idx(ms$21, "mirv_bus")) ? 1 : 0));
+R.call(writef64, nms, R.vadd(b$14, 112), (T(R.idx(ms$21, "branched")) ? 1 : 0));
+R.call(writef64, nms, R.vadd(b$14, 120), (T(R.idx(ms$21, "evade")) ? 1 : 0));
+R.call(writef64, nms, R.vadd(b$14, 128), (T(R.idx(ms$21, "icbm")) ? 1 : 0));
 }
 R.set(out$2, "nms", nms);
 R.set(out$2, "gms", R.call(i32_buf, R.idx(C, "gone_ms")));
@@ -1309,34 +1301,34 @@ R.call(writef64, nmu, R.vadd(b$15, 56), R.idx(m$3, "victim"));
 R.set(out$2, "nmu", nmu);
 R.set(out$2, "gmu", R.call(i32_buf, R.idx(C, "gone_mu")));
 let sq = R.tbl();
-for (const [_$20, ms$23] of R.iteri(R.idx(C, "sam_dirty"))) {
-R.set(sq, (R.len(sq) + 1), R.idx(ms$23, "mid"));
-R.set(sq, (R.len(sq) + 1), (((T(R.idx(ms$23, "refreshed")) ? 1 : 0)) + ((T(R.idx(ms$23, "traj_new")) ? 2 : 0))));
-R.set(sq, (R.len(sq) + 1), R.idx(ms$23, "cand_tick"));
-if (T(R.idx(ms$23, "refreshed"))) {
-R.set(sq, (R.len(sq) + 1), R.len(R.idx(ms$23, "cands")));
-for (const [_$21, c$7] of R.forin(R.idx(ms$23, "cands"))) {
+for (const [_$20, ms$22] of R.iteri(R.idx(C, "sam_dirty"))) {
+R.set(sq, (R.len(sq) + 1), R.idx(ms$22, "mid"));
+R.set(sq, (R.len(sq) + 1), (((T(R.idx(ms$22, "refreshed")) ? 1 : 0)) + ((T(R.idx(ms$22, "traj_new")) ? 2 : 0))));
+R.set(sq, (R.len(sq) + 1), R.idx(ms$22, "cand_tick"));
+if (T(R.idx(ms$22, "refreshed"))) {
+R.set(sq, (R.len(sq) + 1), R.len(R.idx(ms$22, "cands")));
+for (const [_$21, c$7] of R.forin(R.idx(ms$22, "cands"))) {
 R.set(sq, (R.len(sq) + 1), (R.idx(c$7, 3) - 1));
 }
 } else {
 R.set(sq, (R.len(sq) + 1), 0);
 }
-R.set(sq, (R.len(sq) + 1), R.len(R.idx(ms$23, "pf_keys")));
-for (const [_$22, key$7] of R.forin(R.idx(ms$23, "pf_keys"))) {
+R.set(sq, (R.len(sq) + 1), R.len(R.idx(ms$22, "pf_keys")));
+for (const [_$22, key$7] of R.forin(R.idx(ms$22, "pf_keys"))) {
 R.set(sq, (R.len(sq) + 1), key$7);
-R.set(sq, (R.len(sq) + 1), R.idx(R.idx(ms$23, "pf"), key$7));
+R.set(sq, (R.len(sq) + 1), R.idx(R.idx(ms$22, "pf"), key$7));
 }
-R.set(sq, (R.len(sq) + 1), R.len(R.idx(ms$23, "pk_keys")));
-for (const [_$23, key$8] of R.forin(R.idx(ms$23, "pk_keys"))) {
+R.set(sq, (R.len(sq) + 1), R.len(R.idx(ms$22, "pk_keys")));
+for (const [_$23, key$8] of R.forin(R.idx(ms$22, "pk_keys"))) {
 R.set(sq, (R.len(sq) + 1), key$8);
-R.set(sq, (R.len(sq) + 1), R.idx(R.idx(ms$23, "pk"), key$8));
+R.set(sq, (R.len(sq) + 1), R.idx(R.idx(ms$22, "pk"), key$8));
 }
-R.set(ms$23, "refreshed", false);
-R.set(ms$23, "traj_new", false);
+R.set(ms$22, "refreshed", false);
+R.set(ms$22, "traj_new", false);
 }
 let sb = R.buffer.create((R.len(sq) * 8));
-$t93 = R.len(sq); for (let k$16 = 1; k$16 <= $t93; k$16 += 1) {
-R.call(writef64, sb, (((k$16 - 1)) * 8), R.idx(sq, k$16));
+$t93 = R.len(sq); for (let k$17 = 1; k$17 <= $t93; k$17 += 1) {
+R.call(writef64, sb, (((k$17 - 1)) * 8), R.idx(sq, k$17));
 }
 R.set(out$2, "sam", sb);
 let wq = R.tbl();
@@ -1399,13 +1391,13 @@ R.set(wq, (R.len(wq) + 1), v$5);
 }
 }
 let wb = R.buffer.create((R.len(wq) * 8));
-$t95 = R.len(wq); for (let k$17 = 1; k$17 <= $t95; k$17 += 1) {
-R.call(writef64, wb, (((k$17 - 1)) * 8), R.idx(wq, k$17));
+$t95 = R.len(wq); for (let k$18 = 1; k$18 <= $t95; k$18 += 1) {
+R.call(writef64, wb, (((k$18 - 1)) * 8), R.idx(wq, k$18));
 }
 R.set(out$2, "sw", wb);
 let stb = R.buffer.create((7 * 8));
-$t96 = 7; for (let k$18 = 1; k$18 <= $t96; k$18 += 1) {
-R.call(writef64, stb, (((k$18 - 1)) * 8), R.idx(R.idx(C, "stats"), k$18));
+$t96 = 7; for (let k$19 = 1; k$19 <= $t96; k$19 += 1) {
+R.call(writef64, stb, (((k$19 - 1)) * 8), R.idx(R.idx(C, "stats"), k$19));
 }
 R.set(out$2, "stats", stb);
 R.set(out$2, "ft", R.call(i32_buf, R.idx(C, "ftiles")));
@@ -1426,8 +1418,8 @@ return R.call(finish, true);
 R.call(missiles_tick, t$12);
 return R.call(finish, true);
 } else if ((op === "launch")) {
-let ms$24 = R.call(launch, a1, a2, a3, a4, a5, a6, a7, a8);
-return R.call(finish, R.idx(ms$24, "mid"));
+let ms$23 = R.call(launch, a1, a2, a3, a4, a5, a6, a7, a8);
+return R.call(finish, R.idx(ms$23, "mid"));
 } else if ((op === "break")) {
 return R.call(finish, R.call(i32_buf, R.call(break_nuked_alliances, a1, a2, a3, a4, a5)));
 } else if ((op === "munition")) {
@@ -1461,8 +1453,8 @@ R.set(M, "customs", (() => {
 return R.tbl([], [["nuke_speed_x", R.idx(M, "NUKE_SPEED_X")], ["icbm_speed_x", R.idx(M, "ICBM_SPEED_X")], ["icbm_evade_p", R.idx(M, "ICBM_EVADE_P")]]);}));
 R.set(M, "debug", (() => {
 let ids$1 = R.tbl();
-for (const [_$26, ms$25] of R.forin(R.idx(S, "missiles"))) {
-R.set(ids$1, (R.len(ids$1) + 1), R.idx(ms$25, "mid"));
+for (const [_$26, ms$24] of R.forin(R.idx(S, "missiles"))) {
+R.set(ids$1, (R.len(ids$1) + 1), R.idx(ms$24, "mid"));
 }
 let mu = R.tbl();
 for (const [_$27, m$6] of R.forin(R.idx(S, "munitions"))) {

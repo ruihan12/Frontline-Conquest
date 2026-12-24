@@ -149,7 +149,7 @@ export function createArsenalDemo(key, W, H, root, u = 1, phase = 0) {
     },
   };
 
-  const MRV_AT = [V(-0.07, -0.1), V(0.06, -0.11), V(-0.09, 0.06), V(0.08, 0.07), V(0, 0)], MRV_FLY = 0.3, MRV_SPLIT = 1.15;
+  const MRV_AT = [V(-0.14, -0.2), V(0.12, -0.22), V(-0.18, 0.12), V(0.16, 0.14), V(0, 0)], MRV_FLY = 0.3, MRV_SPLIT = 1.15;
   S.mrv = {
     build() {
       land(0.38, THEIRS); nation(0.7, 0.7, 0.62); p.silo = plate("Silo", SILO_COL, false, dark(MINE, 0.3), plateD()); at(p.silo, 0.14, 0.7);

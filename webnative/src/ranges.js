@@ -47,8 +47,8 @@ export function createRanges(hooks) {
   const buildKind = () => (aimKind === "build" ? { sam: K_SAM, defense: K_DEF, factory: K_FACTORY, artillery: K_ART, airfield: K_AIR }[aimDetail] ?? -1 : -1);
   function updateHot() {
     hot = new Set(); if (aimKind !== "nuke" || aimTile < 0) return;
-    const nk = NUKE_NAMES.indexOf(aimDetail), mirv = nk === 2 || nk === 5; if (nk >= 0 && NUKE_INTERCEPT_P[mirv ? 3 : nk] <= 0) return;
-    const tg = mirv ? hooks.ownerAt(aimTile) : 0, spread = (R.NUKE_OUTER_FULL[nk === 5 ? 5 : 2] || 0) / kl();
+    const nk = NUKE_NAMES.indexOf(aimDetail), mirv = nk === 2; if (nk >= 0 && NUKE_INTERCEPT_P[mirv ? 3 : nk] <= 0) return;
+    const tg = mirv ? hooks.ownerAt(aimTile) : 0, spread = (R.NUKE_OUTER_FULL[2] || 0) / kl();
     for (const [id, s] of sites) {
       const l = lvl.get(id); if (s[0] !== K_SAM || !hostile(s[1]) || (l && l[1])) continue;
       const r = rangeOf(id, s[0]), d2 = rangeD2(s[2], aimTile, W, H);

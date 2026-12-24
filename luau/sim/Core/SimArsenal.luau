@@ -823,8 +823,8 @@ local function spawn_missile(o: number, k: number, nk: number, from: vector, to:
 		r = r,
 		arc = arc,
 		tgt_o = if tile >= 0 and tile < W * s.H then readi32(s.owner, tile * 4) else -1,
-		mirv = nk == Rules.N_MIRV or nk == Rules.N_MRV,
-		mirv_bus = nk == Rules.N_MIRV or nk == Rules.N_MRV,
+		mirv = nk == Rules.N_MIRV,
+		mirv_bus = nk == Rules.N_MIRV,
 		branched = nk == Rules.N_WARHEAD,
 		evade = false,
 		icbm = false,
@@ -856,8 +856,8 @@ local function erase_missile(ms: any)
 	C.gone_ms[#C.gone_ms + 1] = ms.mid
 end
 
--- CUSTOM (owner 2026-12-23): an MRV's warhead targets: the first on the aim, the other 3..5 evenly round it (random turn,
--- +-0.3 rad jitter) MRV_NEAR..MRV_FAR full-size tiles out, never onto the launcher's or an ally's land.
+-- SimArsenal._scatter_warheads (the MRV is upstream's Scattershot) targets: 4..6 warheads evenly around the aim (random turn, +-0.3 rad jitter),
+-- 28..46 full-size tiles out, never onto the launcher's or an ally's land.
 local function mrv_targets(o: number, aim: vector): { vector }
 	local s = st()
 	local W, H = s.W, s.H
@@ -865,10 +865,10 @@ local function mrv_targets(o: number, aim: vector): { vector }
 	local base = rng:randf() * TAU
 	local near = R:mrv_near()
 	local far = R:mrv_far()
-	local out = { vcreate(floor(aim.x) + 0.5, floor(aim.y) + 0.5, 0) }
-	for i = 0, count - 2 do
+	local out = {}
+	for i = 0, count - 1 do
 		for _try = 1, 6 do
-			local ang = base + i * TAU / (count - 1) + rng:randf_range(-0.3, 0.3)
+			local ang = base + i * TAU / count + rng:randf_range(-0.3, 0.3)
 			local rad = rng:randf_range(near, far)
 			local x = trunc(floor(aim.x + cos(ang) * rad + 0.5))
 			local y = trunc(floor(aim.y + sin(ang) * rad + 0.5))
@@ -886,8 +886,22 @@ local function mrv_targets(o: number, aim: vector): { vector }
 	return out
 end
 
+-- game/nukes.gd _mrv_warheads: each flies its own arc from the silo and lands 2 ticks after the last
+local function mrv_warheads(o: number, k: number, from: vector, aim: number, flight: number, evade: boolean, icbm: boolean)
+	local s = st()
+	local fired = 0
+	for _, wp in mrv_targets(o, tc(aim, s.W)) do
+		fired += 1
+		local arc = R:nuke_arc(s.H, from, wp)
+		local ft = math.max(flight, flight_ticks_x(R:nuke_arc_ticks(arc, Rules.N_MRV), icbm)) + fired * 2
+		local w = spawn_missile(o, k, Rules.N_WARHEAD, from, wp, ft, arc, C.r_wh)
+		w.evade = evade
+		w.icbm = icbm
+	end
+end
+
 -- game/nukes.gd launch_nuke after its checks, the silo pick and the silo's shot (GDScript): the missile, its
--- target owner, the ICBM roll. Returns the missile.
+-- target owner, the ICBM roll, an MRV's warheads. Returns the missile.
 local function launch(o: number, k: number, nk: number, silo_tile: number, tile: number, r: number, icbm: boolean, victim: number): any
 	local s = st()
 	local W = s.W
@@ -899,6 +913,9 @@ local function launch(o: number, k: number, nk: number, silo_tile: number, tile:
 	ms.tgt_o = victim
 	-- CUSTOM: ICBM: one roll per launch (sim RNG), player only, never with the toggle off
 	ms.evade = icbm and rng:randf() < M.ICBM_EVADE_P
+	if nk == Rules.N_MRV then
+		mrv_warheads(o, k, from, tile, ms.ft, ms.evade, icbm)
+	end
 	return ms
 end
 
@@ -1368,10 +1385,10 @@ local function mirv_overlaps(grid: { [number]: { number } }, t: number, gap: num
 	return false
 end
 
--- CUSTOM (owner 2026-11-29, "Split earlier", "Two-thirds"): ticks into its flight at which a missile is done: a MIRV or MRV
+-- CUSTOM (owner 2026-11-29, "Split earlier", "Two-thirds"): ticks into its flight at which a missile is done: a MIRV
 -- bus splits at two-thirds of it (upstream: at the aim), everything else lands at the end (game/nukes.gd due_k)
 local function due_k(ms: any): number
-	return if ms.mirv_bus then Rules.mirv_split_k(ms.ft) else ms.ft
+	return if ms.nk == Rules.N_MIRV then Rules.mirv_split_k(ms.ft) else ms.ft
 end
 
 -- CUSTOM: where a MIRV bus splits: its arc at the split tick (split_k / flight), floored to a tile and given as that
@@ -1446,30 +1463,6 @@ local function split_mirv(ms: any)
 	end
 end
 
--- CUSTOM (owner 2026-12-23): an MRV bus splits where a MIRV's does (mirv_split_point) into mrv_targets' warheads, all on
--- the one aim; they fly at warhead speed, land 2 ticks apart in target order, and blast MRV_WARHEAD_FULL each.
-local function split_mrv(ms: any)
-	local s = st()
-	local W = s.W
-	local o = ms.o
-	local tg = ms.tgt_o
-	if tg > 0 and s:allied(o, tg) then
-		break_alliance(o, tg)
-	end
-	local from = mirv_split_point(ms)
-	local to = ms.to
-	local fired = 0
-	for _, wp in mrv_targets(o, to) do
-		local arc = R:nuke_arc(s.H, from, wp)
-		local ft = flight_ticks_x(R:nuke_arc_ticks(arc, Rules.N_WARHEAD), ms.icbm) + fired * 2
-		fired += 1
-		local w = spawn_missile(o, ms.k, Rules.N_WARHEAD, from, wp, ft, arc, R:mrv_warhead())
-		w.mirv = true
-		w.evade = ms.evade
-		w.icbm = ms.icbm
-	end
-end
-
 local function detonate_missile(ms: any)
 	local s = st()
 	local W = s.W
@@ -1496,8 +1489,6 @@ local function missiles_tick(t: number)
 		erase_missile(ms)
 		if ms.nk == Rules.N_MIRV then
 			split_mirv(ms)
-		elseif ms.nk == Rules.N_MRV then
-			split_mrv(ms)
 		else
 			detonate_missile(ms)
 		end

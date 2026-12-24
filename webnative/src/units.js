@@ -159,7 +159,7 @@ export async function createUnits(assetBase) {
       api.lists.missiles.forEach((ms, idx) => {
         const h = heads[idx]; if (!h) return; const nk = ms.nk ?? 0, c = colOf(ms.o);
         const col = nk === N.HYDROGEN ? COL.HYDROGEN : nk === N.EMP ? COL.EMP : (nk === N.MIRV || nk === N.MRV) ? COL.MIRV : nk === N.WARHEAD ? COL.WARHEAD : COL.ATOM;
-        put(col, ms.o, Math.round(sx(h[0])), Math.round(sy(h[1])), spr * (nk === N.ATOM ? 7 / 9 : nk === N.MEGA ? (7 / 9) * 1.5 : nk === N.EMP ? 11 / 13 : nk === N.MRV ? 1.5 : 1)); // (CUSTOM, owner 2026-12-23: the MRV bus is the big pellet)
+        put(col, ms.o, Math.round(sx(h[0])), Math.round(sy(h[1])), spr * (nk === N.ATOM ? 7 / 9 : nk === N.MEGA ? (7 / 9) * 1.5 : nk === N.EMP ? 11 / 13 : 1));
         if (nk === N.MIRV || !ms.to) return; // (CUSTOM, owner 2026-12-22: no cap on target rings, every warhead keeps its own; upstream TrailBudget.RING_MAX dropped them above 24 in flight)
         const rad = Math.max(4 * view.dpr, (ms.r || 3) * ppt), tx = sx(ms.to[0]), ty = sy(ms.to[1]); if (tx < -rad || ty < -rad || tx > cw + rad || ty > ch + rad) return;
         const mine = api.ownerAt && api.ownerAt(Math.floor(ms.to[0]), Math.floor(ms.to[1])) === 1, rc = mine ? [255, 41, 31] : c; // (red over your own land)

@@ -949,6 +949,16 @@ func _struct_add(k: int, tile: int, o: int) -> void:
 	structs.append(st); struct_at[tile] = st; _sv += 1; _own_sv[o] = _own_sv.get(o, 0) + 1
 	if k in RAIL_KINDS: _rail_sv += 1
 
+## CUSTOM (owner 2026-12-24, "unclaimed abandoned structures cannot be destroyed by nukes"): a blast destroys the ruins in its outer radius
+## like any structure (ruins are not in `structs`, so nuke_blast never saw them).
+func _blast_ruins(c: Vector2, r: float) -> void:
+	var cx := int(c.x); var cy := int(c.y); var r2 := r * r
+	for t in ruins.keys():
+		var dx: int = int(t) % W - cx; var dy: int = int(t) / W - cy
+		if float(dx * dx + dy * dy) <= r2:
+			ruins.erase(t)
+			_sv += 1
+
 ## CUSTOM (owner 2026-12-22): a structure a fallen nation left (sim/capitals.gd _wipe), given back as a finished one of the same level to whoever took its tile.
 func _claim_ruin(i: int, o: int) -> void:
 	var ru: Array = ruins[i]

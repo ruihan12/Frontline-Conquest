@@ -385,7 +385,7 @@ export const hostProps = {
   },
   _use_slot(st, cd_sec) { if (cd_sec <= 0.0) return true; if (this.sim_ars.ready_missiles(st) <= 0) return false; this.sim_ars.fire_shot(st); return true; },
   flight_ticks(ft, icbm) { return Math.max(1, Math.ceil(ft / (NUKE_SPEED_X * (icbm ? ICBM_SPEED_X : 1.0)))); },
-  due_k(ms) { return ms.mirv_bus ? RULES.mirv_split_k(ms.ft | 0) : ms.ft | 0; },
+  due_k(ms) { return (ms.nk | 0) === RULES.N_MIRV ? RULES.mirv_split_k(ms.ft | 0) : ms.ft | 0; },
   _missile_arc(ms) { let arc = ms.arc; if (arc === undefined) { arc = this.sim_rules.munition_arc(this.H, ms.from, ms.to, ms.nk ?? RULES.N_ATOM); ms.arc = arc; } return arc; },
   _missile_world_pos(ms, s) { return V.mul(RULES.nuke_arc_at(this._missile_arc(ms), s), this.TS); },
   launch_nuke(o, k, tile) {

@@ -156,7 +156,7 @@ func before_missiles() -> void:
 		return
 	var t: int = g.sim_atk.tick
 	for ms in g.missiles:
-		if ms.has("lt") and not bool(ms.get("mirv_bus", false)) and t >= int(ms.lt) + g.due_k(ms):
+		if ms.has("lt") and int(ms.nk) != SimRules.N_MIRV and t >= int(ms.lt) + g.due_k(ms):
 			before_blast(ms.to, float(ms.r))
 
 

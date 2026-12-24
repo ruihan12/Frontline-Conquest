@@ -485,7 +485,7 @@ var BLAST_S: float:
 	get:
 		return float(W) / 640.0
 # Outer blast radius per bomb build id in our tiles: upstream Rules.NUKE_OUTER_FULL / k_lin (atom 30,
-# hydrogen 100, warhead 18 for the MIRV, mega 60, MRV warhead 22). game/nukes.gd refreshes it for the map's k_lin.
+# hydrogen 100, warhead 18 for the MIRV, mega 60, MRV 30). game/nukes.gd refreshes it for the map's k_lin.
 var NUKE_R := {7: 30.0, 8: 100.0, 9: 18.0, 11: 60.0, 12: 30.0}
 var mirv_enabled := true
 var god_mode := false
@@ -742,7 +742,7 @@ const _FMT_U := ["", "K", "M", "B", "T", "Qd"]
 # ================= v6: stars, arsenal, air strike, railgun, end screen =================
 const ARSENAL := [
 	{"id": "mega", "k": 11, "name": "Mega Nuke", "desc": "An atom bomb with double the blast.", "b": ["Twice the atom blast radius", "2.5M gold per launch"], "cost": 20000},
-	{"id": "mrv", "k": 12, "name": "MRV", "desc": "A bus that splits partway into 4-6 warheads on one target. Not to be confused with MIRV.", "b": ["Warheads land 12-20 tiles around the aim", "The bus can't be shot down", "Overwhelms a single SAM"], "cost": 40000},
+	{"id": "mrv", "k": 12, "name": "MRV", "desc": "A core bomb plus 4-6 scattered warheads. Not to be confused with MIRV.", "b": ["Warheads land 28-46 tiles out", "Overwhelms a single SAM"], "cost": 40000},
 	{"id": "reinf", "k": 13, "name": "Reinforcements", "desc": "Buy fresh troops the moment you need them.", "b": ["+1/5 of your troop cap", "30 s cooldown"], "cost": 40000},
 	{"id": "art", "k": 10, "name": "Artillery", "desc": "A gun post that shells nearby enemies.", "b": ["A shell every 4-7 s", "Targets structures first"], "cost": 50000},
 	{"id": "air", "k": 14, "name": "Air Strike", "desc": "Airfields fly aimed bombing runs.", "b": ["Free strike, 30 s rearm", "Kills up to 6% of troops"], "cost": 200000},

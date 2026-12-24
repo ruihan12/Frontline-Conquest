@@ -515,7 +515,7 @@ func _build_bottom() -> void:
 		["0", "MIRV", 25e6, "Splits two-thirds of the way to the aim into up to 350 warheads on the target's land. SAMs can shoot down the warheads, not the carrier. Not to be confused with MRV."],
 		["", "Artillery", 150e3, "Shells enemy land and buildings within 113 tiles every 4-7 s: kills 7.2% of the army hit (3,600-48,000), 375 damage to buildings."],
 		["", "Mega Nuke", 2.5e6, "Twice an Atom Bomb's blast radius: four times the ground."],
-		["", "MRV", 3.75e6, "Splits two-thirds of the way to the aim into 4-6 warheads: one on the aim, the rest on a ring 12-20 full-size tiles around it (never on your or an ally's land). SAMs can shoot down the warheads, not the bus. Not to be confused with MIRV."],
+		["", "MRV", 3.75e6, "An atom-sized crater at the aim plus 4-6 warheads 28-46 full-size tiles around it (never on your or an ally's land). Not to be confused with MIRV."],
 		["", "Reinforcements", 100e3, "Adds a fifth of your troop cap (never past it). 30 s cooldown."],
 		["", "Airfield", 500e3, "Build on your land. Aim at enemy land within 390 tiles for a free Air Strike (38-tile circle, up to 15% of the army, 1,500 to buildings). Rearms in 30 s."],
 		["", "Railgun", 2.5e6, "Build on your land. Aim anywhere for a free slug (13-tile circle, up to 10% of the army, 2,500 to buildings). Reloads in 25 s."],

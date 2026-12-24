@@ -15,11 +15,11 @@ const ITEMS: Array[Dictionary] = [
 	},
 	{
 		"key": "mrv", "local_id": "mrv", "title": "MRV", "kind": "nuke", "icon": "mrv",
-		"tagline": "A bus that drops 4 to 6 warheads on one spot",
-		"blurb": "A bus that splits partway into 4 to 6 warheads that all come down on one target. SAMs can hit the warheads, not the bus, and one SAM can't stop them all. Not to be confused with MIRV.",
-		"perks": ["4-6 WARHEADS, ONE TARGET", "BUS CAN'T BE SHOT DOWN"],
-		"plain": "One missile that splits into 4 to 6 warheads on a single target. A single SAM can't stop them all.",
-		"facts": ["4-6 warheads", "One target"],
+		"tagline": "A nuke that brings 4 to 6 warheads",
+		"blurb": "An Atom Bomb with 4 to 6 extra warheads that come down all around it. One SAM can't stop them all. Not to be confused with MIRV.",
+		"perks": ["4-6 EXTRA WARHEADS", "BEATS A LONE SAM"],
+		"plain": "One nuke that splits into 4 to 6 warheads. A single SAM can't stop them all.",
+		"facts": ["4-6 warheads", "Beats SAMs"],
 		"stars": 40000, "opens": ["mrv"], "color": [0xF08A24, 0x8A3A0C],
 	},
 	{

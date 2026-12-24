@@ -124,9 +124,9 @@ R.set(Rules, "N_EMP", 9);
 R.set(Rules, "NUKE_KIND_OF", R.tbl([], [[7, 0], [8, 1], [9, 2], [11, 4], [12, 5], [18, 9]]));
 R.set(Rules, "NUKE_COST", R.tbl([5000000.0, 25000000.0, 0.0, 2500000.0, 3750000.0, 0.0, 0.0, 0.0, 1500000.0], [[0, 750000.0]]));
 R.set(Rules, "MIRV_COST_STEP", 15000000.0);
-R.set(Rules, "NUKE_INNER_FULL", R.tbl([80.0, 0.0, 12.0, 24.0, 0.0, 0.0, 0.0, 0.0, 0.0], [[0, 12.0]]));
-R.set(Rules, "NUKE_OUTER_FULL", R.tbl([100.0, 0.0, 18.0, 60.0, 62.0, 3.75, 37.5, 12.5, 60.0], [[0, 30.0]]));
-R.set(Rules, "NUKE_INTERCEPT_P", R.tbl([1.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0], [[0, 1.0]]));
+R.set(Rules, "NUKE_INNER_FULL", R.tbl([80.0, 0.0, 12.0, 24.0, 12.0, 0.0, 0.0, 0.0, 0.0], [[0, 12.0]]));
+R.set(Rules, "NUKE_OUTER_FULL", R.tbl([100.0, 0.0, 18.0, 60.0, 30.0, 3.75, 37.5, 12.5, 60.0], [[0, 30.0]]));
+R.set(Rules, "NUKE_INTERCEPT_P", R.tbl([1.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0], [[0, 1.0]]));
 R.set(Rules, "NUKE_SPEED_FULL", R.tbl([10.0, 15.0, 22.0, 10.0, 10.0, 6.0, 8.0, 80.0, 10.0], [[0, 10.0]]));
 R.set(Rules, "NUKE_FLAT", R.tbl([false, false, false, false, false, true, true, true, false], [[0, false]]));
 R.set(Rules, "NUKE_KINDS", 10);
@@ -168,9 +168,8 @@ R.set(Rules, "SLUG_KILL_FRAC", 0.1);
 R.set(Rules, "STRIKE_DAMAGE", R.tbl([0, 0, 0, 0, 0, 75, 1500, 2500], [[0, 0]]));
 R.set(Rules, "MRV_MIN", 4);
 R.set(Rules, "MRV_MAX", 6);
-R.set(Rules, "MRV_NEAR_FULL", 22.0);
-R.set(Rules, "MRV_FAR_FULL", 40.0);
-R.set(Rules, "MRV_WARHEAD_FULL", 22.0);
+R.set(Rules, "MRV_NEAR_FULL", 28.0);
+R.set(Rules, "MRV_FAR_FULL", 46.0);
 R.set(Rules, "REINFORCE_COST", 100000.0);
 R.set(Rules, "REINFORCE_FRACTION", 0.20);
 R.set(Rules, "REINFORCE_COOLDOWN_TICKS", 300);
@@ -408,8 +407,6 @@ R.set(Rules, "mrv_near", ((self$29) => {
 return (R.idx(Rules, "MRV_NEAR_FULL") / R.idx(self$29, "k_lin"));}));
 R.set(Rules, "mrv_far", ((self$30) => {
 return (R.idx(Rules, "MRV_FAR_FULL") / R.idx(self$30, "k_lin"));}));
-R.set(Rules, "mrv_warhead", ((self$31) => {
-return (R.idx(Rules, "MRV_WARHEAD_FULL") / R.idx(self$31, "k_lin"));}));
 R.set(Rules, "strike_kill", ((kind$11, troops$2, src_full_tiles$1, s) => { let $t6;
 let sc = (T($t6 = s) ? $t6 : 1.0);
 let t = R.call(maxf, troops$2, 0.0);
@@ -438,14 +435,14 @@ if ((vet$1 > 0)) {
 mult = Math.floor((mult * ((100 + (vet$1 * 20)))) / 100);
 }
 return R.call(round, ((250.0 / 250.0) * mult));}));
-R.set(Rules, "shell_flight_ticks", ((self$32, dist_tiles$1) => {
-return R.math.max(1, R.call(trunc, R.call(ceil, ((dist_tiles$1 * R.idx(self$32, "k_lin")) / R.idx(Rules, "SHELL_SPEED_FULL")))));}));
-R.set(Rules, "warship_range", ((self$33) => {
-return (R.idx(Rules, "WARSHIP_RANGE_FULL") / R.idx(self$33, "k_lin"));}));
-R.set(Rules, "warship_patrol", ((self$34) => {
-return (R.idx(Rules, "WARSHIP_PATROL_FULL") / R.idx(self$34, "k_lin"));}));
-R.set(Rules, "warship_tiles_per_tick", ((self$35, hunting) => {
-return (((T(hunting) ? 2.0 : 1.0)) / R.idx(self$35, "k_lin"));}));
+R.set(Rules, "shell_flight_ticks", ((self$31, dist_tiles$1) => {
+return R.math.max(1, R.call(trunc, R.call(ceil, ((dist_tiles$1 * R.idx(self$31, "k_lin")) / R.idx(Rules, "SHELL_SPEED_FULL")))));}));
+R.set(Rules, "warship_range", ((self$32) => {
+return (R.idx(Rules, "WARSHIP_RANGE_FULL") / R.idx(self$32, "k_lin"));}));
+R.set(Rules, "warship_patrol", ((self$33) => {
+return (R.idx(Rules, "WARSHIP_PATROL_FULL") / R.idx(self$33, "k_lin"));}));
+R.set(Rules, "warship_tiles_per_tick", ((self$34, hunting) => {
+return (((T(hunting) ? 2.0 : 1.0)) / R.idx(self$34, "k_lin"));}));
 R.set(Rules, "train_saturation", ((units) => {
 let boost$1 = (1.0 + (0.5 * R.call(exp, ((-units) / 30.0))));
 let damping$1 = (1.0 - R.call(sigmoid, units, (R.call(log, 2.0) / 100.0), 560.0));
@@ -454,14 +451,14 @@ return (boost$1 * R.call(maxf, damping$1, plateau$1));}));
 R.set(Rules, "train_spawn_rate", ((owner_factories, train_units) => {
 let rate$1 = (((owner_factories + 10)) * 15.0);
 return R.math.max(1, R.call(trunc, R.call(floor, (rate$1 / R.call(R.idx(Rules, "train_saturation"), train_units)))));}));
-R.set(Rules, "train_tiles_per_tick", ((self$36) => {
-return (R.idx(Rules, "TRAIN_SPEED_FULL") / R.idx(self$36, "k_lin"));}));
-R.set(Rules, "road_min_tiles", ((self$37) => {
-return (15.0 / R.idx(self$37, "k_lin"));}));
-R.set(Rules, "road_max_tiles", ((self$38) => {
-return (110.0 / R.idx(self$38, "k_lin"));}));
-R.set(Rules, "rail_max_path", ((self$39) => {
-return ((110.0 * 1.4142) / R.idx(self$39, "k_lin"));}));
+R.set(Rules, "train_tiles_per_tick", ((self$35) => {
+return (R.idx(Rules, "TRAIN_SPEED_FULL") / R.idx(self$35, "k_lin"));}));
+R.set(Rules, "road_min_tiles", ((self$36) => {
+return (15.0 / R.idx(self$36, "k_lin"));}));
+R.set(Rules, "road_max_tiles", ((self$37) => {
+return (110.0 / R.idx(self$37, "k_lin"));}));
+R.set(Rules, "rail_max_path", ((self$38) => {
+return ((110.0 * 1.4142) / R.idx(self$38, "k_lin"));}));
 R.set(Rules, "nuke_kind_from_name", ((kind_name$1) => { let $t8;
 $t8 = (R.idx(Rules, "NUKE_KINDS") - 1); for (let i = 0; i <= $t8; i += 1) {
 if ((R.idx(R.idx(Rules, "NUKE_NAMES"), i) === kind_name$1)) {
@@ -478,30 +475,30 @@ if ((k === R.idx(Rules, "N_MIRV"))) {
 return (R.idx(R.idx(Rules, "NUKE_COST"), k) + (R.idx(Rules, "MIRV_COST_STEP") * R.math.max((T($t9 = mirvs_launched) ? $t9 : 0), 0)));
 }
 return R.idx(R.idx(Rules, "NUKE_COST"), k);}));
-R.set(Rules, "launch_range", ((self$40, kind$12) => {
+R.set(Rules, "launch_range", ((self$39, kind$12) => {
 if ((kind$12 === R.idx(Rules, "N_AIRSTRIKE"))) {
-return (R.idx(Rules, "AIRFIELD_RANGE_FULL") / R.idx(self$40, "k_lin"));
+return (R.idx(Rules, "AIRFIELD_RANGE_FULL") / R.idx(self$39, "k_lin"));
 }
 if ((kind$12 === R.idx(Rules, "N_SHELL"))) {
-return (R.idx(Rules, "ARTILLERY_RANGE_FULL") / R.idx(self$40, "k_lin"));
+return (R.idx(Rules, "ARTILLERY_RANGE_FULL") / R.idx(self$39, "k_lin"));
 }
 return 0.0;}));
-R.set(Rules, "mirv_spread", ((self$41) => {
-return R.call(trunc, (1500.0 / R.idx(self$41, "k_lin")));}));
-R.set(Rules, "nuke_radii", ((self$42, kind$13) => {
+R.set(Rules, "mirv_spread", ((self$40) => {
+return R.call(trunc, (1500.0 / R.idx(self$40, "k_lin")));}));
+R.set(Rules, "nuke_radii", ((self$41, kind$13) => {
 if ((kind$13 === R.idx(Rules, "N_MIRV"))) {
-return R.call(vcreate, 0.0, R.callm(self$42, "mirv_spread"), 0);
+return R.call(vcreate, 0.0, R.callm(self$41, "mirv_spread"), 0);
 }
 if (((kind$13 < 0) || (kind$13 >= R.idx(Rules, "NUKE_KINDS")))) {
 return R.call(vcreate, 0, 0, 0);
 }
-return R.vdiv(R.call(vcreate, R.idx(R.idx(Rules, "NUKE_INNER_FULL"), kind$13), R.idx(R.idx(Rules, "NUKE_OUTER_FULL"), kind$13), 0), R.idx(self$42, "k_lin"));}));
-R.set(Rules, "nuke_flight_ticks", ((self$43, dist_tiles$2, kind$14) => { let $t10;
+return R.vdiv(R.call(vcreate, R.idx(R.idx(Rules, "NUKE_INNER_FULL"), kind$13), R.idx(R.idx(Rules, "NUKE_OUTER_FULL"), kind$13), 0), R.idx(self$41, "k_lin"));}));
+R.set(Rules, "nuke_flight_ticks", ((self$42, dist_tiles$2, kind$14) => { let $t10;
 let k$1 = (T($t10 = kind$14) ? $t10 : R.idx(Rules, "N_ATOM"));
-return R.math.max(1, R.call(trunc, R.call(ceil, ((dist_tiles$2 * R.idx(self$43, "k_lin")) / R.idx(R.idx(Rules, "NUKE_SPEED_FULL"), R.call(clamp, k$1, 0, (R.idx(Rules, "NUKE_KINDS") - 1)))))));}));
-R.set(Rules, "nuke_arc", ((self$44, H, sp, dp) => { let $t11;
+return R.math.max(1, R.call(trunc, R.call(ceil, ((dist_tiles$2 * R.idx(self$42, "k_lin")) / R.idx(R.idx(Rules, "NUKE_SPEED_FULL"), R.call(clamp, k$1, 0, (R.idx(Rules, "NUKE_KINDS") - 1)))))));}));
+R.set(Rules, "nuke_arc", ((self$43, H, sp, dp) => { let $t11;
 let dd = R.vsub(dp, sp);
-let hmax = R.call(maxf, (R.call(vmag, dd) / 3.0), (R.idx(Rules, "NUKE_ARC_MIN_HEIGHT_FULL") / R.idx(self$44, "k_lin")));
+let hmax = R.call(maxf, (R.call(vmag, dd) / 3.0), (R.idx(Rules, "NUKE_ARC_MIN_HEIGHT_FULL") / R.idx(self$43, "k_lin")));
 let p1 = R.call(vcreate, (R.idx(sp, "x") + (R.idx(dd, "x") / 4.0)), R.call(clamp, ((R.idx(sp, "y") + (R.idx(dd, "y") / 4.0)) - hmax), 0.0, (H - 1)), 0);
 let p2 = R.call(vcreate, (R.idx(sp, "x") + ((R.idx(dd, "x") * 3.0) / 4.0)), R.call(clamp, ((R.idx(sp, "y") + ((R.idx(dd, "y") * 3.0) / 4.0)) - hmax), 0.0, (H - 1)), 0);
 let n$2 = R.idx(Rules, "NUKE_ARC_SAMPLES");
@@ -522,9 +519,9 @@ R.set(lens, i$1, R.call(f32, total));
 prev = pt;
 }
 return R.tbl([], [["pts", pts], ["lens", lens], ["length", total], ["n", (n$2 + 1)]]);}));
-R.set(Rules, "munition_arc", ((self$45, H$1, sp$1, dp$1, kind$15) => {
+R.set(Rules, "munition_arc", ((self$44, H$1, sp$1, dp$1, kind$15) => {
 if (((kind$15 < 0) || !T(R.idx(R.idx(Rules, "NUKE_FLAT"), kind$15)))) {
-return R.callm(self$45, "nuke_arc", H$1, sp$1, dp$1);
+return R.callm(self$44, "nuke_arc", H$1, sp$1, dp$1);
 }
 let len = R.call(vmag, R.vsub(sp$1, dp$1));
 return R.tbl([], [["pts", R.tbl([dp$1], [[0, sp$1]])], ["lens", R.tbl([R.call(R.idx(gd, "f32"), len)], [[0, 0.0]])], ["length", len], ["n", 2]]);}));
@@ -550,8 +547,8 @@ let seg = (R.idx(lens$1, hi$1) - R.idx(lens$1, lo$1));
 let f = ((seg > 0.0) ? (((want - R.idx(lens$1, lo$1))) / seg) : 0.0);
 let a$2 = R.idx(pts$1, lo$1);
 return R.vadd(a$2, R.vmul((R.vsub(R.idx(pts$1, hi$1), a$2)), f));}));
-R.set(Rules, "nuke_arc_ticks", ((self$46, arc$1, kind$16) => { let $t12;
+R.set(Rules, "nuke_arc_ticks", ((self$45, arc$1, kind$16) => { let $t12;
 let k$2 = (T($t12 = kind$16) ? $t12 : R.idx(Rules, "N_ATOM"));
-return R.math.max(1, R.call(trunc, R.call(ceil, ((R.idx(arc$1, "length") * R.idx(self$46, "k_lin")) / R.idx(R.idx(Rules, "NUKE_SPEED_FULL"), R.call(clamp, k$2, 0, (R.idx(Rules, "NUKE_KINDS") - 1)))))));}));
+return R.math.max(1, R.call(trunc, R.call(ceil, ((R.idx(arc$1, "length") * R.idx(self$45, "k_lin")) / R.idx(R.idx(Rules, "NUKE_SPEED_FULL"), R.call(clamp, k$2, 0, (R.idx(Rules, "NUKE_KINDS") - 1)))))));}));
 return Rules;
 }
