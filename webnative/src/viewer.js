@@ -65,7 +65,7 @@ let units = null, overlay = null, hud = null, terr = null, W = 0, H = 0, mapName
 let desyncs = 0, resyncAt = -1e9, ticks = 0, deltaTiles = 0, lastTick = 0, simOff = 0, status = "connecting", ended = false;
 const dts = []; let last = performance.now(), upMs = 0, structsAt = new Map(), seq = 0;
 let land = null, landAt = 0, labels = new Map(), voted = false;
-let ids = null, lastTapTile = -1, replayCode = "", lastResult = null;
+let ids = null, lastTapTile = -1, lastHoverTile = -1, replayCode = "", lastResult = null;
 
 const netMeter = createNetMeter(qs.get("netmeter") === "1");
 netMeter.extra = () => { let ms = 0; for (const t in procMs) if (t !== "1" && t !== "2") ms += procMs[t]; return `packets ${(ms / Math.max(1, ticks)).toFixed(1)} ms/tick (limit 100)`; }; // (what the page spends on a tick's packets: past 100 ms it falls behind the host)
@@ -80,7 +80,7 @@ function scaffold(d) {
 }
 function expireScaffolds(now) { if (!scaffolds || !overlay) return; if (!overlay.structs.some((st) => st._pending && now - st._pending > 1500)) return; overlay.structs = overlay.structs.filter((st) => !(st._pending && now - st._pending > 1500)); structsAt = new Map(overlay.structs.map((st) => [st.tile, st])); scaffolds = overlay.structs.filter((st) => st._pending).length; }
 function intent(d) { if (net) { net.send(C.INTENT, Object.assign({ seq: ++seq }, d)); netMeter.order(seq, d.type === "attack" || d.type === "boat", land ? land[1] || 0 : 0, performance.now()); if (d.type === "build" && !(d.amount > 1)) scaffold(d); } }
-const con = createConsole((d) => net && intent(d), () => lastTapTile, () => (hud ? hud.ctx.state.owners().map((o) => ({ id: o.id, name: o.name, alive: o.alive, land: o.tiles, gold: o.gold })) : []), () => !!(net && net.local));
+const con = createConsole((d) => net && intent(d), () => (lastHoverTile >= 0 ? lastHoverTile : lastTapTile), () => (hud ? hud.ctx.state.owners().map((o) => ({ id: o.id, name: o.name, alive: o.alive, land: o.tiles, gold: o.gold })) : []), () => !!(net && net.local));
 const nameOf = (id) => (nationsInfo[id - 1] ? nationsInfo[id - 1][0] : "Nation " + id);
 const unlocks = () => { try { return new Set(JSON.parse(localStorage.getItem("fcunlocks") || "[]")); } catch { return new Set(); } };
 
@@ -256,7 +256,7 @@ async function onPacketIn(type, pay) {
       canvas.addEventListener("pointermove", (e) => { if (!overlay) return; if (e.pointerType !== "mouse") { overlay.mouse = null; return; } const r = canvas.getBoundingClientRect(), d = view().dpr; overlay.mouse = [(e.clientX - r.left) * d, (e.clientY - r.top) * d]; });
       canvas.addEventListener("pointerleave", () => { if (overlay) overlay.mouse = null; });
       attachControls(canvas, terr, onTap, onHold, {
-        onHover: (x, y) => { const t = x < 0 || y < 0 || x >= W || y >= H ? -1 : y * W + x; if (ranges) ranges.set_hover_tile(t, (14 * view().dpr) / Math.max(view().zoom, 1e-3)); if (hud) hud.hover(t); },
+        onHover: (x, y) => { const t = x < 0 || y < 0 || x >= W || y >= H ? -1 : y * W + x; if (t >= 0) lastHoverTile = t; /* CUSTOM: the console aims at the cursor like Godot (game/shop.gd), not only at the last tap: a typed command had no tile until you clicked the map */ if (ranges) ranges.set_hover_tile(t, (14 * view().dpr) / Math.max(view().zoom, 1e-3)); if (hud) hud.hover(t); },
         onHoldProgress: (cx, cy, k) => hud && hud.hold(k < 0 ? null : cssToUi(cx, cy), k),
         onMove: () => hud && hud.map_moved(),
       });
@@ -355,7 +355,7 @@ function onEvent(e) {
   hud.event(e);
 }
 // the map's pointer: CSS px -> the HUD's logical px
-function onTap(x, y, e) { if (!hud) return; const tile = x < 0 || y < 0 || x >= W || y >= H ? -1 : y * W + x; lastTapTile = tile; unlock(); hud.click(tile, e ? cssToUi(e.clientX, e.clientY) : null); }
+function onTap(x, y, e) { if (!hud) return; const tile = x < 0 || y < 0 || x >= W || y >= H ? -1 : y * W + x; lastTapTile = tile; if (tile >= 0) lastHoverTile = tile; unlock(); hud.click(tile, e ? cssToUi(e.clientX, e.clientY) : null); }
 function onHold(x, y, cx, cy) { if (!hud) return; const tile = x < 0 || y < 0 || x >= W || y >= H ? -1 : y * W + x; lastTapTile = tile; hud.context(tile, cssToUi(cx, cy)); }
 addEventListener("pagehide", () => net && net.leave());
 
