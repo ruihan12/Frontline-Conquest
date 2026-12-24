@@ -5,10 +5,12 @@ const ARSENAL = [ // game/state.gd ARSENAL (the server prices every buy itself)
   ["rail", "Railgun", 500000], ["emp", "EMP", 30000], ["x2", "2x Stars", 15000], ["reload", "Rapid Reload", 10000]];
 try { const u = localStorage.getItem("fcunlocks"); if (u && u.includes('"scatter"')) localStorage.setItem("fcunlocks", u.replace('"scatter"', '"mrv"')); } catch {} // the item was renamed MRV (2026-12-23): a browser that owned it still does
 export const session = { token: localStorage.getItem("fctoken") || "", username: localStorage.getItem("fcuser") || "", guest: localStorage.getItem("fcguest") === "1" };
-async function call(method, path, body, auth = true) {
+async function call(method, path, body, auth = true, retried = false) {
   const h = { "content-type": "application/json" }; if (auth && session.token) h.authorization = "Bearer " + session.token;
   const r = await fetch(API + path, { method, headers: h, body: body ? JSON.stringify(body) : undefined });
   let j = {}; try { j = await r.json(); } catch {}
+  // CUSTOM: a guest token the server no longer knows (expired or the accounts DB was reset) is replaced by a fresh guest and the call retried once; a signed-in session is left to the caller (it logs out)
+  if (r.status === 401 && auth && !retried && session.guest && session.token) { try { keep(await call("POST", "/guest", {}, false), true); return call(method, path, body, auth, true); } catch {} }
   if (!r.ok) throw Object.assign(new Error(j.message || j.error || "HTTP " + r.status), { code: j.error, status: r.status });
   return j;
 }

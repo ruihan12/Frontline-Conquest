@@ -1057,9 +1057,13 @@ R.table.insert(ntp, v$3);
 }
 k$2 = (k$2 + 7);
 } else if ((code === E_NOTE)) {
-k$2 = (k$2 + 3);
+k$2 = (k$2 + 4);
 } else if ((code === E_FX)) {
 k$2 = (k$2 + 3);
+} else if ((code === E_SFX_SHOT)) {
+k$2 = (k$2 + 3);
+} else if ((code === E_SFX_LOST)) {
+k$2 = (k$2 + 2);
 } else if ((((code === E_BOAT_GONE) || (code === E_WS_GONE)) || (code === E_TR_GONE))) {
 k$2 = (k$2 + 2);
 } else {

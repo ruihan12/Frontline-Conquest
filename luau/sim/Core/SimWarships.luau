@@ -1324,9 +1324,13 @@ local function pack(done: boolean): any
 			end
 			k += 7
 		elseif code == E_NOTE then
-			k += 3
+			k += 4 -- CUSTOM: was 3; E_NOTE is code, kind, a, b (a payload of 8 was then read as a new trade ship)
 		elseif code == E_FX then
 			k += 3
+		elseif code == E_SFX_SHOT then
+			k += 3 -- CUSTOM: code, o, tgo (was stepped as 1)
+		elseif code == E_SFX_LOST then
+			k += 2 -- CUSTOM: code, o (was stepped as 1)
 		elseif code == E_BOAT_GONE or code == E_WS_GONE or code == E_TR_GONE then
 			k += 2
 		else
