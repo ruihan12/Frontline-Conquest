@@ -48,7 +48,7 @@ func _net_boot() -> void:
 		var port := int(OS.get_environment("FRONTLINE_PORT")) if OS.has_environment("FRONTLINE_PORT") else int(opt.get("port", 8070))
 		var bots := int(OS.get_environment("FRONTLINE_DEFAULT_BOTS")) if OS.has_environment("FRONTLINE_DEFAULT_BOTS") else int(opt.get("bots", 40))
 		var mp := str(opt.get("map", "0:0")).split(":")
-		var err: int = node.start_server(self, port, bots, int(mp[0]), int(mp[1]) if mp.size() > 1 else 0, int(opt.get("max", 8)), opt.has("enet"))
+		var err: int = node.start_server(self, port, bots, int(mp[0]), int(mp[1]) if mp.size() > 1 else 0, (int(OS.get_environment("FRONTLINE_MAX_HUMANS")) if OS.has_environment("FRONTLINE_MAX_HUMANS") else int(opt.get("max", 50))), opt.has("enet")) # CUSTOM: a room holds 50 people as upstream (was 8); --max / FRONTLINE_MAX_HUMANS override
 		print("MPSERVER ", node.status, " err=", err)
 	elif opt.has("connect"):
 		var err2: int = node.start_client(self, str(opt.connect), str(opt.get("name", "Player")), opt.has("enet"))
