@@ -260,7 +260,7 @@ async function onPacketIn(type, pay) {
         onHoldProgress: (cx, cy, k) => hud && hud.hold(k < 0 ? null : cssToUi(cx, cy), k),
         onMove: () => hud && hud.map_moved(),
       });
-      addEventListener("resize", () => terr.fit());
+      addEventListener("resize", () => terr.resize()); // (not fit(): that snapped the camera back to the whole map)
     } else terr.clearOwners(); // a new round on the same map
     nationsInfo = hl.nations; ended = false; voted = false; state = null; lobby = null; replayCode = ""; lastResult = null;
     applyPalette();

@@ -192,7 +192,7 @@ export function createTerritory(canvas, W, H, codes, tiles = null) {
       const r = Math.min(devicePixelRatio || 1, +(localStorage.getItem("fcres") || 1.5), api.dprCap || 99); view.dpr = r; // (dprCap: auto quality floor)
       canvas.width = Math.max(1, Math.floor(canvas.clientWidth * r)); canvas.height = Math.max(1, Math.floor(canvas.clientHeight * r));
       gl.viewport(0, 0, canvas.width, canvas.height);
-      api.camera.viewport(canvas.clientWidth || canvas.width / r, canvas.clientHeight || canvas.height / r); api.camera.sync();
+      api.camera.viewport(canvas.clientWidth || canvas.width / r, canvas.clientHeight || canvas.height / r); api.camera.refit();
     },
     /** the map camera (src/camera.js, map_camera.gd) */
     camera: null,

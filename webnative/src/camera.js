@@ -34,6 +34,8 @@ export function createCamera(terr, W, H) {
     toScreen(u, v) { return [(u - view.cx) * scale + vw / 2, (v - view.cy) * scale + vh / 2]; },
     clamp() { view.cy = clampAxis(view.cy, H, vh / 2 / scale, vh / 2 / scale); view.cx = clampAxis(view.cx, W, vw / 2 / scale, vw / 2 / scale); },
     sync() { view.zoom = scale * (view.dpr || 1); },
+    /** CUSTOM (owner 2026-12-26, "any window resize snaps the camera back to the whole world"): a resized window keeps the centre and zoom, clamped to what the new size allows (fit() recentred and zoomed out). */
+    refit() { scale = cam.clampScale(scale); target = cam.clampScale(target); cam.clamp(); cam.sync(); },
     fit() { view.cx = W / 2; view.cy = H / 2; cam.halt(); scale = target = cam.minScale(); cam.clamp(); cam.sync(); }, // (set_map: the map fitted with its margin)
     beginDrag() { dragging = true; focusJob = null; anchor = null; vel = [0, 0]; },
     dragBy(dx, dy) {

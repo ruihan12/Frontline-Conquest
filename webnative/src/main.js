@@ -8,7 +8,7 @@ const canvas = document.getElementById("c"), hud = document.getElementById("hud"
 (async () => {
   const m = await loadMap("../maps/upstream", MAP);
   const terr = createTerritory(canvas, m.w, m.h, m.codes); terr.fit(); attachControls(canvas, terr);
-  addEventListener("resize", () => terr.fit());
+  addEventListener("resize", () => terr.resize()); // (not fit(): that snapped the camera back to the whole map)
   const pal = [[0, 0, 0]];
   for (let i = 1; i < 1024; i++) {
     const h = (i * 137.508) % 360, s = .65, l = .5, a = s * Math.min(l, 1 - l);
