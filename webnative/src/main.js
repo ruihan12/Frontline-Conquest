@@ -9,6 +9,9 @@ const canvas = document.getElementById("c"), hud = document.getElementById("hud"
   const m = await loadMap("../maps/upstream", MAP);
   const terr = createTerritory(canvas, m.w, m.h, m.codes); terr.fit(); attachControls(canvas, terr);
   addEventListener("resize", () => terr.resize()); // (not fit(): that snapped the camera back to the whole map)
+      // CUSTOM (owner 2026-12-27, a screenshot on iPad Safari: the terrain stopped 3/4 across the screen): the window "resize" event is not fired for every viewport change there (toolbars, rotation, split view), so the canvas also follows its own CSS size and the visual viewport
+      if (typeof ResizeObserver !== "undefined") new ResizeObserver(() => terr.resize()).observe(canvas);
+      if (window.visualViewport) visualViewport.addEventListener("resize", () => terr.resize());
   const pal = [[0, 0, 0]];
   for (let i = 1; i < 1024; i++) {
     const h = (i * 137.508) % 360, s = .65, l = .5, a = s * Math.min(l, 1 - l);

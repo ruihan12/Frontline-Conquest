@@ -261,6 +261,9 @@ async function onPacketIn(type, pay) {
         onMove: () => hud && hud.map_moved(),
       });
       addEventListener("resize", () => terr.resize()); // (not fit(): that snapped the camera back to the whole map)
+      // CUSTOM (owner 2026-12-27, a screenshot on iPad Safari: the terrain stopped 3/4 across the screen): the window "resize" event is not fired for every viewport change there (toolbars, rotation, split view), so the canvas also follows its own CSS size and the visual viewport
+      if (typeof ResizeObserver !== "undefined") new ResizeObserver(() => terr.resize()).observe(canvas);
+      if (window.visualViewport) visualViewport.addEventListener("resize", () => terr.resize());
     } else terr.clearOwners(); // a new round on the same map
     nationsInfo = hl.nations; ended = false; voted = false; state = null; lobby = null; replayCode = ""; lastResult = null;
     applyPalette();
