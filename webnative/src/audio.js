@@ -7,22 +7,24 @@ const Q = new URLSearchParams(location.search);
 const WEB = Q.get("sounds") ? Q.get("sounds") + "/web" : "../sounds/web", OLD = Q.get("sounds") || "../sounds", MUSIC = Q.get("music") || "../sounds/upstream/music";
 const UPSTREAM = new Set("alliance ally_request attack_launch betrayal boat_launch build buy_spend card_flip card_whoosh conquer countdown_gamestart countdown_tick_1 countdown_tick_2 countdown_tick_3 countdown_tick_4 countdown_tick_5 countdown_tick crate_drop crate_land crate_open crate_preview_common crate_preview_epic crate_preview_legendary crate_preview_rare crate_rattle crate_shimmer defeat eliminate expand_pop expand game_start nuke_alarm nuke_explosion nuke_launch order_ack queue_start reveal_common reveal_epic reveal_legendary reveal_rare sam_intercept sam_launch shell_fire shell_hit shell_splash ship_sink spawn_confirm spectate_switch star_get star_tick ui_back ui_click ui_confirm ui_error ui_hover ui_locked ui_open ui_tab under_attack unlock victory warship".split(" "));
 const ALIASES = { hover: "ui_hover", click: "ui_click", open: "ui_open", close: "ui_back", deny: "ui_error", toast: "ui_tab", confirm: "ui_confirm", tab: "ui_tab", locked: "ui_locked", buy: "buy_spend", attack: "attack_launch",
-  boat: "boat_launch", transport: "boat_launch", explosion: "nuke_explosion", intercept: "sam_intercept", alarm: "nuke_alarm", nuke_warning: "nuke_alarm", tick: "countdown_tick", start: "game_start", spawn: "spawn_confirm",
-  ship_lost: "ship_sink", warship_lost: "ship_sink", ally_suggest: "ally_request", ally_accept: "alliance", ally_broken: "betrayal", order: "order_ack", ka_ching: "buy_spend", conquered: "conquer", sam_shoot: "sam_launch",
+  boat: "transport", explosion: "nuke_explosion", intercept: "sam_intercept", alarm: "nuke_alarm", nuke_warning: "nuke_alarm", tick: "countdown_tick", start: "game_start", spawn: "spawn_confirm",
+  ship_lost: "ship_sink", warship_lost: "ship_sink", ally_suggest: "ally_request", ally_accept: "alliance", ally_broken: "betrayal", order: "order_ack", conquered: "conquer", sam_shoot: "sam_launch",
   sam_hit: "sam_intercept", atom_launch: "nuke_launch", hydrogen_launch: "nuke_launch", mirv_launch: "nuke_launch", atom_hit: "nuke_explosion", hydrogen_hit: "nuke_explosion",
   build_warship: "warship", ship_kill: "warship_shot", icbm_launch: "nuke_launch", shell: "shell_fire" }; // CUSTOM: ally_decline / slider / warship_shot are first-class events with the port's own files, as audio_director.gd (they were aliased to RoWorld renders here)
+const OLD_FILES = new Set(["transport", "ka_ching", "conquer", "eliminate"]);
 const REPLACE = { attack_launch: "order_ack" }, TRIM_DB = { conquer: -6, eliminate: -3 };
 const STANDIN = { // events with no RoWorld render: the port's own files (sounds/<name>.mp3)
   build_city: ["build-city"], build_port: ["build-port"], build_factory: ["build-factory"], build_silo: ["silo-built"], build_sam: ["sam-built"],
   build_defense: ["build-defense-post"], build_station: ["build-train-station"],
+  transport: ["transport-ship"], ka_ching: ["ka-ching"], conquer: ["conquered"], eliminate: ["conquered"], // CUSTOM (owner 2026-12-27, "conquer nation / boat / structure claiming sound is wrong"): the port's older play/ files, not the RoWorld renders
   warship_shot: ["warship-shot"], ally_decline: ["alliance-declined"], slider: ["slider"] };
-const COOLDOWNS = { attack_launch: [1200, "order_ack"], boat_launch: [1500, "order_ack"], warship: [2000, "order_ack"], spawn_confirm: [700, "ui_click"], conquer: [2500, ""], eliminate: [2500, ""], betrayal: [3000, ""], alliance: [2500, ""],
+const COOLDOWNS = { attack_launch: [1200, "order_ack"], boat_launch: [1500, "order_ack"], transport: [1500, "order_ack"], warship: [2000, "order_ack"], spawn_confirm: [700, "ui_click"], conquer: [2500, ""], eliminate: [2500, ""], betrayal: [3000, ""], alliance: [2500, ""],
   ally_request: [1500, ""], ally_decline: [1500, ""], under_attack: [4000, ""], nuke_alarm: [2500, ""], game_start: [3000, ""], victory: [10000, ""], defeat: [10000, ""] };
-const THROTTLE = { expand: 150, ui_hover: 45, ui_click: 30, ui_open: 60, ui_error: 120, countdown_tick: 250, order_ack: 80, build: 90, sam_intercept: 90, nuke_launch: 150, nuke_explosion: 180, sam_launch: 100, shell_fire: 120,
+const THROTTLE = { transport: 800, ka_ching: 800, expand: 150, ui_hover: 45, ui_click: 30, ui_open: 60, ui_error: 120, countdown_tick: 250, order_ack: 80, build: 90, sam_intercept: 90, nuke_launch: 150, nuke_explosion: 180, sam_launch: 100, shell_fire: 120,
   shell_hit: 90, shell_splash: 90, ship_sink: 400, spectate_switch: 150, crate_rattle: 90, ui_confirm: 60, ui_back: 60, ui_tab: 40, ui_locked: 150, expand_pop: 38, eliminate: 250, star_tick: 28, star_get: 120, buy_spend: 150,
   unlock: 800, slider: 40, warship_shot: 90, build_city: 90, build_port: 90, build_factory: 90, build_defense: 90, build_sam: 90, build_silo: 90, build_station: 90, atom_launch: 150, hydrogen_launch: 150, mirv_launch: 150,
   icbm_launch: 150, atom_hit: 180, hydrogen_hit: 180 };
-const MAX_SAME = { expand: 2, ui_hover: 1, ui_click: 2, order_ack: 2, nuke_alarm: 1, attack_launch: 2, boat_launch: 2, warship: 2, sam_launch: 3, shell_fire: 3, shell_hit: 3, shell_splash: 2, ship_sink: 2, under_attack: 1,
+const MAX_SAME = { expand: 2, ui_hover: 1, ui_click: 2, order_ack: 2, nuke_alarm: 1, attack_launch: 2, boat_launch: 2, transport: 2, warship: 2, sam_launch: 3, shell_fire: 3, shell_hit: 3, shell_splash: 2, ship_sink: 2, under_attack: 1,
   ally_request: 1, victory: 1, defeat: 1, game_start: 1, countdown_tick: 1, countdown_gamestart: 1, queue_start: 1, spectate_switch: 1, crate_drop: 1, crate_land: 1, crate_rattle: 2, crate_open: 1, crate_shimmer: 1, card_whoosh: 1,
   card_flip: 1, ui_confirm: 2, ui_back: 2, ui_tab: 2, ui_locked: 1, expand_pop: 6, eliminate: 2, star_tick: 4, star_get: 2, buy_spend: 1, unlock: 1 };
 const PRIORITY = { ui_hover: 0, ui_click: 0, order_ack: 0, expand: 0, expand_pop: 0, eliminate: 2, ui_tab: 0, star_tick: 0, unlock: 2, shell_fire: 0, shell_hit: 0, shell_splash: 0, victory: 2, defeat: 2, game_start: 2, nuke_alarm: 2,
@@ -55,6 +57,7 @@ async function load(url) {
 }
 export function resolve(name) { let n = ALIASES[name] || name; return REPLACE[n] || n; }
 function filesFor(raw, n, kind) {
+  if (OLD_FILES.has(n)) return STANDIN[n].map((f) => `${OLD}/${f}.mp3`);
   if (UPSTREAM.has(n)) return [`${WEB}/${n}.mp3`];
   return (STANDIN[n] || []).map((f) => `${OLD}/${f}.mp3`);
 }
