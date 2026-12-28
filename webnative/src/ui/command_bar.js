@@ -296,6 +296,8 @@ export function createCommandBar(ctx, parent, hooks) {
       for (const b of [...Object.values(buttons), ...portSlots]) b.set_slot_width(fit.slot_w);
       shop.set_block(fit.shop_w, 64); builds.style.gap = builds2.style.gap = fit.sep + "px";
       arrangeSlots(fit.two_rows); trayV.append(builds); if (fit.two_rows) trayV.append(builds2); if (!trayV.parentNode) tray.append(trayV);
+      // CUSTOM (owner 2026-12-28, a phone screenshot: "still overflows"): a row with more slots than fit wraps onto another line instead of running off both sides
+      for (const r of [builds, builds2]) { r.style.flexWrap = "wrap"; r.style.rowGap = "8px"; r.style.maxWidth = avail + "px"; r.style.justifyContent = "center"; }
     } else {
       rootBox = h("div.col", { style: "gap:10px;align-items:center" });
       const stats = h("div.row", { style: "gap:16px;justify-content:center" });
@@ -328,6 +330,7 @@ export function createCommandBar(ctx, parent, hooks) {
       const bottom = !ctx.compact ? 12 + ctx.insets.w : Math.max(6, ctx.insets.w);
       anchorBottomCenter(panel, bottom);
       const above = bottom + panel.offsetHeight + 8; anchorBottomCenter(tray, above);
+      { const vt = document.getElementById("fc-version"); if (vt) vt.style.bottom = ctx.compact && panel.style.display !== "none" ? Math.ceil(bottom + panel.getBoundingClientRect().height / (ctx.ui_scale || 1) + 2) + "px" : "1px"; } // (the version tag sat on the phone strip's Build button)
       if (ctx.compact) { Object.assign(placeChip.style, { left: ctx.insets.x + 12 + "px", transform: "", bottom: "", top: ctx.reserved_top_left.end.y + 6 + "px", padding: "0 0 0 12px" }); }
       else { placeChip.style.padding = "6px 14px"; placeChip.style.top = ""; anchorBottomCenter(placeChip, above); }
     },
