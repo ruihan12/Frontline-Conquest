@@ -323,6 +323,8 @@ export function createCommandBar(ctx, parent, hooks) {
     apply_layout() {
       let f = WIDE; if (ctx.compact) f = COMPACT; else if (!ctx.wide) f = STACKED;
       if (f !== flow || (f === STACKED && ctx.vp.x !== stackVp)) { flow = f; reflow(); }
+      // CUSTOM (owner 2026-12-28, "some UI don't fit on a phone screen"): the phone strip (numbers, ratio, Build) is ~570 px wide; on a narrower screen it shrinks to fit instead of running off both sides
+      panel.style.zoom = ""; if (ctx.compact && panel.style.display !== "none") { const need = panel.offsetWidth, have = ctx.vp.x - ctx.insets.x - ctx.insets.z - 8; if (need > have && need > 0) panel.style.zoom = String(Math.max(0.5, have / need)); }
       const bottom = !ctx.compact ? 12 + ctx.insets.w : Math.max(6, ctx.insets.w);
       anchorBottomCenter(panel, bottom);
       const above = bottom + panel.offsetHeight + 8; anchorBottomCenter(tray, above);

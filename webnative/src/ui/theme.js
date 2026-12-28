@@ -171,7 +171,9 @@ export function rectOf(e) { const r = e.getBoundingClientRect(); const s = uiSca
 // ---- the scaled root (UITheme.ui_scale)
 let root = null, scale = 1; const vp = { x: DESIGN_W, y: DESIGN_H }; const layoutFns = [];
 export const touchDevice = new URLSearchParams(location.search).get("touch") === "1" || ((navigator.maxTouchPoints || 0) > 0 && matchMedia("(pointer:coarse)").matches);
-export function uiScaleFor(w, h, touch = touchDevice) { const s = Math.min(w / DESIGN_W, h / DESIGN_H); return touch ? Math.min(2, Math.max(1, s)) : Math.min(2.5, Math.max(0.75, s)); }
+// CUSTOM (owner 2026-12-28, "some UI don't fit on a phone screen"): game/map.gd _fit_scale (PHONE_PORTRAIT_MIN 540, PHONE_SHORT_SIDE_MIN 400): a phone's short side is laid out at no fewer logical px than that, so the layouts (the bottom bar needs ~570 px) fit; the scale goes below 1 only for a screen smaller than that
+export const PHONE_PORTRAIT_MIN = 540, PHONE_SHORT_SIDE_MIN = 400;
+export function uiScaleFor(w, h, touch = touchDevice) { const s = Math.min(w / DESIGN_W, h / DESIGN_H); if (touch) { const lo = h > w ? PHONE_PORTRAIT_MIN : PHONE_SHORT_SIDE_MIN, sh = Math.min(w, h); if (sh < lo) return sh / lo; } return touch ? Math.min(2, Math.max(1, s)) : Math.min(2.5, Math.max(0.75, s)); }
 export const uiScale = () => scale;
 export const viewport = () => vp;
 export function uiRoot() {
