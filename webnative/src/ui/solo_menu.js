@@ -1,12 +1,13 @@
 // The PLAY SOLO panel (client/ui/title_screen.gd _build_solo_menu + map_picker.gd): map, difficulty, bot players, your colour, START.
 // Only used when the match runs in this page (offline). API: createSoloMenu(ctx, parent, {maps, thumbOf, ids, start(opts)}) -> {open(), close(), is_open}
-// start({mapId, mapIndex, diff, bots, color}). Settings are remembered: solo_map, difficulty, solo_bots, player_color.
+// start({mapId, mapIndex, diff, bots, color, capitals}). Settings are remembered: solo_map, difficulty, solo_bots, player_color, solo_capitals.
 import { T, css, h, label, caption, button, glass, setText } from "./theme.js";
 
 const DIFFS = ["Relaxed", "Standard", "Brutal"];
 const DIFF_BLURB = ["Gentle AI: slower growth and a long early peace.", "A fair fight: nations respect a short early peace.", "Aggressive AI that grows fast and hunts you early."];
 const GRACE = [300, 180, 120]; // RoWorld human grace per difficulty (SimRules.human_grace_ticks / 10)
 const BOT_OPTS = [0, 4, 9, 19, 29];
+const CAPS_BLURB = "On: place a capital first; losing it can knock you out. Off: spawn and play without one.";
 const BOT_BLURB = "Bot players look and play like people: 2 play smart, the rest are novices. Bot matches also give players a 30 s spawn shield.";
 export const PLAYER_COLORS = ["#268cff", "#e53935", "#43a047", "#fdd835", "#8e24aa", "#fb8c00", "#00acc1", "#ec407a", "#7cb342", "#6d4c41", "#26c6da", "#ff7043"];
 const TABS = ["featured", "world", "europe", "asia", "africa", "north_america", "south_america", "oceania", "antarctica", "continental", "regional", "others"];
@@ -18,7 +19,7 @@ export function createSoloMenu(ctx, parent, on) {
   const dim = h("div", { style: `position:absolute;inset:0;background:${css([0.01, 0.015, 0.05, 0.62])}` }); root.append(dim); dim.addEventListener("click", () => api.close());
   const panel = glass(22, 20, 18, { tint: [0.045, 0.065, 0.13, 0.95] }); Object.assign(panel.style, { position: "absolute", left: "50%", top: "50%", transform: "translate(-50%,-50%)", width: "min(440px, calc(100% - 24px))", maxHeight: "calc(100% - 24px)", overflowY: "auto", display: "flex", flexDirection: "column", gap: "12px" }); root.append(panel);
   const maps = []; let byId = new Map(), loaded = false;
-  const st = { map: ctx.setting("solo_map", "world"), diff: +ctx.setting("difficulty", 1) || 1, bots: +ctx.setting("solo_bots", 0) || 0, color: ctx.setting("player_color", PLAYER_COLORS[0]) };
+  const st = { map: ctx.setting("solo_map", "world"), diff: +ctx.setting("difficulty", 1) || 1, bots: +ctx.setting("solo_bots", 0) || 0, color: ctx.setting("player_color", PLAYER_COLORS[0]), caps: ![false, "false", 0, "0"].includes(ctx.setting("solo_capitals", true)) };
   const nameOf = (id) => (byId.get(id) || {}).name || id;
 
   // ---- main view
@@ -30,13 +31,15 @@ export function createSoloMenu(ctx, parent, on) {
   const dc = chips("Difficulty", [0, 1, 2], () => st.diff, (o) => { st.diff = o; ctx.set_setting("difficulty", o); }, (o, i) => DIFFS[i]);
   const dd = label("", 12, 500, T.TEXT_2); Object.assign(dd.style, { textAlign: "center", whiteSpace: "pre-line" });
   const bc = chips("Bot players", BOT_OPTS, () => st.bots, (o) => { st.bots = o; ctx.set_setting("solo_bots", o); }, (o) => (o === 0 ? "Off" : String(o)));
+  const kc = chips("Capitals", [true, false], () => st.caps, (o) => { st.caps = o; ctx.set_setting("solo_capitals", o); }, (o) => (o ? "On" : "Off")); // CUSTOM (owner 2026-12-30): capitals are a solo-only option
+  const kd = label(CAPS_BLURB, 12, 500, T.TEXT_3); Object.assign(kd.style, { textAlign: "center", whiteSpace: "normal" });
   const bd = label(BOT_BLURB, 12, 500, T.TEXT_3); Object.assign(bd.style, { textAlign: "center", whiteSpace: "normal" });
   const cr = h("div.row", { style: "gap:8px;align-items:center;flex-wrap:wrap" }), cc = caption("Your colour"); cc.style.minWidth = "84px"; if (innerWidth < 520) cc.style.flex = "1 0 100%"; const grid = h("div", { style: "display:grid;grid-template-columns:repeat(6,1fr);gap:6px;flex:1" }); cr.append(cc, grid);
   const sws = PLAYER_COLORS.map((hx) => { const b = h("button", { style: `height:34px;border-radius:8px;border:0;cursor:pointer;background:${hx}` }); b.addEventListener("click", (e) => { e.stopPropagation(); st.color = hx; ctx.set_setting("player_color", hx); paint(); }); grid.append(b); return b; });
-  const go = button("START", "PrimaryButton", "play", 58, () => { if (!loaded) return; const e = byId.get(st.map) || byId.get("world"); api.close(); on.start({ mapId: e.id, mapIndex: e.index, diff: st.diff, bots: st.bots, color: st.color }); }); go.style.fontSize = "19px";
-  main.append(dc.row, dd, bc.row, bd, cr, go); panel.append(main);
+  const go = button("START", "PrimaryButton", "play", 58, () => { if (!loaded) return; const e = byId.get(st.map) || byId.get("world"); api.close(); on.start({ mapId: e.id, mapIndex: e.index, diff: st.diff, bots: st.bots, color: st.color, capitals: st.caps }); }); go.style.fontSize = "19px";
+  main.append(dc.row, dd, bc.row, bd, kc.row, kd, cr, go); panel.append(main);
   function paint() {
-    setText(mapBtn, "Map:  " + nameOf(st.map)); dc.paint(); bc.paint();
+    setText(mapBtn, "Map:  " + nameOf(st.map)); dc.paint(); bc.paint(); kc.paint();
     dd.textContent = DIFF_BLURB[st.diff] + "\nNations leave you alone for " + fmtT(GRACE[st.diff]) + ".";
     sws.forEach((b, i) => { const on = PLAYER_COLORS[i].toLowerCase() === String(st.color).toLowerCase(); b.style.outline = on ? "3px solid #fff" : "none"; b.style.outlineOffset = "-3px"; });
   }

@@ -23,7 +23,7 @@ export function connectLocal(opts, onPacket, onState, onPeer) {
   };
   w.onerror = (e) => { console.error("offline worker", e.message, e.filename, e.lineno); onState && onState("error", "worker " + (e.message || "failed to load") + (e.filename ? " @" + String(e.filename).split("/").slice(-2).join("/") + ":" + e.lineno : "")); };
   w.onmessageerror = () => onState && onState("error", "worker message error");
-  w.postMessage({ t: "init", maps: new URL(opts.maps, location.href).href.replace(/\/$/, ""), mapId: opts.mapId || "world", mapIndex: opts.mapIndex || 0, bots: opts.bots | 0, multi: !!opts.multi, maxHumans: opts.maxHumans | 0, diff: opts.diff ?? 1, color: opts.color || "", seed: opts.seed ?? (Math.random() * 4294967296) >>> 0, diff: opts.diff ?? 1, attract: !!opts.attract });
+  w.postMessage({ t: "init", maps: new URL(opts.maps, location.href).href.replace(/\/$/, ""), mapId: opts.mapId || "world", mapIndex: opts.mapIndex || 0, bots: opts.bots | 0, multi: !!opts.multi, maxHumans: opts.maxHumans | 0, diff: opts.diff ?? 1, color: opts.color || "", seed: opts.seed ?? (Math.random() * 4294967296) >>> 0, diff: opts.diff ?? 1, attract: !!opts.attract, capitals: opts.capitals });
   const send = (type, d) => { if (!open) return; const p = encode(d), out = new Uint8Array(p.length + 1); out[0] = type; out.set(p, 1); w.postMessage({ t: "pkt", u8: out }, [out.buffer]); };
   return {
     local: true, send,
