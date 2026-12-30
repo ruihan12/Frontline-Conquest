@@ -211,7 +211,17 @@ export function createRules(ctx) {
       if (own !== mine) { out.reason = "Build on your own land"; return out; }
       if (kind === "port" && !m.is_coastal(tile)) { out.reason = "Ports must be on the coast"; return out; }
       out.ok = true;
-      if (UPGRADABLE.includes(kind)) { const st = rules.structure_at(tile, 1); if (st && st.o === mine && S_OF[st.k] === STRUCT_KIND[kind]) { out.upgrade = true; out.level = (st.level || 1) + 1; out.tile = st.tile; if ((st.level || 1) >= LEVEL_CAP) { out.ok = false; out.upgrade = false; out.level = LEVEL_CAP; out.reason = `Already at the top level (${LEVEL_CAP})`; } } } // (the host refuses it and takes no gold; the client sent it anyway and floated "upgraded to Lv 1000")
+      // CUSTOM (owner 2026-12-30, "it should refuse crammed builds"): the host's place_site rule (sim/structures.gd) in the preview: a same-kind structure of yours within struct_min_dist
+      // (15 tiles / k_lin) is upgraded; any other structure that close blocks the tile, and the order is refused here instead of sliding to a free tile the aim never showed.
+      { const W = map().W, tx = tile % W, ty = (tile / W) | 0, md = 15 / kl(), md2 = md * md; let up = null, ud = Infinity, blocked = false;
+        for (const st of s.structures()) {
+          const dx = (st.tile % W) - tx, dy = ((st.tile / W) | 0) - ty, d = dx * dx + dy * dy; if (d > md2) continue;
+          if (UPGRADABLE.includes(kind) && S_OF[st.k] === STRUCT_KIND[kind] && d < ud) { up = st; ud = d; }
+          if (d < md2) blocked = true;
+        }
+        if (up && up.o === mine && !((up.bt || 0) > 0)) { out.upgrade = true; out.level = (up.level || 1) + 1; out.tile = up.tile; if ((up.level || 1) >= LEVEL_CAP) { out.ok = false; out.upgrade = false; out.level = LEVEL_CAP; out.reason = `Already at the top level (${LEVEL_CAP})`; } } // (the host refuses a build at the cap and takes no gold)
+        else if (blocked) { out.ok = false; out.reason = "No room: buildings need 15 tiles of space"; }
+      }
       return out;
     },
     boat_landing(tile) {
