@@ -2,6 +2,7 @@
 // click on a tile would do, the radial menu's contents, bulk rings and placement checks. Hints only: the server checks
 // every order. Map facts come from the terrain codes (0 water, 1 plains, 2 highland, 3 mountain) and the owner array.
 import { fmtCost, fmtNum, fmtTime, fmtTroops, commas } from "./theme.js";
+import { LEVEL_CAP } from "../sim/rules.js"; // CUSTOM: level cap 999 (sim/rules.gd LEVEL_CAP)
 import { PHASE_SPAWN, PHASE_PLAYING, TICK_RATE, STRUCT_TITLES, S_OF } from "./ctx.js";
 
 export const BUILD_KINDS = ["city", "port", "factory", "defense", "sam", "silo", "warship"];
@@ -210,7 +211,7 @@ export function createRules(ctx) {
       if (own !== mine) { out.reason = "Build on your own land"; return out; }
       if (kind === "port" && !m.is_coastal(tile)) { out.reason = "Ports must be on the coast"; return out; }
       out.ok = true;
-      if (UPGRADABLE.includes(kind)) { const st = rules.structure_at(tile, 1); if (st && st.o === mine && S_OF[st.k] === STRUCT_KIND[kind]) { out.upgrade = true; out.level = (st.level || 1) + 1; out.tile = st.tile; } }
+      if (UPGRADABLE.includes(kind)) { const st = rules.structure_at(tile, 1); if (st && st.o === mine && S_OF[st.k] === STRUCT_KIND[kind]) { out.upgrade = true; out.level = (st.level || 1) + 1; out.tile = st.tile; if ((st.level || 1) >= LEVEL_CAP) { out.ok = false; out.upgrade = false; out.level = LEVEL_CAP; out.reason = `Already at the top level (${LEVEL_CAP})`; } } } // (the host refuses it and takes no gold; the client sent it anyway and floated "upgraded to Lv 1000")
       return out;
     },
     boat_landing(tile) {
