@@ -4,6 +4,8 @@ import { connectLocal } from "./local_net.js";
 import { S, tilesPacket } from "../rep.js";
 import { inflateRaw } from "../net.js";
 import { hexRgb } from "../maps.js";
+import { S_OF, PLATE, GLYPH, SHAPE_SCALE, ICON_FILL, borderColor } from "../overlay.js";
+import { ASSET_ROOT } from "../ui/theme.js";
 
 export function createAttract(parent, maps, W = 2000, H = 1000) {
   const cv = document.createElement("canvas"); cv.width = W; cv.height = H; cv.style.cssText = "position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity 1.5s";
@@ -22,17 +24,26 @@ export function createAttract(parent, maps, W = 2000, H = 1000) {
     const seen = new Set(); for (const t of dirty) { const x = t % W, y = (t / W) | 0; for (const u of [t, t - 1, t + 1, t - W, t + W]) if (u >= 0 && u < W * H && !seen.has(u)) { seen.add(u); paint(u); } if (x < x0) x0 = x; if (y < y0) y0 = y; if (x > x1) x1 = x; if (y > y1) y1 = y; }
     dirty = []; ctx.putImageData(img, 0, 0, Math.max(0, x0 - 1), Math.max(0, y0 - 1), Math.min(W, x1 - x0 + 3), Math.min(H, y1 - y0 + 3));
   };
-  // a structure is a plate in its nation's colour (a city larger, a port with a ring, a silo / SAM / defense post small); under construction (bt > 0) it is faint
-  const SIZE = { 0: 9, 1: 8, 2: 8, 3: 7, 4: 7, 5: 8, 14: 8, 15: 7, 17: 7, 10: 7 };
+  // the game's own plates and glyphs (overlay.js structure layer): the kind's plate in the nation's colour with its white glyph, grey while under construction
+  let plates = null, glyphs = null; const tint = new Map();
+  for (const [nm, set] of [["plates", (i) => { plates = i; }], ["glyphs", (i) => { glyphs = i; }]]) { const i = new Image(); i.onload = () => { set(i); if (lastList) drawStructs(lastList); }; i.src = `${ASSET_ROOT}/${nm}.png`; }
+  const plateFor = (col, rgb, building) => {
+    const key = col + "|" + (building ? "c" : rgb.join(",")); let c = tint.get(key); if (c) return c;
+    const fill = building ? [198, 198, 198] : rgb.map((x) => x * 0.65), rim = building ? [127, 127, 127] : borderColor(rgb).map((x) => x * 0.1);
+    c = document.createElement("canvas"); c.width = c.height = PLATE; const g = c.getContext("2d");
+    for (const [row, t] of [[0, rim], [1, fill]]) { const l = document.createElement("canvas"); l.width = l.height = PLATE; const lg = l.getContext("2d"); lg.drawImage(plates, col * PLATE, row * PLATE, PLATE, PLATE, 0, 0, PLATE, PLATE);
+      lg.globalCompositeOperation = "multiply"; lg.fillStyle = `rgb(${t[0] | 0},${t[1] | 0},${t[2] | 0})`; lg.fillRect(0, 0, PLATE, PLATE); lg.globalCompositeOperation = "destination-in"; lg.drawImage(plates, col * PLATE, row * PLATE, PLATE, PLATE, 0, 0, PLATE, PLATE); g.drawImage(l, 0, 0); }
+    tint.set(key, c); return c;
+  };
+  let lastList = null; const BASE = 14; // plate px on the 2000 x 1000 canvas (the game's dots-zoom size, 30 x 0.3, scaled for the full world view)
   const drawStructs = (list) => {
-    sctx.clearRect(0, 0, W, H);
+    lastList = list; sctx.clearRect(0, 0, W, H); if (!plates || !glyphs) return;
     for (const st of list) {
-      const c = colorOf(st.o), r = (SIZE[st.k] || 7) * (1 + 0.12 * Math.min(4, (st.level || 1) - 1)), x = (st.tile % W) + 0.5, y = ((st.tile / W) | 0) + 0.5;
-      sctx.globalAlpha = (st.bt || 0) > 0 ? 0.45 : 1; sctx.fillStyle = `rgb(${c[0] * 0.45 | 0},${c[1] * 0.45 | 0},${c[2] * 0.45 | 0})`; sctx.fillRect(x - r / 2 - 1, y - r / 2 - 1, r + 2, r + 2);
-      sctx.fillStyle = `rgb(${c[0]},${c[1]},${c[2]})`; sctx.fillRect(x - r / 2, y - r / 2, r, r);
-      sctx.fillStyle = "rgba(255,255,255,0.92)"; if (st.k === 0) sctx.fillRect(x - 1.5, y - 2.5, 3, 5); else if (st.k === 1) { sctx.fillRect(x - 2.5, y - 0.5, 5, 1.5); sctx.fillRect(x - 0.5, y - 2.5, 1.5, 4); } else sctx.fillRect(x - 1.5, y - 1.5, 3, 3);
+      const col = S_OF[st.k]; if (col === undefined) continue;
+      const px = Math.round(BASE * SHAPE_SCALE[col]), x = Math.round((st.tile % W) + 0.5), y = Math.round(((st.tile / W) | 0) + 0.5), building = (st.bt || 0) > 0;
+      sctx.drawImage(plateFor(col, colorOf(st.o), building), x - px / 2, y - px / 2, px, px);
+      const gs = (px * ICON_FILL[col]) / SHAPE_SCALE[col]; sctx.drawImage(glyphs, col * GLYPH, 0, GLYPH, GLYPH, x - gs / 2, y - gs / 2, gs, gs);
     }
-    sctx.globalAlpha = 1;
   };
   const schedule = () => { if (!raf) raf = requestAnimationFrame(flush); };
   const onPacket = async (type, pay) => {

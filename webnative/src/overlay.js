@@ -2,10 +2,10 @@
 // Everything is drawn from the viewer's data each frame; a few hundred sprites cost well under a millisecond.
 import { rasterText, rasterPx as rasterPxOf } from "./raster.js";
 import { ASSET_ROOT } from "./ui/theme.js";
-const S_OF = { 0: 0, 1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 10: 6, 14: 7, 15: 8, 17: 9 }; // game kind id -> plate/glyph column
-const PLATE = 112, GLYPH = 64;
+export const S_OF = { 0: 0, 1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 10: 6, 14: 7, 15: 8, 17: 9 }; // game kind id -> plate/glyph column
+export const PLATE = 112, GLYPH = 64;
 const ICON_SIZE = 30, DEVICE_RATIO = 2, DOTS_ZOOM = 1.2, DOT_SCALE = 0.3, SCALE_FACTOR_OUT = 3, GROW_ZOOM = 7;
-const SHAPE_SCALE = [1.0, 1.0, 1.12, 1.1, 1.15, 1.3, 1.2, 1.35, 1.25, 1.1], ICON_FILL = [0.78, 0.74, 0.74, 0.74, 0.8, 0.76, 0.82, 0.8, 0.86, 0.8];
+export const SHAPE_SCALE = [1.0, 1.0, 1.12, 1.1, 1.15, 1.3, 1.2, 1.35, 1.25, 1.1], ICON_FILL = [0.78, 0.74, 0.74, 0.74, 0.8, 0.76, 0.82, 0.8, 0.86, 0.8];
 const BAR_W = 14, BAR_H = 3, BAR_OFFSET_Y = 6, BAR_BORDER = 1, BAR_MIN_PX = 10, BAR_COLORS = ["rgb(232,25,25)", "rgb(240,122,25)", "rgb(202,231,15)", "rgb(44,239,18)"];
 const RELOAD_TICKS = [0, 0, 0, 0, 90, 90, 0, 300, 250, 0]; // SimRules.RELOAD_TICKS by plate column
 /** StructureLayer.icon_scale: zoom = device px per full-size tile */
