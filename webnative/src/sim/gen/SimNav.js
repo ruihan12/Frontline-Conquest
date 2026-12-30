@@ -8,7 +8,7 @@ let sqrt = R.idx(R.math, "sqrt"), abs = R.idx(R.math, "abs"), floor = R.idx(R.ma
 let M = R.tbl();
 let CELL = 8;
 let HEURISTIC_W = 1.4;
-let PAIR_K = 1048576;
+let PAIR_K = 4194304;
 let C_LAND = (-2);
 let C_MIXED = (-1);
 let SUPER = 8;

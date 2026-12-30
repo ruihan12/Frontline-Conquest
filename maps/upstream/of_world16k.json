@@ -1,0 +1,643 @@
+{
+ "id": "of_world16k",
+ "name": "World 16K",
+ "module": "World",
+ "categories": [
+  "others",
+  "world"
+ ],
+ "source_kind": "generated-ne10m",
+ "src_width": 2000,
+ "src_height": 1000,
+ "scale": 1.7320508075688772,
+ "width": 16000,
+ "height": 8000,
+ "k_lin": 1.0,
+ "land_tiles": 42170152,
+ "code_counts": [
+  85829848,
+  13595703,
+  14005397,
+  14569052
+ ],
+ "snow_tiles": 0,
+ "lake_tiles": 602107,
+ "first_land_row": 202,
+ "last_land_row": 7919,
+ "default_tribes": 1200,
+ "nations": [
+  {
+   "name": "Alaska",
+   "flag": "us",
+   "x": 720,
+   "y": 1048,
+   "src_x": 90,
+   "src_y": 131
+  },
+  {
+   "name": "Yukon",
+   "flag": "ca",
+   "x": 1520,
+   "y": 1120,
+   "src_x": 190,
+   "src_y": 140
+  },
+  {
+   "name": "Nunavut",
+   "flag": "ca",
+   "x": 3208,
+   "y": 1024,
+   "src_x": 401,
+   "src_y": 128
+  },
+  {
+   "name": "Quebec",
+   "flag": "ca",
+   "x": 4280,
+   "y": 1608,
+   "src_x": 535,
+   "src_y": 201
+  },
+  {
+   "name": "California",
+   "flag": "california",
+   "x": 2168,
+   "y": 2272,
+   "src_x": 271,
+   "src_y": 284
+  },
+  {
+   "name": "Texas",
+   "flag": "us",
+   "x": 3080,
+   "y": 2520,
+   "src_x": 385,
+   "src_y": 315
+  },
+  {
+   "name": "Greenland",
+   "flag": "gl",
+   "x": 5696,
+   "y": 720,
+   "src_x": 712,
+   "src_y": 90
+  },
+  {
+   "name": "Siberia",
+   "flag": "ru",
+   "x": 11832,
+   "y": 1120,
+   "src_x": 1479,
+   "src_y": 140
+  },
+  {
+   "name": "Yakutia",
+   "flag": "ru",
+   "x": 13168,
+   "y": 1072,
+   "src_x": 1646,
+   "src_y": 134
+  },
+  {
+   "name": "Kamchatka",
+   "flag": "ru",
+   "x": 14544,
+   "y": 1408,
+   "src_x": 1818,
+   "src_y": 176
+  },
+  {
+   "name": "Mongolia",
+   "flag": "mn",
+   "x": 12056,
+   "y": 1840,
+   "src_x": 1507,
+   "src_y": 230
+  },
+  {
+   "name": "Western Australia",
+   "flag": "au",
+   "x": 12856,
+   "y": 5048,
+   "src_x": 1607,
+   "src_y": 631
+  },
+  {
+   "name": "Patagonia",
+   "flag": "ar",
+   "x": 4408,
+   "y": 5936,
+   "src_x": 551,
+   "src_y": 742
+  },
+  {
+   "name": "West Antarctica",
+   "flag": "aq",
+   "x": 2584,
+   "y": 7384,
+   "src_x": 323,
+   "src_y": 923
+  },
+  {
+   "name": "Antarctica",
+   "flag": "aq",
+   "x": 7920,
+   "y": 7296,
+   "src_x": 990,
+   "src_y": 912
+  },
+  {
+   "name": "East Antarctica",
+   "flag": "aq",
+   "x": 12808,
+   "y": 7208,
+   "src_x": 1601,
+   "src_y": 901
+  },
+  {
+   "name": "China",
+   "flag": "cn",
+   "x": 12200,
+   "y": 2472,
+   "src_x": 1525,
+   "src_y": 309
+  },
+  {
+   "name": "India",
+   "flag": "in",
+   "x": 11000,
+   "y": 2904,
+   "src_x": 1375,
+   "src_y": 363
+  },
+  {
+   "name": "United States",
+   "flag": "us",
+   "x": 3144,
+   "y": 2160,
+   "src_x": 393,
+   "src_y": 270
+  },
+  {
+   "name": "Indonesia",
+   "flag": "id",
+   "x": 12008,
+   "y": 3960,
+   "src_x": 1501,
+   "src_y": 495
+  },
+  {
+   "name": "Pakistan",
+   "flag": "pk",
+   "x": 10520,
+   "y": 2616,
+   "src_x": 1315,
+   "src_y": 327
+  },
+  {
+   "name": "Brazil",
+   "flag": "br",
+   "x": 5272,
+   "y": 4456,
+   "src_x": 659,
+   "src_y": 557
+  },
+  {
+   "name": "Nigeria",
+   "flag": "ng",
+   "x": 7808,
+   "y": 3496,
+   "src_x": 976,
+   "src_y": 437
+  },
+  {
+   "name": "Bangladesh",
+   "flag": "bd",
+   "x": 11464,
+   "y": 2840,
+   "src_x": 1433,
+   "src_y": 355
+  },
+  {
+   "name": "Russia",
+   "flag": "ru",
+   "x": 9464,
+   "y": 1328,
+   "src_x": 1183,
+   "src_y": 166
+  },
+  {
+   "name": "Mexico",
+   "flag": "mx",
+   "x": 2928,
+   "y": 2856,
+   "src_x": 366,
+   "src_y": 357
+  },
+  {
+   "name": "Japan",
+   "flag": "jp",
+   "x": 13632,
+   "y": 2312,
+   "src_x": 1704,
+   "src_y": 289
+  },
+  {
+   "name": "Ethiopia",
+   "flag": "et",
+   "x": 9216,
+   "y": 3560,
+   "src_x": 1152,
+   "src_y": 445
+  },
+  {
+   "name": "Philippines",
+   "flag": "ph",
+   "x": 12920,
+   "y": 3416,
+   "src_x": 1615,
+   "src_y": 427
+  },
+  {
+   "name": "Egypt",
+   "flag": "eg",
+   "x": 8784,
+   "y": 2752,
+   "src_x": 1098,
+   "src_y": 344
+  },
+  {
+   "name": "Vietnam",
+   "flag": "vn",
+   "x": 12160,
+   "y": 2952,
+   "src_x": 1520,
+   "src_y": 369
+  },
+  {
+   "name": "DR Congo",
+   "flag": "cd",
+   "x": 8520,
+   "y": 4000,
+   "src_x": 1065,
+   "src_y": 500
+  },
+  {
+   "name": "Türkiye",
+   "flag": "tr",
+   "x": 9008,
+   "y": 2168,
+   "src_x": 1126,
+   "src_y": 271
+  },
+  {
+   "name": "Germany",
+   "flag": "de",
+   "x": 7904,
+   "y": 1648,
+   "src_x": 988,
+   "src_y": 206
+  },
+  {
+   "name": "Iran",
+   "flag": "ir",
+   "x": 9920,
+   "y": 2488,
+   "src_x": 1240,
+   "src_y": 311
+  },
+  {
+   "name": "Thailand",
+   "flag": "th",
+   "x": 11968,
+   "y": 3232,
+   "src_x": 1496,
+   "src_y": 404
+  },
+  {
+   "name": "France",
+   "flag": "fr",
+   "x": 7592,
+   "y": 1840,
+   "src_x": 949,
+   "src_y": 230
+  },
+  {
+   "name": "United Kingdom",
+   "flag": "gb",
+   "x": 7384,
+   "y": 1496,
+   "src_x": 923,
+   "src_y": 187
+  },
+  {
+   "name": "Italy",
+   "flag": "it",
+   "x": 7968,
+   "y": 1928,
+   "src_x": 996,
+   "src_y": 241
+  },
+  {
+   "name": "South Africa",
+   "flag": "za",
+   "x": 8528,
+   "y": 5240,
+   "src_x": 1066,
+   "src_y": 655
+  },
+  {
+   "name": "Tanzania",
+   "flag": "tz",
+   "x": 9032,
+   "y": 4184,
+   "src_x": 1129,
+   "src_y": 523
+  },
+  {
+   "name": "Myanmar",
+   "flag": "mm",
+   "x": 11736,
+   "y": 2960,
+   "src_x": 1467,
+   "src_y": 370
+  },
+  {
+   "name": "Kenya",
+   "flag": "ke",
+   "x": 9160,
+   "y": 3888,
+   "src_x": 1145,
+   "src_y": 486
+  },
+  {
+   "name": "South Korea",
+   "flag": "kr",
+   "x": 13168,
+   "y": 2296,
+   "src_x": 1646,
+   "src_y": 287
+  },
+  {
+   "name": "Colombia",
+   "flag": "co",
+   "x": 4224,
+   "y": 3768,
+   "src_x": 528,
+   "src_y": 471
+  },
+  {
+   "name": "Spain",
+   "flag": "es",
+   "x": 7320,
+   "y": 2136,
+   "src_x": 915,
+   "src_y": 267
+  },
+  {
+   "name": "Argentina",
+   "flag": "ar",
+   "x": 4624,
+   "y": 5408,
+   "src_x": 578,
+   "src_y": 676
+  },
+  {
+   "name": "Ukraine",
+   "flag": "ua",
+   "x": 8904,
+   "y": 1704,
+   "src_x": 1113,
+   "src_y": 213
+  },
+  {
+   "name": "Algeria",
+   "flag": "dz",
+   "x": 7600,
+   "y": 2696,
+   "src_x": 950,
+   "src_y": 337
+  },
+  {
+   "name": "Sudan",
+   "flag": "sd",
+   "x": 8776,
+   "y": 3192,
+   "src_x": 1097,
+   "src_y": 399
+  },
+  {
+   "name": "Iraq",
+   "flag": "iq",
+   "x": 9400,
+   "y": 2448,
+   "src_x": 1175,
+   "src_y": 306
+  },
+  {
+   "name": "Poland",
+   "flag": "pl",
+   "x": 8344,
+   "y": 1608,
+   "src_x": 1043,
+   "src_y": 201
+  },
+  {
+   "name": "Canada",
+   "flag": "ca",
+   "x": 2944,
+   "y": 1232,
+   "src_x": 368,
+   "src_y": 154
+  },
+  {
+   "name": "Morocco",
+   "flag": "ma",
+   "x": 7160,
+   "y": 2512,
+   "src_x": 895,
+   "src_y": 314
+  },
+  {
+   "name": "Saudi Arabia",
+   "flag": "sa",
+   "x": 9464,
+   "y": 2856,
+   "src_x": 1183,
+   "src_y": 357
+  },
+  {
+   "name": "Uzbekistan",
+   "flag": "uz",
+   "x": 10320,
+   "y": 2064,
+   "src_x": 1290,
+   "src_y": 258
+  },
+  {
+   "name": "Peru",
+   "flag": "pe",
+   "x": 4232,
+   "y": 4496,
+   "src_x": 529,
+   "src_y": 562
+  },
+  {
+   "name": "Malaysia",
+   "flag": "my",
+   "x": 12536,
+   "y": 3800,
+   "src_x": 1567,
+   "src_y": 475
+  },
+  {
+   "name": "Angola",
+   "flag": "ao",
+   "x": 8272,
+   "y": 4456,
+   "src_x": 1034,
+   "src_y": 557
+  },
+  {
+   "name": "Ghana",
+   "flag": "gh",
+   "x": 7432,
+   "y": 3576,
+   "src_x": 929,
+   "src_y": 447
+  },
+  {
+   "name": "Mozambique",
+   "flag": "mz",
+   "x": 9160,
+   "y": 4536,
+   "src_x": 1145,
+   "src_y": 567
+  },
+  {
+   "name": "Yemen",
+   "flag": "ye",
+   "x": 9512,
+   "y": 3232,
+   "src_x": 1189,
+   "src_y": 404
+  },
+  {
+   "name": "Nepal",
+   "flag": "np",
+   "x": 11192,
+   "y": 2656,
+   "src_x": 1399,
+   "src_y": 332
+  },
+  {
+   "name": "Venezuela",
+   "flag": "ve",
+   "x": 4608,
+   "y": 3600,
+   "src_x": 576,
+   "src_y": 450
+  },
+  {
+   "name": "Madagascar",
+   "flag": "mg",
+   "x": 9552,
+   "y": 4744,
+   "src_x": 1194,
+   "src_y": 593
+  },
+  {
+   "name": "Cameroon",
+   "flag": "cm",
+   "x": 8032,
+   "y": 3712,
+   "src_x": 1004,
+   "src_y": 464
+  },
+  {
+   "name": "Australia",
+   "flag": "au",
+   "x": 13432,
+   "y": 4992,
+   "src_x": 1679,
+   "src_y": 624
+  },
+  {
+   "name": "Taiwan",
+   "flag": "tw",
+   "x": 12848,
+   "y": 2864,
+   "src_x": 1606,
+   "src_y": 358
+  },
+  {
+   "name": "Sri Lanka",
+   "flag": "lk",
+   "x": 11064,
+   "y": 3576,
+   "src_x": 1383,
+   "src_y": 447
+  },
+  {
+   "name": "Mali",
+   "flag": "ml",
+   "x": 7384,
+   "y": 3088,
+   "src_x": 923,
+   "src_y": 386
+  },
+  {
+   "name": "Romania",
+   "flag": "ro",
+   "x": 8584,
+   "y": 1880,
+   "src_x": 1073,
+   "src_y": 235
+  }
+ ],
+ "notes": [
+  "generated by tools/make_big_world.py: Natural Earth 10m coast at 16000x8000, elevation from upstream World, k_lin 1.0"
+ ],
+ "mapfix": [
+  {
+   "fix": "suez",
+   "to_water": 118,
+   "box_x0y0x1y1": [
+    8914,
+    2529,
+    8927,
+    2589
+   ]
+  },
+  {
+   "fix": "panama",
+   "to_water": 45,
+   "box_x0y0x1y1": [
+    3926,
+    3503,
+    3946,
+    3528
+   ]
+  },
+  {
+   "fix": "hainan",
+   "to_water": 3,
+   "box_x0y0x1y1": [
+    12398,
+    3023,
+    12399,
+    3024
+   ]
+  },
+  {
+   "fix": "hawaii",
+   "to_land": 0,
+   "to_water": 0,
+   "box_x0y0x1y1": null
+  }
+ ],
+ "thumb": [
+  500,
+  250
+ ]
+}

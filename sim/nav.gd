@@ -23,7 +23,7 @@ class_name SimNav
 
 const CELL := 8
 const HEURISTIC_W := 1.4
-const PAIR_K := 1 << 20          # region ids stay below 2^20
+const PAIR_K := 1 << 22          # region ids stay below 2^22 (2^20 until 2026-12-30: World 16K has more regions; the key order is the same)
 const IDX_BITS := 23              # edge sample index bits in the sort key
 const C_LAND := -2
 const C_MIXED := -1

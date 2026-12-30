@@ -22,7 +22,7 @@ local M = {}
 
 local CELL = 8
 local HEURISTIC_W = 1.4
-local PAIR_K = 1048576 -- 1 << 20, region ids stay below 2^20
+local PAIR_K = 4194304 -- 1 << 22, region ids stay below 2^22 (2^20 until 2026-12-30: World 16K has more regions; the key order is the same)
 local C_LAND = -2
 local C_MIXED = -1
 local SUPER = 8

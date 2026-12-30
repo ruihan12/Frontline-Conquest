@@ -31,7 +31,9 @@ func _init() -> void:
 			if (v > 0) != (tb[i] >= 128 and tb[i] != 0x9F): mismatch += 1
 		var land: int = hist[1] + hist[2] + hist[3]
 		var ok := c.size() == mw * mh and tb.size() == mw * mh and (id.begins_with("of_") or (mw == int(m.get("src_width", 0)) and mh == int(m.get("src_height", 0)))) and bad == 0 and mismatch == 0 and land == int(m.land_tiles)
-		ok = ok and is_equal_approx(float(m.get("scale", 0)), 1.0) and is_equal_approx(float(m.k_lin), 1.0)
+		# (the big generated worlds of_world4k/8k/16k carry the tribe count in their scale: 400 x scale^2 = default_tribes, tools/make_big_world.py)
+		var want_scale := sqrt(float(m.get("default_tribes", 400)) / 400.0) if id in ["of_world4k", "of_world8k", "of_world16k"] else 1.0
+		ok = ok and is_equal_approx(float(m.get("scale", 0)), want_scale) and is_equal_approx(float(m.k_lin), 1.0)
 		ok = ok and (id.begins_with("of_") or int(m.get("default_tribes", 0)) == 400)
 		var off := 0
 		for n in UM.nations(id):
