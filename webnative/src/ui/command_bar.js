@@ -241,12 +241,14 @@ export function createCommandBar(ctx, parent, hooks) {
 
   let flow = -1, rootBox = null, trayOpen = false, arsenalSig = "", rate = 0, rateUp = true, lastGrowth = NaN, poll = 0, dirty = true, stackVp = 0, placing = "";
   const unlockedArsenal = () => ARSENAL.filter((k) => !ctx.rules.arsenal_locked(k));
+  const keyedArsenal = () => unlockedArsenal().filter((k) => k !== "reinforce"); // (Reinforce keeps R, so it does not use up a letter)
   const detach = (e) => e && e.parentNode && e.parentNode.removeChild(e);
 
   function arrangeSlots(twoRows) {
     const nukes = [buttons.atom, buttons.hydrogen, buttons.mirv]; for (const n of nukes) detach(n.el); for (const ps of portSlots) detach(ps.el); detach(nukeWrap); detach(arsenalWrap); for (const k of ARSENAL) detach(buttons[k].el);
     const unlocked = unlockedArsenal(); arsenalSig = unlocked.join(",");
-    for (const k of ARSENAL) { const at = unlocked.indexOf(k), hk = at >= 0 && at < ARSENAL_HOTKEYS.length ? ARSENAL_HOTKEYS[at] : ""; if (buttons[k].hotkey !== hk) { buttons[k].hotkey = hk; buttons[k].paint(); } }
+    const keyed = keyedArsenal();
+    for (const k of ARSENAL) { const at = keyed.indexOf(k), hk = k === "reinforce" ? "R" : at >= 0 && at < ARSENAL_HOTKEYS.length ? ARSENAL_HOTKEYS[at] : ""; if (buttons[k].hotkey !== hk) { buttons[k].hotkey = hk; buttons[k].paint(); } }
     let row = builds; if (twoRows) row = builds2; else builds.append(nukeWrap);
     for (const n of nukes) row.append(n.el); for (const ps of portSlots) row.append(ps.el); for (const k of unlocked) row.append(buttons[k].el); row.append(arsenalWrap);
   }
@@ -354,7 +356,7 @@ export function createCommandBar(ctx, parent, hooks) {
     },
     set_active(kind) { for (const k in buttons) buttons[k].set_active(k === kind); },
     button(kind) { return buttons[kind]; },
-    arsenal_kind_for_key(key) { const at = ARSENAL_HOTKEYS.indexOf(key.toUpperCase()), u = unlockedArsenal(); return at >= 0 && at < u.length ? u[at] : ""; },
+    arsenal_kind_for_key(key) { const at = ARSENAL_HOTKEYS.indexOf(key.toUpperCase()), u = keyedArsenal(); return at >= 0 && at < u.length ? u[at] : ""; },
     refresh(animate = true) {
       const o = ctx.my(); if (!o) return;
       const col = ownerUiColor(o.color); swatchE.style.background = css(o.color); nameE.textContent = o.name;

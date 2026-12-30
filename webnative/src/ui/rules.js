@@ -9,7 +9,7 @@ export const BUILD_KINDS = ["city", "port", "factory", "defense", "sam", "silo",
 export const NUKE_KINDS = ["atom", "hydrogen", "mirv"];
 export const ACTIONS = ["city", "port", "factory", "defense", "sam", "silo", "warship", "atom", "hydrogen", "mirv"];
 export const HOTKEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"];
-export const ARSENAL_HOTKEYS = ["Z", "X", "C", "V", "B", "N", "M"];
+export const ARSENAL_HOTKEYS = ["Z", "X", "C", "V", "B", "N", "M", "F", "G"]; // CUSTOM (owner 2026-12-30, "some keybinds don't work"): nine slotted items (every arsenal item but Reinforce, which is R), the last two had no key
 export const ARSENAL_BUILD = ["artillery", "airfield", "railgun", "bunker"];
 export const ARSENAL_NUKES = ["mega", "mrv", "airstrike", "slug", "emp"];
 export const ARSENAL = ["artillery", "airfield", "railgun", "bunker", "mega", "mrv", "airstrike", "slug", "emp", "reinforce"];
@@ -208,8 +208,12 @@ export function createRules(ctx) {
         out.ok = true; return out;
       }
       if (kind === "warship") { if (m.is_water(tile)) out.ok = true; else out.reason = "Warships go on water"; return out; }
-      if (own !== mine) { out.reason = "Build on your own land"; return out; }
-      if (kind === "port" && !m.is_coastal(tile)) { out.reason = "Ports must be on the coast"; return out; }
+      // CUSTOM (owner 2026-12-30, "should be less sensitive"): a tap a few tiles off your land (or, for a Port, off your coast) lands on the nearest tile that works instead of a flat refusal
+      const near = (pred, r) => { const W = m.W, H = m.H, x0 = tile % W, y0 = (tile / W) | 0, R = Math.ceil(r / kl()); let best = -1, bd = Infinity;
+        for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) { const x = x0 + dx, y = y0 + dy, d = dx * dx + dy * dy; if (x < 0 || y < 0 || x >= W || y >= H || d > R * R || d >= bd) continue; const t = y * W + x; if (pred(t)) { bd = d; best = t; } }
+        return best; };
+      if (own !== mine) { const t = near((u) => s.tile_owner(u) === mine && (kind !== "port" || m.is_coastal(u)), 5); if (t < 0) { out.reason = "Build on your own land"; return out; } tile = t; out.tile = t; }
+      if (kind === "port" && !m.is_coastal(tile)) { const t = near((u) => s.tile_owner(u) === mine && m.is_coastal(u), 6); if (t < 0) { out.reason = "Ports must be on the coast"; return out; } tile = t; out.tile = t; }
       out.ok = true;
       // CUSTOM (owner 2026-12-30, "it should refuse crammed builds"): the host's place_site rule (sim/structures.gd) in the preview: a same-kind structure of yours within struct_min_dist
       // (15 tiles / k_lin) is upgraded; any other structure that close blocks the tile, and the order is refused here instead of sliding to a free tile the aim never showed.
