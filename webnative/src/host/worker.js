@@ -24,7 +24,7 @@ function toFriend(peer, u8) {
 }
 async function init(m) {
   const meta = (await loadMap(m.maps, m.mapId)), idx = await (await fetch(`${m.maps}/index.json`)).json(), natColors = await (await fetch(new URL("../sim/nat_colors.json", import.meta.url))).json();
-  const match = new Match({ meta: meta.meta, codes: meta.codes, tribeNames: idx.tribe_names, natColors }, { seed: m.seed >>> 0, diff: m.diff ?? 1, bots: m.bots | 0, color: m.color || "", noCapitals: !!m.multi || m.capitals === false /* CUSTOM (owner 2026-12-30): capitals are a solo toggle (default on); a match for friends has none */ });
+  const match = new Match({ meta: meta.meta, codes: meta.codes, tribeNames: idx.tribe_names, natColors }, { seed: m.seed >>> 0, mapIndex: m.mapIndex | 0, diff: m.diff ?? 1, bots: m.bots | 0, color: m.color || "", noCapitals: !!m.multi || m.capitals === false /* CUSTOM (owner 2026-12-30): capitals are a solo toggle (default on); a match for friends has none */ });
   match._start_game();
   if (m.multi) srv = new Room(match, (peer, u8) => (peer ? toFriend(peer, u8) : postMessage({ t: "pkt", peer, u8 }, [u8.buffer])), { maxHumans: m.maxHumans, mapIndex: m.mapIndex | 0 }); // (a match for friends: peer 0 is this page's own player)
   else { match.peace = 0.0; srv = new Server(match, (u8) => postMessage({ t: "pkt", u8 }, [u8.buffer]), m.mapIndex | 0, { attract: !!m.attract }); }

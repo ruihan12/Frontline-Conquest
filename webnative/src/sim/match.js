@@ -22,6 +22,7 @@ const TRIBE_COLOR = "d1cdc7";
 const rect = () => ({ x: 0, y: 0, w: 0, h: 0 });
 const clampi = (v, a, b) => (v < a ? a : v > b ? b : v);
 
+const PROT_NAMES = ["Valdoria", "Kestrel Union", "Aurenhold", "Marrow Coast", "Sunreach", "Thornvale", "Ironmere", "Caldera Pact", "Solvaria", "Nordmark", "Vesperia", "Drakensberg", "Oakhaven", "Cinderfell", "Starfall", "Westmarch", "Redcliff", "Frostholm", "Silvercrest", "Stormwatch", "Blackwater", "Goldspire", "Highgarden", "Wintermoor", "Ashenvale", "Dawnbreak", "Ravencrest", "Windward", "Deepwater", "Stonehelm", "Emberfall", "Mistralia", "Osteria", "Castellan", "Valkenreach", "Ambergris", "Halcyon", "Corinthia", "Sablemark", "Verdantia", "Pyrewatch", "Glimmerdeep", "Cragmoor", "Lionsgate", "Tidewater", "Brimstone", "Wyverncliff", "Cloudspire", "Duskwood", "Falconrest", "Hearthglen", "Ivorycoast", "Jadevale", "Kingsford", "Larkspur", "Moonbrook", "Nighthaven", "Oakridge", "Pinecrest", "Queensport", "Rosewood", "Sunspire", "Thistledown", "Umberland", "Valewatch", "Whiteharbor", "Yewdale", "Zephyrion", "Arboria", "Bastion", "Citadel", "Driftmark", "Ebonhold", "Fairwind", "Grimwatch", "Highwater", "Ironforge", "Kestrelgard", "Lorelei", "Mirefall", "Netherwind", "Oakhurst", "Pendragon", "Quicksilver", "Riverrun", "Shadowfen", "Templar", "Ulsteria", "Vanguard", "Whitecliff", "Xandria", "Yarrow", "Zanzibaria", "Avalon", "Belmont", "Crownland"]; // game/state.gd PROT_NAMES: the names of nations a map with no manifest is given
 export class Match {
   /** data: { meta (map json), codes (Uint8Array W*H, 0 water 1 plains 2 highland 3 mountain 4 snow), tribeNames[], natColors{} } */
   constructor(data, opts = {}) {
@@ -144,7 +145,13 @@ export class Match {
         for (let i = list.length - 1; i > 0; i--) { const j = rng.randiRange(0, i); const t = list[i]; list[i] = list[j]; list[j] = t; }
         list.length = this.nation_limit;
       }
-    } else throw new Error("generated maps are not ported");
+    } else {
+      // generated maps have no manifest (game/nations.gd _rw_spawn_all): the nation count from the map's index, random starts. The names are shuffled with Math.random as Godot's
+      // Array.shuffle uses the global generator, not the match's, so the match's draws stay the same as Godot's
+      const mi = this.opts.mapIndex | 0, base_prot = (5 + (mi % 4) * 2) * 4, np = Math.round(base_prot * rng.randfRange(1.5, 2.0)), pool = PROT_NAMES.slice();
+      for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const t = pool[i]; pool[i] = pool[j]; pool[j] = t; }
+      for (let k = 0; k < np; k++) { const nm = pool[k % pool.length]; list.push([k < pool.length ? nm : "New " + nm, "", -1, -1]); }
+    }
     this.nation_limit = -1;
     for (let k = 0; k < list.length; k++) {
       const e = list[k]; const hex = this.data.natColors[e[1]] || "";
