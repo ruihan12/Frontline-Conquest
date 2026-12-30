@@ -6,9 +6,9 @@
 #    launch + Rules.nuke_arc_ticks (ceil(arc length x k_lin / 10)).
 # 2. What is drawn is that map position through the camera: the screen head maps back to the arc point at
 #    the drawn flight fraction, and that fraction stays inside the current sim tick.
-# 3. Flight ticks of every kind match upstream's formula; the MIRV bus splits two-thirds into its flight (owner
-#    custom 2026-11-29; upstream: on arrival) into warheads that follow SimNukes._split_mirv's targets and draws,
-#    flown from the split point; MRV warheads follow SimArsenal._mrv_warheads.
+# 3. Flight ticks of every kind match upstream's formula; the MIRV bus splits on arrival at the aim (upstream; the owner's
+#    2/3 split custom of 2026-11-29 was reverted 2026-12-30) into warheads that follow SimNukes._split_mirv's targets and draws,
+#    flown from the aim; MRV warheads follow SimArsenal._mrv_warheads.
 # 4. SAMs of the MIRV's target engage its warheads in flight (the bus itself can't be intercepted).
 extends SceneTree
 
@@ -30,7 +30,7 @@ func _arc_len(a: Vector2, b: Vector2) -> float:
 	return float(m.sim_rules.nuke_arc(m.H, a, b).length)
 
 # SimNukes._split_mirv's pick (targets around the aim, 55 full-size tiles apart, the same RNG draws in the same
-# order), with each warhead's flight from `from` (CUSTOM: the split point): [[to, ft], ...]
+# order), with each warhead's flight from `from` (the aim): [[to, ft], ...]
 func _ref_split(bus, from: Vector2) -> Array:
 	var W: int = m.W
 	var to: Vector2 = bus.to
@@ -188,12 +188,12 @@ func _run() -> void:
 		if bk == 9:
 			var lt: int = ms.lt
 			var ft: int = ms.ft
-			# CUSTOM (owner 2026-11-29): the bus splits at round(flight x 2/3), from its own arc at that tick
+			# upstream: the bus splits on arrival, from the aim
 			var sk: int = SimRules.mirv_split_k(ft)
-			_check(sk == int(roundf(float(ft) * 2.0 / 3.0)) and sk < ft, "MIRV split tick into the flight = round(%d x 2/3) = %d" % [ft, sk])
+			_check(sk == ft, "MIRV split tick = the whole flight (%d): on arrival" % ft)
 			var sp_raw: Vector2 = SimRules.nuke_arc_at(m._missile_arc(ms), float(sk) / float(ft))
 			var split_pt := Vector2(clampf(floorf(sp_raw.x), 0.0, m.W - 1) + 0.5, clampf(floorf(sp_raw.y), 0.0, m.H - 1) + 0.5)
-			_check(split_pt.distance_to(aim_v) > 2.0, "MIRV split point %s is on the bus's arc short of the aim %s" % [str(split_pt), str(aim_v)])
+			_check(split_pt == aim_v, "MIRV split point %s is the aim %s" % [str(split_pt), str(aim_v)])
 			# the same split from the same RNG state: the warheads match upstream's target pick (the old rule's
 			# targets, count and draw order), only their start moved to the split point
 			var rs0: int = m.rng.state
@@ -214,7 +214,7 @@ func _run() -> void:
 			for _i in ft + 2:
 				hs.step(1)
 				if not m.missiles.has(ms): split_at = m.sim_atk.tick; break
-			_check(split_at == lt + sk, "MIRV bus splits two-thirds into its flight (%d = %d + %d of %d), not on arrival" % [split_at, lt, sk, ft])
+			_check(split_at == lt + sk, "MIRV bus splits on arrival (%d = %d + %d of %d)" % [split_at, lt, sk, ft])
 			_check(not m.missiles.has(ms), "the MIRV bus vanishes at the split")
 			var whs := []
 			for w in m.missiles:

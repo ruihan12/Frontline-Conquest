@@ -512,7 +512,7 @@ func _build_bottom() -> void:
 		["7", "Warship", 250e3, "1,000 HP (+20% per veterancy, max 3). Shells transports and warships within 130 tiles, captures trade ships, repairs at your ports."],
 		["8", "Atom Bomb", 750e3, "Tactical nuclear strike (7-tile blast radius) that leaves radioactive fallout."],
 		["9", "Hydrogen Bomb", 5e6, "Strategic nuclear blast (25-tile radius) that wipes structures and troops."],
-		["0", "MIRV", 25e6, "Splits two-thirds of the way to the aim into up to 350 warheads on the target's land. SAMs can shoot down the warheads, not the carrier. Not to be confused with MRV."],
+		["0", "MIRV", 25e6, "Splits over the aim into up to 350 warheads on the target's land. SAMs can shoot down the warheads, not the carrier. Not to be confused with MRV."],
 		["", "Artillery", 150e3, "Shells enemy land and buildings within 113 tiles every 4-7 s: kills 7.2% of the army hit (3,600-48,000), 375 damage to buildings."],
 		["", "Mega Nuke", 2.5e6, "Twice an Atom Bomb's blast radius: four times the ground."],
 		["", "MRV", 3.75e6, "An atom-sized crater at the aim plus 4-6 warheads 28-46 full-size tiles around it (never on your or an ally's land). Not to be confused with MIRV."],
@@ -521,7 +521,7 @@ func _build_bottom() -> void:
 		["", "Railgun", 2.5e6, "Build on your land. Aim anywhere for a free slug (13-tile circle, up to 10% of the army, 2,500 to buildings). Reloads in 25 s."],
 		["I", "ICBM", 0.0, "Upgrade toggle, not a warhead: while ON every bomb you launch costs +10% and has a 20% SAM evasion, +20% speed, 20% shorter silo cooldown."],
 		["", "Bunker", 500e3, "Build on your land. Every working structure within 30 tiles shrugs off an EMP (checked when it lands)."],
-		["", "EMP", 1.5e6, "Kills nobody, takes no land: shuts every port, factory, SAM, silo, airfield, railgun and battery within 60 tiles for 30 s. Only SAMs of level 2+ can shoot it down; Bunkers shield what is near them."]]
+		["", "EMP", 1.5e6, "Kills nobody, takes no land: shuts every port, factory, SAM, silo, airfield, railgun and battery within 90 tiles for 30 s. Only SAMs of level 2+ can shoot it down; Bunkers shield what is near them."]]
 	build_data = builds
 	var sx := 16.0
 	var order := [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 16, 11, 12, 10, 13, 14, 15, 17, 18]

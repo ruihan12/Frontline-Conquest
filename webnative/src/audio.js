@@ -61,6 +61,13 @@ function filesFor(raw, n, kind) {
   if (UPSTREAM.has(n)) return [`${WEB}/${n}.mp3`];
   return (STANDIN[n] || []).map((f) => `${OLD}/${f}.mp3`);
 }
+// CUSTOM (owner 2026-12-30, "why is there a creepy sfx that plays randomly"): ?sfxlog=1 lists each sound as it plays (the key it was asked for, the event it resolved to, the file), bottom left, and in window.__sfxlog
+const SFXLOG = Q.get("sfxlog") === "1"; let sfxBox = null; const sfxHist = (globalThis.__sfxlog = []);
+function sfxLog(raw, n, url) {
+  const line = `${new Date().toLocaleTimeString()}  ${raw}${raw === n ? "" : " > " + n}  ${String(url).split("/").slice(-2).join("/")}`; sfxHist.push(line); if (sfxHist.length > 200) sfxHist.shift();
+  if (!sfxBox) { sfxBox = document.createElement("pre"); sfxBox.style.cssText = "position:fixed;left:6px;bottom:30px;z-index:99999;margin:0;padding:6px 8px;font:11px/1.35 monospace;color:#fff;background:rgba(0,0,0,.65);border-radius:6px;pointer-events:none;white-space:pre"; document.body.append(sfxBox); }
+  sfxBox.textContent = sfxHist.slice(-8).join("\n");
+}
 /** sfx(key, volDb, pitchJitter, who, hitsPlayer, button, kind, pitch): the director's play_sfx; the host only sends what this player should hear. */
 export async function sfx(key, volDb = 0, pitchJitter = 0.04, pitch = -1, kind = "") {
   if (muted || !ctx) return false;
@@ -73,7 +80,7 @@ export async function sfx(key, volDb = 0, pitchJitter = 0.04, pitch = -1, kind =
   else if (t - (lastStart.get(n) ?? -1e9) < (THROTTLE[n] ?? 50)) return false;
   lastStart.set(n, t);
   const files = filesFor(raw, n, kind); if (!files.length) return false;
-  const url = files[(Math.random() * files.length) | 0], same = voices.filter((v) => v.name === n), limit = MAX_SAME[n] ?? 3, prio = PRIORITY[n] ?? 1;
+  const url = files[(Math.random() * files.length) | 0]; if (SFXLOG) sfxLog(raw, n, url); const same = voices.filter((v) => v.name === n), limit = MAX_SAME[n] ?? 3, prio = PRIORITY[n] ?? 1;
   if (same.length >= limit) same.sort((a, b) => a.t - b.t)[0].stop();
   else if (voices.length >= VOICE_COUNT) { let victim = null; for (const v of voices) if (!victim || v.prio < victim.prio || (v.prio === victim.prio && v.t < victim.t)) victim = v; if (victim.prio > prio) return false; victim.stop(); }
   const b = await load(url); if (!b || muted) return false;

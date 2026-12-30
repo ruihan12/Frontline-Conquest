@@ -125,14 +125,14 @@ R.set(Rules, "NUKE_KIND_OF", R.tbl([], [[7, 0], [8, 1], [9, 2], [11, 4], [12, 5]
 R.set(Rules, "NUKE_COST", R.tbl([5000000.0, 25000000.0, 0.0, 2500000.0, 3750000.0, 0.0, 0.0, 0.0, 1500000.0], [[0, 750000.0]]));
 R.set(Rules, "MIRV_COST_STEP", 15000000.0);
 R.set(Rules, "NUKE_INNER_FULL", R.tbl([80.0, 0.0, 12.0, 24.0, 12.0, 0.0, 0.0, 0.0, 0.0], [[0, 12.0]]));
-R.set(Rules, "NUKE_OUTER_FULL", R.tbl([100.0, 0.0, 18.0, 60.0, 30.0, 3.75, 37.5, 12.5, 60.0], [[0, 30.0]]));
+R.set(Rules, "NUKE_OUTER_FULL", R.tbl([100.0, 0.0, 18.0, 60.0, 30.0, 3.75, 37.5, 12.5, 90.0], [[0, 30.0]]));
 R.set(Rules, "NUKE_INTERCEPT_P", R.tbl([1.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0], [[0, 1.0]]));
 R.set(Rules, "NUKE_SPEED_FULL", R.tbl([10.0, 15.0, 22.0, 10.0, 10.0, 6.0, 8.0, 80.0, 10.0], [[0, 10.0]]));
 R.set(Rules, "NUKE_FLAT", R.tbl([false, false, false, false, false, true, true, true, false], [[0, false]]));
 R.set(Rules, "NUKE_KINDS", 10);
 R.set(Rules, "MIRV_WARHEADS", 350);
 R.set(Rules, "mirv_split_k", ((ft) => {
-return Math.floor((((2 * R.math.max(1, ft)) + 1)) / 3);}));
+return ft;}));
 R.set(Rules, "NUKE_ALLIANCE_BREAK_FULL", 100.0);
 R.set(Rules, "NUKE_GRUDGE_TICKS", 3000);
 R.set(Rules, "SAM_COOLDOWN_TICKS", 90);

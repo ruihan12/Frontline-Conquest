@@ -34,7 +34,7 @@ export const N_ATOM = 0, N_HYDROGEN = 1, N_MIRV = 2, N_WARHEAD = 3, N_MEGA = 4, 
 export const NUKE_KIND_OF = { 7: N_ATOM, 8: N_HYDROGEN, 9: N_MIRV, 11: N_MEGA, 12: N_MRV, 18: N_EMP };
 export const NUKE_COST = [750000.0, 5000000.0, 25000000.0, 0.0, 2500000.0, 3750000.0, 0.0, 0.0, 0.0, 1500000.0], MIRV_COST_STEP = 15000000.0;
 export const NUKE_INNER_FULL = [12.0, 80.0, 0.0, 12.0, 24.0, 12.0, 0.0, 0.0, 0.0, 0.0];
-export const NUKE_OUTER_FULL = [30.0, 100.0, 0.0, 18.0, 60.0, 30.0, 3.75, 37.5, 12.5, 60.0];
+export const NUKE_OUTER_FULL = [30.0, 100.0, 0.0, 18.0, 60.0, 30.0, 3.75, 37.5, 12.5, 90.0];
 export const NUKE_INTERCEPT_P = [1.0, 1.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0];
 export const NUKE_SPEED_FULL = [10.0, 10.0, 15.0, 22.0, 10.0, 10.0, 6.0, 8.0, 80.0, 10.0];
 export const NUKE_FLAT = [false, false, false, false, false, false, true, true, true, false];
@@ -85,7 +85,7 @@ export const train_gold = (rel, stops) => { let base = 25000.0; if (rel === "sel
 export const defense_range_mult = (level) => (level <= 1 ? 1.0 : (150.0 - 480.0 / (level + 5)) / 70.0);
 export const artillery_gap = (gap, level) => (level <= 1 ? gap : Math.max(1, Math.ceil(gap / level)));
 export const roll_tail_p = (rate, extra) => (extra <= 0 ? 0.0 : rate <= 1 ? 1.0 : 1.0 - (1.0 - 1.0 / rate) ** extra);
-export const mirv_split_k = (ft) => idiv(2 * Math.max(1, ft) + 1, 3);
+export const mirv_split_k = (ft) => ft; // upstream: a MIRV bus splits on arrival at the aim (owner 2026-12-30: the 2/3 split custom is gone)
 export const inner_frac = (kind) => { const o = NUKE_OUTER_FULL[kind]; return o > 0.0 ? NUKE_INNER_FULL[kind] / o : 0.0; };
 export function strike_kill(kind, troops, src_full_tiles, s = 1.0) {
   const t = maxf(troops, 0.0);

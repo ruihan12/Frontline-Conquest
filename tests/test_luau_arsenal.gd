@@ -264,7 +264,7 @@ func _icbm_customs(luau: bool) -> Dictionary:
 	var whs := 0
 	var sig := []
 	if bus != null:
-		# CUSTOM (owner 2026-11-29): the bus splits at round(flight x 2/3), from its own arc at that tick
+		# upstream: the bus splits on arrival (mirv_split_k = the flight)
 		var land := int(bus.lt) + SimRules.mirv_split_k(int(bus.ft))
 		var sp: Vector2 = m.mirv_split_point(m._missile_arc(bus), int(bus.ft), m.W, m.H)
 		while m.sim_atk.tick <= land: m._sim_tick_whole()

@@ -4,8 +4,8 @@ extends "res://game/economy.gd"
 # (_split_mirv) and Rules.luau (nuke arc, flight ticks, radii). AGPL-3.0, lukechatton/roworld.
 #
 # Flight is on the sim clock only: a missile carries its launch tick `lt` and flight time `ft` (ticks,
-# Rules.nuke_arc_ticks), and it detonates on the sim tick lt + ft (a MIRV bus splits at lt + round(ft x 2/3):
-# owner custom, see _split_mirv). Its position is the arc point at
+# Rules.nuke_arc_ticks), and it detonates on the sim tick lt + ft (a MIRV bus splits at lt + ft, on arrival at the aim, as upstream:
+# see _split_mirv). Its position is the arc point at
 # (tick - lt) / ft in map (tile) space; the renderer adds the fraction of the tick in progress and then
 # applies the camera. Nothing here depends on zoom, viewport, frame rate or the render dt; the game
 # speed slider only changes how many sim ticks run per second.
@@ -263,15 +263,14 @@ func _fly_missiles() -> void:
 		else:
 			_detonate_missile(ms)
 
-# Ticks into its flight at which a missile is done: a MIRV bus splits at two-thirds of it (CUSTOM, owner
-# 2026-11-29; upstream: at the aim), everything else lands at the end.
+# Ticks into its flight at which a missile is done: a MIRV bus splits at the end of it, on arrival at the aim
+# (upstream; the 2/3 split custom of 2026-11-29 was reverted 2026-12-30), as everything else lands.
 static func due_k(ms) -> int:
 	return SimRules.mirv_split_k(int(ms.ft)) if int(ms.nk) == SimRules.N_MIRV else int(ms.ft)
 
-# CUSTOM (owner 2026-11-29): where a MIRV bus splits: its arc at the split tick (split_k / flight), floored to a
-# tile and given as that tile's centre, as the SAM trajectory (sim/arsenal.gd _traj) samples it
-## The tick a missile in flight first hits: its landing tick, or for a MIRV bus (which splits at two-thirds of its
-## flight, owner custom) the split tick plus the flight of the warhead that always goes to the aim point, at warhead
+# Where a MIRV bus splits: the end of its arc (the aim), floored to a tile and given as that tile's centre, as the SAM
+# trajectory (sim/arsenal.gd _traj) samples it
+## The tick a missile in flight first hits: its landing tick, or for a MIRV bus (which splits on arrival at the aim) the split tick plus the flight of the warhead that always goes to the aim point, at warhead
 ## speed from the split point without its 0..15 tick stagger (_split_mirv). For the incoming-nuke banner: the other
 ## warheads' targets are only drawn at the split, so until then this is the estimate; afterwards the warheads are
 ## listed with their own landing ticks. (Nothing is written to the missile: the sim hashes and mirrors it.)
@@ -314,9 +313,8 @@ func _detonate_missile(ms) -> void:
 # ---------------------------------------------------------------- MIRV (SimNukes._split_mirv)
 # Up to MIRV_WARHEADS warheads, aimed at the target's land within MIRV_SPREAD of the aim point and at least
 # 55 full-size tiles (manhattan) apart, leave the bus; each flies the arc from where the bus is at warhead
-# speed plus 0..15 random ticks. CUSTOM (owner 2026-11-29, "Split earlier", "Two-thirds"): the bus splits
-# two-thirds of the way along its flight (mirv_split_point), not at the aim point; it vanishes there.
-# Targets are still chosen around the aim point.
+# speed plus 0..15 random ticks. As upstream (owner 2026-12-30, "revert MIRV to upstream physics"): the bus splits on
+# arrival at the aim point (mirv_split_point) and vanishes there.
 var _land_list := PackedInt32Array()
 var _land_list_key := ""
 

@@ -1385,14 +1385,14 @@ local function mirv_overlaps(grid: { [number]: { number } }, t: number, gap: num
 	return false
 end
 
--- CUSTOM (owner 2026-11-29, "Split earlier", "Two-thirds"): ticks into its flight at which a missile is done: a MIRV
--- bus splits at two-thirds of it (upstream: at the aim), everything else lands at the end (game/nukes.gd due_k)
+-- ticks into its flight at which a missile is done: a MIRV bus splits at the end of it, on arrival at the aim (upstream;
+-- the 2/3 split custom was reverted 2026-12-30), as everything else lands (game/nukes.gd due_k)
 local function due_k(ms: any): number
 	return if ms.nk == Rules.N_MIRV then Rules.mirv_split_k(ms.ft) else ms.ft
 end
 
--- CUSTOM: where a MIRV bus splits: its arc at the split tick (split_k / flight), floored to a tile and given as that
--- tile's centre, as traj() samples it (game/nukes.gd mirv_split_point)
+-- where a MIRV bus splits: the end of its arc (the aim), floored to a tile and given as that tile's centre, as traj()
+-- samples it (game/nukes.gd mirv_split_point)
 local function mirv_split_point(ms: any): vector
 	local s = st()
 	local f = math.max(1, ms.ft)
@@ -1402,8 +1402,7 @@ end
 
 -- Up to MIRV_WARHEADS warheads, aimed at the target's land within MIRV_SPREAD of the aim point and at least
 -- 55 full-size tiles (manhattan) apart; each flies the arc from where the bus is at warhead speed plus 0..15 ticks.
--- CUSTOM: the bus splits two-thirds of the way along its flight (mirv_split_point), not at the aim, and vanishes
--- there; targets are still chosen around the aim point.
+-- As upstream: the bus splits on arrival at the aim (mirv_split_point) and vanishes there.
 local function split_mirv(ms: any)
 	local s = st()
 	local W = s.W

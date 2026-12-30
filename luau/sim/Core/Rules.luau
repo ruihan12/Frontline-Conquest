@@ -172,16 +172,16 @@ Rules.NUKE_COST = { [0] = 750000.0, 5000000.0, 25000000.0, 0.0, 2500000.0, 37500
 Rules.MIRV_COST_STEP = 15000000.0
 Rules.NUKE_INNER_FULL = { [0] = 12.0, 80.0, 0.0, 12.0, 24.0, 12.0, 0.0, 0.0, 0.0, 0.0 }
 -- shell / air strike / slug radii x2.5 (owner custom 2026-11-28, STRIKE_BUFF); upstream 1.5, 15, 5
-Rules.NUKE_OUTER_FULL = { [0] = 30.0, 100.0, 0.0, 18.0, 60.0, 30.0, 3.75, 37.5, 12.5, 60.0 }
+Rules.NUKE_OUTER_FULL = { [0] = 30.0, 100.0, 0.0, 18.0, 60.0, 30.0, 3.75, 37.5, 12.5, 90.0 }
 Rules.NUKE_INTERCEPT_P = { [0] = 1.0, 1.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0 }
 Rules.NUKE_SPEED_FULL = { [0] = 10.0, 10.0, 15.0, 22.0, 10.0, 10.0, 6.0, 8.0, 80.0, 10.0 }
 Rules.NUKE_FLAT = { [0] = false, false, false, false, false, false, true, true, true, false }
 Rules.NUKE_KINDS = 10 -- size of the N_* tables
 Rules.MIRV_WARHEADS = 350
--- CUSTOM (owner, 2026-11-29, "Split earlier", "Two-thirds"): a MIRV bus splits two-thirds of the way along its
--- flight, at launch tick + mirv_split_k(flight) = round(flight x 2/3) (upstream SimNukes: on arrival at the aim).
+-- Upstream SimNukes: a MIRV bus splits on arrival at the aim, at launch tick + the flight (owner 2026-12-30, "revert MIRV
+-- to upstream physics": the 2/3 split custom of 2026-11-29 is gone; the function stays so every caller names the rule once).
 function Rules.mirv_split_k(ft: number): number
-	return (2 * math.max(1, ft) + 1) // 3
+	return ft
 end
 Rules.NUKE_ALLIANCE_BREAK_FULL = 100.0
 Rules.NUKE_GRUDGE_TICKS = 3000

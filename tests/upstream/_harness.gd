@@ -104,7 +104,6 @@ func write_parity_md(path: String) -> void:
 	lines.append("| Deviation | Port value | Upstream (for reference) |")
 	lines.append("| --- | --- | --- |")
 	lines.append("| ICBM toggle (key I, slot after MIRV) | +10% of the player's bomb price, 20% chance to evade SAMs (seeded) | not present |")
-	lines.append("| MIRV split point (owner custom) | the bus splits at launch + round(flight x 2/3), warheads fly from there | splits on arrival at the aim |")
 	lines.append("| Owner console | F2 or Esc then Tab, owner's account only (signed token), match commands, also online | not present |")
 	lines.append("| Game speed slider | 0.5–10× | not present |")
 	lines.append("| Settings page extras | upstream's page plus Auto quality and Tutorial switches (the port's own settings window was removed 2026-11-24) | upstream's page |")

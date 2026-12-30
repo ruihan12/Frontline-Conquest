@@ -337,15 +337,15 @@ const NUKE_COST := [750000.0, 5000000.0, 25000000.0, 0.0, 2500000.0, 3750000.0, 
 const MIRV_COST_STEP := 15000000.0  # applied: main.nuke_cost adds it per MIRV launched this match
 const NUKE_INNER_FULL := [12.0, 80.0, 0.0, 12.0, 24.0, 12.0, 0.0, 0.0, 0.0, 0.0]
 # shell / air strike / slug radii x2.5 (owner custom 2026-11-28, STRIKE_BUFF); upstream 1.5, 15, 5
-const NUKE_OUTER_FULL := [30.0, 100.0, 0.0, 18.0, 60.0, 30.0, 3.75, 37.5, 12.5, 60.0]
+const NUKE_OUTER_FULL := [30.0, 100.0, 0.0, 18.0, 60.0, 30.0, 3.75, 37.5, 12.5, 90.0]
 const NUKE_INTERCEPT_P := [1.0, 1.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0]
 const NUKE_SPEED_FULL := [10.0, 10.0, 15.0, 22.0, 10.0, 10.0, 6.0, 8.0, 80.0, 10.0]
 const NUKE_FLAT := [false, false, false, false, false, false, true, true, true, false]
 const MIRV_WARHEADS := 350
-# CUSTOM (owner, 2026-11-29, "Split earlier", "Two-thirds"): a MIRV bus splits two-thirds of the way along its
-# flight, at launch tick + mirv_split_k(flight) = round(flight x 2/3) (upstream SimNukes: on arrival at the aim).
+# Upstream SimNukes: a MIRV bus splits on arrival at the aim, at launch tick + the flight (owner 2026-12-30, "revert MIRV
+# to upstream physics": the 2/3 split custom of 2026-11-29 is gone; the function stays so every caller names the rule once).
 static func mirv_split_k(ft: int) -> int:
-	return (2 * maxi(1, ft) + 1) / 3
+	return ft
 const NUKE_ALLIANCE_BREAK_FULL := 100.0
 const NUKE_GRUDGE_TICKS := 3000
 const SAM_COOLDOWN_TICKS := 90
