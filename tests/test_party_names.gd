@@ -74,8 +74,15 @@ func _service_part() -> void:
 	_check(not _names(1).has("Ruihan2"), "a quiet player leaves the list (%s)" % str(_names(1)))
 	_check(_names(1).has("Guest_4821"), "a client that never pinged stays listed")
 	_check(svc.peers.has(3), "the quiet peer keeps its hub place (party, code)")
+	_check(svc.tick().is_empty(), "a peer quiet for 20 s is not dead yet")
 	svc.on_message(3, {"op": "ping"})
 	_check(_names(1).has("Ruihan2"), "its next ping lists it again")
+	# a dead connection: quiet for DEAD_MS is returned for closing (the never-pinging 4 is not)
+	now_ms += Service.DEAD_MS + 1000
+	for p: int in [1, 2]:
+		svc.on_message(p, {"op": "ping"})
+	var dead: Array = svc.tick()
+	_check(dead.has(3) and not dead.has(1) and not dead.has(2) and not dead.has(4), "only a quiet pinging peer is dead (%s)" % str(dead))
 	# a ping is answered with the pinger's own S_PARTY (its list refreshes while the panel is open)
 	last.erase(2)
 	now_ms += 5000

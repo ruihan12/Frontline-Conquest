@@ -164,11 +164,11 @@ func _run() -> void:
 		if str(e.mode) == "team":
 			if bool(e.get("ranked", false)): rtm = e
 			else: cteam = e
-	_ok(str(cteam.get("teams", "")) == "Humans Vs Nations" and int(cteam.max) == 3, "casual team card: Humans Vs Nations, 3 people (%s)" % str(cteam))
-	_ok(str(rtm.get("teams", "")) == "Trios" and int(rtm.max) == 6, "ranked team card: Trios, 6 people (%s)" % str(rtm))
+	_ok(str(cteam.get("teams", "")) == "Humans Vs Nations" and int(cteam.max) == 6, "casual team card: Humans Vs Nations, 6 people (upstream 1.5 x the 8 seats = 12 places, half of them people) (%s)" % str(cteam))
+	_ok(str(rtm.get("teams", "")) == "Trios" and int(rtm.max) == 8, "ranked team card: Trios, the room's 8 seats (12 places) (%s)" % str(rtm))
 	node._join_match(7, {"mode": "teams", "ranked": true, "name": "Ann"}, "Ann", 11)
 	_ok(node.ranked and host.team_game and node.room_kind() == "team", "mixed: a ranked teams join makes a ranked team game")
-	_ok(host.team_config == "Trios" and host.team_expected == 6, "the ranked room got the card's Trios (%s)" % host.team_config)
+	_ok(host.team_config == "Trios" and host.team_expected == 12, "the ranked room got the card's Trios (%s)" % host.team_config)
 	node.free()
 	# a casual Humans Vs Nations room: a ranked join while it is still open starts it over without it
 	host = Host.new(hs.m, func(_peer: int, _pkt: PackedByteArray) -> void: pass)

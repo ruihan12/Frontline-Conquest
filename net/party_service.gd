@@ -10,7 +10,7 @@
 # Who is listed (upstream PartyPanel lists Players:GetPlayers(), refreshed on PlayerAdded / PlayerRemoving): a client
 # that pings (every PartyNetModel.PING_S, answered with its S_PARTY) is listed while it was heard from in the last
 # AWAY_MS; a socket that went quiet (a closed phone tab whose close never reached the server, a dead network) drops
-# out of everyone's list at the next tick() and comes back with its next ping. Its party and code stay meanwhile (a
+# out of everyone's list at the next tick() and comes back with its next ping; after DEAD_MS it is closed. Its party and code stay meanwhile (a
 # background tab stops its frames). Clients that never pinged (older builds) are always listed, as before.
 # Names: a bare name ("", Player, Guest, or Commander, an older client's default) becomes Guest_ and five letters / digits,
 # unique in the hub, as the match server's guest numbers (net/mp_host.gd _guest_number).
@@ -26,6 +26,7 @@ const CODE_LEN := 6
 const BURST := 12.0
 const RATE := 4.0
 const AWAY_MS := 15000
+const DEAD_MS := 90000  # CUSTOM (owner 2026-12-30): a pinging peer quiet this long is a dead connection; tick() returns it to be closed
 const PING_MIN_MS := 1000
 const BARE_NAMES := ["", "player", "guest", "commander"]
 const GuestName := preload("res://net/guest_name.gd")
@@ -259,17 +260,24 @@ func _guest_name() -> String:
 	return GuestName.make(rng)
 
 
-## Called about once a second by net/mp_node.gd: a pinging peer not heard from for AWAY_MS leaves everyone's list.
-func tick() -> void:
+## Called about once a second by net/mp_node.gd: a pinging peer not heard from for AWAY_MS leaves everyone's list, and
+## one quiet for DEAD_MS is returned (its socket is dead: mp_node closes it). A client that never pinged is never returned.
+func tick() -> Array:
 	var now: int = clock.call()
 	var changed := false
+	var dead := []
 	for o: int in peers:
 		var p: Dictionary = peers[o]
-		if bool(p.pings) and not bool(p.away) and now - int(p.seen) > AWAY_MS:
+		if not bool(p.pings):
+			continue
+		if not bool(p.away) and now - int(p.seen) > AWAY_MS:
 			p.away = true
 			changed = true
+		if now - int(p.seen) > DEAD_MS:
+			dead.append(o)
 	if changed:
 		_push_all()
+	return dead
 
 
 func _listed(o: int) -> bool:

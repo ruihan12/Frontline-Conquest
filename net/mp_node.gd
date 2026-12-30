@@ -131,7 +131,7 @@ func start_server(main, port: int, bots: int, map_tab: int, map_i: int, max_huma
 	ranked = OS.get_environment("FRONTLINE_RANKED") == "1"
 	ranked_pick = OS.get_environment("FRONTLINE_RANKED") == "pick"
 	host.ranked = ranked
-	# team games: FRONTLINE_MODE=teams, FRONTLINE_TEAM_PLAYERS = a team room's places (4-12) before the team list
+	# team games: FRONTLINE_MODE=teams, FRONTLINE_TEAM_PLAYERS = a team room's places (4-30, default upstream's 1.5 x the free-for-all places) before the team list
 	# fits them (net/teams.gd team_slots: Humans Vs Nations has half as many people, as many nations join them)
 	mixed_modes = OS.get_environment("FRONTLINE_MODE") == "mixed"
 	match OS.get_environment("FRONTLINE_MODE"):
@@ -619,7 +619,10 @@ func _upcoming_team(r: bool) -> String:
 
 
 func _team_players() -> int:
-	return clampi(int(OS.get_environment("FRONTLINE_TEAM_PLAYERS")) if OS.has_environment("FRONTLINE_TEAM_PLAYERS") else 6, 4, 12)
+	# upstream's count (net/teams.gd team_places: 1.5 times the free-for-all places, 30 at most); FRONTLINE_TEAM_PLAYERS (4-30) overrides it
+	if OS.has_environment("FRONTLINE_TEAM_PLAYERS"):
+		return clampi(int(OS.get_environment("FRONTLINE_TEAM_PLAYERS")), 4, TeamsC.MAX_TEAM_PLAYERS)
+	return TeamsC.team_places(host.max_humans if host != null else 0)
 
 
 ## The kind of public match the current one is: "team", "world" (a free-for-all on World) or "ffa".
@@ -727,7 +730,13 @@ func _process(dt: float) -> void:
 			_lobbies_t -= dt
 			if _lobbies_t <= 0.0:
 				_lobbies_t = LOBBIES_EVERY
-				party_service.tick()  # (quiet hub sockets leave the invite lists)
+				for dead: int in party_service.tick():  # (quiet hub sockets leave the invite lists; a dead one is closed)
+					if host.peers.has(dead):
+						continue  # (a seat in a match is the match's to time out)
+					print("MPSERVER hub socket %d quiet for %d s: closed" % [dead, PartyServiceC.DEAD_MS / 1000])
+					server_peers.erase(dead)
+					party_service.peer_left(dead)
+					transport.disconnect_peer(dead)
 				party_service.push_lobbies()
 	# an emptied room still in pick picks its kind again with the next join (owner report 2026-12-14: "solo showed team game":
 	# the only player left in pick and the room kept its kind, so a free-for-all join was refused or put into the team room)

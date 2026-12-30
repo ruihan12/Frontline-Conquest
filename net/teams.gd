@@ -20,6 +20,8 @@ const DUOS := "Duos"
 const TRIOS := "Trios"
 const QUADS := "Quads"
 const HVN := "Humans Vs Nations"
+const TEAM_PLAYERS_FACTOR := 1.5  # upstream LobbyRules.TEAM_PLAYERS_FACTOR: a team game holds 1.5 times the free-for-all count
+const MAX_TEAM_PLAYERS := 30      # ... up to this many (LobbyRules.MAX_TEAM_PLAYERS)
 const HUMANS := "Humans"
 const NATIONS := "Nations"
 ## upstream LobbyRules.TEAM_COUNT_WEIGHTS (total 100); a number of teams is kept as its digits ("3")
@@ -68,6 +70,7 @@ static func team_config(map_id: String, r1: float, r2: float, ranked := false) -
 ## A team game's player slots for `players` places (upstream LobbyRules.team_slots, after its 1.5x factor):
 ## Duos / Trios / Quads a multiple of the team size (two teams at least); a number of teams too large for 2 players
 ## each becomes as many as fit; Humans Vs Nations: the people are half (as many nations join them).
+## `players` is a team room's places before the list fits them: team_places(the free-for-all count).
 ## Returns [slots, config].
 static func team_slots(players: int, config: String) -> Array:
 	if config == HVN:
@@ -241,3 +244,8 @@ static func color(name: String, team: int, index: int) -> Color:
 	if BASE.has(name):
 		return shade(Color(BASE[name]), index % SHADES)
 	return Color(NUMBERED_PALETTE[((team - 1) * 7) % NUMBERED_PALETTE.size()])
+
+
+## A team room's places for a free-for-all count of `ffa_slots` (upstream LobbyRules.team_slots' first step).
+static func team_places(ffa_slots: int) -> int:
+	return mini(MAX_TEAM_PLAYERS, ceili(ffa_slots * TEAM_PLAYERS_FACTOR))
