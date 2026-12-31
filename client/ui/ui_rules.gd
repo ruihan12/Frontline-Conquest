@@ -46,7 +46,7 @@ const BLURBS := {
 	"warship": "Patrols where you send it: sinks transports, then warships, and captures trade ships. Heals at your ports.",
 	"atom": "Small blast that wipes troops and structures, leaving fallout.",
 	"hydrogen": "Massive blast that leaves fallout. A capital shield absorbs one blast.",
-	"mirv": "Splits into up to {mirv_n} warheads. SAMs can shoot down the warheads, not the carrier. One MIRV can break a capital shield and destroy the capital. Not to be confused with MRV.",
+	"mirv": "Splits into as many warheads as fit. SAMs can shoot down the warheads, not the carrier. One MIRV can break a capital shield and destroy the capital. Not to be confused with MRV.",
 	"artillery": "Shells enemy troops and structures within {art_r} tiles. Capital cities survive. Each level fires faster.",
 	"airfield": "Flies Air Strikes on any spot within {air_r} tiles. Rearms in {air_s} s. Each level holds one more.",
 	"railgun": "Fires at any spot on the map. Reloads in {rail_s} s. Each level holds one more shot.",
@@ -203,7 +203,7 @@ func blast_text(kind: String) -> String:
 	var r := nuke_radii(kind)
 	if kind == "mirv":
 		# MIRV_WARHEADS is the cap: the real count follows the target's land (55-tile spacing)
-		return "Up to %d warheads across the target nation" % SimRules.MIRV_WARHEADS
+		return "As many warheads as fit across the target nation"
 	if r.x > 0.0:
 		return "%d tiles (%d wiped out)" % [Defs.round_i(r.y), Defs.round_i(r.x)]
 	return "%d tiles" % Defs.round_i(r.y)

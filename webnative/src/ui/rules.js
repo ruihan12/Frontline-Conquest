@@ -25,7 +25,7 @@ const BLURBS = {
   warship: "Patrols where you send it: sinks transports, then warships, and captures trade ships. Heals at your ports.",
   atom: "Small blast that wipes troops and structures, leaving fallout.",
   hydrogen: "Massive blast that leaves fallout. A capital shield absorbs one blast.",
-  mirv: "Splits into up to {mirv_n} warheads. SAMs can shoot down the warheads, not the carrier. One MIRV can break a capital shield and destroy the capital. Not to be confused with MRV.",
+  mirv: "Splits into as many warheads as fit. SAMs can shoot down the warheads, not the carrier. One MIRV can break a capital shield and destroy the capital. Not to be confused with MRV.",
   artillery: "Shells enemy troops and structures within {art_r} tiles. Capital cities survive. Each level fires faster.",
   airfield: "Flies Air Strikes on any spot within {air_r} tiles. Rearms in {air_s} s. Each level holds one more.",
   railgun: "Fires at any spot on the map. Reloads in {rail_s} s. Each level holds one more shot.",
@@ -39,7 +39,7 @@ const BLURBS = {
 };
 // sim/rules.gd constants the UI reads (native maps: k_lin 1)
 export const R = {
-  CITY_TROOPS: 250000, DEFENSE_POST_MAG: 4.5, DEFENSE_POST_COST: 3, MIRV_WARHEADS: 350, ARTILLERY_RANGE_FULL: 112.5, AIRFIELD_RANGE_FULL: 390,
+  CITY_TROOPS: 250000, DEFENSE_POST_MAG: 4.5, DEFENSE_POST_COST: 3, MIRV_WARHEADS: 1000000000, ARTILLERY_RANGE_FULL: 112.5, AIRFIELD_RANGE_FULL: 390,
   RELOAD_TICKS: [0, 0, 0, 0, 90, 90, 0, 300, 250, 0], BUNKER_RADIUS_FULL: 30, EMP_SECS: 30, MRV_MIN: 4, MRV_MAX: 6,
   REINFORCE_COST: 100000, REINFORCE_FRACTION: 0.2, REINFORCE_COOLDOWN_TICKS: 300, MAX_BOATS_PLAYER: 10, SILO_COOLDOWN_TICKS: 90,
   NUKE_COST: [750000, 5000000, 25000000, 0, 2500000, 3750000, 0, 0, 0, 1500000], MIRV_COST_STEP: 15000000,
@@ -103,7 +103,7 @@ export function createRules(ctx) {
     arsenal_locked(kind) { const it = arsenalItem(kind); if (!it) return false; return !(ctx.hooks.hasUnlock ? ctx.hooks.hasUnlock(it.key) : false); },
     nuke_radii(kind) { const k = NUKE_NAMES.indexOf(kind); if (k < 0) return [0, 0]; const d = kl(); return [R.NUKE_INNER_FULL[k] / d, R.NUKE_OUTER_FULL[k] / d]; },
     nuke_radius(kind) { return Math.round(rules.nuke_radii(kind)[1]); },
-    blast_text(kind) { const r = rules.nuke_radii(kind); if (kind === "mirv") return `Up to ${R.MIRV_WARHEADS} warheads across the target nation`; return r[0] > 0 ? `${Math.round(r[1])} tiles (${Math.round(r[0])} wiped out)` : `${Math.round(r[1])} tiles`; },
+    blast_text(kind) { const r = rules.nuke_radii(kind); if (kind === "mirv") return "As many warheads as fit across the target nation"; return r[0] > 0 ? `${Math.round(r[1])} tiles (${Math.round(r[0])} wiped out)` : `${Math.round(r[1])} tiles`; },
     // the local player's structures by kind: level sums, finished / building counts, soonest finish, the list
     _mine() {
       const cnt = s.structures().length, t = s.tick;

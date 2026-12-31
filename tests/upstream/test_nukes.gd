@@ -51,7 +51,8 @@ func run(H) -> void:
 	H.expect_eq(SimRules.NUKE_INTERCEPT_P[SimRules.N_ATOM], 1.0, "atom can be intercepted")
 	H.expect_eq(SimRules.NUKE_INTERCEPT_P[SimRules.N_SHELL], 0.0, "shells are not SAM-able")
 	H.expect_eq(SimRules.NUKE_INTERCEPT_P[SimRules.N_AIRSTRIKE], 0.0, "air strikes are not SAM-able")
-	H.expect_eq(SimRules.MIRV_WARHEADS, 350, "MIRV_WARHEADS 350 (upstream cap)")
+	H.intentional("MIRV_WARHEADS unlimited (owner custom 2026-12-31; upstream 350)", "SimRules.MIRV_WARHEADS == 1e9 below")
+	H.expect_eq(SimRules.MIRV_WARHEADS, 1000000000, "MIRV_WARHEADS 1e9 (owner custom: no cap)")
 	H.expect_eq(SimRules.SILO_COOLDOWN_TICKS, 90, "silo cooldown 9 s (90 ticks)")
 	H.expect_eq(SimRules.SAM_COOLDOWN_TICKS, 90, "SAM cooldown 9 s")
 	H.expect_eq(SimRules.SAM_MISSILE_SPEED_FULL, 12.0, "SAM missile 12 full-size tiles/tick")
@@ -117,11 +118,9 @@ func run(H) -> void:
 	H.expect(not _has(src, "_nuke_pill"), "no nuke countdown pill (upstream has none)")
 	H.expect(_has(src, "ICBM_FEE_PCT := 0.10") or _has(src, "ICBM_FEE_PCT := 0.1"), "ICBM +10% cost", "kept custom")
 	H.expect(_has(src, "icbm_mode"), "ICBM toggle present", "kept custom")
-	H.expect(_has(src, "func _split_mirv(") and _has(src, "SimRules.MIRV_WARHEADS"), "MIRV splits into up to 350 warheads around the aim (SimNukes._split_mirv)")
-	# CUSTOM (owner 2026-11-29, "Split earlier", "Two-thirds"): the bus splits at launch + round(flight x 2/3), on its
-	# own arc, and the warheads fly from there (upstream: tick >= launch_tick + flight, from the aim)
-	H.expect(SimRules.mirv_split_k(48) == 32 and SimRules.mirv_split_k(23) == 15 and SimRules.mirv_split_k(1) == 1 and SimRules.mirv_split_k(2) == 1, "MIRV split tick = round(flight x 2/3) (48 -> 32, 23 -> 15, 1 -> 1, 2 -> 1)", "owner custom")
-	H.expect(_has(src, "SimRules.mirv_split_k(") and _has(src, "mirv_split_point("), "MIRV warheads leave from the bus's arc at the split tick", "owner custom")
+	H.expect(_has(src, "func _split_mirv(") and _has(src, "SimRules.MIRV_WARHEADS"), "MIRV splits into up to MIRV_WARHEADS warheads around the aim (SimNukes._split_mirv)")
+	# upstream again (owner 2026-12-30, "revert MIRV to upstream physics"): the bus splits on arrival at the aim, warheads leave from the aim
+	H.expect(SimRules.mirv_split_k(48) == 48 and SimRules.mirv_split_k(23) == 23 and SimRules.mirv_split_k(1) == 1, "MIRV split tick = the whole flight (on arrival at the aim, as upstream)")
 	H.expect(_has(src, "fx_layer.nuke("), "detonations use upstream FxLayer.nuke")
 
 	H.expect_eq(SimRules.nuke_cost_named("mirv", 0), 25000000.0, "first MIRV is 25M")

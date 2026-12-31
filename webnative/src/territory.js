@@ -130,7 +130,7 @@ export function createTerritory(canvas, W, H, codes, tiles = null) {
   };
   tex(2, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, W, H, terrainRGBA(W, H, codes, tiles)); gl.uniform1i(U("uTer"), 2);
   const ownerTex = tex(0, gl.R16UI, gl.RED_INTEGER, gl.UNSIGNED_SHORT, W, H, new Uint16Array(W * H)); gl.uniform1i(U("uOwner"), 0);
-  const PAL_H = 4; // palette: 256 wide, 8 rows of PAL_H (owner = x + 256 * y), up to 1023 owners
+  const PAL_H = 32; // palette: 256 wide, 8 rows of PAL_H (owner = x + 256 * y), up to 8191 owners (1023 until v1.2.4.18: the 4K+ world maps spawn 900-1300 nations, the ones past 1023 drew no fill)
   const palTex = tex(1, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, 256, 8 * PAL_H, new Uint8Array(256 * 8 * PAL_H * 4)); gl.uniform1i(U("uPal"), 1); gl.uniform1i(U("uPalH"), PAL_H);
   gl.uniform2f(U("uMap"), W, H);
   const skinInfoTex = tex(4, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, 256, 4, new Uint8Array(256 * 4 * 4)); gl.uniform1i(U("uSkinInfo"), 4);
@@ -160,7 +160,7 @@ export function createTerritory(canvas, W, H, codes, tiles = null) {
 
   const api = {
     gl, owner, fall, view,
-    /** colors: array of [r,g,b] 0..255 indexed by nation id (index 0 unused); up to 1023 nations */
+    /** colors: array of [r,g,b] 0..255 indexed by nation id (index 0 unused); up to 8191 nations */
     setPalette(colors) { palColors = colors; buildPalette(); },
     /** skins: array by nation id of a skin item ({id, mask, scale, tone, accent}) or null; colors as for setPalette. all: every skin item (the atlas) */
     setSkins(skins, colors, all) {
@@ -176,7 +176,7 @@ export function createTerritory(canvas, W, H, codes, tiles = null) {
     setHover(id, fill) { hover = id | 0; hoverFill = !!fill; },
     get hover() { return hover; },
     /** gpu_map.gd _build_allies: n owners, pairs [a, b] friendly to each other (alliances and teammates) */
-    setAllies(n, pairs) { n = Math.max(1, Math.min(1024, n)); const m = new Uint8Array(n * n); for (const [a, b] of pairs) if (a > 0 && b > 0 && a < n && b < n) { m[a * n + b] = 1; m[b * n + a] = 1; }
+    setAllies(n, pairs) { n = Math.max(1, Math.min(4096, n)); const m = new Uint8Array(n * n); for (const [a, b] of pairs) if (a > 0 && b > 0 && a < n && b < n) { m[a * n + b] = 1; m[b * n + a] = 1; }
       gl.deleteTexture(allyTex); allyTex = tex(5, gl.R8UI, gl.RED_INTEGER, gl.UNSIGNED_BYTE, n, n, m); gl.useProgram(prog); gl.uniform1i(U("uAllyN"), n); },
     /** apply changed tiles (ids + final owners); the upload happens in draw() so several packets in a frame cost one pass */
     /** `track(tile, oldOwner, newOwner)`: the viewer keeps per-nation land counts from the changes instead of recounting the whole map */

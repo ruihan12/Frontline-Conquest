@@ -130,7 +130,7 @@ R.set(Rules, "NUKE_INTERCEPT_P", R.tbl([1.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 
 R.set(Rules, "NUKE_SPEED_FULL", R.tbl([10.0, 15.0, 22.0, 10.0, 10.0, 6.0, 8.0, 80.0, 10.0], [[0, 10.0]]));
 R.set(Rules, "NUKE_FLAT", R.tbl([false, false, false, false, false, true, true, true, false], [[0, false]]));
 R.set(Rules, "NUKE_KINDS", 10);
-R.set(Rules, "MIRV_WARHEADS", 350);
+R.set(Rules, "MIRV_WARHEADS", 1000000000);
 R.set(Rules, "mirv_split_k", ((ft) => {
 return ft;}));
 R.set(Rules, "NUKE_ALLIANCE_BREAK_FULL", 100.0);

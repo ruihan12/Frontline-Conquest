@@ -177,7 +177,7 @@ Rules.NUKE_INTERCEPT_P = { [0] = 1.0, 1.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.
 Rules.NUKE_SPEED_FULL = { [0] = 10.0, 10.0, 15.0, 22.0, 10.0, 10.0, 6.0, 8.0, 80.0, 10.0 }
 Rules.NUKE_FLAT = { [0] = false, false, false, false, false, false, true, true, true, false }
 Rules.NUKE_KINDS = 10 -- size of the N_* tables
-Rules.MIRV_WARHEADS = 350
+Rules.MIRV_WARHEADS = 1000000000 -- CUSTOM (owner 2026-12-31, "change it to inf"; upstream 350): no cap in practice, the count follows the target's land at the 55-tile spacing
 -- Upstream SimNukes: a MIRV bus splits on arrival at the aim, at launch tick + the flight (owner 2026-12-30, "revert MIRV
 -- to upstream physics": the 2/3 split custom of 2026-11-29 is gone; the function stays so every caller names the rule once).
 function Rules.mirv_split_k(ft: number): number

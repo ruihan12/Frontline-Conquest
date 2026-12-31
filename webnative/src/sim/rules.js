@@ -38,7 +38,7 @@ export const NUKE_OUTER_FULL = [30.0, 100.0, 0.0, 18.0, 60.0, 30.0, 3.75, 37.5, 
 export const NUKE_INTERCEPT_P = [1.0, 1.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0];
 export const NUKE_SPEED_FULL = [10.0, 10.0, 15.0, 22.0, 10.0, 10.0, 6.0, 8.0, 80.0, 10.0];
 export const NUKE_FLAT = [false, false, false, false, false, false, true, true, true, false];
-export const MIRV_WARHEADS = 350, NUKE_ALLIANCE_BREAK_FULL = 100.0, NUKE_GRUDGE_TICKS = 3000;
+export const MIRV_WARHEADS = 1000000000 /* CUSTOM (owner 2026-12-31, inf; upstream 350) */, NUKE_ALLIANCE_BREAK_FULL = 100.0, NUKE_GRUDGE_TICKS = 3000;
 export const SAM_COOLDOWN_TICKS = 90, SILO_COOLDOWN_TICKS = 90, SAM_UPGRADE_TICKS = 45, SAM_MAX_RANGE_FULL = 150.0, SAM_MISSILE_SPEED_FULL = 12.0;
 export const NUKE_TARGETABLE_FULL = 150.0, SAM_CAND_REFRESH_TICKS = 30;
 export const BUILD_TICKS = [20, 50, 20, 50, 300, 100, 80, 100, 150], STRUCT_HP = [1000, 1000, 1000, 600, 1000, 1000, 600, 800, 1000, 1500];
