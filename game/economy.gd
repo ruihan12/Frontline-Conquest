@@ -504,6 +504,8 @@ func _coastal(i: int) -> bool:
 
 func launch_boat(a: int, click: int, share: float, max_nodes := 1000000) -> bool:
 	if click < 0 or click >= W * H: return false
+	# CUSTOM (owner 2026-12-31, "when ships are too far the game refuses"): the default search cap (1M water tiles, the sum of the sea regions it visits) is the whole map, so an ocean of millions of tiles on World 4K and up is still searched. The AI passes its own smaller cap, so seeded matches are unchanged.
+	if max_nodes == 1000000: max_nodes = maxi(max_nodes, W * H)
 	var o := owner_map[click]
 	if o < 0 or o == a: return false
 	if allied(a, o):

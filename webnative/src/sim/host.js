@@ -279,6 +279,7 @@ export const hostProps = {
     const n = this.nations[a], troops = n.troops * clampf(share, 0.0, 1.0); if (troops < 1.0) return false; n.troops -= troops; const ok = this.sim_atk.start(a, t, troops) !== null; /* (no sound for a land attack, yours or one on you: the land-gain pops are its sound, game/economy.gd launch_attack; owner 2026-12-22) */ return ok;
   },
   launch_boat(a, click, share, max_nodes = 1000000) {
+    if (max_nodes === 1000000) max_nodes = Math.max(max_nodes, this.W * this.H); // CUSTOM (owner 2026-12-31): the default cap is the whole map (game/economy.gd launch_boat)
     const { W, H, owner_map: om } = this; if (click < 0 || click >= W * H) return false; const o = om[click]; if (o < 0 || o === a) return false; if (this.allied(a, o)) { this.notify_to(a, `${this._nname_to(o, a)} is your ally`, "info"); return false; } if (this.shielded(o)) { this.notify_to(a, this.shield_text(o, a), "info"); return false; }
     let dest = -1, best = 1e9; const cx = click % W, cy = (click / W) | 0;
     for (let y = Math.max(0, cy - 24); y < Math.min(H, cy + 25); y++) for (let x = Math.max(0, cx - 24); x < Math.min(W, cx + 25); x++) { const i = y * W + x; if (om[i] === o && this._coastal(i)) { const dd = (x - cx) * (x - cx) + (y - cy) * (y - cy); if (dd < best) { best = dd; dest = i; } } }
