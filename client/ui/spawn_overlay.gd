@@ -170,21 +170,23 @@ func refresh() -> void:
 		_last_sec = sec
 	var late: bool = s.phase == Defs.PHASE_PLAYING
 	var verb := "Tap" if ctx.touch else "Click"
+	# no capitals in this match (an online room started with NO_CAPITALS): the HELLO says so; solo here always has them
+	var caps: bool = s.g.net_hello.is_empty() or bool(s.g.net_hello.get("capital_resume", true))
 	if ctx.me() == 0:
 		_title.text = "COMMANDERS ARE DEPLOYING"
 		_sub.text = "You are spectating this match."
 	elif late and not placed:
 		_title.text = "DROP INTO THE WAR"
-		_sub.text = verb + " unclaimed land for your free capital City."
+		_sub.text = verb + (" unclaimed land for your free capital City." if caps else " unclaimed land to join the fight.")
 	elif placed and solo and left >= 0.0:
 		_title.text = "DEPLOYING IN %d" % int(ceil(left))
-		_sub.text = verb + " elsewhere to relocate your capital."
+		_sub.text = verb + (" elsewhere to relocate your capital." if caps else " elsewhere to move your start.")
 	elif placed:
-		_title.text = "CAPITAL PLACED"
-		_sub.text = verb + " elsewhere to relocate until the countdown ends."
+		_title.text = "CAPITAL PLACED" if caps else "START PLACED"
+		_sub.text = verb + (" elsewhere to relocate until the countdown ends." if caps else " elsewhere to move your start until the countdown ends.")
 	else:
 		_title.text = "CHOOSE YOUR STARTING LOCATION"
-		_sub.text = verb + " unclaimed land for your free capital City."
+		_sub.text = verb + (" unclaimed land for your free capital City." if caps else " unclaimed land to start there.")
 	_refresh_players()
 	_place_panel()
 

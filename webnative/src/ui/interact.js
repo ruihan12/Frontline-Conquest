@@ -79,7 +79,7 @@ export function createInteract(ctx, parts, hooks) {
     if (pinned) return spec;
     const act = rules.primary(tile), verb = ctx.touch ? "Tap" : "Click", ty = act.type;
     if (ty === "spawn") {
-      Object.assign(spec, { hint: verb + " to start here with a free capital City", hint_color: T.AMBER, hint_icon: "target" });
+      Object.assign(spec, { hint: verb + (ctx.capitals_on() ? " to start here with a free capital City" : " to start here"), hint_color: T.AMBER, hint_icon: "target" });
       const crowd = crowding(tile), rows2 = spec.rows || [];
       rows2.push(crowd >= 6 ? ["Neighbours", `${crowd} nearby · crowded, tough start`, T.ORANGE] : crowd >= 3 ? ["Neighbours", `${crowd} nearby · contested`, T.AMBER] : ["Neighbours", `${crowd} nearby · open land, safer start`, T.GREEN]); spec.rows = rows2;
     } else if ((ty === "expand" || ty === "attack") && act.ok) Object.assign(spec, { hint: `${verb}: ${ty === "expand" ? "expand" : "attack"} with ${fmtTroops(act.troops)}`, hint_color: ty === "expand" ? T.GREEN : T.AMBER, hint_icon: "attack" });

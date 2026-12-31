@@ -49,12 +49,12 @@ export function createSpawnOverlay(ctx, parent) {
         drawRing(Math.min(1, Math.max(0, left / Math.max(total, 0.1))), Math.ceil(left), left <= 5);
         const sec = Math.ceil(left); if (sec !== lastSec && sec <= 5 && sec > 0 && lastSec >= 0) ctx.sfx("tick", sec > 1 ? -4 : 0); lastSec = sec;
       }
-      const late = s.phase === PHASE_PLAYING, verb = ctx.touch ? "Tap" : "Click";
+      const late = s.phase === PHASE_PLAYING, verb = ctx.touch ? "Tap" : "Click", caps = ctx.capitals_on(); // (no capitals in this match: nothing is placed but a start)
       if (!ctx.me()) { title.textContent = "COMMANDERS ARE DEPLOYING"; sub.textContent = "You are spectating this match."; }
-      else if (late && !placed) { title.textContent = "DROP INTO THE WAR"; sub.textContent = verb + " unclaimed land for your free capital City."; }
-      else if (placed && solo && left >= 0) { title.textContent = "DEPLOYING IN " + Math.ceil(left); sub.textContent = verb + " elsewhere to relocate your capital."; }
-      else if (placed) { title.textContent = "CAPITAL PLACED"; sub.textContent = verb + " elsewhere to relocate until the countdown ends."; }
-      else { title.textContent = "CHOOSE YOUR STARTING LOCATION"; sub.textContent = verb + " unclaimed land for your free capital City."; }
+      else if (late && !placed) { title.textContent = "DROP INTO THE WAR"; sub.textContent = caps ? verb + " unclaimed land for your free capital City." : verb + " unclaimed land to join the fight."; }
+      else if (placed && solo && left >= 0) { title.textContent = "DEPLOYING IN " + Math.ceil(left); sub.textContent = verb + (caps ? " elsewhere to relocate your capital." : " elsewhere to move your start."); }
+      else if (placed) { title.textContent = caps ? "CAPITAL PLACED" : "START PLACED"; sub.textContent = verb + (caps ? " elsewhere to relocate until the countdown ends." : " elsewhere to move your start until the countdown ends."); }
+      else { title.textContent = "CHOOSE YOUR STARTING LOCATION"; sub.textContent = caps ? verb + " unclaimed land for your free capital City." : verb + " unclaimed land to start there."; }
       // players placed (online is always multiplayer)
       side.style.display = mp && !ctx.compact ? "flex" : "none"; show(placedL, mp && ctx.compact);
       let humans = 0, pl = 0; for (const n of s.owners()) if (n.kind === KIND_HUMAN && n.alive) { humans++; if (n.spawned) pl++; }

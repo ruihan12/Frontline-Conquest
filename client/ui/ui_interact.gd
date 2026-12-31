@@ -190,7 +190,9 @@ func hover_spec(tile: int, pinned: bool = false) -> Dictionary:
 	var verb := "Tap" if ctx.touch else "Click"
 	var ty := str(act.type)
 	if ty == "spawn":
-		spec["hint"] = verb + " to start here with a free capital City"
+		var hl: Dictionary = ctx.state.g.net_hello
+		var caps: bool = hl.is_empty() or bool(hl.get("capital_resume", true))
+		spec["hint"] = verb + (" to start here with a free capital City" if caps else " to start here")
 		spec["hint_color"] = Th.AMBER
 		spec["hint_icon"] = "target"
 		var crowd := _crowding(tile)

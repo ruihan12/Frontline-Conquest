@@ -73,6 +73,8 @@ export function createState() {
     is_traitor(id) { const tr = this.raw.state && this.raw.state.traitor; return !!(tr && tr[id] > this.tick); },
     traitor_left(id) { const tr = this.raw.state && this.raw.state.traitor; return tr && tr[id] > this.tick ? (tr[id] - this.tick) / TICK_RATE : 0; },
     shield_left(id) { const sh = this.raw.state && this.raw.state.shields; return sh && sh[id] > this.tick ? (sh[id] - this.tick) / TICK_RATE : 0; },
+    /** false in a match with no capitals (solo toggle off, or an online room started with NO_CAPITALS): HELLO capital_resume */
+    capitals_on() { const h = this.raw.hello; return !h || h.capital_resume !== false; },
     capitals() { return (this.raw.state && this.raw.state.capitals) || {}; },
     capital_of(id) { const c = this.capitals()[id]; return c || null; },
     is_capital_tile(tile) { for (const c of Object.values(this.capitals())) if (c.tile === tile) return true; return false; },
