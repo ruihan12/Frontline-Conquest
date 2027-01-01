@@ -81,10 +81,9 @@ export function createPauseMenu(ctx, parent, hooks) {
   const SPEEDS = [0.5, 1, 2, 3, 5, 10]; let speedI = 1;
   const speedRow = left(button("Game speed: 1x", "GlassButton", "play", 46, () => { speedI = (speedI + 1) % SPEEDS.length; hooks.setSpeed(SPEEDS[speedI]); setText(speedRow, `Game speed: ${SPEEDS[speedI]}x`); }));
   const hasSpeed = () => !!(hooks.setSpeed && hooks.canSpeed && hooks.canSpeed());
-  const newPlayer = left(button("Replay as new player", "GhostButton", "retreat", 44, () => askNewPlayer())); newPlayer.style.fontSize = "13px";
+  // CUSTOM (owner 2027-01-01, "download button doesn't appear on mobile"): the Windows app, in Settings under MORE as well as in the help screen
+  const dlBtn = left(button("Download for Windows", "GhostButton", "globe", 44, () => { location.href = "/download/FrontlineConquest-win64.zip"; })); dlBtn.style.fontSize = "13px";
   const tips = left(button("Show tips again", "GhostButton", "info", 44, () => { localStorage.removeItem("fctips"); localStorage.removeItem("fctut"); setText(tips, "Tips will show again"); tips.disabled = true; })); tips.style.fontSize = "13px";
-  // Staging and game admins on the title: try the NEXT MATCH screen (pause_menu.gd _next_preview)
-  const nextPreview = left(button("Next-match screen", "GhostButton", "play", 44, () => { api.close(); hooks.nextMatch && hooks.nextMatch(); })); nextPreview.style.fontSize = "13px";
   const divider = h("div", { style: "height:1px;background:rgba(255,255,255,.08);margin:2px 0" });
   const leave = button("LEAVE MATCH", "SurrenderButton", "exit", 56, () => askLeave());
   const confirm = h("div", { style: "display:none;flex-direction:column;gap:12px;width:336px" }); const confirmText = label("", 14, 500, T.TEXT); confirmText.style.whiteSpace = "normal";
@@ -115,13 +114,11 @@ export function createPauseMenu(ctx, parent, hooks) {
     if (page === "settings") { // two wide columns, like a game's options screen (Minecraft-style), the groups under small headings
       headActions.replaceChildren(done); done.style.minHeight = "40px"; headActions.style.display = "flex"; sub.style.display = "none"; title.style.fontSize = (compact ? 18 : 22) + "px";
       a = [sec("AUDIO"), music.el, pops, sec("DISPLAY"), labels, sharp, autoSw, devSw];
-      b2 = [sec("GAMEPLAY"), confirmSw, chatSw, tutSw, ...(hasSpeed() ? [speedRow] : []), sec("MORE"), tips, newPlayer, nextPreview];
+      b2 = [sec("GAMEPLAY"), confirmSw, chatSw, tutSw, ...(hasSpeed() ? [speedRow] : []), sec("MORE"), tips, dlBtn];
     }
     else if (compact) { a = [resume, helpBtn]; b2 = [settingsBtn, leave]; }
     else a = [resume, helpBtn, settingsBtn, divider, leave];
     if (!hooks.inMatch()) { labels.style.display = "none"; confirmSw.style.display = "none"; } else { labels.style.display = "flex"; confirmSw.style.display = "flex"; }
-    newPlayer.style.display = hooks.newPlayer && !hooks.inMatch() ? "" : "none"; // (Godot: staging and admins; here on the title, the tutorial's way in)
-    nextPreview.style.display = !hooks.inMatch() && hooks.staffOrAdmin && hooks.staffOrAdmin() ? "" : "none";
     colA.append(...a); colB.append(...b2);
     const vpw = ctx.vp.x, padX = compact ? 16 : 22, gapX = page === "settings" ? 22 : 12, want = page === "settings" ? Math.min(compact ? 330 : 470, Math.floor((vpw - 96) / 2)) : compact ? 290 : 336;
     // two columns only when both fit side by side (a portrait phone is too narrow): else one column, as wide as the screen allows
