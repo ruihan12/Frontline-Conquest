@@ -6,7 +6,7 @@
 import { T, css, h, label, caption, icon, iconUrl, glass, button, setText, uiRoot, onLayout, viewport, ASSET_ROOT, commas } from "./theme.js";
 import { createChest } from "./chest_view.js";
 
-export const VERSION = "v1.2.4.22-web";
+export const VERSION = "v1.2.4.23-web";
 const NAME = "FRONTLINE CONQUEST", TAG = "CONQUER THE WORLD", WORD_MAX_W = 0.62, JOIN_CLOSE_S = 5;
 const CREDITS = "A port of RoWorld  ·  © OpenFront and Contributors  ·  Music by Rodrigo Flores  ·  GNU AGPL v3, no warranty: See Help & Credits";
 const CREDITS_PORTRAIT = "© OpenFront and Contributors  ·  AGPL v3";
@@ -123,6 +123,8 @@ export function createTitleScreen(ctx, hooks) {
   dv.append(modeRow);
   const cardsBox = h("div", { style: "display:flex;flex-direction:column;gap:10px" }); dv.append(cardsBox);
   const cards = [0, 1, 2].map((i) => lobbyCard(i)); for (const c of cards) cardsBox.append(c.btn);
+  // CUSTOM (owner 2027-01-01, "make it on the title screen"): the Windows app, a slim row at the bottom of the dock (zip at the same address whatever the version)
+  const dlBtn = button("Download for Windows", "GhostButton", "globe", 34, () => { location.href = "/download/FrontlineConquest-win64.zip"; }); dlBtn.style.fontSize = "12px"; dlBtn.style.justifyContent = "center"; dv.append(dlBtn);
   function setRanked(on) { modeChips.forEach((c, j) => c.classList.toggle("on", (j === 1) === on)); if (on === rankedView) return; rankedView = on; ctx.set_setting("mp_ranked", on); refreshMp(); }
   modeChips.forEach((c, j) => c.classList.toggle("on", (j === 1) === rankedView));
   function lobbyCard(i) {

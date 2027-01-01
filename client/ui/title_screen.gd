@@ -350,6 +350,13 @@ func _build_dock() -> void:
 	_cards_box = VBoxContainer.new()
 	v.add_child(_cards_box)
 	_reflow_cards(false)
+	# CUSTOM (owner 2027-01-01, "make it on the title screen"): the Windows app, a slim row at the bottom of the dock (web builds)
+	if OS.has_feature("web"):
+		var dl := UITheme.button("Download for Windows", "GhostButton", "globe", 34.0)
+		dl.add_theme_font_size_override("font_size", 12)
+		dl.pressed.connect(func() -> void:
+			JavaScriptBridge.eval("window.location.href = '/download/FrontlineConquest-win64.zip'", true))
+		v.add_child(dl)
 	# (the port's own Multiplayer window, ranked / host / join an address, had a button here until 2026-12-01:
 	# owner request "replace the multiplayer panel with this", upstream's dock; client/ui/lobby.gd stays unused.
 	# Host on this PC and join by address are in the party panel since 2026-12-02: client/ui/party_panel.gd)
