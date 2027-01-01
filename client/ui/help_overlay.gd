@@ -204,6 +204,8 @@ func _build() -> void:
 	body.add_child(_controls())
 	body.add_child(_legal())
 	body.add_child(_source())
+	if OS.has_feature("web"):
+		body.add_child(_download())
 
 
 static func _card_panel(mh: float, mv: float) -> PanelContainer:
@@ -337,6 +339,26 @@ func _source() -> HBoxContainer:
 	b.pressed.connect(func() -> void:
 		_show_source_tip(b)
 		OS.shell_open("https://github.com/" + SOURCE_REPO))
+	row.add_child(b)
+	return row
+
+
+## CUSTOM (owner 2027-01-01, "a download button on the webpage"): "Windows app  [Download]" under Source, web builds only.
+## The zip lives at the same address on the site (DOWNLOAD_URL), whatever the version.
+const DOWNLOAD_URL := "/download/FrontlineConquest-win64.zip"
+func _download() -> HBoxContainer:
+	var T := UITheme
+	var row := T.hbox(4)
+	row.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var cap := T.label("Windows app", 13, 500, T.TEXT_3)
+	cap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(cap)
+	var b := T.button("Download for Windows", "GhostButton", "globe", 40.0)
+	b.add_theme_font_size_override("font_size", 13)
+	b.add_theme_constant_override("icon_max_width", 18)
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	b.pressed.connect(func() -> void:
+		JavaScriptBridge.eval("window.location.href = '" + DOWNLOAD_URL + "'", true))
 	row.add_child(b)
 	return row
 

@@ -383,6 +383,17 @@ body {
 }
 #fc-tip-text.out { opacity: 0; transform: translateY(4px); }
 
+#fc-dl {
+	position: absolute;
+	left: 0;
+	right: 0;
+	bottom: calc(max(10px, env(safe-area-inset-bottom)) + 22px);
+	text-align: center;
+	font-size: 12px;
+	font-weight: 600;
+}
+#fc-dl a { color: rgba(170, 190, 235, 0.95); text-decoration: none; border: 1px solid rgba(122, 135, 171, 0.5); border-radius: 6px; padding: 5px 12px; }
+#fc-dl a:hover { background: rgba(122, 135, 171, 0.2); }
 #fc-foot {
 	position: absolute;
 	left: 0;
@@ -478,6 +489,7 @@ body {
 
 				<div id="fc-tip"><em>TIP</em><div id="fc-tip-text"></div></div>
 			</div>
+			<div id="fc-dl"><a href="/download/FrontlineConquest-win64.zip" download>Download for Windows</a></div>
 			<div id="fc-foot">© OpenFront and Contributors  ·  Music: Rodrigo Flores  ·  GNU AGPL v3</div>
 		</div>
 

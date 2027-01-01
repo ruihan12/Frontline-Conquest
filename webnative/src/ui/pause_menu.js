@@ -231,6 +231,9 @@ export function createHelpOverlay(ctx, parent) {
     for (const p of LEGAL) { const t = label(p, 12, 500, T.TEXT_3); t.style.whiteSpace = "normal"; lg.append(t); } body.append(lg);
     const src = h("div.row", { style: "gap:4px;justify-content:center" }); const sb = button(SOURCE_REPO, "GhostButton", "github", 40, () => open("https://github.com/" + SOURCE_REPO, "_blank", "noopener")); sb.style.fontSize = "13px";
     src.append(label("Source", 13, 500, T.TEXT_3), sb); body.append(src);
+    // CUSTOM (owner 2027-01-01, "a download button on the webpage"): the Windows app, same address whatever the version
+    const dl = h("div.row", { style: "gap:4px;justify-content:center" }); const db = button("Download for Windows", "GhostButton", "globe", 40, () => { location.href = "/download/FrontlineConquest-win64.zip"; }); db.style.fontSize = "13px";
+    dl.append(label("Windows app", 13, 500, T.TEXT_3), db); body.append(dl);
     panel.append(head, scroll); api._scroll = scroll;
   }
   function place() { const vp = ctx.vp, mx = ctx.compact ? 8 : 24, my = ctx.compact ? 6 : 28; const w = Math.min(1080, vp.x - mx * 2), hh = Math.min(820, vp.y - my * 2); Object.assign(panel.style, { width: w + "px", height: hh + "px", left: Math.round((vp.x - w) / 2) + "px", top: Math.round((vp.y - hh) / 2) + "px" }); }
