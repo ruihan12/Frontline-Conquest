@@ -526,6 +526,8 @@ function frame(now) {
   pollResume(now);
   memOverlay.frame(now, { tick: state ? state.tick : lastTick, fps, w: canvas.width, h: canvas.height });
   if (dev.style.display !== "none" && dts.length % 15 === 0) {
+    // CUSTOM (owner 2027-01-01, "make it draw not under"): the readout sits below the top-left buttons, not behind them
+    if (hud) { const r = hud.ctx.reserved_top_left; dev.style.top = Math.round((r.y + r.h + 4) * uiScale()) + "px"; dev.style.left = Math.round((r.x + 8) * uiScale()) + "px"; }
     const s = [...dts].sort((a, b) => a - b);
     dev.textContent = `${status}  ${mapName} ${W}x${H}  nations ${nationsInfo.length}\nload ms: ${Object.entries(marks).map(([k, v]) => k + " " + v).join(" | ")}\n` +
       `fps ${(1000 / avg).toFixed(0)}  p50 ${s[s.length >> 1].toFixed(1)}  p95 ${s[(s.length * .95) | 0].toFixed(1)}  max ${s[s.length - 1].toFixed(1)} ms  upload ${upMs.toFixed(2)} ms  ${gov.label()}\n` +
