@@ -158,6 +158,7 @@ export function createCtx(state, hooks = {}) {
     me() { return state.local_owner; },
     my() { return state.get_owner(state.local_owner); },
     in_match() { return !!state.raw.hello; },
+    capitals_on() { return state.capitals_on(); }, // (the spawn overlay and the click hint ask the ctx; the answer is the state's, from HELLO capital_resume)
     alive_player() { const o = this.my(); return !!o && o.alive && this.in_match(); },
     needs_spawn() { const o = this.my(); return !!o && this.in_match() && !o.spawned && (state.phase === PHASE_SPAWN); },
     leader() { let best = null; for (const o of state.owners()) if (o.alive && o.tiles > 0 && (!best || o.tiles > best.tiles || (o.tiles === best.tiles && o.id < best.id))) best = o; return best; },

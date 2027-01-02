@@ -1,0 +1,8 @@
+{
+  "name": "frontline-conquest",
+  "productName": "Frontline Conquest",
+  "version": "1.2.4",
+  "description": "Frontline Conquest desktop app (the web-native client in Electron)",
+  "main": "main.js",
+  "license": "AGPL-3.0-only"
+}
